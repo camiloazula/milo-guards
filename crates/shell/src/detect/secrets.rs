@@ -38,7 +38,7 @@ impl Checker<'_> {
     /// A file a `<` redirect reads: `base64 < ~/.ssh/id_rsa`, `< file`.
     pub(super) fn redirected_read(&mut self, at: usize) {
         let split = self.split;
-        if let Some(read) = split.output.reads().get(at) {
+        if let Some(read) = split.redirect_reads().get(at) {
             let scope = ReadOrigin {
                 shell: read.shell,
                 dir: read.dir.as_deref(),
@@ -47,14 +47,13 @@ impl Checker<'_> {
             // In a `for` over words written out, with each word in place of
             // the variable.
             let enclosing: Vec<_> = split
-                .output
-                .bindings()
+                .loop_bindings()
                 .iter()
                 .filter(|binding| binding.reads.contains(&at))
                 .collect();
             // With the values the line gives the variables in the target.
             let held = crate::variable_values::held(
-                split.variables.values(),
+                split.variable_values(),
                 std::slice::from_ref(&read.target),
             );
             if held.lost {
@@ -169,8 +168,7 @@ impl Checker<'_> {
         // A `for` over words written out is read with each word in place of
         // its variable, as if the body were written out.
         let enclosing: Vec<_> = split
-            .output
-            .bindings()
+            .loop_bindings()
             .iter()
             .filter(|binding| binding.units.contains(&at))
             .collect();
@@ -216,7 +214,7 @@ impl Checker<'_> {
         for place in places {
             match place.as_ref() {
                 Arg::Input => {
-                    let (handed, down) = self.handed(unit);
+                    let (handed, down) = self.handed_by_stage_before(unit);
                     let reach = WalkReach {
                         recursive: own.recursive || down.is_some(),
                         found: found || down == Some(true),
@@ -247,8 +245,8 @@ impl Checker<'_> {
         // A key below a folder only known when it runs is a key in the home
         // directory, which that folder may be.
         // A word that starts as an option is read as the program reads its
-        // options, as in `Self::homed` (`cat -$X/.ssh/id_rsa`).
-        let windows = scope.shell != Shell::Posix || self.split.platform.on_windows();
+        // options, as in `Self::home_path_of` (`cat -$X/.ssh/id_rsa`).
+        let windows = scope.shell != Shell::Posix || self.split.on_windows();
         // A share of a server only known when it runs may be this machine's
         // disk. A folder only known when it runs below it is then that drive's
         // (`\\%X%\C$\%Y%\.ssh\id_rsa` is `C:\%Y%\.ssh\id_rsa`).
@@ -413,13 +411,13 @@ impl Checker<'_> {
     /// way down (`Some(true)`: the places are entries of the folders it
     /// searched, as `find` lists them). Nothing when the stage is not one of
     /// those, since a pipeline of text is not a list of paths.
-    fn handed(&self, unit: &Unit) -> (Vec<Arg>, Option<bool>) {
+    fn handed_by_stage_before(&self, unit: &Unit) -> (Vec<Arg>, Option<bool>) {
         let mut at = unit.stage;
         while let Some(stage) = at.filter(|stage| stage.index > 0) {
             let Some(producer) = self
                 .producers
                 .get(&(stage.pipeline, stage.index - 1))
-                .and_then(|&index| self.split.output.unit(index))
+                .and_then(|&index| self.split.unit(index))
             else {
                 return (Vec::new(), None);
             };

@@ -120,7 +120,7 @@ impl Checker<'_> {
     ) {
         let DeleteMatch { hidden, picks } = *matching;
         {
-            let (found, listed_hidden) = self.expand(unit, target);
+            let (found, listed_hidden) = self.pipeline_places(unit, target);
             let scope = Scope {
                 hidden: unit.standing.hidden || listed_hidden || hidden,
                 ..unit.scope()
@@ -143,7 +143,7 @@ impl Checker<'_> {
                         scope.hidden,
                         Access::Item,
                     ),
-                    None => self.place(unit.shell, scope, &arg, Access::Item),
+                    None => self.landing_of(unit.shell, scope, &arg, Access::Item),
                 };
                 match place {
                     place if place.harmless() => {}
@@ -195,7 +195,7 @@ impl Checker<'_> {
                 self.resolver
                     .place_name(scope.dir, source, unit.shell, scope.hidden, Access::Item)
             } else {
-                self.place(unit.shell, scope, source, Access::Item)
+                self.landing_of(unit.shell, scope, source, Access::Item)
             };
             match place {
                 place if place.harmless() => {}

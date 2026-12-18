@@ -37,7 +37,7 @@ There, these hold:
 
 - a `>` is the program's argument;
 - a typographic quote is no quote;
-- `%NAME%` is the environment variable: a known place (`%USERPROFILE%`), or only known when it runs.
+- `%NAME%` is the environment variable: a known place (`%USERPROFILE%`), or dynamic.
 
 The command after cmd's `/c`, `/k` or `/r` may start with a quote.
 Then cmd drops the first and the last quote of it, unless one of these holds:
@@ -478,7 +478,7 @@ These turn it on:
 - zsh's flag `-4` for `set` and `setopt`. `+4` undoes it;
 - `setopt -m` and `unsetopt -m` with any pattern, which may name it.
 
-An option name or flag only known when it runs counts as on.
+A dynamic option name or flag counts as on.
 
 ### `GLOBIGNORE`
 
@@ -562,7 +562,7 @@ So does `**/*git` with `dotglob` and `globstar`.
 
 - `bash -O dotglob -c '…'`;
 - `zsh -o globdots -c '…'`, `zsh -o dotglob`, `zsh -4` and `zsh --globdots`;
-- a name only known when it runs.
+- a dynamic name.
 
 ### `source` and `.`
 
@@ -580,7 +580,7 @@ Hidden names match when either is on.
 | zsh's | `setopt`, `unsetopt no…`, `set -o globdots` or `dotglob`, `-4` | their opposites |
 
 `unset -f GLOBIGNORE` removes a function and changes nothing.
-`source`, a shell started with the option on, and a name only known when it runs turn both on.
+`source`, a shell started with the option on, and a dynamic name turn both on.
 
 An off switch clears only its own flag, since in the other shell it is an error.
 So these are still risky:
@@ -689,9 +689,9 @@ That costs only a word that names nothing.
 - `unsetopt noextendedglob`;
 - `set -o extendedglob`;
 - `setopt -m` with any pattern;
-- an option name only known when it runs;
+- a dynamic option name;
 - `emulate`'s `-o extendedglob` before its `-c` (`emulate -L zsh -o extendedglob`). `-L` does not limit it outside a function;
-- an assignment to zsh's `options` table that names it, or a key only known when it runs, and is not `off` (`options[extendedglob]=on`, `options+=(extendedglob on)`);
+- an assignment to zsh's `options` table that names it, or a dynamic key, and is not `off` (`options[extendedglob]=on`, `options+=(extendedglob on)`);
 - `source` and `.`, since the file may set it;
 - a zsh started with `-o extendedglob`, `--extendedglob` or `--extended-glob`.
 
@@ -718,7 +718,7 @@ So `ls -d .gi#t | xargs rm -rf` deletes `.git`.
 Every listing at the stage before the delete is read, not only the first.
 
 A `cd`, `pushd` or `popd` is not read twice, since the second would start where the first went.
-So a word the option changes in it is only known when it runs.
+So a word the option changes in it is dynamic.
 
 ### zsh's reading
 
@@ -740,7 +740,7 @@ A wildcard or a bracket that starts a name never takes its dot, even repeated.
 So `[x]#.git` is not `.git`, and it reads as `*`.
 
 Some words have no plain pattern that takes what they do.
-They are a place only known when it runs:
+They are a dynamic place:
 
 - a leading dot repeated (`.#git` is `git` and `.git`);
 - a second such split in the word;
@@ -754,7 +754,7 @@ Some words keep an operator as itself:
 
 What an expansion gives is itself too, since zsh reads its value as a pattern only with `globsubst`.
 But the rest of the word is still read, so `$PWD/.gi#t` is `$PWD/.g*t`.
-When the value is only known when it runs and the rest of the word holds an operator, the word is a place only known when it runs.
+When the value is dynamic and the rest of the word holds an operator, the word is a dynamic place.
 
 Where each bracket closes is found in one pass from the end of the word.
 So a long run of `[` that never closes is read in linear time.

@@ -90,7 +90,7 @@ enum Slash {
     Plain,
 }
 
-struct Parser<'a> {
+struct RegexParser<'a> {
     chars: &'a [char],
     at: usize,
     slash: Slash,
@@ -99,7 +99,7 @@ struct Parser<'a> {
 /// The expression, when it can be read all the way.
 fn parse(pattern: &str, slash: Slash) -> Option<Re> {
     let chars: Vec<char> = pattern.chars().collect();
-    let mut parser = Parser {
+    let mut parser = RegexParser {
         chars: &chars,
         at: 0,
         slash,
@@ -108,7 +108,7 @@ fn parse(pattern: &str, slash: Slash) -> Option<Re> {
     (parser.at == chars.len()).then_some(re)
 }
 
-impl Parser<'_> {
+impl RegexParser<'_> {
     fn peek(&self) -> Option<char> {
         self.chars.get(self.at).copied()
     }

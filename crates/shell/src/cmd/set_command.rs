@@ -3,7 +3,8 @@
 use tree_sitter::Node;
 
 use super::{
-    expand, unescape, unquoted_any, unquoted_operator, without_substitutions, Scan, Walker,
+    expand, unescape, unquoted_any, unquoted_operator, without_substitutions, CommandTextScan,
+    Walker,
 };
 use crate::cmd::node_kinds;
 use crate::programs::zip_env_options::Names;
@@ -126,7 +127,7 @@ impl Walker<'_> {
         };
         let value = self.written_value(&children, source, target.terraform.as_deref());
         if let Some(name) = &target.terraform {
-            self.split.program_env.note_ruby_pwd(name, source);
+            self.split.note_ruby_pwd(name, source);
         }
         self.store(&target, written_name, source, value);
     }
@@ -186,7 +187,7 @@ impl Walker<'_> {
         // A `%…%` that holds a quote or an operator is only known when it
         // runs. What is written around it still is the value. A flag there
         // (`-destroy`) is read as written.
-        let value = if let Scan::Opaque(end) = unquoted_any(source, &['&', '|']) {
+        let value = if let CommandTextScan::Opaque(end) = unquoted_any(source, &['&', '|']) {
             let after = source.split_once('=').map_or("", |(_, value)| value);
             let end = end
                 .and_then(|at| at.checked_sub(source.len() - after.len()))
@@ -236,10 +237,10 @@ impl Walker<'_> {
             Some(name) => self.split.note_argument_variable(name.clone(), value),
             // `set NODE_OPTIONS=--require ./x.js`: every node a later
             // command starts loads it first.
-            None if target.node_options => self.split.program_env.add_node_option(value),
+            None if target.node_options => self.split.add_node_option(value),
             None => {
-                let sure = self.split.depth.sure();
-                self.split.program_env.set_zip_variable(
+                let sure = self.split.surely_runs_here();
+                self.split.set_zip_variable(
                     written_name,
                     &value,
                     Names::Folded,

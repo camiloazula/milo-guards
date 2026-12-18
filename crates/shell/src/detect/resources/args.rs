@@ -128,12 +128,12 @@ pub(super) fn computed(arg: &Arg, unit: &Unit, split: &Split) -> bool {
                     Shell::Posix => {
                         prefix_names(text)
                             || splits(text)
-                            || names_variable(text, |name| split.variables.looped(name))
+                            || names_variable(text, |name| split.is_looped(name))
                     }
                     Shell::PowerShell => {
                         text.starts_with('"')
                             && names_variable(text, |name| {
-                                split.variables.looped(name)
+                                split.is_looped(name)
                                     || name == "_"
                                     || name.eq_ignore_ascii_case("psitem")
                             })

@@ -484,7 +484,7 @@ impl Checker<'_> {
         };
         let own = !paths.is_empty()
             && paths.iter().all(|path| {
-                self.place(unit.shell, unit.scope(), path, Access::Item)
+                self.landing_of(unit.shell, unit.scope(), path, Access::Item)
                     .harmless()
             });
         if !(own || sub == "unload" && paths.is_empty()) {

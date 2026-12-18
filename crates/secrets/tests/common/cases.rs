@@ -140,14 +140,18 @@ pub fn key(case: &Case) -> (String, Expect) {
     (case.text.clone(), case.expect.clone())
 }
 
-/// One line for a case: where it is, the answer and the text as Rust writes
-/// a string, tab separated.
+/// One line for a case, its fields tab separated.
+///
+/// The fields are where it is, the answer, and the text as Rust writes a
+/// string.
 pub fn dumped(case: &Case) -> String {
     format!("{}\t{}\t{:?}", case.at, case.expect.spelled(), case.text)
 }
 
-/// What is wrong with `case`: one message for each expectation it misses,
-/// and one when the spans and the findings do not agree.
+/// What is wrong with `case`, one message per problem.
+///
+/// There is one message for each expectation it misses, and one when the spans
+/// and the findings do not agree.
 pub fn wrong(case: &Case) -> Vec<String> {
     let Case { at, expect, text } = case;
     let assessment = find(text);
@@ -224,8 +228,9 @@ pub fn wrong(case: &Case) -> Vec<String> {
     wrong
 }
 
-/// The expectations about the spans of `text` that it misses: the one span
-/// `span` names, and the part `covers` names.
+/// The expectations about the spans of `text` that it misses.
+///
+/// They are the one span `span` names, and the part `covers` names.
 fn missed_spans(
     expect: &Expect,
     text: &str,
@@ -253,8 +258,10 @@ fn missed_spans(
     missed
 }
 
-/// The cases of `records`, or every refusal: an unknown word or field, a
-/// malformed answer, a repeated case.
+/// The cases of `records`, or every refusal.
+///
+/// A refusal is an unknown word or field, a malformed answer, or a repeated
+/// case.
 fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
     let mut cases = Vec::new();
     let mut refused = Vec::new();

@@ -84,7 +84,7 @@ pub(super) fn writes_by_cmdlet(unit: &Unit) -> bool {
 
 /// The words of a reason for a write: what it does, and what it does it to.
 #[derive(Clone, Copy)]
-struct Words<'a> {
+struct WriteWords<'a> {
     /// What the program does (`writes to`, `truncates`).
     verb: &'a str,
     /// What it does it to (`a file`, `a folder`).
@@ -111,7 +111,7 @@ impl Checker<'_> {
             shell,
             scope,
             target,
-            Words {
+            WriteWords {
                 verb,
                 what: "a folder",
             },
@@ -135,7 +135,7 @@ impl Checker<'_> {
             shell,
             scope,
             target,
-            Words {
+            WriteWords {
                 verb,
                 what: "a file",
             },
@@ -150,10 +150,10 @@ impl Checker<'_> {
         shell: Shell,
         scope: Scope<'_>,
         target: &Arg,
-        words: Words<'_>,
+        words: WriteWords<'_>,
         access: Access,
     ) {
-        let Words { verb, what } = words;
+        let WriteWords { verb, what } = words;
         self.selinux_file(shell, scope.dir, target);
         match self.place_into(shell, scope, target, access) {
             place if place.harmless() => {}
@@ -273,7 +273,8 @@ impl Checker<'_> {
         // A recursive copy can replace anything below a folder that holds a
         // file a tool runs on its own (`cp -r x .github`).
         if recursive {
-            if let Some(words) = self.startup(shell, scope, destination, Replaces::Below) {
+            if let Some(words) = self.startup_file_words(shell, scope, destination, Replaces::Below)
+            {
                 self.add_once(Rule::Overwrite, format!("writes to {words}"), destination);
             }
         }
@@ -320,7 +321,7 @@ impl Checker<'_> {
         for &leaf in leaves.iter().filter(|leaf| **leaf != CONTENTS) {
             let landing = Arg::Known(format!("{folder}/{leaf}"));
             let place = if recursive {
-                self.place(shell, scope, &landing, Access::Item)
+                self.landing_of(shell, scope, &landing, Access::Item)
             } else {
                 self.place_into(shell, scope, &landing, Access::Item)
             };
@@ -333,7 +334,7 @@ impl Checker<'_> {
             // as well as a folder (`cp .envrc .envrc.bak`) is not read as a
             // folder. Nor is a source that is a pattern read as a name.
             let started = self
-                .startup(
+                .startup_file_words(
                     shell,
                     scope,
                     &landing,

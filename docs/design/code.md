@@ -61,8 +61,8 @@ changed. Each path is an `Arg`:
 | `Arg` | Means | Example |
 | --- | --- | --- |
 | `Known` | The code gives the value. | `'/home/me/x'` |
-| `Unknown` | The value is only known when the code runs. Its source is kept. | `process.argv[1]` |
-| `Below` | The path starts as the code says and ends in something only known when it runs, so the folder is known. | `'/home/me/.ssh/id_' + name` |
+| `Unknown` | The value is dynamic. Its source is kept. | `process.argv[1]` |
+| `Below` | The path starts as the code says and ends in something dynamic, so the folder is known. | `'/home/me/.ssh/id_' + name` |
 
 What the reader cannot follow is an `Act::Unread`, never left out. What it
 finds is kept wherever the code comes from and however it is written. Code
@@ -238,7 +238,7 @@ followed.
 | Does | Python | JavaScript (Node, Bun, Deno) |
 | --- | --- | --- |
 | Deletes (`Remove`) | `os.remove`, `unlink`, `rmdir`, `removedirs`, `shutil.rmtree`, `Path.unlink`, `Path.rmdir` | `fs.rmSync`, `rm`, `unlinkSync`, `unlink`, `rmdirSync`, `fs.promises.rm`, `Deno.remove`, `Bun.file(…).delete()`, `rimraf` |
-| Writes (`Write`) | `open(path, mode)` with a mode that writes (`w`, `a`, `x`, `+`, or one only known when it runs), `Path.write_text`, `write_bytes`, `touch`, `mkdir`, `os.makedirs`, `shutil.copy*` (the destination), `extractall`, `urlretrieve` | `fs.writeFileSync`, `appendFileSync`, `createWriteStream`, `mkdirSync`, `openSync` with writing flags, `copyFileSync` (the destination), their async and `promises` forms, `Deno.writeTextFile`, `Bun.write` |
+| Writes (`Write`) | `open(path, mode)` with a mode that writes (`w`, `a`, `x`, `+`, or a dynamic one), `Path.write_text`, `write_bytes`, `touch`, `mkdir`, `os.makedirs`, `shutil.copy*` (the destination), `extractall`, `urlretrieve` | `fs.writeFileSync`, `appendFileSync`, `createWriteStream`, `mkdirSync`, `openSync` with writing flags, `copyFileSync` (the destination), their async and `promises` forms, `Deno.writeTextFile`, `Bun.write` |
 | Moves (`Move`) | `shutil.move`, `os.rename`, `os.replace`, `Path.rename` | `fs.renameSync`, `fs.promises.rename`, `Deno.rename` |
 | Links, permissions (`Link`, `Chmod`, `Chown`) | `os.symlink`, `os.link`, `os.chmod`, `os.chown`, `shutil.copymode` | `fs.symlinkSync`, `chmodSync`, `chownSync`, `Deno.chmod` |
 | Runs (`Script`, `Program`) | `os.system`, `os.popen`, `subprocess.run`/`call`/`Popen`/`check_call`/`check_output` | `child_process.exec`/`execSync`/`spawn`/`spawnSync`/`execFile`, `Deno.Command`, `Bun.spawn`, `execa`, `cross-spawn` |
@@ -299,7 +299,7 @@ act: `Opaque`, `Downloaded` or `Loads`. The reader does not follow:
 - an alias of a call it cannot follow: `r = os.remove`,
   `map(fs.unlinkSync, files)`;
 - a module handed on as a value;
-- a process id only known when it runs, which may be every process;
+- a dynamic process id, which may be every process;
 - a name bound by nested code, and a name written with an escape or not in
   ASCII.
 
@@ -321,7 +321,7 @@ alone.
 | Does | Ruby |
 | --- | --- |
 | Deletes (`Remove`) | `File.delete`, `File.unlink` (each path), `FileUtils.rm`, `rm_f`, `rm_r`, `rm_rf`, `rmtree`, `remove`, `remove_dir`, `remove_entry`, `remove_entry_secure`, `remove_file`, `rmdir`, `safe_unlink` (a path or a list), `Dir.rmdir`, `delete`, `unlink`, a `Pathname`'s `delete`, `unlink`, `rmtree`, `rmdir` |
-| Writes (`Write`) | `File.write`, `binwrite`, `IO.write`, `binwrite`, `File.open` and `File.new` and `Kernel#open` with a mode that writes (`w`, `a`, `+`, `mode:`, or one only known when it runs, `File::WRONLY`), `File.truncate`, `mkfifo`, `FileUtils.touch`, `mkdir`, `mkdir_p`, `makedirs`, `mkpath`, `Dir.mkdir`, the destination of `FileUtils.cp`, `copy`, `cp_r`, `copy_file`, `copy_entry`, `install`, `cp_lr` and `IO.copy_stream`, a `Pathname`'s `write`, `mkdir`, `mkpath`; a file a program's output is redirected to (`system(…, out: 'f')`) |
+| Writes (`Write`) | `File.write`, `binwrite`, `IO.write`, `binwrite`, `File.open` and `File.new` and `Kernel#open` with a mode that writes (`w`, `a`, `+`, `mode:`, or a dynamic one, `File::WRONLY`), `File.truncate`, `mkfifo`, `FileUtils.touch`, `mkdir`, `mkdir_p`, `makedirs`, `mkpath`, `Dir.mkdir`, the destination of `FileUtils.cp`, `copy`, `cp_r`, `copy_file`, `copy_entry`, `install`, `cp_lr` and `IO.copy_stream`, a `Pathname`'s `write`, `mkdir`, `mkpath`; a file a program's output is redirected to (`system(…, out: 'f')`) |
 | Moves, links, permissions | `File.rename`, `FileUtils.mv`, `move`; `File.symlink`, `link`, `FileUtils.ln`, `ln_s`, `ln_sf`, `ln_sr`, `symlink`, `link`; `File.chmod`, `lchmod`, `FileUtils.chmod`, `chmod_R`; `File.chown`, `lchown`, `FileUtils.chown`, `chown_R`; a `Pathname`'s `rename`, `make_symlink`, `chmod`, `chown` |
 | Runs (`Script`, `Program`) | `system`, `exec`, `spawn` (also of `Kernel` and `Process`), `` `…` `` and `%x(…)`, `IO.popen`, `Open3.capture2`, `capture2e`, `capture3`, `popen2`, `popen2e`, `popen3` and each command of `Open3.pipeline`, `pipeline_r`, `pipeline_w`, `pipeline_rw`, `pipeline_start`, `PTY.spawn`; `Kernel#open`, `URI.open` and `IO.read`, `readlines`, `foreach`, `write` of a path that starts with `\|` |
 | Kills | `Process.kill(SIGNAL, PID…)`, each process id |
@@ -394,7 +394,7 @@ A Ruby path is one of these:
 - `+`, `#{…}` and `.to_s` made only of those;
 - the elements of an array or a `%w[…]`.
 
-Anything else is a path only known when it runs, a name the code sets among
+Anything else is a dynamic path, a name the code sets among
 them too. A read of one that starts as the code says is a `Below` of its
 folder.
 
@@ -407,10 +407,10 @@ of `&foo` is dropped.
 | Does | Perl |
 | --- | --- |
 | Deletes (`Remove`) | `unlink` (each path; none is `$_`), `rmdir`, `File::Path`'s `rmtree` and `remove_tree` (a path, a list, an array written out; the numbers and the options hash after the first path are left out) |
-| Writes (`Write`) | `open` with a mode that writes (`>`, `>>`, `+<`, `+>`, `+>>`; one only known when it runs, which is also an `Unread`), `sysopen` unless its flags are `O_RDONLY` alone, `mkdir`, `File::Path`'s `mkpath` and `make_path`, `truncate`, `utime`, the destination of `File::Copy`'s `copy`, `cp` and `syscopy` |
+| Writes (`Write`) | `open` with a mode that writes (`>`, `>>`, `+<`, `+>`, `+>>`; a dynamic one, which is also an `Unread`), `sysopen` unless its flags are `O_RDONLY` alone, `mkdir`, `File::Path`'s `mkpath` and `make_path`, `truncate`, `utime`, the destination of `File::Copy`'s `copy`, `cp` and `syscopy` |
 | Reads (`Read`) | `open` with `<` or none, `sysopen` with `O_RDONLY`, the source of `copy`; a name in a handle's place (`FH`, `\*STDIN`, `\$buffer`, a duplicate `>&`) is no file |
 | Moves, links, permissions | `rename`, `File::Copy`'s `move` and `mv`; `link`, `symlink`; `chmod MODE, LIST` (an octal literal is the mode); `chown UID, GID, LIST`; `chdir` (none is the home directory) |
-| Runs (`Script`, `Program`) | `system` and `exec` (one string is a `Script`, more a `Program`, a program in a block `system { $p } @a` a `Program` of a name only known when it runs), `` `…` ``, `qx`, `readpipe`, `open` of a pipe (`-\|`, `\|-` and a command; the two-argument `"cmd \|"` and `"\| cmd"`; `-` and `\|-` fork the interpreter and run nothing), `IPC::Open2::open2`, `IPC::Open3::open3` |
+| Runs (`Script`, `Program`) | `system` and `exec` (one string is a `Script`, more a `Program`, a program in a block `system { $p } @a` a `Program` of a dynamic name), `` `…` ``, `qx`, `readpipe`, `open` of a pipe (`-\|`, `\|-` and a command; the two-argument `"cmd \|"` and `"\| cmd"`; `-` and `\|-` fork the interpreter and run nothing), `IPC::Open2::open2`, `IPC::Open3::open3` |
 | Kills | `kill SIGNAL, PID…` (signal `0` is a check and no act) |
 | Environment | a write to `%ENV`: `$ENV{X} =` (and `.=`, `++`), `delete $ENV{X}`, `%ENV =`, `local $ENV{X}`, a slice, `undef %ENV`, a reference `\%ENV` |
 | Code (`Code`) | `eval` of a string that interpolates nothing (a literal, a `.` join of them); `eval { … }` is read where it is |
@@ -422,9 +422,9 @@ How `open` reads its mode:
 - The two-argument `open` reads its mode off the start of its path, leading
   spaces dropped, as Perl does. `>`, `>>`, `+<` and `+>` write. `<` or none
   reads. A leading `|`, or a trailing `|` when no mode leads, runs the rest.
-- A path only known when it runs, with a mode written first (`">$file"`), is
-  the write of a path only known when it runs.
-- A first argument only known when it runs may be any mode. It is a write
+- A dynamic path, with a mode written first (`">$file"`), is
+  the write of a dynamic path.
+- A dynamic first argument may be any mode. It is a write
   and an `Unread`.
 
 A `Script` or `Program` of a call given an environment is `Started`, as in the
@@ -443,11 +443,10 @@ A Perl path is one of these:
   `rootdir`;
 - the words of a `qw()`;
 - the start of a `glob('…')` or `<…>` up to its first wildcard. A read of it
-  is `Below` its folder. A delete or a write of it is a path only known when
-  it runs.
+  is `Below` its folder. A delete or a write of it is a dynamic path.
 
-A name, a call, an array, or any other value is a path only known when it
-runs. A read of one that starts as the code says is a `Below` of its folder.
+A name, a call, an array, or any other value is a dynamic path. A read of
+one that starts as the code says is a `Below` of its folder.
 
 ### What the Perl reader does not follow
 
@@ -780,7 +779,7 @@ Reading ends whatever the code is, and fits a thread's stack of 1 MiB.
 - **A name past a limit** is dropped, not read as any string. It is an
   unknown path, never a known one: no limit makes code understood.
 
-A bound may make a word only known when the code runs. That happens to a
+A bound may make a dynamic word. That happens to a
 name read past the paths read out of names (`MAX_EXPANDED`), and to a word of
 a call past the bounds of its lists (below). It also happens to a known word
 longer than 256 bytes. Such a path is kept as well, as a path handed to a
@@ -802,8 +801,8 @@ bounded as they would end:
 | at most 256 KiB in all | `MAX_LISTED_BYTES` |
 | at most 256 lists | `MAX_CHOICES` |
 
-Past a bound, the names left are each one word only known when the code
-runs, never fewer words. So a call of thousands of words with seven names of
+Past a bound, the names left are each one dynamic word, never fewer words.
+So a call of thousands of words with seven names of
 two strings among them is not 128 lists that each hold every word (1.1 GB at
 64 KiB).
 
@@ -813,8 +812,7 @@ The lists of all the calls of a piece of code are held together too:
   word counting at least 8 (`LISTED_BYTES`, `LISTED_WORD`, `LISTED_BASE`).
 - What is left bounds the lists a call forks into.
 - Once it is spent, a call is one list. Each word of several strings, and
-  each word longer than 256 bytes, is then one only known when the code
-  runs.
+  each word longer than 256 bytes, is then a dynamic one.
 
 So many calls that each build lists of 15 KB are not judged by the thousand:
 4,900 lists took the shell guard 0.33 s. The reading is never stopped for
@@ -936,11 +934,11 @@ as set out after the tables. The shapes were:
   JavaScript and Homebrew's Ruby. That made 7,382 windows of 3 KiB, and
   2,238 of 16 KiB. They were
   read as data only, never run.
-- the generators of the two reviews of the length limit. They make the shapes
+- the generators of costly shapes at the length limit. They make the shapes
   below, nested ambiguity, chains of every kind, `eval` and `exec` of long
   code, strings, alias churn, and argument lists near their bounds.
-- the shapes those found. The first measurement had missed them, because each
-  is costly only through a count that the shapes before it did not make
+- the shapes those generators found. The other inputs miss them, because each
+  is costly only through a count that the shapes before it do not make
   large. They follow.
 
 **A chain of calls with arguments.** `x = a`, then
@@ -973,7 +971,7 @@ names set to two strings each, and
   3,000 bytes, in 0.3.9 too.
 - What bounds it now: the lists of a call hold 32 Ki arguments and 256 KiB
   together at most (`MAX_LISTED`, `MAX_LISTED_BYTES`). The names left past
-  that are each one word only known when the code runs. The shape takes
+  that are each one dynamic word. The shape takes
   milliseconds.
 
 **Many calls with names of two long strings.** Four names that each hold one
@@ -1006,8 +1004,8 @@ measured at the length:
 | 12 KiB | 139 ms (`node -e`, JavaScript, many calls with a long name) | 59 MB (here-document, Python, the same call) | none |
 | 16 KiB | 129 ms (`node -e`, JavaScript, quotes) | 66 MB (here-document, Python, the same call) | none |
 
-The shapes of the reviews, at the same lengths, give the slowest call and the
-most memory of a shape. The calls are `read`, `understand`, the script
+The costliest shapes at the length limit, at the same lengths, give the
+slowest call and the most memory of a shape. The calls are `read`, `understand`, the script
 guard's judgement and the shell guard on its code, the least of three runs:
 
 | Shape | 3 KiB | 8 KiB | 12 KiB | 16 KiB |
@@ -1089,8 +1087,8 @@ ways:
   of the walk and the bytes of names kept. `tests/argument_lists.rs` holds the
   lists of a call. The script guard's `tests/work.rs` holds its own.
 - **The clock and the memory are read in the optimized build of
-  `just timing`.** The test `tests/timing.rs` holds the shapes of the
-  reviews at the limit. It holds them to a few times what plain code of the
+  `just timing`.** The test `tests/timing.rs` holds the costliest shapes
+  at the limit. It holds them to a few times what plain code of the
   same length takes in the same run. A ratio cancels out a machine's speed: the chain of
   calls with arguments took twenty times. The test `tests/memory.rs` holds
   them to 256 MB of the
@@ -1213,8 +1211,8 @@ So a misreading of a string, a comment, an escape or a regular expression
 cannot make them fewer than the grammar's, as it once did. Code past either
 count's bound is refused.
 
-Each round of review found one more detail of a lexer that the reading of the
-text got otherwise than the grammar:
+A reading of the text can differ from the grammar in these details of a
+lexer, and the scan reads each as the grammar does:
 
 - a named escape whose braces hold quotes;
 - a quote in a format spec;
@@ -1350,7 +1348,7 @@ level: no costly shape needs one.
 
 The scan was measured on 73,696 real files: 38,968 of Python and 34,846 of
 JavaScript, the corpus below and a second corpus. The figures were measured
-before the last round of review.
+on an earlier version of the scan than this one.
 
 | Count | Most in a real file |
 | --- | --- |

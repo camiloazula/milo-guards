@@ -1,5 +1,6 @@
-//! A password, a secret or a token written down as the value of a name:
-//! `password=hunter22`, `"api_key": "…"`, `export TOKEN=…`.
+//! A password, a secret or a token written down as the value of a name.
+//!
+//! Examples are `password=hunter22`, `"api_key": "…"` and `export TOKEN=…`.
 //!
 //! This is the one detector that reads a name. So it is the one where code
 //! is easy to mistake for a secret (`password: String`, `token = self.token`,
@@ -82,7 +83,7 @@ fn key() -> Option<&'static Regex> {
     REGEX.get_or_init(|| Regex::new(KEY).ok()).as_ref()
 }
 
-/// Adds a hit for each secret written as the value of a name in the text.
+/// Adds a hit for each secret written as a name's value in the text.
 pub(crate) fn scan(reading: &Reading<'_>, lower: &str, out: &mut Vec<Hit>) {
     if !NEEDLES.iter().any(|needle| lower.contains(needle)) {
         return;
@@ -158,8 +159,10 @@ struct Enclosure {
     escaped: bool,
 }
 
-/// The quote or bracket a name sits in: the character just before it, unless
-/// that character is the name's own opening quote (`"password": …`).
+/// The quote or bracket a name sits in.
+///
+/// It is the character just before the name, unless that character is the
+/// name's own opening quote (`"password": …`).
 fn enclosure(written: &str, name_at: usize, name_end: usize) -> Option<Enclosure> {
     let before = text::before(written, name_at)?;
     let closer = match before {
@@ -178,8 +181,10 @@ fn enclosure(written: &str, name_at: usize, name_end: usize) -> Option<Enclosure
     Some(Enclosure { closer, escaped })
 }
 
-/// The value after an operator: where it is, whether it was quoted, and
-/// where reading resumes. Offsets are in the written text.
+/// The value after an operator.
+///
+/// It says where the value is, whether it was quoted, and where reading
+/// resumes. Offsets are in the written text.
 struct Value {
     start: usize,
     end: usize,
@@ -198,11 +203,11 @@ fn read_value(written: &str, from: usize, enclosure: Option<Enclosure>) -> Optio
         _ => (None, 0),
     };
     if let Some(quote) = quote {
-        if let Some((length, after)) = read_quoted(rest.get(opening..)?, quote, opening == 2) {
+        if let Some(enclosed) = read_quoted(rest.get(opening..)?, quote, opening == 2) {
             return Some(Value {
                 start: from + opening,
-                end: from + opening + length,
-                after: from + opening + after,
+                end: from + opening + enclosed.length,
+                after: from + opening + enclosed.with_closer,
                 quoted: true,
             });
         }
@@ -213,11 +218,11 @@ fn read_value(written: &str, from: usize, enclosure: Option<Enclosure>) -> Optio
     // `Pwd={a;b}`, with `}}` for a brace of the value. `{{` and `{%` are the
     // marks of a template.
     if first == '{' && !rest.starts_with("{{") && !rest.starts_with("{%") {
-        if let Some((length, after)) = read_braced(rest.get(1..)?) {
+        if let Some(enclosed) = read_braced(rest.get(1..)?) {
             return Some(Value {
                 start: from + 1,
-                end: from + 1 + length,
-                after: from + 1 + after,
+                end: from + 1 + enclosed.length,
+                after: from + 1 + enclosed.with_closer,
                 quoted: true,
             });
         }
@@ -225,8 +230,16 @@ fn read_value(written: &str, from: usize, enclosure: Option<Enclosure>) -> Optio
     read_unquoted(written, from, enclosure)
 }
 
-/// The length of a value in braces and of it with the closing brace.
-fn read_braced(inner: &str) -> Option<(usize, usize)> {
+/// The lengths of a value in quotes or braces, in bytes.
+struct Enclosed {
+    /// The length of the value.
+    length: usize,
+    /// The length of the value with its closing quote or brace.
+    with_closer: usize,
+}
+
+/// The lengths of a value in braces, without and with the closing brace.
+fn read_braced(inner: &str) -> Option<Enclosed> {
     let mut chars = inner.char_indices().peekable();
     while let Some((at, c)) = chars.next() {
         match c {
@@ -234,16 +247,22 @@ fn read_braced(inner: &str) -> Option<(usize, usize)> {
             '}' if chars.peek().is_some_and(|(_, next)| *next == '}') => {
                 chars.next();
             }
-            '}' => return Some((at, at + 1)),
+            '}' => {
+                return Some(Enclosed {
+                    length: at,
+                    with_closer: at + 1,
+                })
+            }
             _ => {}
         }
     }
     None
 }
 
-/// The length of a value in quotes, and the length of it with its closing
-/// quote: `inner` is what follows the opening one.
-fn read_quoted(inner: &str, quote: char, escaped: bool) -> Option<(usize, usize)> {
+/// The lengths of a value in quotes, without and with its closing quote.
+///
+/// The text `inner` is what follows the opening quote.
+fn read_quoted(inner: &str, quote: char, escaped: bool) -> Option<Enclosed> {
     let mut chars = inner.char_indices().peekable();
     while let Some((at, c)) = chars.next() {
         match c {
@@ -251,7 +270,10 @@ fn read_quoted(inner: &str, quote: char, escaped: bool) -> Option<(usize, usize)
             // The closing `\"` of a string written `\"…\"` takes its
             // backslash with it; any other backslash escapes what follows.
             '\\' if escaped && chars.peek().is_some_and(|(_, next)| *next == quote) => {
-                return Some((at, at + 1 + quote.len_utf8()));
+                return Some(Enclosed {
+                    length: at,
+                    with_closer: at + 1 + quote.len_utf8(),
+                });
             }
             '\\' => {
                 chars.next();
@@ -262,7 +284,10 @@ fn read_quoted(inner: &str, quote: char, escaped: bool) -> Option<(usize, usize)
                     chars.next();
                     continue;
                 }
-                return Some((at, at + quote.len_utf8()));
+                return Some(Enclosed {
+                    length: at,
+                    with_closer: at + quote.len_utf8(),
+                });
             }
             _ => {}
         }
@@ -296,8 +321,8 @@ fn read_unquoted(written: &str, from: usize, enclosure: Option<Enclosure>) -> Op
         }
         let ends = match byte {
             b' ' | b'\t' | b'\r' | b'\n' => true,
-            b'&' => names_a_pair(bytes, length + 1, true),
-            b';' => names_a_pair(bytes, length + 1, false),
+            b'&' => names_a_pair(bytes, length + 1, Pairs::Query),
+            b';' => names_a_pair(bytes, length + 1, Pairs::ConnectionString),
             _ => at_closer,
         };
         if ends {
@@ -323,10 +348,21 @@ fn read_unquoted(written: &str, from: usize, enclosure: Option<Enclosure>) -> Op
     })
 }
 
-/// Whether what follows a `&` or a `;` is another pair of a query or of a
-/// connection string: a name, and `=` within a few characters. A name of a
-/// connection string may have spaces (`User Id=`); one of a query may not.
-fn names_a_pair(bytes: &[u8], from: usize, query: bool) -> bool {
+/// Which text a `name=value` pair is part of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Pairs {
+    /// A URL query, whose pairs a `&` separates.
+    Query,
+    /// A connection string, whose pairs a `;` separates.
+    ConnectionString,
+}
+
+/// Whether another pair follows a `&` or a `;`.
+///
+/// A pair is a name, and `=` within a few characters. A name of a connection
+/// string may have spaces (`User Id=`); one of a query may not.
+fn names_a_pair(bytes: &[u8], from: usize, pairs: Pairs) -> bool {
+    let query = pairs == Pairs::Query;
     for &byte in bytes.iter().skip(from).take(LOOKAHEAD) {
         match byte {
             b'=' => return true,
@@ -339,8 +375,9 @@ fn names_a_pair(bytes: &[u8], from: usize, query: bool) -> bool {
     false
 }
 
-/// The word a name ends in if it names a secret: what its value may not
-/// repeat. `None` for any other name.
+/// The word a name ends in, if it names a secret.
+///
+/// Its value may not repeat that word. It is `None` for any other name.
 fn secret_word(name: &str) -> Option<&'static str> {
     const ENDINGS: [&str; 13] = [
         "password",
@@ -370,8 +407,8 @@ fn secret_word(name: &str) -> Option<&'static str> {
     whole.then_some("pass")
 }
 
-/// Where each line of the written text begins, and where its first
-/// character that is not blank is.
+/// Where each line of the written text begins, and its first non-blank
+/// character.
 ///
 /// It is found in one pass. A hit asks which line it is on by bisection, so a
 /// long line costs nothing per hit.
@@ -404,8 +441,10 @@ impl LineIndex {
         Self { lines }
     }
 
-    /// Whether the name at `at` begins its line, or follows `export` on it: a
-    /// line of an environment file or a shell script that only sets it.
+    /// Whether the name at `at` begins its line, or follows `export` on it.
+    ///
+    /// Such a line only sets the name, as in an environment file or a shell
+    /// script.
     fn is_env_line(&self, written: &str, at: usize) -> bool {
         let line = self.lines.partition_point(|(start, _)| *start <= at);
         let Some((_, content)) = line.checked_sub(1).and_then(|last| self.lines.get(last)) else {
@@ -419,9 +458,11 @@ impl LineIndex {
     }
 }
 
-/// Whether a name is that of a cursor of pagination (`next_page_token`,
-/// `nextToken`, `continuation_token`): an opaque text the server gives back
-/// to ask for the next page, which opens no door.
+/// Whether a name is that of a pagination cursor.
+///
+/// Examples are `next_page_token`, `nextToken` and `continuation_token`. The
+/// server gives the cursor back to ask for the next page. It is an opaque text
+/// that opens no door.
 fn is_cursor(name: &str) -> bool {
     const ENDINGS: [&str; 7] = [
         "nextpagetoken",
@@ -439,8 +480,9 @@ fn is_cursor(name: &str) -> bool {
 /// The most letters of a word that is a label and not a password.
 const LABEL_LETTERS: usize = 24;
 
-/// Whether `value` is one word of a language, as a locale file writes the
-/// text of a label.
+/// Whether `value` is one word of a language, as in a locale file.
+///
+/// A locale file writes the text of a label so.
 ///
 /// That is letters only, the first a capital and the rest lower case
 /// (`Contraseña`, `Confirmar`). It may end in one `?` or `!` (`Forgot?`). A
@@ -453,8 +495,9 @@ fn is_label(value: &str) -> bool {
         && word.chars().count() <= LABEL_LETTERS
 }
 
-/// The names of a machine's key, whose value is never as short as a word:
-/// `token = "abc123"` is a test, not a token.
+/// The names of a machine's key, whose value is never as short as a word.
+///
+/// So `token = "abc123"` is a test, not a token.
 fn is_machine_word(word: &str) -> bool {
     matches!(word, "token" | "apikey")
 }
@@ -531,8 +574,10 @@ fn is_call(value: &str) -> bool {
     })
 }
 
-/// Whether `value` is names joined by dots or colons (`self.token`,
-/// `config::TOKEN`): a reading of another value, not a value.
+/// Whether `value` is names joined by dots or colons.
+///
+/// Examples are `self.token` and `config::TOKEN`. That is a reading of another
+/// value, not a value.
 fn is_chain_of_names(value: &str) -> bool {
     value.contains(['.', ':'])
         && value

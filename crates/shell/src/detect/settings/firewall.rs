@@ -334,7 +334,7 @@ pub(super) fn zone_opens(args: &[Arg]) -> bool {
 
 /// A piece of an `nft` command line, read for the chains it sets.
 #[derive(Clone, Copy)]
-enum Piece<'a> {
+enum RulePiece<'a> {
     /// A word: its text, or `None` when it is only known when it runs.
     Word(Option<&'a str>),
     /// `{`, which opens a block.
@@ -348,31 +348,31 @@ enum Piece<'a> {
 
 /// The pieces of `commands`, a brace a piece of its own wherever it is in a
 /// word (`{policy`, `accept}`).
-fn pieces(commands: &[Vec<NftWord>]) -> Vec<Piece<'_>> {
+fn pieces(commands: &[Vec<NftWord>]) -> Vec<RulePiece<'_>> {
     let mut pieces = Vec::new();
     for command in commands {
         for word in command {
             let Some(word) = word else {
-                pieces.push(Piece::Word(None));
+                pieces.push(RulePiece::Word(None));
                 continue;
             };
             let mut rest = word.as_str();
             while let Some(at) = rest.find(['{', '}']) {
                 if at > 0 {
-                    pieces.push(Piece::Word(Some(&rest[..at])));
+                    pieces.push(RulePiece::Word(Some(&rest[..at])));
                 }
                 pieces.push(if rest[at..].starts_with('{') {
-                    Piece::Open
+                    RulePiece::Open
                 } else {
-                    Piece::Close
+                    RulePiece::Close
                 });
                 rest = &rest[at + 1..];
             }
             if !rest.is_empty() {
-                pieces.push(Piece::Word(Some(rest)));
+                pieces.push(RulePiece::Word(Some(rest)));
             }
         }
-        pieces.push(Piece::End);
+        pieces.push(RulePiece::End);
     }
     pieces
 }
@@ -390,26 +390,26 @@ pub(super) fn nft_opens(commands: &[Vec<NftWord>]) -> bool {
 /// chain's type must not be `nat` or `route`, which do not filter. What a
 /// chain says ends with the command it is in, or at the next `chain` word.
 /// So a hook of one chain does not carry over to another.
-fn policy_opens(pieces: &[Piece<'_>]) -> bool {
+fn policy_opens(pieces: &[RulePiece<'_>]) -> bool {
     let mut depth = 0_usize;
     let mut hook: Option<Option<&str>> = None;
     let mut kind: Option<Option<&str>> = None;
     for (at, piece) in pieces.iter().enumerate() {
         let next = match pieces.get(at + 1) {
-            Some(Piece::Word(word)) => Some(*word),
+            Some(RulePiece::Word(word)) => Some(*word),
             _ => None,
         };
         match piece {
-            Piece::Open => depth += 1,
-            Piece::Close => depth = depth.saturating_sub(1),
-            Piece::End if depth > 0 => {}
-            Piece::End | Piece::Word(Some("chain")) => {
+            RulePiece::Open => depth += 1,
+            RulePiece::Close => depth = depth.saturating_sub(1),
+            RulePiece::End if depth > 0 => {}
+            RulePiece::End | RulePiece::Word(Some("chain")) => {
                 hook = None;
                 kind = None;
             }
-            Piece::Word(Some("hook")) => hook = next,
-            Piece::Word(Some("type")) => kind = next,
-            Piece::Word(Some("policy")) => {
+            RulePiece::Word(Some("hook")) => hook = next,
+            RulePiece::Word(Some("type")) => kind = next,
+            RulePiece::Word(Some("policy")) => {
                 let accepts = match next {
                     None => false,
                     Some(None) => true,
@@ -421,7 +421,7 @@ fn policy_opens(pieces: &[Piece<'_>]) -> bool {
                     return true;
                 }
             }
-            Piece::Word(_) => {}
+            RulePiece::Word(_) => {}
         }
     }
     false
@@ -700,7 +700,6 @@ impl Checker<'_> {
         }
         if self
             .split
-            .redirections
             .redirects()
             .iter()
             .any(|redirect| redirect.input && redirect.units.contains(&at))
@@ -708,20 +707,20 @@ impl Checker<'_> {
             return None;
         }
         let mut texts = Vec::new();
-        for text in self.split.redirections.fed_to(at) {
+        for text in self.split.text_fed_to(at) {
             texts.push(text.known()?.to_string());
         }
         if let Some(key) = feeding(unit) {
             let producers = self.stages.get(&key).cloned().unwrap_or_default();
             for producer in producers {
-                let unit = self.split.output.unit(producer)?;
+                let unit = self.split.unit(producer)?;
                 let says = match unit.key().as_deref() {
                     Some("echo" | "printf" | "write-output") => true,
                     // A `cat` passes on only the plain text fed to it.
                     Some("cat") => {
                         reads_only_input(unit)
                             && matches!(unit.stdin, Some(Arg::Known(_)))
-                            && !self.split.redirections.redirects().iter().any(|redirect| {
+                            && !self.split.redirects().iter().any(|redirect| {
                                 redirect.input && redirect.units.contains(&producer)
                             })
                     }
@@ -731,7 +730,7 @@ impl Checker<'_> {
                     return None;
                 }
             }
-            for text in self.stage_said(key).iter() {
+            for text in self.stage_output(key).iter() {
                 texts.push(text.known()?.to_string());
             }
         }
@@ -740,7 +739,7 @@ impl Checker<'_> {
 
     /// Whether what the unit at `at` loads from `source` may add rules:
     /// `adds_nothing` reads text that is on the line.
-    fn loads(
+    fn loads_may_add_rules(
         &mut self,
         at: usize,
         unit: &Unit,
@@ -793,7 +792,7 @@ impl Checker<'_> {
                 source = source.and(&FirewallValue::Is("-"));
             }
         }
-        self.loads(at, unit, source, nft_lists_only)
+        self.loads_may_add_rules(at, unit, source, nft_lists_only)
     }
 
     /// `iptables-restore` (and its kin) loads the ruleset in a file operand,
@@ -816,6 +815,6 @@ impl Checker<'_> {
         } else {
             Source::File
         };
-        self.loads(at, unit, source, restore_adds_nothing)
+        self.loads_may_add_rules(at, unit, source, restore_adds_nothing)
     }
 }

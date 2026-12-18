@@ -16,11 +16,13 @@ use milo_guards_core::testing::posix;
 use milo_guards_script::testing::{work, MAX_ACT_BYTES, MAX_JOINED, MAX_PLACES};
 use milo_guards_script::{Language, Rule, MAX_LEN};
 
-/// The most times one act is judged: from each place, and from each folder
-/// a move that may have failed left the code in there.
+/// The most times one act is judged.
+///
+/// An act is judged from each place, and from each folder a move that may have
+/// failed left the code in there.
 const PER_ACT: usize = MAX_PLACES * (MAX_PLACES + 1);
 
-/// The most bytes of code run inside code that is read, as the guard has it.
+/// The most bytes of code run inside code that the guard reads.
 const MAX_NESTED_READ: usize = 4 * MAX_LEN;
 
 /// `os.chdir('a')` repeated `count` times, then a delete.
@@ -82,8 +84,9 @@ fn many_acts_are_each_judged_a_bounded_number_of_times() {
 /// The name of a long folder.
 const LONG: &str = "d";
 
-/// Nine moves to a long folder, named once, then `count` deletes: the code
-/// is within the length limit, and the folder it moves to is not.
+/// Nine moves to a long folder, named once, then `count` deletes.
+///
+/// The code is within the length limit, and the folder it moves to is not.
 fn long_moves(count: usize) -> String {
     let folder = LONG.repeat(500);
     format!(
@@ -120,8 +123,8 @@ fn the_bytes_of_paths_joined_for_an_act_are_bounded() {
             );
         }
         last = Some((count, cost.joined_bytes));
-        // A folder spelled past the longest path is one only known when it
-        // runs: a delete there is of a path only known when it runs.
+        // A folder spelled past the longest path is dynamic. A delete there is
+        // of a dynamic path.
         let rules: Vec<Rule> = cost.answer.findings().iter().map(|f| f.rule).collect();
         assert!(!cost.answer.is_safe(), "{count}: {rules:?}");
     }
@@ -154,7 +157,7 @@ fn a_path_joined_past_the_bound_is_only_known_when_it_runs() {
     // Two moves to long folders in the workspace: the folder is under the
     // bound, and a long name joined to it is past it. Read as the bare name
     // from where the code started, it would be a harmless file of the
-    // workspace; it is a path only known when it runs.
+    // workspace. It is a dynamic path instead.
     let folder = "d".repeat(MAX_JOINED / 2 - 8);
     let name = "x".repeat(64);
     let code = format!("import os\nf = '{folder}'\nos.chdir(f)\nos.chdir(f)\nos.remove('{name}')");
@@ -178,8 +181,8 @@ fn a_path_joined_past_the_bound_is_only_known_when_it_runs() {
 
 #[test]
 fn a_folder_moved_to_past_the_bound_is_only_known_when_it_runs() {
-    // Three moves whose folder, together, is past the bound: from there a
-    // short name is a path only known when it runs, not a known one.
+    // Three moves whose folder, together, is past the bound. From there a short
+    // name is a dynamic path, not a known one.
     let folder = "d".repeat(MAX_JOINED / 3 + 8);
     let code =
         format!("import os\nf = '{folder}'\nos.chdir(f)\nos.chdir(f)\nos.chdir(f)\nos.remove('x')");
@@ -191,8 +194,8 @@ fn a_folder_moved_to_past_the_bound_is_only_known_when_it_runs() {
         "{:?}",
         rules_of(&code)
     );
-    // A program run from there moves to a folder only known when it runs,
-    // never to the long folder spelled out.
+    // A program run from there moves to a dynamic folder, never to the long
+    // folder spelled out.
     let code = format!(
         "import os\nf = '{folder}'\nos.chdir(f)\nos.chdir(f)\nos.chdir(f)\nos.system('ls')"
     );
@@ -235,8 +238,10 @@ fn fit(head: &str, unit: &str, tail: &str, size: usize) -> String {
     format!("{head}{}{tail}", unit.repeat(count))
 }
 
-/// The code the reader does not read, as
-/// `(what, language, head, unit, tail, the size in KB from which it is not read)`.
+/// The code the reader does not read.
+///
+/// Each is `(what, language, head, unit, tail, the size in KB from which it is
+/// not read)`.
 ///
 /// The rows are:
 /// - code that meets an error, stopped where the recovery starts;
@@ -319,8 +324,9 @@ const STOPPED: [(&str, Language, &str, &str, &str, usize); 9] = [
     ),
 ];
 
-/// The code the reader reads whole, or finds too deep to read, within its work,
-/// never stopped.
+/// The code the reader reads whole, or finds too deep to read, never stopped.
+///
+/// The reader does this within its work.
 ///
 /// Each row is
 /// `(what, language, head, unit, tail, whether past some depth it is too deep to read)`.
@@ -467,8 +473,8 @@ fn a_call_with_names_of_several_strings_among_many_words_is_never_judged_safe() 
     //
     // Unbounded, that is 128 lists that each hold every word: a second and a
     // gigabyte at the length limit. The lists the reader gives are bounded.
-    // Past the bound, the names left are words only known when the code runs.
-    // The program is still run and still asked about.
+    // Past the bound, the names left are dynamic words. The program is still
+    // run and still asked about.
     for size in [3 * 1024, 16 * 1024, MAX_LEN] {
         for language in [Language::Python, Language::JavaScript] {
             let sets: String = (0..7)
@@ -619,8 +625,8 @@ fn joined(code: &str) -> usize {
 
 #[test]
 fn a_path_is_joined_up_to_the_longest_and_no_further() {
-    // A path spelled from the root is joined as it is: the longest path is
-    // joined, one byte more is only known when it runs and joins nothing.
+    // A path spelled from the root is joined as it is. The longest path is
+    // joined; one byte more is dynamic and joins nothing.
     for (size, bytes) in [
         (MAX_JOINED - 1, MAX_JOINED - 1),
         (MAX_JOINED, MAX_JOINED),
@@ -688,8 +694,10 @@ fn code_inside_code_is_read_up_to_the_bound_and_no_further() {
     assert_eq!(unreadable, [TOO_MUCH], "{unreadable:?}");
 }
 
-/// Code that runs, three deep, a comment of `inner` bytes, each inside the
-/// one before, and deletes a file.
+/// Code nested three deep that runs a comment of `inner` bytes and deletes a
+/// file.
+///
+/// Each level is inside the one before.
 fn three_deep(inner: usize) -> String {
     let third = format!("#{}", "x".repeat(inner - 1));
     let second = format!("exec('{third}')");
@@ -733,8 +741,7 @@ fn three_deep_at_the_bound(inner: usize, judged: usize) {
     );
 }
 
-/// `code` run inside `levels` calls of `exec`, one in the other, and then a
-/// delete of a file.
+/// `code` run inside `levels` nested calls of `exec`, then a delete of a file.
 fn inside(levels: usize, code: &str) -> String {
     let mut nested = code.to_string();
     for _ in 0..levels {
@@ -792,8 +799,7 @@ fn code_nested_too_deep_to_read_may_have_changed_the_directory() {
 
 #[test]
 fn a_key_is_read_from_a_folder_spelled_past_the_longest_path_as_from_anywhere() {
-    // A program started in a folder only known when it runs, given a key from
-    // the root to read.
+    // A program started in a dynamic folder, given a key from the root to read.
     //
     // The folder is spelled past the longest path. The key is the same wherever
     // the program starts, and it is read, outright.
@@ -815,8 +821,8 @@ fn a_folder_moved_to_is_kept_up_to_the_longest_path_and_no_further() {
     // A program started in a folder the code moved to is run from it, spelled
     // out.
     //
-    // That holds as long as a path may be. Past that, it is run from a folder
-    // only known when it runs.
+    // That holds as long as a path may be. Past that, it is run from a dynamic
+    // folder.
     for size in [MAX_JOINED - 1, MAX_JOINED, MAX_JOINED + 1] {
         let folder = format!("/{}", "d".repeat(size - 1));
         let code = format!("import os\nos.chdir('{folder}')\nos.system('ls')\n");

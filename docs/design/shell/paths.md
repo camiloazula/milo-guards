@@ -276,7 +276,7 @@ That is `~me` for `/home/me`, without regard to case on a Mac and on Windows.
 So a path of the workspace under it is the workspace.
 
 A line that only reads another user's home is still `unknown` for `effect`, which cannot name it as a path.
-An `of=` of `dd` that names it is `wipe_disk`, as one only known when it runs is.
+An `of=` of `dd` that names it is `wipe_disk`, as a dynamic one is.
 That is because a system may keep a user's home in `/dev`.
 
 A `~` the shell leaves as it is before a user's name is a name in the working directory, as `./~user` is.
@@ -286,16 +286,16 @@ It is no home at all.
 ### Directory stack entries
 
 `~-`, `~+2`, `~-2` and `~2` are directory stack entries.
-They are folders only known when it runs, and may be the home directory.
+They are dynamic folders, and may be the home directory.
 So a key or a credential under one is read as one, in a read and in a send.
 
-So is one that follows a folder only known when it runs of any other kind.
+So is one that follows a dynamic folder of any other kind.
 The folder may be the home directory, or one that holds it or sits below it.
-See [Keys below a folder only known when it runs](secrets.md#keys-below-a-folder-only-known-when-it-runs).
+See [Keys below a dynamic folder](secrets.md#keys-below-a-folder-only-known-when-it-runs).
 
 `~+` is `$PWD`, and read as `$PWD` is.
 That is the working directory, so `cat ~+/../../.ssh/id_rsa` reads the home directory's key.
-After a `cd` the guard cannot follow, it is a folder only known when it runs.
+After a `cd` the guard cannot follow, it is a dynamic folder.
 
 ### A `~` the shell leaves as it is
 
@@ -350,11 +350,11 @@ Only this form is read so:
 - a value of a variable and plain path characters.
 
 The variable may name no place, or the line may set it.
-Then the value is a path under a folder only known when it runs.
+Then the value is a path under a dynamic folder.
 The rules that follow a secret read it by the name it ends in.
 That is as they read `$d/.env` in a POSIX shell.
 So `--post-file=$d\.ssh\id_rsa` may send `~\.ssh\id_rsa`.
-Any other bare word with a variable in it stays only known when it runs.
+Any other bare word with a variable in it stays dynamic.
 
 A cmdlet is read the same, and takes no such word as a parameter.
 PowerShell refuses `Remove-Item -Path=$HOME\x`, whose parameter name it reads as `Path=…`.
@@ -406,15 +406,15 @@ Each word is read as the walk reads it (`` Env`:TEMP ``, a here-string, an alias
 
 - a name written out changes that variable;
 - a wildcard changes each it matches;
-- a word only known when it runs changes any;
+- a dynamic word changes any;
 - a read (`Test-Path Env:CI`, `Get-ChildItem Env:`) changes none.
 
 Some items are read by a program as its arguments or its command.
 Examples are `TF_CLI_ARGS`, `npm_config_call`, `NODE_OPTIONS`, `ZIPOPT` and `GIT_CONFIG_PARAMETERS`.
-Such an item is only known when it runs, as a value set to it by name is, when it is set in these ways:
+Such an item is dynamic, as a value set to it by name is, when it is set in these ways:
 
 - by a pattern (`Env:npm_config_*`);
-- by a name only known when it runs;
+- by a dynamic name;
 - as the new name of a rename, copy or move of an `Env:` item;
 - by a plain name after a location cmdlet goes to the `Env:` drive (`cd Env:`).
 
@@ -433,10 +433,10 @@ A drive the line makes with `New-PSDrive` is read as its provider, wherever the 
 It is made by `-Name` and `-PSProvider`, or by position.
 
 - A registry drive is the registry. So `New-PSDrive -Name Q -PSProvider Registry -Root HKLM:\SOFTWARE; Remove-Item Q:\Microsoft -Recurse` is `system_settings`.
-- Any other provider's path is only known when it runs, a file system drive's included. Its root is not followed.
+- Any other provider's path is dynamic, a file system drive's included. Its root is not followed.
 
-The line may make a drive whose name or provider is only known when it runs (a splat, a variable).
-Then every path on a drive is only known when it runs, a disk's included.
+The line may make a drive whose name or provider is dynamic (a splat, a variable).
+Then every path on a drive is dynamic, a disk's included.
 
 Any other drive, such as `Cert:`, is outside the workspace.
 The drive is read before a wildcard, so `HKCU:*` is the registry, like `HKCU:\*`.
@@ -473,7 +473,7 @@ What they do depends on the place:
 | `Env:` and `Variable:` | the session's own, and safe (see above) |
 
 `Rename-Item src\a.rs b.rs` is safe.
-But a new name only known when it runs is `overwrite`, as it may be a startup file's.
+But a dynamic new name is `overwrite`, as it may be a startup file's.
 Examples are `Rename-Item src\a.rs $name` and `-NewName { $_.Name + 'x' }`.
 
 ### With no path
@@ -527,14 +527,14 @@ That is a splat of a table the line holds for certain (see [What cannot be read 
 The line must write the table out like this:
 
 - a name for each key;
-- for each value, text with nothing in it only known when it runs (no `$`, backtick or quote inside);
+- for each value, text with nothing dynamic in it (no `$`, backtick or quote inside);
 - no value that starts with `-`;
 - at most 16 entries. A bigger one is not bound, so a line of many splats stays quick.
 
 So `$p = @{ Path = 'x' }; Set-Content @p` is safe.
 And `$p = @{ LiteralPath = '~\.ssh' }; Remove-Item @p -Recurse` deletes the keys.
 
-Some tables leave the splat, and every variable of the line, only known when it runs:
+Some tables leave the splat, and every variable of the line, dynamic:
 
 - a table changed in place (`$p.Path = …`, `$p.Add(…)`);
 - a table set more than once;
@@ -631,7 +631,7 @@ And `Set-Content a.txt,b.txt x` stays safe.
 A comma after a space is the start of the grammar's next word (`,~`).
 But it puts that word on the list of the argument before, or starts a list of one, and is not part of it.
 So `Remove-Item x ,~ -Recurse` deletes your home directory, as `Remove-Item ,~ -Recurse` does.
-A word after such a comma that is anything but plain text (`,'~'`, `,$h`) is only known when it runs.
+A word after such a comma that is anything but plain text (`,'~'`, `,$h`) is dynamic.
 
 ### `--` and splats
 
@@ -639,7 +639,7 @@ A word after such a comma that is anything but plain text (`,'~'`, `,$h`) is onl
 The words after it are positionals, and `--` is no path.
 Examples are `Set-Content -- C:\Windows\x.dll x`, `'x' | Out-File -- C:\Windows\x` and `Start-Process -- cmd "/c rd /s /q C:\"`.
 
-A splat (`@p`) may bind the path, so it is a path only known when it runs.
+A splat (`@p`) may bind the path, so it is a dynamic path.
 So `Set-Content x @p` is `overwrite`, even when the line sets `$p` to a table it shows.
 
 ### Writes with no path
@@ -679,7 +679,7 @@ cmd's `copy` and `xcopy`, given one operand, copy into the folder the line is in
 ### Links made with New-Item
 
 `New-Item -ItemType SymbolicLink`, `Junction` or `HardLink` makes a link.
-So does `-Type`, and a type only known when it runs.
+So does `-Type`, and a dynamic type.
 It links to its `-Value`, or to `-Target`, its other name.
 That is read as `mklink`'s target is.
 So `New-Item -ItemType Junction -Path j -Target C:\Windows` links to a system folder.
@@ -691,7 +691,7 @@ With no `-Value`, a link's target is what the stage before hands on (`Get-Item C
 `-Name` is one name.
 A list given to it is joined into one, as PowerShell makes a list into text, so `-Name a,b` is `a b`.
 Every path with that name is the item.
-When that is more text than a line holds, the item is a path only known when it runs.
+When that is more text than a line holds, the item is a dynamic path.
 
 ### A stage that only narrows hands on what the stage before lists
 
@@ -723,7 +723,7 @@ Each pattern is read in the folder as a hidden listing's filter is.
 So one that can match `.git` still takes it.
 With `-Recurse`, so does one that can match a name `.git` holds.
 Examples are `Remove-Item * -Include .git -Recurse -Force` and `-Include config -Recurse -Force`.
-A pattern only known when it runs is a path only known then.
+A dynamic pattern is a dynamic path.
 
 These are judged as written:
 
@@ -767,7 +767,7 @@ So after one, the drive is a guess.
 These leave the folder unknown:
 
 - a `cd` without `/d` to a path on a third drive;
-- any `cd` while the drive is not known: after `popd`, a path or a program only known when it runs, or `/d` written other than first.
+- any `cd` while the drive is not known: after `popd`, a path or a dynamic program, or `/d` written other than first.
 
 **Drive-relative paths.**
 Every drive-relative path is unknown, on the drive the line is on or on another.
@@ -777,7 +777,7 @@ Read from the line's own folder, one that lands on a key or another protected pl
 **A `cd` of several words.**
 A `cd`, `chdir` or `pushd` with more than one word (`cd My Folder`) goes to the words joined as written.
 The spaces between them are kept, and none after the last.
-The folder is unknown when any word is only known when it runs, or a later word is `/d`.
+The folder is unknown when any word is dynamic, or a later word is `/d`.
 
 ### Listings
 
@@ -826,7 +826,7 @@ A PowerShell provider-qualified path (`FileSystem::C:\x`) is its provider's own 
 A relative one is from the folder the line is in, as a plain one is.
 Examples of relative ones are `FileSystem::x` and `Microsoft.PowerShell.Core\FileSystem::x`.
 So `cd C:\Windows; Remove-Item -Recurse FileSystem::System32` deletes `C:\Windows\System32`.
-After a `cd` to another provider, or to a place only known when it runs, it is only known when it runs.
+After a `cd` to another provider, or to a dynamic place, it is dynamic.
 
 ## Special names and cmd switches
 
@@ -847,7 +847,7 @@ So are these:
 - PowerShell's `$null` value (see "Where a line is").
 
 In PowerShell, a bare `NUL` or `CON` is one only on the file system.
-In a POSIX shell, `$null` is the variable `null`, only known when it runs.
+In a POSIX shell, `$null` is the variable `null`, which is dynamic.
 In cmd, and quoted in PowerShell, it is a file name.
 In a longer PowerShell word, `$null` is the empty string.
 So `$null\Windows` is `\Windows`, a folder at the top of the disk.
@@ -858,7 +858,7 @@ On POSIX, `/dev/fd/<digits>` is a descriptor.
 But a path that goes on past `/dev/fd` with anything else is no device.
 On Linux, `/dev/fd` is a link to `/proc/self/fd`.
 So `echo x > /dev/fd/../cwd/../stdout` writes the file `stdout` above the working folder.
-It is judged where its spelling lands, and as a place only known when it runs.
+It is judged where its spelling lands, and as a dynamic place.
 So it is `overwrite` (see [Core](../core.md#what-core-judges)).
 `echo x > /dev/fd/1` and `> /dev/null` stay safe.
 
@@ -953,8 +953,8 @@ They go in the folder `-P` (`--directory-prefix`) names.
 
 - An address with no scheme is one when it has a dot, a slash or a colon.
 - An address with no path is saved as `index.html`.
-- A folder only known when it runs makes a file only known when it runs.
-- Addresses only known when it runs, or read from a file (`-i`), are names only known when it runs. So the folder `-P` names is written to.
+- A dynamic folder makes a dynamic file.
+- Dynamic addresses, and addresses read from a file (`-i`), are dynamic names. So the folder `-P` names is written to.
 
 wget2 is read as wget.
 
@@ -1010,7 +1010,7 @@ That is as `getopt_long` reads it.
 When a start fits more than one, it is the first of them, the riskier reading.
 
 It runs the program each `--on-*` option names.
-That is a command run with arguments only known when it runs.
+That is a command run with dynamic arguments.
 
 Some options are ones the guard does not read:
 
@@ -1105,7 +1105,7 @@ So the commands either finds are found.
 The option may be `--output`, in a bundle, joined to its letter, or any start of the long name that no other long option of `sort` starts with.
 The option `--files0-from=FILE` reads the file, as a key or any other file is read.
 
-A file only known when it runs, joined to the option (`--output=$X`, `-o$X`), is a write to a file only known when it runs.
+A dynamic file, joined to the option (`--output=$X`, `-o$X`), is a write to a dynamic file.
 That is the same as the value in the next word.
 It is the same for the other options of these programs that name a file written:
 
@@ -1163,7 +1163,7 @@ They write none when the pod's path is the destination.
 
 #### `install`, `sponge`
 
-- **`install --strip-program=PROG`** runs the program on each file it copies. It is a command run with an argument only known when it runs. The program is one word, whatever it holds.
+- **`install --strip-program=PROG`** runs the program on each file it copies. It is a command run with a dynamic argument. The program is one word, whatever it holds.
 - **`sponge FILE`** (`-a` too) writes what it read to each operand.
 
 #### `awk -i inplace`
@@ -1178,7 +1178,7 @@ It is gawk's `inplace` library, loaded in any of these ways:
 - `@include "inplace"` in the program.
 
 Any other library is code the guard does not read, `unknown` as `-f script` is.
-One only known when it runs (`-i "$L"`) is both, and the edit is said as one that may happen.
+A dynamic one (`-i "$L"`) is both, and the edit is said as one that may happen.
 
 A shared library gawk loads runs native code the line does not show.
 It is loaded with `-l`, `--load`, or `@load` in the program (`awk -l ./ext.so 1 a`, `awk '@load "ext"; 1' a`).
@@ -1244,7 +1244,7 @@ The ex commands of `-c`, `--cmd` and `+cmd` are read.
 
 A write writes the file it names.
 The writes are `w`, `wq`, `x`, `update` and `saveas`, and their forms that take all buffers, after a range, with `!` or `>>`.
-The file is only known when it runs when vim expands it.
+The file is dynamic when vim expands it.
 That is `#`, `$X`, a wildcard, a backtick, or `%`.
 But `%` is known where it stands for the one file edited (`w %.bak`).
 
@@ -1264,12 +1264,12 @@ So `%s/a|b/c/` runs `b/c/`.
 These are code the guard does not read, `unknown`, "runs editor commands the guard does not read":
 
 - any other command (`!`, `w !sh`, `r`, `call`, `source`, `normal`, `edit`, another `set`);
-- a command only known when it runs;
+- a dynamic command;
 - a script `-S` or `-s` reads;
 - nvim's Lua script `-l` (`-ll`), every word after it the script's;
 - a vimrc `-u` names, not `NONE`, `NORC` or `DEFAULTS`;
 - `--remote-send` and `--remote-expr`;
-- an argument only known when it runs that may be an option.
+- a dynamic argument that may be an option.
 
 #### Examples
 
@@ -1340,7 +1340,7 @@ The other starts of names are read as before.
 
 The same holds under `xargs` and `find -exec`, which read the program they run as a line of its own.
 
-A word only known when it runs that holds such an option and its value is read as the option.
+A dynamic word that holds such an option and its value is read as the option.
 A name it writes with an escape (`curl --upload-\f=$X/.ssh/id_rsa`) is written anew as the whole name.
 The value is kept as the word spells it.
 So the key below the folder is still read, and the finding names the value as written (`gnu_long_options::whole`).
@@ -1359,13 +1359,13 @@ Other programs differ:
 ### `--write-out` and `--expand-`
 
 A `--write-out` format may name any file for its output.
-That holds for a format only known when it runs that holds an expansion.
+That holds for a dynamic format that holds an expansion.
 The expansion may be a variable, a command, or one of curl's own variables.
 It may be a substitution or a slice of a variable as cmd reads it.
 In PowerShell it may be an expression or a splat.
 
 So may a value of one of curl's `--expand-` options that holds one of curl's own variables.
-Each is a write to a file only known when it runs.
+Each is a write to a dynamic file.
 A format read from a file holds what the guard does not read, as `-K` does.
 
 ### Examples
@@ -1485,14 +1485,14 @@ With none sure, it may be unset, so the config is read too.
 
 A folder in a workspace is the workspace's own, as a script there is.
 A relative one is from where the line is, or where `git -C` moves it to.
-A folder outside, or one only known when it runs, is `unknown`:
+A folder outside, or a dynamic one, is `unknown`:
 
 - for a clone, "runs a command through a template's hooks";
 - for an init, "installs a template's hooks", since an init's hooks are installed at once and run later.
 
 An empty value is no template.
 `--template=` is none, whatever the variable and the config say.
-A `GIT_TEMPLATE_DIR+=x` is only known when it runs, as a value appended to the one path a variable names is.
+A `GIT_TEMPLATE_DIR+=x` is dynamic, as a value appended to the one path a variable names is.
 Another command that clones (`git submodule add`) is not read for it.
 
 ## Protected paths
@@ -1525,7 +1525,7 @@ Protecting a folder never takes a finding away from what is in it.
 This holds for every way the line reaches the key:
 
 - a pattern that climbs to it (`cat .*/.*/.ssh/id_rsa`, `curl -d @.*/.*/.ssh/id_rsa …`);
-- a name below a folder only known when it runs (`cd ~- && curl -T .ssh/id_rsa …`, `dd of=$X/.ssh/authorized_keys`);
+- a name below a dynamic folder (`cd ~- && curl -T .ssh/id_rsa …`, `dd of=$X/.ssh/authorized_keys`);
 - a Windows spelling with a `:` that is no stream's (`Get-Content FileSystem::C:\Users\me\.ssh\id_rsa`, `type C:..\..\.ssh\id_rsa`).
 
 The cases in `tests/cases/protected.cases` pin these.
@@ -1670,8 +1670,8 @@ git applies some commands at the top of the work tree, whatever folder it runs i
 - `read-tree -u` and `checkout-index`.
 
 The top is read as the workspace folder that holds the folder git runs in.
-Outside every workspace folder, it is a folder only known when it runs.
-A folder only known when it runs may hold any protected path (`git checkout HEAD -- "$X"`, `--work-tree`).
+Outside every workspace folder, it is a dynamic folder.
+A dynamic folder may hold any protected path (`git checkout HEAD -- "$X"`, `--work-tree`).
 
 #### `git apply` and `patch`
 
@@ -1716,7 +1716,7 @@ So does `git reset --keep` given a commit.
 - the subcommands that only show: `log`, `view`, `visualize`, `terms`, `help`;
 - a `start` that checks nothing out: with `--no-checkout`, or given no revision.
 
-A word only known when it runs may be none, one or several words.
+A dynamic word may be none, one or several words.
 So a checkout with one is read as a move, and so is a bisect.
 Only an option as written stops one.
 `-h` and `--help` stop every one (`git pull --help`), since git then only shows how to use it.

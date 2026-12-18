@@ -38,15 +38,15 @@ mod values;
 mod words;
 
 pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
-    let joined = join_continuations(text, split.placing.is_some());
-    let edits = if split.placing.is_some() {
+    let joined = join_continuations(text, split.is_locating());
+    let edits = if split.is_locating() {
         joined.edits(text)
     } else {
         Vec::new()
     };
-    split.placing.begin_text(text, &[(&joined.text, edits)]);
+    split.begin_located_text(text, &[(&joined.text, edits)]);
     read(split, &joined, depth);
-    split.placing.end_text();
+    split.end_located_text();
 }
 
 /// Read `joined`, a line with its backslash-newlines joined, into `split`.
@@ -67,14 +67,14 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
     // it gives them.
     let assigned = assigned_names(tree.root_node(), text, |node| walker.note_value(node));
     walker.noted();
-    walker.split.variables.note_declares_unread(assigned.unread);
+    walker.split.note_declares_unread(assigned.unread);
     for name in assigned.names {
-        walker.split.variables.reassign(&name);
+        walker.split.reassign(&name);
     }
     for name in assigned.looped {
-        walker.split.variables.loop_variable(&name);
+        walker.split.note_loop_variable(&name);
     }
-    if walker.split.effect_only.is_on() {
+    if walker.split.is_read_for_effect() {
         environment(walker.split, tree.root_node(), text);
     }
     // A comment right after an escaped blank is the grammar's: to the shell
@@ -96,10 +96,7 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
         );
     }
     walker.fork_bombs(tree.root_node());
-    walker
-        .split
-        .definitions
-        .note_last_read(walker.last_command.clone());
+    walker.split.note_last_read(walker.last_command.clone());
 }
 
 /// The tree of `text`, a line with its backslash-newlines joined, read
@@ -123,7 +120,7 @@ fn parse_joined(
     let language = tree_sitter_bash::LANGUAGE.into();
     let tree = unit::parse(split, text, &language, unit::Recovery::Counted)?;
     split.note_grammar(depth, &tree);
-    split.placing.text_read(!tree.root_node().has_error());
+    split.located_text_read(!tree.root_node().has_error());
     // The grammar may read quotes that never close, and then says so. If it
     // does not, the scan above has misread the text. Then what follows its
     // stopping place was not joined.
@@ -379,13 +376,13 @@ impl Walker<'_> {
     /// Keep the word at `range`, read as `arg`, for the ranges of the
     /// line's findings (see [`crate::located`]).
     fn spot(&mut self, range: Range<usize>, arg: &Arg, span: WordSpan) -> Option<usize> {
-        if self.split.placing.is_some() {
+        if self.split.is_locating() {
             let end = range.end;
             let whole = span == WordSpan::Whole;
-            let at = self.split.placing.spot_in(self.source, range, arg, whole);
+            let at = self.split.keep_word_spot(self.source, range, arg, whole);
             // A `(D)` taken out after the word is the word's.
             if self.marks.contains(&end) {
-                self.split.placing.spot_past_cut(at, end);
+                self.split.stretch_spot_past_cut(at, end);
             }
             at
         } else {
@@ -428,9 +425,9 @@ impl Walker<'_> {
         {
             self.split.read_as_two(Some(node.kind()));
         }
-        let above = self.split.depth.enter_tree_level(level);
+        let above = self.split.enter_tree_level(level);
         self.node(node, stage, level);
-        self.split.depth.back_to_tree_level(above);
+        self.split.back_to_tree_level(above);
         self.leave(node, job);
     }
 
@@ -439,16 +436,16 @@ impl Walker<'_> {
     /// the walk recurses through, and whose frame is the deepest nesting's.
     #[inline(never)]
     fn enter(&mut self, node: Node<'_>, level: usize, job: Job) -> bool {
-        if self.split.depth.too_deep_at(level) {
+        if self.split.too_deep_at(level) {
             self.split.problem(Rule::Unreadable, TOO_DEEP, None);
             return false;
         }
         if self.reads_again(node) {
             return false;
         }
-        self.split.depth.enter_branches(job.branches());
+        self.split.enter_branches(job.branches());
         if STATEMENTS.contains(&node.kind()) {
-            self.split.locations.statement();
+            self.split.note_statement();
             if std::mem::take(&mut self.awaiting) {
                 self.repeat_body(node);
             }
@@ -482,18 +479,18 @@ impl Walker<'_> {
         }
         if first.kind() == node_kinds::COMPOUND_STATEMENT {
             let at = self.split.begin_repeat(RepeatBody::Group);
-            self.split.zsh_repeat.repeat_until(at, Some(first.id()));
+            self.split.repeat_until(at, Some(first.id()));
         } else if first.kind() == node_kinds::COMMAND
             && first
                 .child_by_field_name("name")
                 .is_some_and(|name| bare_word(name, self.source, "do"))
         {
             let at = self.split.begin_repeat(RepeatBody::Do);
-            self.split.zsh_repeat.repeat_until(at, None);
-            self.split.zsh_repeat.expect_do();
+            self.split.repeat_until(at, None);
+            self.split.expect_do();
         } else {
             let at = self.split.begin_repeat(RepeatBody::Short);
-            self.split.zsh_repeat.repeat_until(at, Some(node.id()));
+            self.split.repeat_until(at, Some(node.id()));
         }
     }
 
@@ -510,9 +507,9 @@ impl Walker<'_> {
         self.split.left(node.id(), self.chain);
         // `! cd s && rm -rf ../x` runs `rm` when the `cd` failed.
         if node.kind() == node_kinds::NEGATED_COMMAND {
-            self.split.locations.statement();
+            self.split.note_statement();
         }
-        self.split.depth.leave_branches(job.branches());
+        self.split.leave_branches(job.branches());
     }
 
     fn node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
@@ -527,7 +524,7 @@ impl Walker<'_> {
             // `GLOBIGNORE=x` on a line of its own, or after `export`: the
             // shell has it from here on.
             node_kinds::VARIABLE_ASSIGNMENT => {
-                self.split.program_env.note_assignment();
+                self.split.note_assignment();
                 self.assignment(node);
                 self.assigned(node, level);
             }
@@ -558,7 +555,7 @@ impl Walker<'_> {
             | node_kinds::C_STYLE_FOR_STATEMENT
             | node_kinds::FUNCTION_DEFINITION => self.compound_node(node, stage, level),
             node_kinds::PIPELINE => {
-                let pipeline = self.split.output.pipeline(stage);
+                let pipeline = self.split.new_pipeline(stage);
                 self.pipeline_in(node, pipeline, 0, level);
             }
             node_kinds::FILE_REDIRECT => {
@@ -598,14 +595,14 @@ impl Walker<'_> {
         // A statement's redirects are read in it: a write is placed at the
         // statement, and the commands it redirects hold it (see
         // `Split::hold_redirect`).
-        self.split.placing.enter_command(node.byte_range());
+        self.split.enter_located_command(node.byte_range());
         // When a redirect may fail the shell does not run the body, so what
         // it gives a variable is not surely what the variable holds.
         let fails = self.redirects_may_fail(node);
         self.with_failing(usize::from(fails), |walker| {
             walker.redirected(node, stage, level);
         });
-        self.split.placing.leave_command();
+        self.split.leave_located_command();
         self.redirected = outer;
         self.lost = outer_lost;
     }
@@ -618,7 +615,7 @@ impl Walker<'_> {
             .child_by_field_name("name")
             .filter(|_| node.kind() == node_kinds::FUNCTION_DEFINITION)?;
         let name = unit::text(&name, self.source);
-        self.split.definitions.define_function(name);
+        self.split.define_function(name);
         let opens = node
             .child_by_field_name("redirect")
             .is_some_and(|redirect| self.opens_by_folder(redirect));
@@ -687,7 +684,7 @@ impl Walker<'_> {
         first: usize,
         level: usize,
     ) -> usize {
-        if self.split.depth.too_deep_at(level) {
+        if self.split.too_deep_at(level) {
             self.split.problem(Rule::Unreadable, TOO_DEEP, None);
             return first;
         }
@@ -704,14 +701,14 @@ impl Walker<'_> {
                 // `a && b 2>&1 | c`: only `b` is in the pipeline.
                 if next == 0 {
                     if let Some(list) = redirected_list(child) {
-                        let outer = self.split.output.pipeline_parent(pipeline);
+                        let outer = self.split.pipeline_parent(pipeline);
                         self.unstaged = Some((list.id(), outer));
                     }
                 }
                 // A stage runs in a subshell of its own.
-                self.split.depth.enter_subshells(1);
+                self.split.enter_subshells(1);
                 self.walk(child, Some(stage), level + 1);
-                self.split.depth.leave_subshells(1);
+                self.split.leave_subshells(1);
                 self.unstaged = None;
                 next += 1;
             }
@@ -757,7 +754,7 @@ impl Walker<'_> {
     /// the variables they name. So `for k in $(cat f)` sets it as
     /// `k=$(cat f)` does.
     fn loop_children(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        let first = self.split.output.next_unit();
+        let first = self.split.next_unit();
         let mut cursor = node.walk();
         let values: Vec<Node<'_>> = node.children_by_field_name("value", &mut cursor).collect();
         let last = values.last().map(Node::id);
@@ -768,7 +765,7 @@ impl Walker<'_> {
                 self.walk_in(*child, stage, level + 1, Job::at(&all, at));
             }
             if Some(child.id()) == last {
-                end = self.split.output.next_unit();
+                end = self.split.next_unit();
             }
         }
         if let Some(variable) = node.child_by_field_name("variable") {
@@ -777,7 +774,7 @@ impl Walker<'_> {
                 .map(|value| unit::text(value, self.source))
                 .collect();
             let name = unit::text(&variable, self.source);
-            self.split.output.assign(name, first..end, &text.join(" "));
+            self.split.assign_from(name, first..end, &text.join(" "));
         }
     }
 

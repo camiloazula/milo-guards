@@ -203,14 +203,17 @@ pub fn parse(file: &str, source: &str) -> Result<Vec<Case>, Vec<String>> {
     format::parse(file, source).and_then(|records| cases(&records))
 }
 
-/// The key a repeated case shares with the first: what it reads, the code
-/// and the answer.
+/// The key a repeated case shares with the first.
+///
+/// It is what the case reads, the code and the answer.
 pub fn key(case: &Case) -> (What, String, BTreeMap<&'static str, String>) {
     (case.what, case.code.clone(), case.expect.clone())
 }
 
-/// One line for a case: where it is, what it reads, the answer and the code
-/// as Rust writes a string, tab separated.
+/// One line for a case, its fields tab separated.
+///
+/// The fields are where it is, what it reads, the answer, and the code as Rust
+/// writes a string.
 pub fn dumped(case: &Case) -> String {
     format!(
         "{}\t{}\t{}\t{:?}",
@@ -237,8 +240,10 @@ pub fn wrong(case: &Case) -> Vec<String> {
         .collect()
 }
 
-/// The cases of `records`, or every refusal: an unknown word or field, a
-/// malformed answer, a repeated case.
+/// The cases of `records`, or every refusal.
+///
+/// A refusal is an unknown word or field, a malformed answer, or a repeated
+/// case.
 fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
     let mut cases = Vec::new();
     let mut refused = Vec::new();

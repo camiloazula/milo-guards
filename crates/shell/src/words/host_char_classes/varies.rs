@@ -108,7 +108,7 @@ pub(crate) fn posix_varies(text: &str) -> Varies {
     if text.is_ascii() && !holds_control_blank(text) {
         return Varies::No;
     }
-    Scan::new(text).run()
+    VariesScan::new(text).run()
 }
 
 /// Why a character read where commands are does not end the usual way.
@@ -129,7 +129,7 @@ struct PassPosition {
 }
 
 /// The state of the one pass [`posix_varies`] makes, one method per state.
-struct Scan {
+struct VariesScan {
     chars: Vec<char>,
     stack: Vec<Frame>,
     /// Where the pass stands.
@@ -142,7 +142,7 @@ struct Scan {
     body: Option<(Document, usize)>,
 }
 
-impl Scan {
+impl VariesScan {
     fn new(text: &str) -> Self {
         Self {
             chars: text.chars().collect(),

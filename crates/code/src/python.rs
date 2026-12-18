@@ -1,5 +1,7 @@
-//! Inline Python: the calls that delete, write, move and run, with the
-//! paths they name, found with tree-sitter-python.
+//! Inline Python, read with tree-sitter-python.
+//!
+//! The reader finds the calls that delete, write, move and run, with the paths
+//! they name.
 
 use std::collections::{HashMap, HashSet};
 
@@ -67,8 +69,9 @@ pub(super) fn parses(code: &str, budget: &Budget) -> bool {
     matches!(parse(budget, &translate_newlines(code)), Parsed::Tree(_))
 }
 
-/// Whether `code` may hand a program it starts something to read on its
-/// input: a keyword argument `input` or `stdin` (`subprocess.run([…],
+/// Whether `code` may hand a program it starts something to read on its input.
+///
+/// That is a keyword argument `input` or `stdin` (`subprocess.run([…],
 /// input=…)`), or a `communicate` or `stdin` member (`p.communicate(…)`,
 /// `p.stdin.write(…)`). Code that does not parse may.
 pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
@@ -220,8 +223,9 @@ pub(crate) fn translate_newlines(code: &str) -> String {
 
 struct Reader<'s> {
     src: &'s str,
-    /// The work the parses of the call that reads this code may do, shared
-    /// with the readers of the code inside it.
+    /// The work the parses of this code's reading call may do.
+    ///
+    /// The readers of the code inside it share it.
     budget: &'s Budget,
     /// The grammar's id of the field `right`, the value of an assignment.
     right: u16,
@@ -233,13 +237,16 @@ struct Reader<'s> {
     /// can be used under a name the reader does not follow.
     modules: HashSet<String>,
     reading: Reading,
-    /// The paths of the words a bound made ones only known when the code
-    /// runs, kept as paths handed to a call it does not know.
+    /// The paths of the words a bound made dynamic.
+    ///
+    /// They are kept as paths handed to a call the reader does not know.
     collapsed: Collapsed,
     /// How many pieces of literal code (`exec("…")`) this code is inside.
     nesting: usize,
-    /// Whether literal code given to `exec` or `eval` in this code, or in
-    /// code inside it, binds or uses a name the reader follows.
+    /// Whether literal `exec` or `eval` code binds or uses a name the reader
+    /// follows.
+    ///
+    /// That covers code given to them in this code, or in code inside it.
     shared: bool,
     /// The strings each name is set to in the code, as the reader knows
     /// them.
@@ -256,11 +263,15 @@ struct Reader<'s> {
     /// an `as`. A call on one is a method of a value, not a function of a
     /// module.
     bound: HashSet<String>,
-    /// The names the code defines as something to call: a function, a class,
-    /// or a name set to a `lambda`. Their own calls are read where written.
+    /// The names the code defines as something to call.
+    ///
+    /// That is a function, a class, or a name set to a `lambda`. Their own
+    /// calls are read where written.
     callables: HashSet<String>,
-    /// The names of the functions the code defines, which a method call on a
-    /// value of its own may be (`obj.run()` with a `def run`).
+    /// The names of the functions the code defines.
+    ///
+    /// A method call on a value of its own may be one (`obj.run()` with a `def
+    /// run`).
     methods: HashSet<String>,
 }
 

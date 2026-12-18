@@ -23,18 +23,20 @@ impl Reader<'_> {
         }
     }
 
-    /// `node`, the argument or the object a file method is called on, as the
-    /// paths to read (see [`Self::read_target`]).
+    /// `node`, the argument or object of a file method, as the paths to read.
+    ///
+    /// See [`Self::read_target`].
     pub(super) fn read_arg(&mut self, node: Node<'_>) -> Vec<Arg> {
         self.read_nodes(&[node])
     }
 
-    /// The paths the join of `nodes` (one, or a root and what is under it) may
-    /// name, as a read takes them. They are each string a name is set to. When
-    /// the rest is only known when the code runs, they are the start a path is
-    /// known to have, as the folder it is under. When the path was worked out
-    /// from a name the reader dropped, they also hold a path the reader does
-    /// not follow.
+    /// The paths the join of `nodes` may name, as a read takes them.
+    ///
+    /// The nodes are one, or a root and what is under it. The paths are each
+    /// string a name is set to. When the rest is dynamic, they are the start a
+    /// path is known to have, as the folder it is under. When the path was
+    /// worked out from a name the reader dropped, they also hold a path the
+    /// reader does not follow.
     pub(super) fn read_nodes(&mut self, nodes: &[Node<'_>]) -> Vec<Arg> {
         let Some(first) = nodes.first().copied() else {
             return Vec::new();
@@ -76,8 +78,7 @@ impl Reader<'_> {
         args
     }
 
-    /// The join of `nodes` as far as the code gives it, once for each choice
-    /// of strings.
+    /// The join of `nodes` as far as the code gives it, per choice of strings.
     ///
     /// A name in it may hold more than one string (`for n in ['a', 'b']`).
     /// There is one result for each choice of one string for each such name.
@@ -104,8 +105,9 @@ impl Reader<'_> {
         found
     }
 
-    /// The files a call reads, given as one path or a list of them
-    /// (`ConfigParser.read`, `fileinput.input`).
+    /// The files a call reads, given as one path or a list of them.
+    ///
+    /// Examples are `ConfigParser.read` and `fileinput.input`.
     pub(super) fn read_files(&mut self, node: Node<'_>) -> Vec<Arg> {
         if !matches!(node.kind(), node_kinds::LIST | node_kinds::TUPLE) {
             return self.read_arg(node);
@@ -121,9 +123,11 @@ impl Reader<'_> {
             .collect()
     }
 
-    /// The dotted name `node` stands for, once the names `import` bound are put
-    /// back: `shutil.rmtree`, `os.path.join`. `None` for what is not a name.
-    /// The name a chain of assignments (`a = b = c`) ends in, from its first
+    /// The dotted name the chain of assignments at `node` ends in.
+    ///
+    /// The name is the one `node` stands for, once the names `import` bound are
+    /// put back: `shutil.rmtree`, `os.path.join`. It is `None` for what is not
+    /// a name. The chain of assignments (`a = b = c`) is read from its first
     /// assignment, `level` deep. Each assignment in it is a level, as when each
     /// is asked for in turn. Each is given the name the chain ends in. The
     /// chain is followed in one loop. So a chain of thousands (`x = a = a = …`)
@@ -283,14 +287,16 @@ impl Reader<'_> {
         }
     }
 
-    /// The text of a string, a path, or a join of them, when the code gives
-    /// it; `None` when it is only known when it runs.
+    /// The text of a string, a path or a join, when the code gives it.
+    ///
+    /// It is `None` when it is dynamic.
     pub(super) fn value(&mut self, node: Node<'_>, level: usize) -> Option<String> {
         self.parts(node, level).value()
     }
 
-    /// The text of a string, a path, or a join of them, as far as the code
-    /// gives it.
+    /// The text of a string, a path or a join, as far as known.
+    ///
+    /// It is known as far as the code gives it.
     ///
     /// That is all of it, or the start it is known to have (see [`Parts`]).
     /// Where names are put back as their strings, one longer than
@@ -360,8 +366,9 @@ impl Reader<'_> {
         }
     }
 
-    /// A `+`, a path's `/` or a `%` format of two values; any other operator is
-    /// unknown.
+    /// A `+`, a path's `/` or a `%` format of two values.
+    ///
+    /// Any other operator is unknown.
     fn operator_parts(&mut self, node: Node<'_>, level: usize) -> Parts {
         let (Some(left), Some(right), Some(operator)) = (
             node.child_by_field_name("left"),
@@ -414,8 +421,9 @@ impl Reader<'_> {
         Parts::whole(text)
     }
 
-    /// `first`, then each of `nodes`, joined as `os.path.join` does: the
-    /// start known when one of them is only known when the code runs.
+    /// `first`, then each of `nodes`, joined as `os.path.join` does.
+    ///
+    /// The start is what is known when one of them is dynamic.
     pub(super) fn joined(&mut self, first: String, nodes: &[Node<'_>], level: usize) -> Parts {
         let mut text = first;
         for node in nodes {
@@ -461,7 +469,7 @@ impl Reader<'_> {
                 node_kinds::STRING_CONTENT => {
                     let content = self.text(part);
                     // An escape the reader does not decode makes the string
-                    // one only known when it runs, never a guess.
+                    // dynamic, never a guess.
                     let Some(content) = (if raw {
                         Some(content.to_string())
                     } else {
@@ -642,19 +650,21 @@ impl Reader<'_> {
         Parts::whole(text)
     }
 
-    /// An argument as the rules take a path: its text, or what it is made of
-    /// when only known when it runs.
+    /// An argument as the rules take a path.
+    ///
+    /// That is its text, or what it is made of when it is dynamic.
     pub(super) fn arg(&mut self, node: Node<'_>) -> Arg {
         let value = self.value(node, 0);
         path(value, self.text(node))
     }
 
-    /// The path argument at `at` or named `names`; unknown when `*args`
-    /// may hold it, and `None` when the call has none.
+    /// The path argument at `at` or named `names`.
+    ///
+    /// It is unknown when `*args` may hold it, and `None` when the call has
+    /// none.
     pub(super) fn target(&mut self, args: &Args<'_>, at: usize, names: &[&str]) -> Option<Arg> {
         match args.get(at, names) {
-            // A path counted from a directory handle is only known when it
-            // runs.
+            // A path counted from a directory handle is dynamic.
             Some(node) if args.dir_fd => Some(Arg::Unknown(crate::shorten(self.text(node)))),
             Some(node) => Some(self.arg(node)),
             None if args.splat => Some(Arg::Unknown("*args".to_string())),
@@ -663,8 +673,9 @@ impl Reader<'_> {
     }
 }
 
-/// `os.path.expandvars` over a text: `$HOME` becomes `~`, and a text with any
-/// other variable is not worked out.
+/// `os.path.expandvars` over a text.
+///
+/// `$HOME` becomes `~`, and a text with any other variable is not worked out.
 fn expand_vars(text: &str) -> Option<String> {
     if let Some(rest) = text
         .strip_prefix("$HOME")

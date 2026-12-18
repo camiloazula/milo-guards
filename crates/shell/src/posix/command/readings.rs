@@ -39,7 +39,7 @@ impl Walker<'_> {
             lookalikes,
             ..
         } = arguments;
-        let mut msys = MsysWords::new(self.split.platform.on_windows());
+        let mut msys = MsysWords::new(self.split.on_windows());
         msys.fix(&mut args);
         // The command read with the words the shell makes of its brace lists
         // in place of them, kept apart from the command as written.
@@ -50,11 +50,11 @@ impl Walker<'_> {
                 msys.fix(&mut spelled.args);
                 spelled
             });
-        self.split.platform.note_slashed(msys.slashed);
+        self.split.note_slashed(msys.slashed);
         let mut unit = Unit::new(Shell::Posix, program, args, stage);
         unit.arg_marks.set_lookalikes(looks);
         unit.form.plain_time = plain_time;
-        if self.split.placing.is_some() {
+        if self.split.is_locating() {
             // The arguments the grammar left out of the tree (a `-`) have
             // no word of their own.
             words.resize(unit.args.len(), None);
@@ -91,7 +91,7 @@ impl Walker<'_> {
         let mut other = unit.clone();
         other.args = spelled.args;
         other.arg_marks.set_lookalikes(spelled.looks);
-        if self.split.placing.is_some() {
+        if self.split.is_locating() {
             spelled.spots.resize(other.args.len(), None);
             other.words = crate::located::Worded::new(program_word, spelled.spots);
         }
@@ -164,11 +164,11 @@ impl Walker<'_> {
     /// It is read as a brace-list reading is: what it would change twice is
     /// left out.
     fn add_valued(&mut self, unit: Unit) {
-        let valued = self.split.readings.enter_valued();
+        let valued = self.split.enter_valued();
         self.with_reading(UnitReading::Spelled, |walker| {
             launch::add(walker.split, unit, walker.depth);
         });
-        self.split.readings.back_to_valued(valued);
+        self.split.back_to_valued(valued);
     }
 
     /// Add `unit`, the command read with the words its brace lists make, if
@@ -204,8 +204,7 @@ impl Walker<'_> {
         if unknown_value {
             return Some(unknown());
         }
-        let known =
-            |text: &String| !(text.starts_with('~') && self.split.variables.reassigned("HOME"));
+        let known = |text: &String| !(text.starts_with('~') && self.split.is_reassigned("HOME"));
         Some(match reading {
             ExtglobMeaning::Pattern(text) if known(&text) => vec![Arg::Known(text)],
             ExtglobMeaning::Either(hidden, rest) if known(&hidden) && known(&rest) => {

@@ -1,5 +1,6 @@
-//! Every kind of key, in the dress it comes in, is found whole: each byte of
-//! the secret is in a span.
+//! Every kind of key, in the dress it comes in, is found whole.
+//!
+//! Each byte of the secret is in a span.
 //!
 //! The tables hold:
 //! - the keys of each provider and format;

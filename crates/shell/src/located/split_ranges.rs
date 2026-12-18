@@ -1,24 +1,23 @@
-//! The methods of the split that place each unit, redirect and finding in
-//! the line.
+//! The steps of [`Ranges`] that need a unit or a count from the walk's
+//! `output`: they place launched code and each finding in the line.
+//!
+//! The walk calls them through the steps of the same names on `Split`, in
+//! `unit/split/steps/placing.rs`, which hand them what `output` holds.
 
 use std::ops::Range;
 use std::rc::Rc;
 
-use super::{Cut, Fit, From, Here, Launcher, Placing, Source, WordKind};
-use crate::unit::Split;
+use super::{Cut, Fit, From, Here, Launcher, Placing, Ranges, Source, WordKind};
+use crate::unit::Unit;
 
-impl Split {
-    /// Say that the script or code about to be read is what `source` says
-    /// of the arguments of the unit at `unit` of the split (see
-    /// [`Placing::launched`]), until `Ranges::launch_done`.
+impl Ranges {
+    /// Say that the code about to be read is what `source` says of `unit`'s arguments.
+    ///
+    /// It lasts until [`Ranges::launch_done`] (see [`Placing::launched`]).
     #[inline(never)]
-    pub(crate) fn launch(&mut self, unit: usize, source: Source) {
-        let (Some(placing), Some(unit), Some(cut)) = (
-            self.placing.as_deref_mut(),
-            self.output.unit(unit),
-            source.0,
-        ) else {
-            if let Some(placing) = self.placing.as_deref_mut() {
+    pub(crate) fn launch(&mut self, unit: Option<&Unit>, source: Source) {
+        let (Some(placing), Some(unit), Some(cut)) = (self.as_deref_mut(), unit, source.0) else {
+            if let Some(placing) = self.as_deref_mut() {
                 placing.launcher = None;
             }
             return;
@@ -48,13 +47,13 @@ impl Split {
         });
     }
 
-    /// Say that the script about to be read is the part of the argument at
-    /// `at` of the unit at `unit`, from `offset` on (see
+    /// Say that the script about to be read is part of an argument of `unit`.
+    ///
+    /// The part is the argument at `at`, from `offset` on (see
     /// [`Placing::launched`]).
     #[inline(never)]
-    pub(crate) fn launch_at(&mut self, unit: usize, at: usize, offset: usize) {
-        let (Some(placing), Some(unit)) = (self.placing.as_deref_mut(), self.output.unit(unit))
-        else {
+    pub(crate) fn launch_at(&mut self, unit: Option<&Unit>, at: usize, offset: usize) {
+        let (Some(placing), Some(unit)) = (self.as_deref_mut(), unit) else {
             return;
         };
         let spot = unit
@@ -69,13 +68,14 @@ impl Split {
         });
     }
 
-    /// Note where the finding about to be added to [`Self::findings`] was
-    /// found, and where its target is when the target is a part of the
-    /// text being read.
+    /// Note where the finding about to be added to the walk's findings was found.
+    ///
+    /// `len` is how many findings the walk holds now. It also notes where
+    /// the finding's target is, when the target is a part of the text being
+    /// read.
     #[inline(never)]
-    pub(crate) fn place_finding(&mut self, target: Option<&str>) {
-        let len = self.output.findings().len();
-        let Some(placing) = self.placing.as_deref_mut() else {
+    pub(crate) fn place_finding(&mut self, len: usize, target: Option<&str>) {
+        let Some(placing) = self.as_deref_mut() else {
             return;
         };
         let mut here = placing.here();
@@ -106,12 +106,13 @@ impl Split {
         placing.findings.push(Rc::new(here));
     }
 
-    /// Note where the finding about to be added to [`Self::unread`] was
-    /// found: at the word that holds the code.
+    /// Note where the next finding about code not read whole was found.
+    ///
+    /// It is at the word that holds the code. `len` is how many such
+    /// findings the walk holds now.
     #[inline(never)]
-    pub(crate) fn place_unread(&mut self) {
-        let len = self.output.unread().len();
-        if let Some(placing) = self.placing.as_deref_mut() {
+    pub(crate) fn place_unread(&mut self, len: usize) {
+        if let Some(placing) = self.as_deref_mut() {
             let here = Rc::new(code_here(placing));
             placing.unread.truncate(len);
             placing.unread.resize(len + 1, here);

@@ -39,7 +39,8 @@ pub(crate) use read::interpreters::{
     is_ts_node, java_loads, loads_ruby_libraries, long_option, option_loads, options, own_args,
     pattern_places, perl_edits, py_picks_three, rails_rc, rake_arguments, rake_options, ruby_tail,
     rubyopt_loads, runs_rake, runs_template, single_dash, spec_loads, testopts_loads, tool_loads,
-    valued_options, Dashed, FishCodes, Load, Options, ShellFamily, BUN_VALUES, DENO_VALUES,
+    valued_options, Dashed, FishCodes, InterpreterOptions, Load, ShellFamily, BUN_VALUES,
+    DENO_VALUES,
 };
 pub(crate) use read::named_commands::{
     cargo_config_file, command_variable, is_command_variable, loads_library, ssh_config_file,
@@ -134,18 +135,18 @@ pub(super) enum Launch {
 }
 
 pub(crate) fn add(split: &mut Split, unit: Unit, depth: usize) {
-    let outer = split.options.hidden_scope();
+    let outer = split.dotglob_scope();
     // What a wrapper in front of the program sets is the program's only,
     // and so is the folder it starts the program in.
-    let values = split.program_env.variables_mark();
-    let environment = split.program_env.own_environments();
-    let folders = split.locations.folders_mark();
+    let values = split.variables_mark();
+    let environment = split.own_environments();
+    let folders = split.wrapper_folders_mark();
     add_unit(split, unit, depth);
     split.leave_folders(folders);
-    split.program_env.leave_variables(&values);
+    split.leave_variables(&values);
     split.restore_carried();
-    split.program_env.back_to_own_environments(environment);
-    split.options.unscope_hidden(outer);
+    split.back_to_own_environments(environment);
+    split.unscope_dotglob(outer);
 }
 
 /// Whether the program a `Start-Process` unit starts may start node.
@@ -203,7 +204,7 @@ pub(crate) fn add_readings(split: &mut Split, units: Vec<Unit>, depth: usize) {
         add(split, first, depth);
         return;
     }
-    if !rest.iter().all(|_| split.work.fork(MAX_FORKS)) {
+    if !rest.iter().all(|_| split.count_fork(MAX_FORKS)) {
         first.depth = depth;
         split.problem(
             Rule::Unreadable,
@@ -213,12 +214,12 @@ pub(crate) fn add_readings(split: &mut Split, units: Vec<Unit>, depth: usize) {
         split.push(first);
         return;
     }
-    split.depth.enter_branches(1);
+    split.enter_branches(1);
     add(split, first, depth);
     for unit in rest {
         add(split, unit, depth);
     }
-    split.depth.leave_branches(1);
+    split.leave_branches(1);
 }
 
 /// Add `unit`, and each of `others` as another reading of it: the same
@@ -230,7 +231,7 @@ pub(crate) fn add_either(split: &mut Split, unit: Unit, others: Vec<Unit>, depth
     let program = unit.program.text().to_string();
     add(split, unit, depth);
     for other in others {
-        if !split.work.fork(MAX_FORKS) {
+        if !split.count_fork(MAX_FORKS) {
             split.problem(
                 Rule::Unreadable,
                 "reads in too many ways to judge each",

@@ -1,4 +1,6 @@
-//! The arguments and strings of a Ruby call, as the grammar and the language give them.
+//! The arguments and strings of a Ruby call.
+//!
+//! They are as the grammar and the language give them.
 
 use tree_sitter::Node;
 
@@ -67,10 +69,12 @@ pub(super) enum Escape {
     Dropped,
 }
 
-/// The character an escape of a double-quoted string stands for, where it is
-/// one character the reader knows. It is none for a backslash before a line's
-/// end, which Ruby drops with it. It is `None` for a code (`\x41`, `\u{…}`,
-/// `\101`, `\C-a`), which the reader does not work out.
+/// The character a double-quoted string's escape stands for, if the reader
+/// knows it.
+///
+/// It is none for a backslash before a line's end, which Ruby drops with it. It
+/// is `None` for a code (`\x41`, `\u{…}`, `\101`, `\C-a`), which the reader
+/// does not work out.
 pub(super) fn unescape(escape: &str) -> Option<Escape> {
     let mut chars = escape.chars();
     if chars.next() != Some('\\') {

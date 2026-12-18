@@ -79,9 +79,9 @@ pub(crate) struct Placing {
     /// The parts being read, the innermost last.
     heres: Vec<Here>,
     pub(crate) spots: Vec<Spot>,
-    /// In step with [`Output::findings`]: where each was found.
+    /// In step with [`Split::findings`]: where each was found.
     pub(crate) findings: Vec<Rc<Here>>,
-    /// In step with [`Output::unread`].
+    /// In step with [`Split::unread_findings`].
     pub(crate) unread: Vec<Rc<Here>>,
     launcher: Option<Launcher>,
     /// Each run of units that holds a redirect, and the part of the line

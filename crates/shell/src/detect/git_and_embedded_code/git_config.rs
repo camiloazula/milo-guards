@@ -325,7 +325,7 @@ const MOST_PAIRS: usize = 64;
 /// The values the line may have given one of the variables git takes config
 /// from, the newest first, back to the newest the line surely gives.
 #[derive(Default)]
-pub(super) struct Held<'a> {
+pub(super) struct HeldConfig<'a> {
     pub(super) values: Vec<&'a Arg>,
     /// Whether one of them is sure, so no older value is read.
     sure: bool,
@@ -372,8 +372,8 @@ pub(super) fn environment_config(unit: &Unit) -> Environment {
 
 /// The values the line may have given each variable git takes config
 /// from, by its name.
-fn held_config_values(unit: &Unit) -> BTreeMap<&str, Held<'_>> {
-    let mut held: BTreeMap<&str, Held<'_>> = BTreeMap::new();
+fn held_config_values(unit: &Unit) -> BTreeMap<&str, HeldConfig<'_>> {
+    let mut held: BTreeMap<&str, HeldConfig<'_>> = BTreeMap::new();
     for (name, value, sure) in unit.argument_variables.git_config_newest_sure_first() {
         let held = held.entry(name.as_str()).or_default();
         if held.sure || held.past {
@@ -402,7 +402,10 @@ fn note_unread(found: &mut Environment, arg: &Arg) {
 /// The indices of the `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` pairs
 /// to read: those below `GIT_CONFIG_COUNT`, or every pair the line sets when
 /// it sets no count.
-fn config_pair_indices(held: &BTreeMap<&str, Held<'_>>, found: &mut Environment) -> Vec<usize> {
+fn config_pair_indices(
+    held: &BTreeMap<&str, HeldConfig<'_>>,
+    found: &mut Environment,
+) -> Vec<usize> {
     let values = |name: &str| held.get(name).map(|held| held.values.as_slice());
     let mut indices: Vec<usize> = Vec::new();
     if let Some(counts) = values(GIT_CONFIG_COUNT) {
@@ -439,7 +442,11 @@ fn config_pair_indices(held: &BTreeMap<&str, Held<'_>>, found: &mut Environment)
 ///
 /// Each key may go with each value; none the line gives is the key or value
 /// the environment holds.
-fn add_config_pairs(held: &BTreeMap<&str, Held<'_>>, indices: Vec<usize>, found: &mut Environment) {
+fn add_config_pairs(
+    held: &BTreeMap<&str, HeldConfig<'_>>,
+    indices: Vec<usize>,
+    found: &mut Environment,
+) {
     let values = |name: &str| held.get(name).map(|held| held.values.as_slice());
     let alternatives = |name: &str| -> Vec<Option<&Arg>> {
         values(name).map_or_else(

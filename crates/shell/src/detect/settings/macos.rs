@@ -109,7 +109,7 @@ impl Checker<'_> {
     fn own_domain_file(&self, unit: &Unit, domain: &Arg) -> bool {
         domain.known().is_some_and(|text| text.contains('/'))
             && self
-                .place(unit.shell, unit.scope(), domain, Access::Item)
+                .landing_of(unit.shell, unit.scope(), domain, Access::Item)
                 .harmless()
     }
 
@@ -120,7 +120,7 @@ impl Checker<'_> {
         match domain.known() {
             None => true,
             Some(text) if text.contains('/') => matches!(
-                self.place(unit.shell, unit.scope(), domain, Access::Item),
+                self.landing_of(unit.shell, unit.scope(), domain, Access::Item),
                 Place::Top(_) | Place::Unknown
             ),
             Some(_) => false,

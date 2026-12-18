@@ -15,7 +15,7 @@ use super::launchers;
 use super::named_commands;
 use super::nix;
 use super::option_readers::{
-    after_getopt, after_options, after_options_by, each_script, join, runs, Word, MULTI_CALL,
+    after_getopt, after_options, after_options_by, each_script, join, runs, WrapperWord, MULTI_CALL,
 };
 use super::packages;
 use super::parallel;
@@ -123,7 +123,7 @@ pub(in crate::launch) fn inner(unit: Unit, key: String, start: usize, hands: &Ha
 /// What a program is called with: its word, the unit, and what the line says
 /// about its input.
 #[derive(Clone, Copy)]
-struct Call<'a> {
+struct ProgramCall<'a> {
     key: &'a str,
     unit: &'a Unit,
     args: &'a [Arg],
@@ -133,7 +133,7 @@ struct Call<'a> {
     fish: bool,
 }
 
-impl<'a> Call<'a> {
+impl<'a> ProgramCall<'a> {
     /// Whether the line is not cmd's. The Unix tools run from a POSIX shell
     /// or from PowerShell (which runs them on Linux and macOS), never from
     /// cmd.
@@ -164,7 +164,7 @@ pub(in crate::launch) struct Launched {
 
 /// What the program `key` of `unit` runs, if it runs another.
 pub(in crate::launch) fn launch(key: &str, unit: &Unit, launched: Launched) -> Launch {
-    let call = Call {
+    let call = ProgramCall {
         key,
         unit,
         args: &unit.args,
@@ -180,7 +180,7 @@ pub(in crate::launch) fn launch(key: &str, unit: &Unit, launched: Launched) -> L
 /// The families of programs that [`launch`] asks in turn. The first that knows
 /// the program answers, so a program two of them could read is read by the
 /// earlier one.
-const FAMILIES: &[fn(&Call<'_>) -> Option<Launch>] = &[
+const FAMILIES: &[fn(&ProgramCall<'_>) -> Option<Launch>] = &[
     rails_or_rake,
     options_only_wrappers,
     privilege,
@@ -207,7 +207,7 @@ const FAMILIES: &[fn(&Call<'_>) -> Option<Launch>] = &[
 
 /// `rails`, `rake`, `spring rails`, `ruby bin/rails`: what they run, and the
 /// template `LOCATION` of the environment names.
-fn rails_or_rake(call: &Call<'_>) -> Option<Launch> {
+fn rails_or_rake(call: &ProgramCall<'_>) -> Option<Launch> {
     let (rails, rest) = match interpreters::rails_or_rake(call.key, call.args)? {
         Err(word) => return Some(Launch::Unread(word.clone())),
         Ok(found) => found,
@@ -250,13 +250,13 @@ fn template_of_environment(unit: &Unit, rest: &[Arg]) -> Option<Launch> {
 
 /// The wrappers that run the program after their own options and nothing
 /// else (see [`SimpleWrapper`]).
-fn options_only_wrappers(call: &Call<'_>) -> Option<Launch> {
+fn options_only_wrappers(call: &ProgramCall<'_>) -> Option<Launch> {
     SimpleWrapper::named(call.key, call.unit.shell).map(|wrapper| wrapper.launch(call.args))
 }
 
 /// `sudo` and its relatives that start the command in a folder or as
 /// another user, from any shell that has them.
-fn privilege(call: &Call<'_>) -> Option<Launch> {
+fn privilege(call: &ProgramCall<'_>) -> Option<Launch> {
     let args = call.args;
     Some(match call.key {
         // `sudo -D DIR` (`--chdir`) starts the command in `DIR`.
@@ -279,7 +279,7 @@ fn privilege(call: &Call<'_>) -> Option<Launch> {
 
 /// The programs that run a script given in one of their options: `rsync -e`,
 /// zsh's `emulate -c` and `su -c`.
-fn script_options(call: &Call<'_>) -> Option<Launch> {
+fn script_options(call: &ProgramCall<'_>) -> Option<Launch> {
     let args = call.args;
     let script = |script: Option<Arg>| {
         script.map_or(Launch::Itself, |command| {
@@ -298,8 +298,8 @@ fn script_options(call: &Call<'_>) -> Option<Launch> {
 
 /// `env` and the words that run the program after their own options:
 /// `time`, `exec` and `command`.
-fn command_words(call: &Call<'_>) -> Option<Launch> {
-    let Call { unit, args, .. } = *call;
+fn command_words(call: &ProgramCall<'_>) -> Option<Launch> {
+    let ProgramCall { unit, args, .. } = *call;
     let not_cmd = call.not_cmd();
     Some(match call.key {
         // Git for Windows ships `env.exe`: cmd and PowerShell run it as a
@@ -340,7 +340,7 @@ fn command_words(call: &Call<'_>) -> Option<Launch> {
 }
 
 /// `xargs` and `parallel`, which run a program with what their input gives.
-fn spawners(call: &Call<'_>) -> Option<Launch> {
+fn spawners(call: &ProgramCall<'_>) -> Option<Launch> {
     if !call.not_cmd() {
         return None;
     }
@@ -353,8 +353,8 @@ fn spawners(call: &Call<'_>) -> Option<Launch> {
 
 /// Tracers, runners of a command in a guest or with secrets, and other
 /// tools that run the program after their own options.
-fn tool_runners(call: &Call<'_>) -> Option<Launch> {
-    let Call {
+fn tool_runners(call: &ProgramCall<'_>) -> Option<Launch> {
+    let ProgramCall {
         key, unit, args, ..
     } = *call;
     let not_cmd = call.not_cmd();
@@ -396,7 +396,7 @@ fn tool_runners(call: &Call<'_>) -> Option<Launch> {
 /// any value. So a later call of it runs a script the guard does not see, and
 /// the definition is that script. The aliases it defines in full are read as
 /// well, so a call of one is judged by what it runs.
-fn alias_definition(call: &Call<'_>) -> Option<Launch> {
+fn alias_definition(call: &ProgramCall<'_>) -> Option<Launch> {
     if call.key != "alias" || !call.posix() {
         return None;
     }
@@ -415,7 +415,7 @@ fn alias_definition(call: &Call<'_>) -> Option<Launch> {
 
 /// `xtables-nft-multi iptables -F` runs the firewall program it names, as
 /// busybox runs its applet.
-fn multi_call(call: &Call<'_>) -> Option<Launch> {
+fn multi_call(call: &ProgramCall<'_>) -> Option<Launch> {
     (call.not_cmd() && MULTI_CALL.contains(&call.key)).then(|| runs(call.args, Some(0)))
 }
 
@@ -424,7 +424,7 @@ fn multi_call(call: &Call<'_>) -> Option<Launch> {
 /// The grammar does not read them as it does a program. They are fish's
 /// `and`, zsh's `noglob` and `repeat`, `coproc`, a group or a negation, and
 /// the words of a compound command cut into pieces.
-fn command_starts(call: &Call<'_>) -> Option<Launch> {
+fn command_starts(call: &ProgramCall<'_>) -> Option<Launch> {
     if !call.posix() {
         return None;
     }
@@ -485,7 +485,7 @@ fn command_starts(call: &Call<'_>) -> Option<Launch> {
 
 /// Sandboxes and fakers that map the file system or the clock for the
 /// program they run.
-fn sandboxes(call: &Call<'_>) -> Option<Launch> {
+fn sandboxes(call: &ProgramCall<'_>) -> Option<Launch> {
     if !call.not_cmd() {
         return None;
     }
@@ -503,7 +503,7 @@ fn sandboxes(call: &Call<'_>) -> Option<Launch> {
 /// The programs that run a command they are given as an argument or an
 /// option, or read from their input: `entr`, `man`, `fzf`, `tmux`, `at` and
 /// `watch`.
-fn given_commands(call: &Call<'_>) -> Option<Launch> {
+fn given_commands(call: &ProgramCall<'_>) -> Option<Launch> {
     if !call.not_cmd() {
         return None;
     }
@@ -547,7 +547,7 @@ fn given_commands(call: &Call<'_>) -> Option<Launch> {
 
 /// The builtins that run a script or read one: `eval`, `trap`, `source` and
 /// `.`.
-fn shell_builtins(call: &Call<'_>) -> Option<Launch> {
+fn shell_builtins(call: &ProgramCall<'_>) -> Option<Launch> {
     if !call.posix() {
         return None;
     }
@@ -569,8 +569,8 @@ fn shell_builtins(call: &Call<'_>) -> Option<Launch> {
 
 /// The package runners and the packages that run a command, which start the
 /// program they name.
-fn package_runners(call: &Call<'_>) -> Option<Launch> {
-    let Call {
+fn package_runners(call: &ProgramCall<'_>) -> Option<Launch> {
+    let ProgramCall {
         key, unit, args, ..
     } = *call;
     Some(match key {
@@ -603,8 +603,8 @@ fn package_runners(call: &Call<'_>) -> Option<Launch> {
 /// The programs that run commands through a shell besides their own work:
 /// archivers, `aria2c`, `mapfile`, `install --strip-program`, `split
 /// --filter` and `git`.
-fn commands_in_options(call: &Call<'_>) -> Option<Launch> {
-    let Call {
+fn commands_in_options(call: &ProgramCall<'_>) -> Option<Launch> {
+    let ProgramCall {
         key, unit, args, ..
     } = *call;
     Some(match key {
@@ -622,8 +622,8 @@ fn commands_in_options(call: &Call<'_>) -> Option<Launch> {
 
 /// The shells and the interpreters, which run a script or code given to
 /// them, or read it from their input.
-fn scripting_programs(call: &Call<'_>) -> Option<Launch> {
-    let Call {
+fn scripting_programs(call: &ProgramCall<'_>) -> Option<Launch> {
+    let ProgramCall {
         key, unit, args, ..
     } = *call;
     Some(match key {
@@ -647,8 +647,8 @@ fn scripting_programs(call: &Call<'_>) -> Option<Launch> {
 
 /// The shells and commands of Windows that run a script: `cmd`,
 /// `powershell` and `Invoke-Expression`.
-fn windows_shells(call: &Call<'_>) -> Option<Launch> {
-    let Call { unit, args, .. } = *call;
+fn windows_shells(call: &ProgramCall<'_>) -> Option<Launch> {
+    let ProgramCall { unit, args, .. } = *call;
     let powershell_line = unit.shell == Shell::PowerShell;
     Some(match call.key {
         "cmd" => cmd(args, unit.shell),
@@ -664,7 +664,7 @@ fn windows_shells(call: &Call<'_>) -> Option<Launch> {
 
 /// An editor handed an input reads its commands, or the keys it is typed,
 /// from there.
-fn editor(call: &Call<'_>) -> Option<Launch> {
+fn editor(call: &ProgramCall<'_>) -> Option<Launch> {
     if !(call.input && crate::programs::editors::EDITORS.contains(&call.key)) {
         return None;
     }
@@ -679,8 +679,8 @@ fn editor(call: &Call<'_>) -> Option<Launch> {
 
 /// The commands that start another program on Windows: `Start-Process`,
 /// cmd's `start` and `runas`.
-fn windows_starts(call: &Call<'_>) -> Option<Launch> {
-    let Call { unit, args, .. } = *call;
+fn windows_starts(call: &ProgramCall<'_>) -> Option<Launch> {
+    let ProgramCall { unit, args, .. } = *call;
     Some(match call.key {
         "start-process" if unit.shell == Shell::PowerShell => start_process(unit),
         "start" if unit.shell == Shell::Cmd => start(args),
@@ -694,8 +694,8 @@ fn windows_starts(call: &Call<'_>) -> Option<Launch> {
 
 /// Windows' console hosts and runners, which hand the command after their
 /// own options on, from any shell of Windows.
-fn windows_launchers(call: &Call<'_>) -> Option<Launch> {
-    let Call {
+fn windows_launchers(call: &ProgramCall<'_>) -> Option<Launch> {
+    let ProgramCall {
         key, unit, args, ..
     } = *call;
     Some(match key {
@@ -712,11 +712,11 @@ fn windows_launchers(call: &Call<'_>) -> Option<Launch> {
 
 /// Queues, session and display runners, and the programs that run a command
 /// as another user, with other limits or in a toolbox.
-fn session_runners(call: &Call<'_>) -> Option<Launch> {
+fn session_runners(call: &ProgramCall<'_>) -> Option<Launch> {
     if !call.not_cmd() {
         return None;
     }
-    let Call {
+    let ProgramCall {
         key, unit, args, ..
     } = *call;
     Some(match key {
@@ -747,7 +747,7 @@ fn session_runners(call: &Call<'_>) -> Option<Launch> {
 }
 
 /// `fd`, which runs a command for each file it finds.
-fn file_finders(call: &Call<'_>) -> Option<Launch> {
+fn file_finders(call: &ProgramCall<'_>) -> Option<Launch> {
     matches!(call.key, "fd" | "fdfind").then(|| named_commands::fd(call.unit, call.key))
 }
 
@@ -769,9 +769,9 @@ pub(super) fn started_in(
     let own = args.get(..start).unwrap_or_default();
     let folder = folder_option(own, names, ShortValue::JoinedToo, |text, _| {
         if values.contains(&text) {
-            Word::Value
+            WrapperWord::Value
         } else {
-            Word::Flag
+            WrapperWord::Flag
         }
     });
     in_folder(folder, launch)

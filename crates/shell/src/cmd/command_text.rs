@@ -105,8 +105,8 @@ pub(super) fn unquoted(written: &str) -> Option<&str> {
 /// `^` is.
 pub(super) fn unquoted_operator(text: &str) -> Option<usize> {
     match unquoted_any(text, &['&', '|']) {
-        Scan::Found(at) => Some(at),
-        Scan::Missing | Scan::Opaque(_) => None,
+        CommandTextScan::Found(at) => Some(at),
+        CommandTextScan::Missing | CommandTextScan::Opaque(_) => None,
     }
 }
 
@@ -127,7 +127,7 @@ pub(super) fn without_substitutions(text: &str) -> String {
 }
 
 /// What a scan of a command's text for characters finds.
-pub(super) enum Scan {
+pub(super) enum CommandTextScan {
     /// The first of them outside double quotes and not escaped with `^`.
     Found(usize),
     Missing,
@@ -145,12 +145,14 @@ pub(super) enum Scan {
 /// Inside double quotes a `^` is a character; outside, it escapes. The text
 /// is read as cmd reads it, which puts in the value of each `%…%` first (see
 /// [`percent_expansion::read`]).
-pub(super) fn unquoted_any(text: &str, found: &[char]) -> Scan {
+pub(super) fn unquoted_any(text: &str, found: &[char]) -> CommandTextScan {
     let phase = percent_expansion::read(text, found, CmdVariables::Defined);
     if phase.uncertain {
-        Scan::Opaque(phase.first)
+        CommandTextScan::Opaque(phase.first)
     } else {
-        phase.unquoted.map_or(Scan::Missing, Scan::Found)
+        phase
+            .unquoted
+            .map_or(CommandTextScan::Missing, CommandTextScan::Found)
     }
 }
 
@@ -180,7 +182,7 @@ pub(super) fn expand_variables(text: &str, split: &Split) -> Option<String> {
         // A PowerShell line that starts this cmd may have changed it
         // (`$env:TEMP = …`, `Set-Item Env:TEMP …`): cmd is handed the
         // session's environment.
-        if split.variables.reassigned(name) || split.variables.reassigned(&format!("env:{name}")) {
+        if split.is_reassigned(name) || split.is_reassigned(&format!("env:{name}")) {
             return None;
         }
         value.push_str(place(name)?);

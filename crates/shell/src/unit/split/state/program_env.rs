@@ -11,6 +11,7 @@ use crate::unit::variables::{
     MOST_RUBY_BYTES, MOST_RUBY_PARTS, MOST_RUBY_PARTS_IN_ALL, MOST_RUBY_PROJECTS, MOST_RUBY_VALUES,
     OVERFLOW_MAIN, OVERFLOW_OTHER,
 };
+use crate::unit::Split;
 use crate::unit::{Arg, Certainty};
 
 /// What the programs the line starts are given in their environment, which the
@@ -96,42 +97,42 @@ pub(crate) struct ProgramEnv {
 /// walkers note in it as the line sets them.
 impl ProgramEnv {
     /// The values `NODE_OPTIONS` holds for the program being added.
-    pub(crate) fn node_options(&self) -> &NodeOptions {
+    pub(in crate::unit) fn node_options(&self) -> &NodeOptions {
         &self.node_options
     }
 
     /// Note a value the line gives `NODE_OPTIONS`.
-    pub(crate) fn add_node_option(&mut self, value: Arg) {
+    pub(in crate::unit) fn add_node_option(&mut self, value: Arg) {
         self.node_options.push(value);
     }
 
     /// Note the values a wrapper gives `NODE_OPTIONS`.
-    pub(crate) fn add_node_options(&mut self, values: impl IntoIterator<Item = Arg>) {
+    pub(in crate::unit) fn add_node_options(&mut self, values: impl IntoIterator<Item = Arg>) {
         self.node_options.extend(values);
     }
 
     /// The values `PYTHONPATH` holds for the program being added.
-    pub(crate) fn python_path(&self) -> &[Arg] {
+    pub(in crate::unit) fn python_path(&self) -> &[Arg] {
         &self.python_path
     }
 
     /// Note a value the line gives `PYTHONPATH`.
-    pub(crate) fn add_python_path(&mut self, value: Arg) {
+    pub(in crate::unit) fn add_python_path(&mut self, value: Arg) {
         self.python_path.push(value);
     }
 
     /// Note the values a wrapper gives `PYTHONPATH`.
-    pub(crate) fn add_python_paths(&mut self, values: impl IntoIterator<Item = Arg>) {
+    pub(in crate::unit) fn add_python_paths(&mut self, values: impl IntoIterator<Item = Arg>) {
         self.python_path.extend(values);
     }
 
     /// What `ZIPOPT` and `ZIP` hold for the program being added.
-    pub(crate) fn zip_env(&self) -> &ZipEnv {
+    pub(in crate::unit) fn zip_env(&self) -> &ZipEnv {
         &self.zip_env
     }
 
     /// Note that the line sets `name`, one of `ZIPOPT` and `ZIP`, to `value`.
-    pub(crate) fn set_zip_variable(
+    pub(in crate::unit) fn set_zip_variable(
         &mut self,
         name: &str,
         value: &Arg,
@@ -142,7 +143,7 @@ impl ProgramEnv {
     }
 
     /// Note that the line appends `value` to `name`, one of `ZIPOPT` and `ZIP`.
-    pub(crate) fn append_zip_variable(
+    pub(in crate::unit) fn append_zip_variable(
         &mut self,
         name: &str,
         value: &Arg,
@@ -153,47 +154,47 @@ impl ProgramEnv {
     }
 
     /// Note that the line exports `name`, written as `source`.
-    pub(crate) fn export_zip_variable(&mut self, name: &str, source: &str) {
+    pub(in crate::unit) fn export_zip_variable(&mut self, name: &str, source: &str) {
         self.zip_env.export(name, source);
     }
 
     /// The values of the [`read_as_arguments`] variables for the program
     /// being added.
-    pub(crate) fn argument_variables(&self) -> &ArgumentVariables {
+    pub(in crate::unit) fn argument_variables(&self) -> &ArgumentVariables {
         &self.argument_variables
     }
 
     /// How many assignments and wrappers hand the program being added an
     /// environment of its own.
-    pub(crate) fn own_environments(&self) -> usize {
+    pub(in crate::unit) fn own_environments(&self) -> usize {
         self.own_environments
     }
 
     /// Note `count` more assignments or wrappers that hand the program being
     /// added an environment of its own.
-    pub(crate) fn enter_own_environments(&mut self, count: usize) {
+    pub(in crate::unit) fn enter_own_environments(&mut self, count: usize) {
         self.own_environments += count;
     }
 
     /// Take off `count` of what [`Self::enter_own_environments`] noted.
-    pub(crate) fn leave_own_environments(&mut self, count: usize) {
+    pub(in crate::unit) fn leave_own_environments(&mut self, count: usize) {
         self.own_environments -= count;
     }
 
     /// Go back to `count`, what [`Self::own_environments`] gave before a
     /// program was added.
-    pub(crate) fn back_to_own_environments(&mut self, count: usize) {
+    pub(in crate::unit) fn back_to_own_environments(&mut self, count: usize) {
         self.own_environments = count;
     }
 
     /// Note that an earlier part of the line set or unset a variable on its
     /// own, or defined a function, when `set` is true.
-    pub(crate) fn note_assigned_earlier(&mut self, set: bool) {
+    pub(in crate::unit) fn note_assigned_earlier(&mut self, set: bool) {
         self.assigned_earlier |= set;
     }
 
     /// The files `BASH_ENV` has been set to anywhere in the line.
-    pub(crate) fn startup(&self) -> &[Startup] {
+    pub(in crate::unit) fn startup(&self) -> &[Startup] {
         &self.startup
     }
 }
@@ -209,19 +210,19 @@ impl ProgramEnv {
         not(feature = "inline"),
         allow(dead_code, reason = "only the reader of inline code asks")
     )]
-    pub(crate) fn environment_set(&self) -> bool {
+    pub(in crate::unit) fn environment_set(&self) -> bool {
         self.own_environments > 0 || self.assigned_earlier || self.sets_environment
     }
 
     /// Note that a part of the line assigns, reads into or unsets a variable,
     /// for what comes after it and for code that runs later.
-    pub(crate) fn note_assignment(&mut self) {
+    pub(in crate::unit) fn note_assignment(&mut self) {
         self.assigned_earlier = true;
         self.assigned_anywhere = true;
     }
 
     /// Note an assignment as [`Self::note_assignment`] does, when `assigned`.
-    pub(crate) fn note_assigned(&mut self, assigned: bool) {
+    pub(in crate::unit) fn note_assigned(&mut self, assigned: bool) {
         if assigned {
             self.note_assignment();
         }
@@ -232,7 +233,7 @@ impl ProgramEnv {
     ///
     /// Past what is looked through, a value only known when it runs stands
     /// in their place.
-    pub(crate) fn ruby_values_since(&self, from: usize) -> Vec<RubyValue> {
+    pub(in crate::unit) fn ruby_values_since(&self, from: usize) -> Vec<RubyValue> {
         let count = self.argument_variables.len().saturating_sub(from);
         let mut found: Vec<RubyValue> = self
             .argument_variables
@@ -279,7 +280,7 @@ impl ProgramEnv {
     /// folder it was written in, not where they run. The line may move its
     /// folder anywhere, which is only known once the line is read. Then the
     /// value is only known when it runs (see `Split::settle_ruby_pwd`).
-    pub(crate) fn note_ruby_pwd(&mut self, name: &str, source: &str) {
+    pub(in crate::unit) fn note_ruby_pwd(&mut self, name: &str, source: &str) {
         if self.ruby_pwd.is_none() && matters_to_ruby(name) && writes_folder(source) {
             self.ruby_pwd = Some(source.to_string());
         }
@@ -291,7 +292,7 @@ impl ProgramEnv {
     /// `value` is as the shell reads it, and `source` as it was written. Its
     /// name is the one it is read as (`R\UBYOPT`, `"RUBYLIB"`). A name only
     /// known when it runs (`RUBY$X`) may be any.
-    pub(crate) fn note_ruby_pwd_word(&mut self, value: &Arg, source: &str) {
+    pub(in crate::unit) fn note_ruby_pwd_word(&mut self, value: &Arg, source: &str) {
         if !writes_folder(source) || !source.contains('=') {
             return;
         }
@@ -311,7 +312,7 @@ impl ProgramEnv {
 
     /// Note that a program starts in a folder of its own (`env -C`, `ruby -C`,
     /// `find -execdir`), which moves the folder its commands run in.
-    pub(crate) fn starts_elsewhere(&mut self) {
+    pub(in crate::unit) fn starts_elsewhere(&mut self) {
         self.elsewhere_starts += 1;
     }
 
@@ -391,7 +392,7 @@ impl ProgramEnv {
     /// `ZIPOPT`. So what either holds is only known when it runs. A name
     /// only known when it runs (`None`) may be one. `certainty` is
     /// [`Certainty::Sure`] when the line surely does it, for the program only.
-    pub(crate) fn forget(&mut self, name: Option<&str>, certainty: Certainty) {
+    pub(in crate::unit) fn forget(&mut self, name: Option<&str>, certainty: Certainty) {
         let sure = certainty.is_sure();
         for zip in ["ZIPOPT", "ZIP"] {
             if name.is_none_or(|name| name == zip) {
@@ -403,7 +404,7 @@ impl ProgramEnv {
 
     /// How many values each of the lists above holds now, to tell the ones a
     /// script sets (see [`Self::carry_since`]).
-    pub(crate) fn variables_mark(&self) -> VariablesMark {
+    pub(in crate::unit) fn variables_mark(&self) -> VariablesMark {
         VariablesMark {
             variables: self.argument_variables.len(),
             overflow: self.argument_variables.ruby_overflow(),
@@ -417,7 +418,7 @@ impl ProgramEnv {
     ///
     /// Its values stay for the rest of the line, past the wrappers of the
     /// command that ran it (see `Split::restore_carried`).
-    pub(crate) fn carry_since(&mut self, mark: &VariablesMark) {
+    pub(in crate::unit) fn carry_since(&mut self, mark: &VariablesMark) {
         let set = self.argument_variables.len().saturating_sub(mark.variables);
         let mut variables: Vec<(String, Arg, bool)> = self
             .argument_variables
@@ -461,7 +462,7 @@ impl ProgramEnv {
 
     /// Take off the values noted since `mark`: those a command was handed
     /// for itself.
-    pub(crate) fn leave_variables(&mut self, mark: &VariablesMark) {
+    pub(in crate::unit) fn leave_variables(&mut self, mark: &VariablesMark) {
         self.truncate_argument_variables(mark.variables);
         self.node_options.truncate(mark.node_options);
         self.python_path.truncate(mark.python_path);
@@ -470,7 +471,163 @@ impl ProgramEnv {
 
     /// Keep the first `len` of [`ProgramEnv::argument_variables`]: those noted
     /// after are the program's that was added.
-    pub(crate) fn truncate_argument_variables(&mut self, len: usize) {
+    pub(in crate::unit) fn truncate_argument_variables(&mut self, len: usize) {
         self.argument_variables.truncate(len);
+    }
+}
+
+/// What the rest of the crate may read and change of the group `program_env`.
+impl Split {
+    /// Note a value the line gives `NODE_OPTIONS`.
+    pub(crate) fn add_node_option(&mut self, value: Arg) {
+        self.program_env.add_node_option(value);
+    }
+
+    /// Note the values a wrapper gives `NODE_OPTIONS`.
+    pub(crate) fn add_node_options(&mut self, values: impl IntoIterator<Item = Arg>) {
+        self.program_env.add_node_options(values);
+    }
+
+    /// Note a value the line gives `PYTHONPATH`.
+    pub(crate) fn add_python_path(&mut self, value: Arg) {
+        self.program_env.add_python_path(value);
+    }
+
+    /// Note the values a wrapper gives `PYTHONPATH`.
+    pub(crate) fn add_python_paths(&mut self, values: impl IntoIterator<Item = Arg>) {
+        self.program_env.add_python_paths(values);
+    }
+
+    /// Note that the line appends `value` to `name`, one of `ZIPOPT` and `ZIP`.
+    pub(crate) fn append_zip_variable(
+        &mut self,
+        name: &str,
+        value: &Arg,
+        names: Names,
+        certainty: Certainty,
+    ) {
+        self.program_env
+            .append_zip_variable(name, value, names, certainty);
+    }
+
+    /// The values of the [`read_as_arguments`] variables for the program being added.
+    pub(crate) fn argument_variables(&self) -> &ArgumentVariables {
+        self.program_env.argument_variables()
+    }
+
+    /// Go back to `count`, what [`Split::own_environments`] gave before a program was added.
+    pub(crate) fn back_to_own_environments(&mut self, count: usize) {
+        self.program_env.back_to_own_environments(count);
+    }
+
+    /// Keep what the script that runs in this shell set since `mark`.
+    pub(crate) fn carry_variables_since(&mut self, mark: &VariablesMark) {
+        self.program_env.carry_since(mark);
+    }
+
+    /// Note `count` more assignments or wrappers that give a program its own environment.
+    pub(crate) fn enter_own_environments(&mut self, count: usize) {
+        self.program_env.enter_own_environments(count);
+    }
+
+    /// Whether a program started now may get an environment the line does not show.
+    #[cfg_attr(
+        not(feature = "inline"),
+        allow(dead_code, reason = "only the reader of inline code asks")
+    )]
+    pub(crate) fn environment_set(&self) -> bool {
+        self.program_env.environment_set()
+    }
+
+    /// Note that the line exports `name`, written as `source`.
+    pub(crate) fn export_zip_variable(&mut self, name: &str, source: &str) {
+        self.program_env.export_zip_variable(name, source);
+    }
+
+    /// Note that the variable `name` is no longer what the line set it to.
+    pub(crate) fn forget_variable(&mut self, name: Option<&str>, certainty: Certainty) {
+        self.program_env.forget(name, certainty);
+    }
+
+    /// Take off `count` of what [`Split::enter_own_environments`] noted.
+    pub(crate) fn leave_own_environments(&mut self, count: usize) {
+        self.program_env.leave_own_environments(count);
+    }
+
+    /// Take off the values noted since `mark`: those a command was handed for itself.
+    pub(crate) fn leave_variables(&mut self, mark: &VariablesMark) {
+        self.program_env.leave_variables(mark);
+    }
+
+    /// The values `NODE_OPTIONS` holds for the program being added.
+    pub(crate) fn node_options(&self) -> &NodeOptions {
+        self.program_env.node_options()
+    }
+
+    /// Note an assignment as [`Split::note_assignment`] does, when `assigned`.
+    pub(crate) fn note_assigned(&mut self, assigned: bool) {
+        self.program_env.note_assigned(assigned);
+    }
+
+    /// Note, when `set`, that an earlier part of the line set a variable.
+    pub(crate) fn note_assigned_earlier(&mut self, set: bool) {
+        self.program_env.note_assigned_earlier(set);
+    }
+
+    /// Note that a part of the line assigns, reads into or unsets a variable.
+    pub(crate) fn note_assignment(&mut self) {
+        self.program_env.note_assignment();
+    }
+
+    /// Note a value of a Ruby tools' variable written from the line's folder.
+    pub(crate) fn note_ruby_pwd(&mut self, name: &str, source: &str) {
+        self.program_env.note_ruby_pwd(name, source);
+    }
+
+    /// [`Split::note_ruby_pwd`] for a word of a command.
+    pub(crate) fn note_ruby_pwd_word(&mut self, value: &Arg, source: &str) {
+        self.program_env.note_ruby_pwd_word(value, source);
+    }
+
+    /// How many assignments and wrappers give the program being added its own environment.
+    pub(crate) fn own_environments(&self) -> usize {
+        self.program_env.own_environments()
+    }
+
+    /// The values `PYTHONPATH` holds for the program being added.
+    pub(crate) fn python_path(&self) -> &[Arg] {
+        self.program_env.python_path()
+    }
+
+    /// Note that the line sets `name`, one of `ZIPOPT` and `ZIP`, to `value`.
+    pub(crate) fn set_zip_variable(
+        &mut self,
+        name: &str,
+        value: &Arg,
+        names: Names,
+        certainty: Certainty,
+    ) {
+        self.program_env
+            .set_zip_variable(name, value, names, certainty);
+    }
+
+    /// Note that a program starts in a folder of its own (`env -C`, `ruby -C`).
+    pub(crate) fn starts_elsewhere(&mut self) {
+        self.program_env.starts_elsewhere();
+    }
+
+    /// The files `BASH_ENV` has been set to anywhere in the line.
+    pub(crate) fn startup_files(&self) -> &[Startup] {
+        self.program_env.startup()
+    }
+
+    /// A mark of the values noted so far, for [`Split::carry_variables_since`].
+    pub(crate) fn variables_mark(&self) -> VariablesMark {
+        self.program_env.variables_mark()
+    }
+
+    /// What `ZIPOPT` and `ZIP` hold for the program being added.
+    pub(crate) fn zip_env(&self) -> &ZipEnv {
+        self.program_env.zip_env()
     }
 }

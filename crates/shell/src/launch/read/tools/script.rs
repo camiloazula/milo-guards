@@ -1,8 +1,8 @@
 //! `script`, and the files it and `strace` write their output to.
 
 use super::{
-    after_getopt, getopt, getopt_script, getopt_word, runs, Getopt, GetoptWord, Launch, Word,
-    LTRACE_OPTIONS, STRACE_LONG, STRACE_SHORT, TIME_OPTIONS,
+    after_getopt, getopt, getopt_script, getopt_word, runs, Getopt, GetoptWord, Launch,
+    WrapperWord, LTRACE_OPTIONS, STRACE_LONG, STRACE_SHORT, TIME_OPTIONS,
 };
 use crate::launch::read::wrappers::OptionPlaces;
 use crate::unit::Arg;
@@ -83,8 +83,8 @@ pub(super) fn plays_back(options: &[Arg], short: &str) -> bool {
             return true;
         }
         at += match getopt_word(text, short, SCRIPT_LONG) {
-            Word::Value => 2,
-            Word::Flag | Word::Operand => 1,
+            WrapperWord::Value => 2,
+            WrapperWord::Flag | WrapperWord::Operand => 1,
         };
     }
     false
@@ -206,13 +206,13 @@ pub(crate) fn outputs(key: &str, args: &[Arg]) -> Vec<ScriptOutput> {
 ///
 /// The options come before what the program runs. `read` is given each word
 /// that starts with a dash and the word after it. It says what the word is
-/// (see [`Word`]) and the file it names. The value `places` says whether its
+/// (see [`WrapperWord`]) and the file it names. The value `places` says whether its
 /// options are read among its operands too. Then they are read up to a `--`,
 /// as GNU `getopt` reads them.
 pub(super) fn written(
     args: &[Arg],
     places: OptionPlaces,
-    read: impl Fn(&str, Option<&Arg>) -> (Word, Option<Arg>),
+    read: impl Fn(&str, Option<&Arg>) -> (WrapperWord, Option<Arg>),
 ) -> Vec<Arg> {
     let mut files = Vec::new();
     let mut at = 0;
@@ -223,10 +223,10 @@ pub(super) fn written(
                 let (word, file) = read(text, args.get(at + 1));
                 files.extend(file);
                 at += match word {
-                    Word::Flag => 1,
-                    Word::Value => 2,
-                    Word::Operand if places == OptionPlaces::Anywhere => 1,
-                    Word::Operand => break,
+                    WrapperWord::Flag => 1,
+                    WrapperWord::Value => 2,
+                    WrapperWord::Operand if places == OptionPlaces::Anywhere => 1,
+                    WrapperWord::Operand => break,
                 };
             }
             _ if places == OptionPlaces::Anywhere => at += 1,
@@ -237,7 +237,7 @@ pub(super) fn written(
 }
 
 /// What [`getopt`] read, with the value of an option among `writes`.
-pub(super) fn named(read: GetoptWord, writes: &[&str]) -> (Word, Option<Arg>) {
+pub(super) fn named(read: GetoptWord, writes: &[&str]) -> (WrapperWord, Option<Arg>) {
     let file = read
         .valued
         .filter(|option| writes.contains(&option.name))
@@ -247,7 +247,7 @@ pub(super) fn named(read: GetoptWord, writes: &[&str]) -> (Word, Option<Arg>) {
 
 /// `strace`'s option `text`, read as [`strace`] reads it, and the file of
 /// `-o` (in a bundle or attached) or `--output` (or `--output=`).
-pub(super) fn strace_option(text: &str, next: Option<&Arg>) -> (Word, Option<Arg>) {
+pub(super) fn strace_option(text: &str, next: Option<&Arg>) -> (WrapperWord, Option<Arg>) {
     let word = getopt_word(text, STRACE_SHORT, STRACE_LONG);
     let file = if let Some(long) = text.strip_prefix("--") {
         match long.split_once('=') {
@@ -320,13 +320,17 @@ pub(super) fn script_outputs(args: &[Arg]) -> Vec<Arg> {
 
 /// `script`'s option `text` read by `spec`, and the file it names:
 /// `--timing=FILE` (or a shorter start of it) names one too.
-pub(super) fn script_option(text: &str, next: Option<&Arg>, spec: &Getopt) -> (Word, Option<Arg>) {
+pub(super) fn script_option(
+    text: &str,
+    next: Option<&Arg>,
+    spec: &Getopt,
+) -> (WrapperWord, Option<Arg>) {
     if let Some((name, value)) = text
         .strip_prefix("--")
         .and_then(|long| long.split_once('='))
     {
         if !name.is_empty() && "timing".starts_with(name) {
-            return (Word::Flag, Some(Arg::Known(value.to_string())));
+            return (WrapperWord::Flag, Some(Arg::Known(value.to_string())));
         }
     }
     named(getopt(text, next, spec), &SCRIPT_WRITES)

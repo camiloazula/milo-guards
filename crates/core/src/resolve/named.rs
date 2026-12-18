@@ -11,8 +11,9 @@ use crate::spelling::glob::Dotglob;
 use crate::{Place, Sensitivity};
 
 impl Resolver {
-    /// The words of a protected path that a program can reach when it changes
-    /// files in a folder only known when it runs.
+    /// The words of a protected path a program can reach in a dynamic folder.
+    ///
+    /// The program changes files in that folder.
     ///
     /// It can reach any of them, so these are the first one's. `None` when no
     /// path is protected.
@@ -26,10 +27,10 @@ impl Resolver {
     /// The caller's words for a protected path that `path` is or is under.
     ///
     /// The `path` is read literally, as [`named_secret`](Self::named_secret)
-    /// reads it. A file API takes one literal path. So `app/[id]/x.json` is
-    /// the protected file of that name. [`place`](Self::place) reads it as a
+    /// reads it. A file API takes one literal path. So `app/[id]/x.json` is the
+    /// protected file of that name. [`place`](Self::place) reads it as a
     /// pattern. The answer is `None` for a path no protected path is at, a
-    /// device, and a path known only when it runs.
+    /// device, and a dynamic path.
     ///
     /// ```
     /// use milo_guards_core::{Flavour, Paths, Protected, Resolver, Spelling};
@@ -58,10 +59,11 @@ impl Resolver {
         })
     }
 
-    /// Every location `path` names read literally, a wildcard a character
-    /// of the name: each place it lands (see
-    /// [`landings`](Self::landings)). Empty for a device and a path known
-    /// only when it runs.
+    /// Every location `path` names, read literally.
+    ///
+    /// A wildcard is a character of the name. The locations are each place it
+    /// lands (see [`landings`](Self::landings)). It is empty for a device and a
+    /// dynamic path.
     pub(super) fn literal(&self, path: Spelling<'_>, flavour: Flavour) -> Vec<Loc> {
         if matches!(path, Spelling::Plain(text) if device(text, flavour).is_some()) {
             return Vec::new();
@@ -95,9 +97,10 @@ impl Resolver {
             .find_map(|loc| self.named_at(loc))
     }
 
-    /// The caller's words for a secret it named (`Paths::secrets`) that
-    /// `path` is, or is under, whatever [`place`](Self::place) answers for
-    /// it.
+    /// The caller's words for a named secret that `path` is, or is under.
+    ///
+    /// The secrets are `Paths::secrets`. It answers whatever
+    /// [`place`](Self::place) answers for the path.
     ///
     /// `place` answers `Sensitive` with [`Sensitivity::Secret`] for such a
     /// path, unless the caller also named it protected. Then it answers
@@ -113,11 +116,10 @@ impl Resolver {
     /// SSH keys`), so a read of it is a read of the key.
     ///
     /// The path is read literally: a wildcard is a character of the name. So
-    /// `app/[id]/secret.json` is the secret named at that path. And `.e*` is
-    /// a file named `.e*`, not the `.env` it can pick. What a pattern can
-    /// pick is [`picks_secret`](Self::picks_secret)'s to say. `None` for a
-    /// path the caller named no secret at, a device and a path known only
-    /// when it runs.
+    /// `app/[id]/secret.json` is the secret named at that path. And `.e*` is a
+    /// file named `.e*`, not the `.env` it can pick. What a pattern can pick is
+    /// [`picks_secret`](Self::picks_secret)'s to say. It is `None` for a path
+    /// the caller named no secret at, a device and a dynamic path.
     ///
     /// ```
     /// use milo_guards_core::{Flavour, Paths, Place, Protected, Resolver, Secret, Spelling};
@@ -140,8 +142,8 @@ impl Resolver {
             .or_else(|| self.protected_secret(path, flavour))
     }
 
-    /// The words of a key or a credential of core's own that `path` is, under
-    /// a path the caller protects.
+    /// The words of core's own key or credential that `path` is, under a
+    /// protected path.
     ///
     /// The `path` is read literally. The words are what `judge` would call it
     /// were it not protected (see [`named_secret`](Self::named_secret)).
@@ -180,8 +182,8 @@ impl Resolver {
 
     /// The caller's words for a secret it named that `rest` can name.
     ///
-    /// `rest` is a relative path written from a folder only known when it
-    /// runs (after `cd "$x"`). It can name:
+    /// `rest` is a relative path written from a dynamic folder (after `cd
+    /// "$x"`). It can name:
     ///
     /// - a secret whose last names `rest` spells or, for a pattern, can pick,
     ///   part for part. `token.json` and `deploy/token.json` both name
@@ -189,14 +191,13 @@ impl Resolver {
     /// - a named folder `rest` goes below: `keys/signing.pem` for a folder
     ///   `keys`.
     ///
-    /// The folder may be anywhere, so the name is not read from it. A name
-    /// that does not spell the named path's own last name is not counted
-    /// (`signing.pem` alone, for a folder `keys`). The folder would have to
-    /// be that folder, which every name could be. The `.` and `..` parts are
-    /// applied first. A `..` above the first name is dropped, since the
-    /// folder it climbs to is only known when it runs too. The answer is
-    /// `None` for a path with a root, a drive or a `~`, and when no secret is
-    /// named.
+    /// The folder may be anywhere, so the name is not read from it. A name that
+    /// does not spell the named path's own last name is not counted
+    /// (`signing.pem` alone, for a folder `keys`). The folder would have to be
+    /// that folder, which every name could be. The `.` and `..` parts are
+    /// applied first. A `..` above the first name is dropped, since the folder
+    /// it climbs to is dynamic too. The answer is `None` for a path with a
+    /// root, a drive or a `~`, and when no secret is named.
     ///
     /// ```
     /// use milo_guards_core::{Flavour, Paths, Resolver, Secret};
@@ -225,8 +226,8 @@ impl Resolver {
         {
             return None;
         }
-        // `.` and `..` applied; a `..` above the first name climbs out of a
-        // folder only known when it runs, into another one.
+        // `.` and `..` applied. A `..` above the first name climbs out of a
+        // dynamic folder, into another one.
         let written: Vec<&str> = rest.split(flavour.separators()).collect();
         let mut names: Vec<&str> = Vec::new();
         for (at, part) in written.iter().enumerate() {

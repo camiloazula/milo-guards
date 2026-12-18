@@ -1,7 +1,8 @@
 //! The canonical combining class of every combining mark, as ranges.
 
-/// The canonical combining class of every character whose class is not 0,
-/// as ranges in order, each of one class.
+/// The canonical combining class of every character whose class is not 0.
+///
+/// They are ranges in order, each of one class.
 pub(super) static CLASSES: [(char, char, u8); 403] = [
     ('\u{300}', '\u{314}', 230),
     ('\u{315}', '\u{315}', 232),

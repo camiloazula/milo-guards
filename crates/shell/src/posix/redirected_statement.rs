@@ -134,7 +134,7 @@ impl Walker<'_> {
         let pipeline = parts
             .iter()
             .any(|part| piped_heredoc(*part))
-            .then(|| self.split.output.pipeline(stage));
+            .then(|| self.split.new_pipeline(stage));
         let mut run = RedirectedRun {
             body,
             body_id: body_node.map(|body| body.id()),
@@ -143,13 +143,13 @@ impl Walker<'_> {
             own: 0..0,
             placed: 0..0,
             here: self.split.opens_here(),
-            moved_before: self.split.cds.moved_so_far(),
-            moves_before: self.split.cds.moves_so_far(),
+            moved_before: self.split.cds_read_so_far(),
+            moves_before: self.split.cds_run_so_far(),
             tail: None,
             after: Vec::new(),
         };
         for part in &parts {
-            let first = self.split.output.next_unit();
+            let first = self.split.next_unit();
             if Some(part.id()) == run.body_id {
                 self.redirected_body(*part, stage, level, &mut run);
             } else if let (Some(pipeline), true) = (run.pipeline, piped_heredoc(*part)) {
@@ -169,7 +169,7 @@ impl Walker<'_> {
         level: usize,
         run: &mut RedirectedRun<'_>,
     ) {
-        let first = self.split.output.next_unit();
+        let first = self.split.next_unit();
         let chained = run.body == Body::LastOfChain;
         let outer_lists = std::mem::replace(
             &mut self.tail_of,
@@ -189,7 +189,7 @@ impl Walker<'_> {
         }
         self.tail_of = outer_lists;
         run.tail = std::mem::replace(&mut self.tail, outer_tail);
-        run.own = first..self.split.output.next_unit();
+        run.own = first..self.split.next_unit();
         if chained {
             run.placed = self.last_command.clone();
         }
@@ -208,21 +208,21 @@ impl Walker<'_> {
     ) {
         let mover = run.mover();
         let mut inside = Vec::new();
-        let first = self.split.output.next_unit();
+        let first = self.split.next_unit();
         self.with_start(&mover, StartRead::MayRun, |walker| {
             walker.heredoc_backticks(heredoc);
         });
-        inside.push(first..self.split.output.next_unit());
+        inside.push(first..self.split.next_unit());
         let mut cursor = heredoc.walk();
         for part in heredoc.named_children(&mut cursor) {
-            let first = self.split.output.next_unit();
+            let first = self.split.next_unit();
             if part.kind() == node_kinds::PIPELINE {
                 self.pipeline_in(part, pipeline, run.next, level + 1);
             } else {
                 self.with_start(&mover, StartRead::plain_if(plain(part)), |walker| {
                     walker.walk(part, None, level + 1);
                 });
-                inside.push(first..self.split.output.next_unit());
+                inside.push(first..self.split.next_unit());
             }
         }
         run.after.push(PartUnits {
@@ -283,7 +283,7 @@ impl Walker<'_> {
         });
         run.after.push(PartUnits {
             node: part,
-            inside: std::iter::once(first..self.split.output.next_unit()).collect(),
+            inside: std::iter::once(first..self.split.next_unit()).collect(),
         });
     }
 
@@ -357,10 +357,10 @@ impl Walker<'_> {
             self.split.opens_text(held.redirected.clone(), written);
         }
         if let Some(text) = self.fed_literal(child) {
-            self.split.redirections.text_fed(held.own.clone(), text);
+            self.split.note_text_fed(held.own.clone(), text);
         }
         for inside in inside {
-            self.split.output.nest(held.own.clone(), inside);
+            self.split.nest(held.own.clone(), inside);
         }
     }
 }

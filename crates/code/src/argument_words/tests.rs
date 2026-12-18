@@ -56,8 +56,8 @@ fn a_call_of_many_words_with_names_of_several_strings_is_few_lists() {
         let made: usize = lists.iter().map(Vec::len).sum();
         assert!(made <= MAX_LISTED.max(count + 7), "{count}: {made}");
         assert!(put <= 2 * made.max(count), "{count}: {put}");
-        // Every word is in every list, and what was not told apart is
-        // a word only known when it runs, never fewer words.
+        // Every word is in every list, and what was not told apart is a dynamic
+        // word, never fewer words.
         for list in &lists {
             assert_eq!(list.len(), count + 7, "{count}");
         }
@@ -102,8 +102,8 @@ fn what_is_left_of_the_budget_bounds_the_lists_a_call_forks_into() {
     assert!(lists
         .iter()
         .all(|list| list.len() == 4 && matches!(list[2], Arg::Unknown(_))));
-    // With none left, one list, every word of the call in it, a name
-    // of several strings a word only known when the code runs.
+    // With none left, there is one list with every word of the call in it. A
+    // name of several strings is a dynamic word.
     let lists = argument_lists_counted(words(), 0, &mut Vec::new()).lists;
     assert_eq!(lists.len(), 1);
     assert_eq!(lists[0].len(), 4);
@@ -127,9 +127,9 @@ fn a_long_word_is_only_known_when_the_code_runs_once_the_budget_is_spent() {
 
 #[test]
 fn long_words_are_held_to_the_bytes_the_lists_may_hold() {
-    // A name of 4 KiB handed as thousands of words. The lists hold at most
-    // the bytes allowed. The rest are words only known when the code runs,
-    // and each holds some 64 bytes of its source.
+    // A name of 4 KiB handed as thousands of words. The lists hold at most the
+    // bytes allowed. The rest are dynamic words, and each holds some 64 bytes
+    // of its source.
     let long = "x".repeat(4 * 1024);
     let words: Vec<Vec<Arg>> = (0..16_000).map(|_| word(&long)).collect();
     let lists = argument_lists_counted(words, usize::MAX, &mut Vec::new()).lists;

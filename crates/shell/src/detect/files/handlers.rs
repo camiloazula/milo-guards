@@ -61,7 +61,7 @@ impl Checker<'_> {
         // `-delete` removes a file or an empty folder, never what a
         // folder holds: a protected file whose name the search never
         // acts on is not among what it deletes.
-        self.flagged(flagged, |checker| {
+        self.when_flagged(flagged, |checker| {
             let found = find_targets(args);
             let picks = find_may_act_on(args);
             checker.delete_found(unit, &found.iter().collect::<Vec<_>>(), "deletes", &picks);
@@ -294,7 +294,7 @@ impl Checker<'_> {
         if let Some(destination) = operands.get(1) {
             let flagged = Flagged::written(has_switch(args, "mir") || has_switch(args, "purge"))
                 .or_unread(unread_option(args, shell));
-            self.flagged(flagged, |checker| {
+            self.when_flagged(flagged, |checker| {
                 checker.delete(unit, &[destination], "deletes files in");
             });
             // `/MOV` and `/MOVE` delete each file of the first folder
@@ -361,7 +361,7 @@ impl Checker<'_> {
                 .or_unread(may_be_option(args, shell, |start| {
                     could_be(start, None, Some("delete")) || start.starts_with("--delete")
                 }));
-                self.flagged(flagged, |checker| {
+                self.when_flagged(flagged, |checker| {
                     checker.delete(unit, &[destination], "deletes files in");
                 });
                 let recursive = has_flag(args, Some('r'), Some("recursive"))
@@ -462,7 +462,7 @@ impl Checker<'_> {
             && !items.is_empty()
             && items.iter().all(|item| {
                 matches!(
-                    self.place(shell, unit.scope(), item, Access::Item),
+                    self.landing_of(shell, unit.scope(), item, Access::Item),
                     Place::Session(_)
                 )
             });
@@ -500,7 +500,7 @@ impl Checker<'_> {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         let flagged = flagged(args, shell, Some('i'), Some("in-place"));
-        self.flagged(flagged, |checker| {
+        self.when_flagged(flagged, |checker| {
             for file in sed_files(args) {
                 checker.write(shell, unit.scope(), file, "edits");
             }

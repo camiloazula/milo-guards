@@ -40,16 +40,18 @@ pub enum Place {
     },
     /// The root of a disk, a system folder, or a top-level folder.
     Top(TopKind),
-    /// A file or folder whose loss or change hurts: keys, credentials, shell
-    /// startup files, the repository's history, and the secrets the caller
-    /// named (`Paths::secrets`), with [`Sensitivity::Secret`] and the
-    /// caller's words. The words are for a reason, and the [`Sensitivity`]
-    /// says what touching it exposes or changes, so a guard can tell reading
-    /// a key from reading a startup file.
+    /// A file or folder whose loss or change hurts.
+    ///
+    /// That is keys, credentials, shell startup files, the repository's
+    /// history, and the secrets the caller named (`Paths::secrets`). The
+    /// secrets have [`Sensitivity::Secret`] and the caller's words. The words
+    /// are for a reason. The [`Sensitivity`] says what touching it exposes or
+    /// changes, so a guard can tell reading a key from reading a startup file.
     Sensitive(Cow<'static, str>, Sensitivity),
-    /// A file or folder the caller named as its own (`Paths::protected`),
-    /// such as the agent's settings, with the caller's words for a reason.
-    /// It wins over the workspace it may sit in.
+    /// A file or folder the caller named as its own (`Paths::protected`).
+    ///
+    /// An example is the agent's settings. It carries the caller's words for a
+    /// reason. It wins over the workspace it may sit in.
     Protected(Cow<'static, str>),
     /// The Windows registry. The resolver never answers it, since a registry
     /// path is no file path; a guard that reads such paths names it.
@@ -152,8 +154,9 @@ impl Place {
         )
     }
 
-    /// The place in the words of a reason, owned: the caller's own words stay
-    /// as they were given, and the rest are copied.
+    /// The place in the words of a reason, owned.
+    ///
+    /// The caller's own words stay as they were given, and the rest are copied.
     #[must_use]
     pub fn into_words(self) -> Cow<'static, str> {
         match self {

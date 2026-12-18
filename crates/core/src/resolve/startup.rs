@@ -1,5 +1,6 @@
-//! The files a tool runs on its own (the `STARTUP` list) and the test of
-//! whether a path or a pattern is one.
+//! Files a tool runs on its own, and whether a path or pattern is one.
+//!
+//! The files are the `STARTUP` list.
 
 use super::matching::{fold, pattern_matches, picks, picks_from_each, same_name, Reach};
 use super::{Flavour, Loc};
@@ -124,13 +125,15 @@ pub(super) const STARTUP: &[StartupPlace] = &[
     file(&[".devcontainer.json"]),
 ];
 
-/// Names that end like this are on the list whatever comes before: an editor
-/// opens a workspace file and runs the tasks and settings it holds.
+/// Name endings that put a name on the list whatever comes before.
+///
+/// An editor opens a workspace file and runs the tasks and settings it holds.
 pub(super) const STARTUP_SUFFIXES: &[&str] = &[".code-workspace"];
 
-/// Whether `part` is a name that ends in one of [`STARTUP_SUFFIXES`], by the
-/// widest fold; on Windows also by a short name (`PROJ~1.COD`, which keeps
-/// three characters of the extension).
+/// Whether `part` ends in one of [`STARTUP_SUFFIXES`].
+///
+/// It compares by the widest fold. On Windows it also compares by a short name
+/// (`PROJ~1.COD`, which keeps three characters of the extension).
 pub(super) fn has_startup_suffix(part: &str, windows: bool) -> bool {
     let folded: String = part.chars().map(fold).collect();
     STARTUP_SUFFIXES.iter().any(|suffix| {
@@ -145,9 +148,10 @@ pub(super) fn has_startup_suffix(part: &str, windows: bool) -> bool {
     })
 }
 
-/// Whether a pattern part can pick a name that ends in one of
-/// [`STARTUP_SUFFIXES`]: it ends in one, or it picks a name made of any stem
-/// and the suffix.
+/// Whether a pattern part can pick a name that ends in a startup suffix.
+///
+/// The suffixes are [`STARTUP_SUFFIXES`]. It can when it ends in one, or picks
+/// a name made of any stem and the suffix.
 pub(super) fn picks_startup_suffix(
     part: &str,
     flavour: Flavour,
@@ -218,8 +222,10 @@ struct StartupMatch {
 }
 
 impl StartupPlace {
-    /// Whether the path `names`, and the pattern `tail` from there, is this
-    /// place or can pick it (see [`runs_on_its_own`]).
+    /// Whether the path `names`, and the pattern `tail` from there, can be this
+    /// place.
+    ///
+    /// It is this place, or can pick it (see [`runs_on_its_own`]).
     fn reached(&self, names: &[String], tail: Option<&[String]>, matching: &StartupMatch) -> bool {
         let entry = self.names;
         let windows = matching.windows;

@@ -11,12 +11,12 @@ use super::node_kinds;
 use super::Reader;
 
 impl Reader<'_> {
-    /// Some assignments change what the calls the reader models do, so the
-    /// reader does not follow the code. They are an assignment, also augmented,
-    /// to a member of a module or of a name bound to one. Members of `process`,
-    /// `Deno` or `Bun`, of a builtin class or its `prototype`, and any
-    /// `__proto__` count too (`path.resolve = f`, `String.prototype.concat =
-    /// f`).
+    /// Some assignments change what the modelled calls do, so the reader stops.
+    ///
+    /// They are an assignment, also augmented, to a member of a module or of a
+    /// name bound to one. Members of `process`, `Deno` or `Bun`, of a builtin
+    /// class or its `prototype`, and any `__proto__` count too (`path.resolve =
+    /// f`, `String.prototype.concat = f`).
     pub(super) fn member_assignment(&mut self, node: Node<'_>) {
         if let Some(left) = node.child_by_field_name("left") {
             if self.assigns_to_global_member(left, 0) {
@@ -33,8 +33,9 @@ impl Reader<'_> {
         )
     }
 
-    /// An assignment to `process.env`, or to a member of it, changes the
-    /// environment of every program the code starts after.
+    /// An assignment to `process.env`, or to a member of it.
+    ///
+    /// It changes the environment of every program the code starts after.
     pub(super) fn environment_assignment(&mut self, node: Node<'_>) {
         let Some(left) = node.child_by_field_name("left") else {
             return;
@@ -81,7 +82,9 @@ impl Reader<'_> {
     }
 
     /// Whether the value of an `env` option holds a variable the shell side
-    /// judges, or is not written out whole.
+    /// judges.
+    ///
+    /// It also counts when the value is not written out whole.
     pub(super) fn sets_judged_environment(&mut self, node: Node<'_>) -> bool {
         match node.kind() {
             node_kinds::NULL | node_kinds::UNDEFINED => false,

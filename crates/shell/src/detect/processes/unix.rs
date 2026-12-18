@@ -4,13 +4,13 @@ use super::names::{
     names_process, process_name, wildcard_needs_literal, PROTECTING_COMMAND_LINES,
     PROTECTING_PROCESSES, SYSTEM_COMMAND_LINES, SYSTEM_PROCESSES,
 };
-use super::Names;
+use super::ProcessNames;
 use crate::detect::regex;
 use crate::detect::Checker;
 use crate::unit::Arg;
 use crate::Rule;
 
-/// What a word with one dash is to [`Options::read`].
+/// What a word with one dash is to [`KillOptions::read`].
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum OneDash {
     /// Letters, each a short option (`pkill`, BSD's `killall`).
@@ -26,24 +26,24 @@ impl Checker<'_> {
         // psmisc's `killall` also takes its long options with one dash (`-user
         // me`, `-ignore-case`, `-context x`). The BSD one reads those as
         // letters, so a line is read both ways and the riskier counts.
-        let letters = Options::read(args, "suyoZctn", &KILLALL_LONGS, OneDash::Letters);
-        let words = Options::read(args, "suyoZctn", &KILLALL_LONGS, OneDash::LongFirst);
+        let letters = KillOptions::read(args, "suyoZctn", &KILLALL_LONGS, OneDash::Letters);
+        let words = KillOptions::read(args, "suyoZctn", &KILLALL_LONGS, OneDash::LongFirst);
         self.killall_options(&letters);
         if words != letters {
             self.killall_options(&words);
         }
     }
 
-    fn killall_options(&mut self, options: &Options<'_>) {
+    fn killall_options(&mut self, options: &KillOptions<'_>) {
         let kind = if options.has("r") || options.has("m") || options.has("regexp") {
-            Names::Regex {
+            ProcessNames::Regex {
                 exact: false,
                 ignore_case: options.has("I") || options.has("ignore-case"),
                 full: false,
                 dotnet: false,
             }
         } else {
-            Names::Literal
+            ProcessNames::Literal
         };
         // `-c name` is a name too, judged as the operands are.
         let mut names = options.operands.clone();
@@ -64,7 +64,7 @@ impl Checker<'_> {
 
     /// `pkill`: regular expressions, searched for in each name.
     pub(crate) fn pkill(&mut self, args: &[Arg]) {
-        let options = Options::read(args, "uUGgPstFjMNqrO", &PKILL_LONGS, OneDash::Letters);
+        let options = KillOptions::read(args, "uUGgPstFjMNqrO", &PKILL_LONGS, OneDash::Letters);
         if options.has("v") || options.has("inverse") {
             // Everything but what matches. What a pattern or a selection names
             // (`-P 1234`, `-F pids.txt`, `-t tty`) is the only thing left
@@ -76,7 +76,7 @@ impl Checker<'_> {
             );
             return;
         }
-        let kind = Names::Regex {
+        let kind = ProcessNames::Regex {
             exact: options.has("x") || options.has("exact"),
             ignore_case: options.has("i") || options.has("ignore-case"),
             full: options.has("f") || options.has("full"),
@@ -100,7 +100,7 @@ impl Checker<'_> {
 
     /// The names a stop is given, or what a selection stops when it is given
     /// no name (`picks` says what it picks).
-    fn stop_all(&mut self, names: &[&Arg], kind: Names, picks: Option<&str>) {
+    fn stop_all(&mut self, names: &[&Arg], kind: ProcessNames, picks: Option<&str>) {
         if names.is_empty() {
             if let Some(reason) = picks {
                 self.add(Rule::StopSystem, reason, None);
@@ -113,7 +113,7 @@ impl Checker<'_> {
     }
 
     /// One name or pattern a stop is given.
-    pub(super) fn stop_named(&mut self, name: &Arg, kind: Names) {
+    pub(super) fn stop_named(&mut self, name: &Arg, kind: ProcessNames) {
         let Some(text) = name.known() else {
             self.add(
                 Rule::StopUnknown,
@@ -123,9 +123,9 @@ impl Checker<'_> {
             return;
         };
         let everything = match kind {
-            Names::Literal => false,
-            Names::Regex { .. } => !regex::needs_literal(text),
-            Names::Wildcard => !wildcard_needs_literal(&process_name(text)),
+            ProcessNames::Literal => false,
+            ProcessNames::Regex { .. } => !regex::needs_literal(text),
+            ProcessNames::Wildcard => !wildcard_needs_literal(&process_name(text)),
         };
         if everything {
             self.add(Rule::StopSystem, "stops every process", Some(name));
@@ -157,55 +157,55 @@ impl Checker<'_> {
 }
 
 /// killall's options with a long form.
-const KILLALL_LONGS: [Long; 15] = [
-    Long::value("signal"),
-    Long::value("user"),
-    Long::value("younger-than"),
-    Long::value("older-than"),
-    Long::value("context"),
-    Long::value("ns"),
-    Long::flag("regexp"),
-    Long::flag("exact"),
-    Long::flag("ignore-case"),
-    Long::flag("interactive"),
-    Long::flag("list"),
-    Long::flag("process-group"),
-    Long::flag("quiet"),
-    Long::flag("verbose"),
-    Long::flag("wait"),
+const KILLALL_LONGS: [LongOption; 15] = [
+    LongOption::value("signal"),
+    LongOption::value("user"),
+    LongOption::value("younger-than"),
+    LongOption::value("older-than"),
+    LongOption::value("context"),
+    LongOption::value("ns"),
+    LongOption::flag("regexp"),
+    LongOption::flag("exact"),
+    LongOption::flag("ignore-case"),
+    LongOption::flag("interactive"),
+    LongOption::flag("list"),
+    LongOption::flag("process-group"),
+    LongOption::flag("quiet"),
+    LongOption::flag("verbose"),
+    LongOption::flag("wait"),
 ];
 
 /// pkill's options with a long form.
-const PKILL_LONGS: [Long; 23] = [
-    Long::value("signal"),
-    Long::value("euid"),
-    Long::value("uid"),
-    Long::value("group"),
-    Long::value("pgroup"),
-    Long::value("parent"),
-    Long::value("session"),
-    Long::value("terminal"),
-    Long::value("pidfile"),
-    Long::value("ns"),
-    Long::value("nslist"),
-    Long::value("cgroup"),
-    Long::value("env"),
-    Long::value("older"),
-    Long::value("runstates"),
-    Long::value("queue"),
-    Long::flag("inverse"),
-    Long::flag("exact"),
-    Long::flag("full"),
-    Long::flag("newest"),
-    Long::flag("oldest"),
-    Long::flag("ignore-case"),
-    Long::flag("ignore-ancestors"),
+const PKILL_LONGS: [LongOption; 23] = [
+    LongOption::value("signal"),
+    LongOption::value("euid"),
+    LongOption::value("uid"),
+    LongOption::value("group"),
+    LongOption::value("pgroup"),
+    LongOption::value("parent"),
+    LongOption::value("session"),
+    LongOption::value("terminal"),
+    LongOption::value("pidfile"),
+    LongOption::value("ns"),
+    LongOption::value("nslist"),
+    LongOption::value("cgroup"),
+    LongOption::value("env"),
+    LongOption::value("older"),
+    LongOption::value("runstates"),
+    LongOption::value("queue"),
+    LongOption::flag("inverse"),
+    LongOption::flag("exact"),
+    LongOption::flag("full"),
+    LongOption::flag("newest"),
+    LongOption::flag("oldest"),
+    LongOption::flag("ignore-case"),
+    LongOption::flag("ignore-ancestors"),
 ];
 
 /// The long options `name` is, written in full or as a prefix that fits.
 /// A prefix that fits several is an error to the program; it is read as all
 /// of them, so that the riskier reading counts.
-fn matching<'l>(name: &str, longs: &'l [Long]) -> Vec<&'l Long> {
+fn matching<'l>(name: &str, longs: &'l [LongOption]) -> Vec<&'l LongOption> {
     match longs.iter().find(|full| full.name == name) {
         Some(full) => vec![full],
         None if name.is_empty() => Vec::new(),
@@ -217,12 +217,12 @@ fn matching<'l>(name: &str, longs: &'l [Long]) -> Vec<&'l Long> {
 }
 
 /// A long option, and whether it takes a value.
-struct Long {
+struct LongOption {
     pub(super) name: &'static str,
     pub(super) value: bool,
 }
 
-impl Long {
+impl LongOption {
     pub(super) const fn value(name: &'static str) -> Self {
         Self { name, value: true }
     }
@@ -239,20 +239,20 @@ impl Long {
 /// - a signal (`-9`, `-HUP`)
 /// - long options that may be abbreviated
 #[derive(PartialEq)]
-struct Options<'a> {
+struct KillOptions<'a> {
     operands: Vec<&'a Arg>,
     /// Every option given, by its short letter or full long name, and the
     /// value it was given, if any.
     given: Vec<(String, Option<Arg>)>,
 }
 
-impl<'a> Options<'a> {
+impl<'a> KillOptions<'a> {
     /// With [`OneDash::LongFirst`], a word with one dash that fits a long
     /// option is that option (`killall -user me`), and letters otherwise.
     pub(super) fn read(
         args: &'a [Arg],
         short_values: &str,
-        longs: &[Long],
+        longs: &[LongOption],
         one_dash: OneDash,
     ) -> Self {
         let mut options = Self {
@@ -296,7 +296,7 @@ impl<'a> Options<'a> {
     /// `getopt_long` takes the name as written, or else any prefix that fits
     /// a long option. A prefix that fits several is read as all of them (see
     /// [`matching`]).
-    fn long(&mut self, long: &str, longs: &[Long], iter: &mut std::slice::Iter<'a, Arg>) {
+    fn long(&mut self, long: &str, longs: &[LongOption], iter: &mut std::slice::Iter<'a, Arg>) {
         let name = long.split_once('=').map_or(long, |(name, _)| name);
         let found = matching(name, longs);
         if found.is_empty() {
@@ -418,7 +418,7 @@ enum OwnNumber {
 /// - the processes older than a time, in a state, a control group, a
 ///   namespace, or with a variable;
 /// - a terminal's.
-fn picks_without_pattern(options: &Options<'_>) -> bool {
+fn picks_without_pattern(options: &KillOptions<'_>) -> bool {
     // A parent, session or process group that is `launchd`'s or `init`'s (1),
     // the caller's own (0), or only known when it runs. The form
     // `pkill -s 0` is the terminal's processes and the shell that runs this.

@@ -806,7 +806,7 @@ enum Log {
 }
 
 /// What one run of a grammar over a text read and found.
-struct Run {
+struct GrammarRun {
     tree: Option<tree_sitter::Tree>,
     /// Whether it read past a budget, the bytes it was handed or what the
     /// log counted (not the steps of a quiet run, which only end it).
@@ -820,7 +820,7 @@ struct Run {
 
 /// Run `parser` over `text` once, handed at most `budget` bytes and watched
 /// as `log` says.
-fn parse_once(parser: &mut tree_sitter::Parser, text: &str, budget: usize, log: Log) -> Run {
+fn parse_once(parser: &mut tree_sitter::Parser, text: &str, budget: usize, log: Log) -> GrammarRun {
     use std::cell::Cell;
     let (scan_budget, recovery_budget) = match log {
         Log::Counted { scan, recoveries } => (scan, recoveries),
@@ -870,7 +870,7 @@ fn parse_once(parser: &mut tree_sitter::Parser, text: &str, budget: usize, log: 
     if let Log::Counted { .. } = log {
         parser.set_logger(None);
     }
-    Run {
+    GrammarRun {
         tree,
         over: over(),
         lexed: lexed.get(),

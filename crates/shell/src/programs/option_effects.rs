@@ -31,10 +31,10 @@ pub(crate) fn wrapper(key: &str, own: &[Arg]) -> OptionKind {
 
 /// The options the wrapper `key` takes, one row for each wrapper; `None` for
 /// a program that is no wrapper.
-fn wrapper_options(key: &str) -> Option<Options> {
-    let none = Options::default();
+fn wrapper_options(key: &str) -> Option<EffectOptions> {
+    let none = EffectOptions::default();
     let spec = match key {
-        "sudo" | "doas" | "gsudo" | "pkexec" => Options {
+        "sudo" | "doas" | "gsudo" | "pkexec" => EffectOptions {
             flags: "nHSk",
             valued: "ug",
             longs: &["non-interactive", "set-home", "stdin", "reset-timestamp"],
@@ -45,20 +45,20 @@ fn wrapper_options(key: &str) -> Option<Options> {
         // options `-C` and `--chdir` move the program to another folder.
         // `judge` follows that and this does not. So they are not read, and
         // the line is `Unknown`.
-        "env" => Options {
+        "env" => EffectOptions {
             flags: "i0",
             valued: "u",
             longs: &["ignore-environment", "null"],
             valued_longs: &["unset"],
             ..none
         },
-        "nice" => Options {
+        "nice" => EffectOptions {
             flags: "0123456789",
             valued: "n",
             valued_longs: &["adjustment"],
             ..none
         },
-        "ionice" => Options {
+        "ionice" => EffectOptions {
             flags: "t",
             valued: "cn",
             longs: &["ignore"],
@@ -67,7 +67,7 @@ fn wrapper_options(key: &str) -> Option<Options> {
         },
         // GNU and BSD `time` write their report to a file with `-o`, and
         // so does GNU's as Homebrew names it.
-        "time" | "gtime" => Options {
+        "time" | "gtime" => EffectOptions {
             flags: "pvla",
             valued: "f",
             writes: "o",
@@ -75,19 +75,19 @@ fn wrapper_options(key: &str) -> Option<Options> {
             valued_longs: &["format"],
             write_longs: &["output"],
         },
-        "timeout" | "gtimeout" => Options {
+        "timeout" | "gtimeout" => EffectOptions {
             flags: "v",
             valued: "sk",
             longs: &["preserve-status", "foreground", "verbose"],
             valued_longs: &["signal", "kill-after"],
             ..none
         },
-        "stdbuf" => Options {
+        "stdbuf" => EffectOptions {
             valued: "ioe",
             valued_longs: &["input", "output", "error"],
             ..none
         },
-        "xargs" => Options {
+        "xargs" => EffectOptions {
             flags: "0rtxpo",
             valued: "nPLsdEeRSIJil",
             longs: &[
@@ -111,7 +111,7 @@ fn wrapper_options(key: &str) -> Option<Options> {
             ],
             ..none
         },
-        "command" => Options { flags: "p", ..none },
+        "command" => EffectOptions { flags: "p", ..none },
         _ => return None,
     };
     Some(spec)
@@ -121,7 +121,7 @@ fn wrapper_options(key: &str) -> Option<Options> {
 /// value, and that write; long names the same. A value follows an option
 /// as the rest of its bundle (`-n5`), after `=`, or as the next argument.
 #[derive(Default)]
-pub(super) struct Options {
+pub(super) struct EffectOptions {
     pub(super) flags: &'static str,
     pub(super) valued: &'static str,
     pub(super) writes: &'static str,
@@ -132,7 +132,7 @@ pub(super) struct Options {
 
 /// `Changes` when a writing option is given, `Unknown` when one the spec
 /// does not name is, or one known only when it runs.
-pub(super) fn options(own: &[Arg], spec: &Options) -> OptionKind {
+pub(super) fn options(own: &[Arg], spec: &EffectOptions) -> OptionKind {
     let (mut changes, mut unknown) = (false, false);
     let mut iter = own.iter();
     while let Some(arg) = iter.next() {

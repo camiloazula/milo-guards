@@ -1,5 +1,7 @@
-//! `Resolver::most_serious_beyond`: the most serious of several places, the
-//! first of two as serious as each other, and outside when none is more.
+//! `Resolver::most_serious_beyond`: the most serious of several places.
+//!
+//! The first of two equally serious places wins, and the answer is outside when
+//! none is more.
 
 use std::borrow::Cow;
 
@@ -40,8 +42,10 @@ fn a_path_that_may_be_in_several_folders_is_in_the_most_serious() {
     );
 }
 
-/// The order of the places between the home directory, what holds the
-/// workspace, a path of the caller's, a startup file or history and a key.
+/// The order of the places from the home directory to a key.
+///
+/// The order covers the home directory, what holds the workspace, a path of the
+/// caller's, a startup file or history, and a key.
 #[test]
 fn the_places_are_told_in_the_order_of_how_serious_they_are() {
     let startup = Place::Sensitive("a shell startup file".into(), Sensitivity::Startup);

@@ -1,6 +1,7 @@
 //! What a line holds that only `effect` reads.
 
 use crate::programs::option_effects::OptionKind;
+use crate::unit::Split;
 
 /// What a line holds that only the `effect` answer reads.
 #[derive(Debug, Default)]
@@ -22,40 +23,40 @@ pub(crate) struct EffectOnly {
 
 impl EffectOnly {
     /// Whether the line is read for `effect`.
-    pub(crate) fn is_on(&self) -> bool {
+    pub(in crate::unit) fn is_on(&self) -> bool {
         self.on
     }
 
     /// The variables the line sets or unsets, as written.
-    pub(crate) fn sets(&self) -> &[String] {
+    pub(in crate::unit) fn sets(&self) -> &[String] {
         &self.sets
     }
 
     /// The variables of `for` loops that could be one the line sets.
-    pub(crate) fn loops(&self) -> &[String] {
+    pub(in crate::unit) fn loops(&self) -> &[String] {
         &self.loops
     }
 
     /// Whether the line holds something that runs or changes without being
     /// a unit, or that cannot be told.
-    pub(crate) fn holds_opaque(&self) -> bool {
+    pub(in crate::unit) fn holds_opaque(&self) -> bool {
         self.opaque
     }
 
     /// Whether a wrapper the line uses writes.
-    pub(crate) fn wrapper_changes(&self) -> bool {
+    pub(in crate::unit) fn wrapper_changes(&self) -> bool {
         self.changes
     }
 
     /// Record that the line sets or unsets the variable `name`, for `effect`.
-    pub(crate) fn set(&mut self, name: &str) {
+    pub(in crate::unit) fn set(&mut self, name: &str) {
         if self.on {
             self.sets.push(name.to_string());
         }
     }
 
     /// Record the variable of a `for` loop, for `effect`.
-    pub(crate) fn kept_loop(&mut self, name: &str) {
+    pub(in crate::unit) fn kept_loop(&mut self, name: &str) {
         if self.on {
             self.loops.push(name.to_string());
         }
@@ -63,16 +64,64 @@ impl EffectOnly {
 
     /// Record that the line runs or changes something that is not a unit,
     /// for `effect`.
-    pub(crate) fn opaque(&mut self) {
+    pub(in crate::unit) fn opaque(&mut self) {
         self.opaque |= self.on;
     }
 
     /// Record what a wrapper's own options do, for `effect`.
-    pub(crate) fn wrapped(&mut self, effect: OptionKind) {
+    pub(in crate::unit) fn wrapped(&mut self, effect: OptionKind) {
         match effect {
             OptionKind::Reads => {}
             OptionKind::Changes => self.changes |= self.on,
             OptionKind::Unknown => self.opaque(),
         }
+    }
+}
+
+/// What the rest of the crate may read and change of the group `effect_only`.
+impl Split {
+    /// The variables of `for` loops that could be one the line sets.
+    pub(crate) fn effect_loops(&self) -> &[String] {
+        self.effect_only.loops()
+    }
+
+    /// The variables the line sets or unsets, as written.
+    pub(crate) fn effect_sets(&self) -> &[String] {
+        self.effect_only.sets()
+    }
+
+    /// Whether the line runs or changes something that is not a unit.
+    pub(crate) fn holds_opaque(&self) -> bool {
+        self.effect_only.holds_opaque()
+    }
+
+    /// Whether the line is read for `effect`.
+    pub(crate) fn is_read_for_effect(&self) -> bool {
+        self.effect_only.is_on()
+    }
+
+    /// Record the variable of a `for` loop, for `effect`.
+    pub(crate) fn keep_loop_for_effect(&mut self, name: &str) {
+        self.effect_only.kept_loop(name);
+    }
+
+    /// Record, for `effect`, that the line runs or changes something not a unit.
+    pub(crate) fn note_opaque(&mut self) {
+        self.effect_only.opaque();
+    }
+
+    /// Record that the line sets or unsets the variable `name`, for `effect`.
+    pub(crate) fn note_set_for_effect(&mut self, name: &str) {
+        self.effect_only.set(name);
+    }
+
+    /// Record what a wrapper's own options do, for `effect`.
+    pub(crate) fn note_wrapper_effect(&mut self, effect: OptionKind) {
+        self.effect_only.wrapped(effect);
+    }
+
+    /// Whether a wrapper the line uses writes.
+    pub(crate) fn wrapper_changes(&self) -> bool {
+        self.effect_only.wrapper_changes()
     }
 }

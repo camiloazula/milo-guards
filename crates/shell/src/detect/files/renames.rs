@@ -22,7 +22,7 @@ impl Checker<'_> {
     /// on whatever it points at, so a target beyond the workspace is a
     /// finding.
     pub(super) fn links_to(&mut self, shell: Shell, scope: Scope<'_>, source: &Arg) {
-        let place = self.place(shell, scope, source, Access::Item);
+        let place = self.landing_of(shell, scope, source, Access::Item);
         if !place.harmless() && !matches!(place, Place::Workspace { exact: true }) {
             self.add(
                 Rule::Overwrite,
@@ -58,7 +58,7 @@ impl Checker<'_> {
         // Many items of one folder land on the same name: each is judged once.
         let mut seen = HashSet::new();
         for source in sources {
-            let (found, _) = self.expand(unit, source);
+            let (found, _) = self.pipeline_places(unit, source);
             for from in found {
                 let to = renamed(&from, name);
                 if seen.insert((to.known().is_some(), to.text().to_string())) {

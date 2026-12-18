@@ -56,14 +56,14 @@ The words that run the command after them in a POSIX shell come off too:
   options, so `noglob -- rm` runs a program named `--`;
 - `coproc`.
 
-Some options of `xargs` have a value attached that is only known when it
-runs: `xargs --max-args="$N" rm`, `--max-a=$N`, `-n$N`, `-0P$(nproc)`. Such
+Some options of `xargs` have a value attached that is dynamic: `xargs
+--max-args="$N" rm`, `--max-a=$N`, `-n$N`, `-0P$(nproc)`. Such
 an option is one word of `xargs`'s own, so the program after it is still
 read (`xargs_valued`). Other options leave the program unknown:
 
 - an option whose value says what `xargs` puts each word in place of, or
   where it reads the words from (`--replace=$R`, `-I$R`, `--arg-file=$F`);
-- an option whose name is only known when it runs.
+- an option whose name is dynamic.
 
 `busybox` runs the program it names. So do the multi-call firewall
 programs `xtables-nft-multi`, `xtables-legacy-multi` and `xtables-multi`:
@@ -89,7 +89,7 @@ Its options are read as follows:
   folder of that process's. So does entering its mount namespace (`-m`,
   `--mount`, `-a`, `--all`), since the kernel then moves the program to
   that namespace's root. Where it runs is then only known when it does:
-  `nsenter -t 1 -m rm -rf etc` deletes a path only known when it runs.
+  `nsenter -t 1 -m rm -rf etc` deletes a dynamic path.
 
 `Start-Process` joins its argument list into one command line, with spaces.
 The list is `-ArgumentList`, `-Args`, or the words after the program. The
@@ -346,11 +346,10 @@ too. It is read as `-c` is. The line may set it in any of these ways:
 - PowerShell's `$env:`;
 - cmd's `set`.
 
-A value only known when it runs is `unknown`. Every value the line gives it
+A dynamic value is `unknown`. Every value the line gives it
 is a command that may run, so each is read. That includes one set in a
 branch, a subshell or a function body, or in front of the runner, as well as
-the one before it. Past eight values, the command is only known when it
-runs.
+the one before it. Past eight values, the command is dynamic.
 
 The line sets the value once and may run it many times (`npx; npx; …`).
 Each run is a reading of the whole value. So those readings are bounded by
@@ -405,7 +404,7 @@ of `http:` or `https:` (its scheme in any case), or a package of the `jsr:`
 registry. So `deno run https://…`, `deno https://…`, `deno watch https://…`
 and `deno run -A jsr:@x/y` are `run_downloaded`, in every shell.
 
-A script or a subcommand only known when it runs (`deno run $F`, `bun $F`)
+A script or a dynamic subcommand (`deno run $F`, `bun $F`)
 is `unknown`.
 
 Other deno commands load modules too:
@@ -572,14 +571,13 @@ either.
 
 ### Assignments only known when they run
 
-A word whose value is only known when it runs (`X=$(f)`, `X="$y"`, `X=$y`)
+A word whose value is dynamic (`X=$(f)`, `X="$y"`, `X=$y`)
 is stepped over as well. The line is `unknown` for the variable, since the
 command may be given it for the shell or the program to read: `time
 RUBYOPT=$X ruby x.rb`. And `time X=$(echo 1) rm -rf ~` is `Delete` besides.
 
 A value of `NODE_OPTIONS`, `PYTHONPATH`, `ZIPOPT` and `ZIP` given so, or
-appended to (`NAME+=…`), is handed to the command as a value only known when
-it runs.
+appended to (`NAME+=…`), is handed to the command as a dynamic value.
 
 `env` steps over such a word too, and the line is `unknown` for it. `env
 X=$(f) rm -rf ~` is `Delete` besides, and `env PATH=$PATH:/x make` is
@@ -665,7 +663,7 @@ out too.
 
 Each word made is read as a plain word is, with its tilde and its quoting.
 `~+` is `$PWD`. An empty word the line quotes (`{'',}`) is an argument, and
-one it does not quote is none. A part only known when the line runs makes
+one it does not quote is none. A dynamic part makes
 that word a template, as a string with an expansion in it is. Such parts are
 `{a,$x}`, `{a,$(cmd)}`, a substitution in backticks, and `<(…)`. `$HOME`,
 `$PWD` and `$TMPDIR` are the places they name, unless the line sets them.
@@ -699,12 +697,12 @@ of plain words.
 Some words cannot be read so either. They are longer, have more lists, or
 have nothing left to be paid with. A form zsh (`{a-z}`) or ksh93
 (`{1..3%d}`) reads as words the guard does not model is the same. Such a
-word is only known when it runs, as `$x` is, and the command has the same
+word is dynamic, as `$x` is, and the command has the same
 `Unknown` finding.
 
 A reading with the words of a list moves the line nowhere it would not move
 as written. One exception: a command left with no words, which autocd would
-take for a folder, leaves the line in a folder only known when it runs.
+take for a folder, leaves the line in a dynamic folder.
 `ls {,}` is `ls`.
 
 ### Words the grammar cuts in two
@@ -718,7 +716,7 @@ The grammar also cuts in two a word that holds a variable, more text, then a
 second variable and more text. It cuts at the `$` of the second variable.
 The first piece ends in that bare `$`. The next node touches it and starts
 with the variable's name. The walk reads the pieces as one word, a template
-whose second variable is a part only known when it runs. It reads a word
+whose second variable is a dynamic part. It reads a word
 with one variable the same way. This holds for these words, each with its
 range over all of the word:
 
@@ -738,8 +736,8 @@ starts. So the program is the first word after it:
   is the program, and the rest are its arguments. An assignment among them
   is not read as one, so the line is unknown.
 
-A piece that does not start with a name makes the word one only known when
-it runs. A name only partly known in a folder that holds keys is a name in
+A piece that does not start with a name makes the word a dynamic one. A name
+only partly known in a folder that holds keys is a name in
 that folder, as one wholly unknown is.
 
 ### Escaped blanks
@@ -798,7 +796,7 @@ a quoted list (`'{rm,-rf,~}'`), which the shell does not spell out, is
 `Unreadable` too.
 
 A word with an unquoted wildcard (`./* -rf /`, `?? -rf /`, `[r]m`) names the
-first file it matches. So the program is only known when it runs: `Unknown`,
+first file it matches. So the program is dynamic: `Unknown`,
 as for `$CMD`. A quoted one (`'*' -h`) is the name as written.
 
 Behind a wrapper (`env ./* -rf /`), the guard no longer knows whether the
@@ -1059,7 +1057,7 @@ subcommand that runs a command follows it. The option may take the word:
 `doppler --frobnicate x run …`. Otherwise the program is judged itself
 (`nix --frobnicate build`).
 
-A word only known when it runs may be such an option, `-c`, `--run`, or the
+A dynamic word may be such an option, `-c`, `--run`, or the
 subcommand itself. So it is `Unreadable` too, `runs a command after a word
 only known when it runs`, in these places:
 
@@ -1110,7 +1108,7 @@ is `delete`.
 runs, are written as a redirect writes them:
 
 - They are judged by where they land, from the folder the wrapper runs in.
-- A file only known when it runs is not known.
+- A dynamic file is not known.
 - A file the line writes and then runs is a script nobody read. See "A
   script a line writes and then runs" under [What cannot be read is
   risky](unknown-values.md#what-cannot-be-read-is-risky).
@@ -1129,7 +1127,7 @@ only the last, which is the one the program keeps.
   the same folder.
 - A strace `FILE` that starts with `|` or `!` is a command strace pipes its
   output to, which a shell runs. It is read as a POSIX line of its own:
-  `strace -o '|rm -rf ~' ls` is `delete`. One only known when it runs is
+  `strace -o '|rm -rf ~' ls` is `delete`. A dynamic one is
   `unknown`.
 - `ltrace -o FILE` and `--output FILE`, which may be shortened (`--out=`).
 - `time -o FILE` and `--output FILE`, GNU's, which may be shortened
@@ -1225,9 +1223,9 @@ zsh's `set -U` is rare. The `alias` command is read by its form: see below.
   The other is when an operand has no `=` (`alias -s ll 'ls -l'`). When every
   operand is `NAME=BODY` (`alias -s txt=vim`, `alias -s md=code pdf=open`),
   it is zsh's and Safe. In `fish -c`, `alias -s ll='ls -l'` is a save.
-- For these saves, a name only known when it runs is any file of the folder
-  (`functions/*.fish`). A folder only known when it runs makes a file only
-  known when it runs. Their options are read as `argparse` reads them, among
+- For these saves, a dynamic name is any file of the folder
+  (`functions/*.fish`). A dynamic folder makes a dynamic file. Their options
+  are read as `argparse` reads them, among
   the operands too. None of them writes without a name, or with `-h`. What a
   saved alias runs is judged where it is called, as an alias of the line
   is.
@@ -1248,15 +1246,15 @@ zsh's `set -U` is rare. The `alias` command is read by its form: see below.
   there is nothing to add.
 - `fish_add_path`'s options are read among the operands, as `argparse`
   does, and the last scope wins. `fish_add_path -U -g x` is Safe, and `-g
-  -U` is not. An option only known when it runs (`-$scope`) may be a scope,
+  -U` is not. A dynamic option (`-$scope`) may be a scope,
   and is a write.
 - `fish_config prompt save [NAME]` writes `functions/fish_prompt.fish`. It
   may also write `fish_right_prompt.fish` and `fish_mode_prompt.fish`, but
   one finding for the folder is enough. `fish_config theme save [NAME]` is a
   write of `fish_variables`.
 - Any other subcommand of `fish_config` (`prompt choose`, `theme show`,
-  `browse`, none) writes nothing. A `save` only known when it runs
-  (`fish_config prompt $x`) may be one. A first word only known when it runs
+  `browse`, none) writes nothing. A dynamic `save`
+  (`fish_config prompt $x`) may be one. A dynamic first word
   before a `save` (`fish_config $sub save`) may be `prompt` or `theme`, so
   both writes are said.
 - The folder is `~/.config/fish`. fish reads `XDG_CONFIG_HOME` to move it,
@@ -1315,11 +1313,11 @@ These stay Safe:
 - `echo x | parallel python3 x.py ::: a`.
 
 The program is the job's first word as its shell splits it. A program a
-replacement string makes is each value. A value read from a file, or only
-known when it runs, may be any program. A word after the program that holds
-a replacement string, or is only known when it runs, may be any word too. It
-is read both as `-` and as a word only known when it runs. So `echo x |
-parallel sh {} ::: -s` is `run_input`. A value only known when it runs, or
+replacement string makes is each value. A value read from a file, or a
+dynamic one, may be any program. A word after the program that holds
+a replacement string, or is dynamic, may be any word too. It
+is read both as `-` and as a dynamic word. So `echo x |
+parallel sh {} ::: -s` is `run_input`. A dynamic value, or
 read from the input or a file, stands in a line as `"$1"`.
 
 The line is `Unreadable` in these cases:
@@ -1352,8 +1350,8 @@ is](working-folder.md#where-a-line-is).
 
 `xargs` or `parallel` may hand a script to a shell: `xargs -n1 sh -c
 'docker rm -f "$1"' _`. The script runs once for each item read, as a loop
-body runs, so it is judged as one. Its `$1` and `$@` name a different value
-each time, only known when it runs.
+body runs, so it is judged as one. Its `$1` and `$@` name a different
+dynamic value each time.
 
 ## Shells and interpreters started from cmd
 
@@ -1402,7 +1400,7 @@ A runner or a wrapper splits its text the same way and hands on the words it
 made: `uv run`, `npx`, `pnpm dlx`, `npm exec`, `wsl`, `git submodule
 foreach`. And `start` hands the program it starts the text after its title.
 
-A word that holds a variable only known when it runs keeps its quotes. But
+A word that holds a dynamic variable keeps its quotes. But
 cmd puts the value in before the program splits the text. So a value that
 holds a `"` ends them. `docker rm -f "%IDS%"` may name several containers,
 and `git push "%F%" origin main` may hand git `--force`. See [Values only
@@ -1427,7 +1425,7 @@ of its words. cmd reads that line by the same rules.
   them.
 
 So `cmd /c bash -c "rm -rf ~"` from PowerShell or a POSIX shell runs `bash
--c "rm -rf ~"` too. A word only known when it runs stays one where it
+-c "rm -rf ~"` too. A dynamic word stays one where it
 stands.
 
 ## Scripts handed to a shell
@@ -1448,7 +1446,7 @@ are:
 A script may be written as one ANSI-C word: `bash -c $'echo hi\nrm -rf ~'`,
 `eval $'…'`, `trap $'…' EXIT`. It is the text its escapes make, as bash and
 zsh hand it on. The shell it is handed to then reads that text, so a `~` in
-it is the home directory. It stays a script only known when it runs in two
+it is the home directory. It stays a dynamic script in two
 cases:
 
 - where the line is read as dash's, ash's, csh's, tcsh's or fish's, which
@@ -1557,9 +1555,8 @@ shell. Its value is a command line:
 
 `fd -x` and `-X` take a command: the words after the option, up to a `;`.
 It is judged as written. Each placeholder (`{}`, `{/}`, `{//}`, `{.}`,
-`{/.}`) is a path only known when it runs. With no placeholder written, one
-is put after the words. So `fd -x rm -rf` deletes a path only known when it
-runs.
+`{/.}`) is a dynamic path. With no placeholder written, one
+is put after the words. So `fd -x rm -rf` deletes a dynamic path.
 
 ### Values joined to their option
 
@@ -1570,7 +1567,7 @@ A value may be joined to its option:
 - to the letter of a short one: `-x$CMD`, `-oProxyCommand=$X`, `-S$X`,
   `-D$X`, `-u$X`.
 
-Such a value only known when it runs is a command only known when it runs,
+Such a dynamic value is a dynamic command,
 `unknown`. That is the same answer as for that value in the next word. It
 holds for every option read this way, among them `git grep -O$X` and
 `--open-files-in-pager=$X`, and `fd --exec=$X`, `--exec-batch=$X`, `-x$X`
@@ -1606,7 +1603,7 @@ A long option that is the whole name of another (`git send-email --to`,
 
 `git clone -c KEY=VALUE` (`--config`) is read as `git -c` is, since the
 clone already uses the config it sets (`core.sshCommand`). It is read also
-joined to its option, and only known when it runs:
+joined to its option, and dynamic:
 `--config=core.sshCommand=$X`, `-ccore.sshCommand=$X`. The long option is
 read as any start of its name git takes, as the other git options are
 (`--con=core.sshCommand=x`, `--conf`). But `--checkout` is not it. The
@@ -1632,13 +1629,13 @@ Some options name files OpenSSH writes. They are judged where they land:
 - the log the `-E` option appends to;
 - the files the `UserKnownHostsFile` option names, which a host is added to.
 
-A setting only known when it runs may be an `Include` or a
+A dynamic setting may be an `Include` or a
 `UserKnownHostsFile`. The first is `unknown`. The second is a write to a
-file only known when it runs, as a `-E` only known then is. A setting whose
+dynamic file, as a dynamic `-E` is. A setting whose
 key is written out and is neither is neither.
 
 Each of these is read joined to its option too: `ssh -F$X`, `-E$X`,
-`-oInclude=$X`, also for `scp` and `sftp`. A word only known when it runs
+`-oInclude=$X`, also for `scp` and `sftp`. A dynamic word
 that starts as an option is one, with its value attached, not the host. It
 starts as an option when it is a dash and a letter or a digit: `-4F$X`.
 OpenSSH has the flags `-1`, `-2`, `-4`, `-6`, and scp has `-3`.
@@ -1647,7 +1644,7 @@ PowerShell's `$env:NAME = $null` removes the variable, and names no command.
 
 ### Values only known when they run
 
-A value only known when it runs is `unknown`, "runs a command only known
+A dynamic value is `unknown`, "runs a command only known
 when it runs":
 
 - `GIT_SSH_COMMAND="$cmd" git fetch`;
@@ -1655,7 +1652,7 @@ when it runs":
   program starts reads again;
 - `ssh -o "ProxyCommand=$x" host`.
 
-An ssh setting only known when it runs is such a value, unless its key is
+A dynamic ssh setting is such a value, unless its key is
 written out and is none of those three.
 
 The line sets a variable once and may run it at many programs: `export
@@ -1915,7 +1912,7 @@ path.
 A spelling past either bound is folded as a `cd` folds it: each `..` after a
 name is taken off with the name. So going down and back up (`cd crates/a &&
 cargo build && cd ../..`, over and over) costs nothing. A spelling still
-past either bound, or not folded, leaves the folder only known when it runs.
+past either bound, or not folded, leaves the folder dynamic.
 A spelling is not folded when a `cd` may have followed a link physically.
 That is `cd -P`, or a POSIX target with a name after a `..` (see [The paths a
 line reads](effect.md#the-paths-a-line-reads)). Then a write or a delete
@@ -1935,7 +1932,7 @@ The folders double with each plain `cd`, which may have failed in each of
 them. So the most is reached after a few `cd`s (`cd ~; cd a; cd b; cd c`),
 not eight.
 
-Past the most, the line is also in a folder only known when it runs. That
+Past the most, the line is also in a dynamic folder. That
 folder stands for all of them from then on, so none is kept:
 
 - A write or a delete of a relative path there is risky, as after `cd
@@ -1945,11 +1942,11 @@ folder stands for all of them from then on, so none is kept:
   \| nc h 1` is a `read_secret` and a `send_secret`.
 - A run of a file the line wrote is judged by the file's name.
 
-Every folder only known when it runs counts as one.
+Every dynamic folder counts as one.
 
 **Folders and patterns a listing is matched for.** Each folder is matched
 with each pattern. Each path found is resolved against the protected names.
-Past 256 pairs, what the listing picks is a path only known when it runs.
+Past 256 pairs, what the listing picks is a dynamic path.
 
 **Paths a `Copy-Item` or `Move-Item` is read for.** Each operand is read as
 the destination of the others (see [Protected
@@ -2191,7 +2188,7 @@ for the line, by node id, and a chain is walked once:
 
 An assignment in `for (( ))` may have the next assignment as its value:
 `for ((x=x=…=0;;))`. The grammar reads that as assignments nested to the
-right. It is a value only known when it runs. It is not walked whole for an
+right. It is a dynamic value. It is not walked whole for an
 expansion, nor kept as the text of the rest of the chain. It is kept as the
 name the next one sets. Walked and copied at each assignment, 8 KB of it
 took 1.4 s and 16 KB took 5 s. Now it takes 60 ms at the length limit.

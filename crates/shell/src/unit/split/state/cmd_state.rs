@@ -3,6 +3,7 @@
 
 use crate::arg::is_switch;
 use crate::unit::cd_target::cmd_drive_switch;
+use crate::unit::Split;
 use crate::unit::{Arg, Unit};
 
 /// What the walk knows of cmd: the drive it is on and whether command
@@ -28,7 +29,7 @@ pub(crate) struct CmdState {
 
 impl CmdState {
     /// Whether the line may start a cmd that has command extensions off.
-    pub(crate) fn extensions_off(&self) -> bool {
+    pub(in crate::unit) fn extensions_off(&self) -> bool {
         self.extensions_off
     }
 
@@ -137,4 +138,12 @@ fn glued_drive_switch(arg: &str) -> bool {
         .is_some_and(|start| start.eq_ignore_ascii_case("/d"))
         && arg.len() > 2
         && !is_switch(arg)
+}
+
+/// What the rest of the crate may read and change of the group `cmd`.
+impl Split {
+    /// Whether the line may start a cmd that has command extensions off.
+    pub(crate) fn cmd_extensions_off(&self) -> bool {
+        self.cmd.extensions_off()
+    }
 }

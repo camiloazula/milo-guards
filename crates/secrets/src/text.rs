@@ -12,8 +12,9 @@ pub(crate) fn after(text: &str, at: usize) -> Option<char> {
     text.get(at..)?.chars().next()
 }
 
-/// The first byte after `at` where a character begins, or the end of `text`
-/// when there is none.
+/// The first byte after `at` where a character begins.
+///
+/// It is the end of `text` when there is none.
 pub(crate) fn next_boundary(text: &str, at: usize) -> usize {
     let mut next = at + 1;
     while next < text.len() && !text.is_char_boundary(next) {
@@ -101,8 +102,10 @@ pub(crate) fn is_reference(value: &str) -> bool {
     }
 }
 
-/// Whether `value` is three or more of one character, or only of the
-/// characters people write a hidden value with: `xxxx`, `****`, `0000`.
+/// Whether `value` is written the way people hide a value.
+///
+/// It is three or more of one character, or only of the characters people write
+/// a hidden value with: `xxxx`, `****`, `0000`.
 fn is_mask(value: &str) -> bool {
     let mut chars = value.chars();
     let Some(first) = chars.next() else {
@@ -115,8 +118,10 @@ fn is_mask(value: &str) -> bool {
                 .all(|c| matches!(c, '*' | 'x' | 'X' | '.' | '#' | '\u{2022}')))
 }
 
-/// Whether `text[start..end]` is a piece of a longer dotted number
-/// (`1.2.3.4.5`, `4111111111111111.5`): a dot and a digit touch it.
+/// Whether `text[start..end]` is a piece of a longer dotted number.
+///
+/// Examples are `1.2.3.4.5` and `4111111111111111.5`: a dot and a digit touch
+/// it.
 pub(crate) fn in_longer_number(text: &str, start: usize, end: usize) -> bool {
     let dotted_before = before(text, start) == Some('.')
         && text
@@ -131,8 +136,9 @@ pub(crate) fn in_longer_number(text: &str, start: usize, end: usize) -> bool {
     dotted_before || dotted_after
 }
 
-/// Words a value is when it stands for a missing one, written as a whole
-/// word: the literals of a language.
+/// Words that stand for a missing value: the literals of a language.
+///
+/// The value must be written as a whole word.
 const LITERALS: [&str; 12] = [
     "string",
     "str",
@@ -148,8 +154,9 @@ const LITERALS: [&str; 12] = [
     "masked",
 ];
 
-/// The words a stand-in is written with, with case, `_`, `-` and `.` left
-/// out: a closed list.
+/// The words a stand-in is written with: a closed list.
+///
+/// They are compared without case, and with `_`, `-` and `.` left out.
 ///
 /// A stand-in is one of these, alone or with the word the name ends in, and
 /// up to three digits: `example`, `changeme123`, `dummy_password`,
@@ -168,8 +175,9 @@ const STEMS: [&str; 10] = [
     "your",
 ];
 
-/// `value` with letters lowercased and `_`, `-` and `.` left out: the form
-/// in which two spellings of one name (`API_KEY`, `api-key`, `apiKey`) are
+/// `value` lowercased, with `_`, `-` and `.` left out.
+///
+/// In this form, two spellings of one name (`API_KEY`, `api-key`, `apiKey`) are
 /// equal.
 pub(crate) fn squeezed(value: &str) -> String {
     value
@@ -187,8 +195,10 @@ pub(crate) struct Standin<'a> {
     pub(crate) quoted: bool,
     /// Whether it is the password of an address.
     pub(crate) address: bool,
-    /// Whether it is on a line that is only `NAME=value` or `export NAME=value`:
-    /// an environment file, which has no constants to name.
+    /// Whether it is on a line that is only `NAME=value` or `export
+    /// NAME=value`.
+    ///
+    /// Such a line is from an environment file, which has no constants to name.
     pub(crate) env_file: bool,
 }
 
@@ -259,8 +269,9 @@ pub(crate) fn is_placeholder(value: &str, context: &Standin<'_>) -> bool {
         || is_elided(value)
 }
 
-/// Upper snake case: two or more words of capital letters joined by `_`,
-/// the last of them a number of one or two digits instead, if it is.
+/// Upper snake case: two or more words of capital letters joined by `_`.
+///
+/// The last word may be a number of one or two digits instead.
 fn is_constant(value: &str) -> bool {
     let words: Vec<&str> = value.split('_').collect();
     let Some((last, head)) = words.split_last() else {

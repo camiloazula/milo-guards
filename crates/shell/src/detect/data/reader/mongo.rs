@@ -113,7 +113,7 @@ fn read_script(script: &Script, holes: bool) -> SqlFindings {
             reading.destroys |= script.bulk_deletes_all(at);
             continue;
         }
-        let Some(call) = Call::at(tokens, at) else {
+        let Some(call) = MongoCall::at(tokens, at) else {
             continue;
         };
         // What reaches the files and programs of the machine however it is
@@ -143,7 +143,7 @@ enum Usage {
 }
 
 /// A name in a script, and how it is used.
-struct Call<'a> {
+struct MongoCall<'a> {
     /// Where the name's token is.
     at: usize,
     name: &'a str,
@@ -158,7 +158,7 @@ struct Call<'a> {
     free: bool,
 }
 
-impl<'a> Call<'a> {
+impl<'a> MongoCall<'a> {
     /// The call the token at `at` is the name of.
     ///
     /// - A name is called (`db.dropDatabase()`) or is a key (`{drop: 1}`).

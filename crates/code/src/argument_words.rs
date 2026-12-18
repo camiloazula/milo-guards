@@ -10,17 +10,16 @@ mod tests;
 
 /// The argument lists a call that starts a program may run with.
 ///
-/// A word of the list may be any of several strings, such as a name a loop
-/// sets to each of them. There is one list for each choice of one string for
-/// each word, so each is judged. The lists are bounded to [`MAX_CHOICES`]
-/// lists. They are also bounded to [`MAX_LISTED`] arguments and
-/// [`MAX_LISTED_BYTES`] bytes in all of them. The bytes count the lists as
-/// they would end, with every word of the call in each. Past the bounds, each
-/// word that is left is one word only known when it runs. So a call of
-/// thousands of words with a name of two strings among them is one list. It
-/// is not hundreds of lists that each hold the thousands. A word with no
-/// choice is one only known when it runs too. So is a word that would take the
-/// lists past the bytes they may hold.
+/// A word of the list may be any of several strings, such as a name a loop sets
+/// to each of them. There is one list for each choice of one string for each
+/// word, so each is judged. The lists are bounded to [`MAX_CHOICES`] lists.
+/// They are also bounded to [`MAX_LISTED`] arguments and [`MAX_LISTED_BYTES`]
+/// bytes in all of them. The bytes count the lists as they would end, with
+/// every word of the call in each. Past the bounds, each word that is left is
+/// one dynamic word. So a call of thousands of words with a name of two strings
+/// among them is one list. It is not hundreds of lists that each hold the
+/// thousands. A word with no choice is dynamic too. So is a word that would
+/// take the lists past the bytes they may hold.
 ///
 /// A word with one choice is put at the end of each list as it is. So a list of
 /// many words is built in time that grows with its words, not with their
@@ -30,14 +29,14 @@ mod tests;
 /// The bytes of the lists are spent from `budget` (see
 /// [`parse_budget::LISTED_BYTES`]). What is left of it bounds the lists a call
 /// may fork into. Past it, a call is one list. Then each word of several
-/// choices, and each word longer than [`LONG_WORD`], is one only known when it
-/// runs. The reading goes on, and every act after the call is read, never
-/// stopped for this count: each later call costs its own words.
+/// choices, and each word longer than [`LONG_WORD`], is dynamic. The reading
+/// goes on, and every act after the call is read, never stopped for this count:
+/// each later call costs its own words.
 ///
-/// A bound may make a word one only known when it runs. Each path that word
-/// held (a string, or the folder a path is under) is put in `collapsed`. The
-/// reader keeps it as a path handed to a call it does not know (see
-/// [`Collapsed`]), so a key among the strings of a name is still judged.
+/// A bound may make a word dynamic. Each path that word held (a string, or the
+/// folder a path is under) is put in `collapsed`. The reader keeps it as a path
+/// handed to a call it does not know (see [`Collapsed`]). So a key among the
+/// strings of a name is still judged.
 pub(crate) fn argument_lists(
     words: Vec<Vec<Arg>>,
     budget: &Budget,
@@ -53,15 +52,17 @@ pub(crate) fn argument_lists(
     lists
 }
 
-/// What a word of a list spends from the budget of the lists: its bytes, or
-/// [`parse_budget::LISTED_WORD`], the more.
+/// What a word of a list spends from the budget of the lists.
+///
+/// That is its bytes, or [`parse_budget::LISTED_WORD`], whichever is more.
 pub(crate) fn charged(word: &Arg) -> usize {
     word.text().len().max(parse_budget::LISTED_WORD)
 }
 
-/// The longest word a list holds as it is once the budget of the lists is
-/// spent. A longer one is a word only known when the code runs. So a name of a
-/// few KB put in each of thousands of calls is not copied into each.
+/// The longest word a list keeps once the lists' budget is spent.
+///
+/// A longer one is a dynamic word. So a name of a few KB put in each of
+/// thousands of calls is not copied into each.
 pub(crate) const LONG_WORD: usize = 256;
 
 /// The most arguments all the lists of one call may hold together.
@@ -87,8 +88,8 @@ pub(crate) struct Listed {
 
 /// [`argument_lists`] with `left` bytes of the lists' budget to spend.
 ///
-/// It also counts the work it did. Some words it turns into words only known
-/// when the code runs. Their paths are put in `collapsed`.
+/// It also counts the work it did. Some words it turns into dynamic words.
+/// Their paths are put in `collapsed`.
 pub(crate) fn argument_lists_counted(
     words: Vec<Vec<Arg>>,
     left: usize,
@@ -132,10 +133,9 @@ pub(crate) fn argument_lists_counted(
 impl Listed {
     /// Put `only` at the end of every list.
     ///
-    /// Some words are made words only known when the code runs, with their
-    /// path put in `collapsed`. One is a word that would take the lists past
-    /// the bytes they may hold. Another is a long word once the lists'
-    /// budget is spent (`left` is 0).
+    /// Some words are made dynamic, with their path put in `collapsed`. One is
+    /// a word that would take the lists past the bytes they may hold. Another
+    /// is a long word once the lists' budget is spent (`left` is 0).
     fn push_one(&mut self, mut only: Arg, left: usize, collapsed: &mut Vec<Arg>) {
         let lists = self.lists.len();
         if self

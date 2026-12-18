@@ -364,7 +364,7 @@ impl Checker<'_> {
         let mut left = TEXT_LIMIT;
         let mut over = false;
         for producer in producers {
-            let Some(unit) = self.split.output.unit(producer) else {
+            let Some(unit) = self.split.unit(producer) else {
                 continue;
             };
             match stage_kind(unit) {
@@ -417,8 +417,8 @@ impl Checker<'_> {
     /// text fed to it, and what the stage before it says. Also whether that
     /// is more than the line shows.
     pub(super) fn passed_on(&mut self, producer: usize) -> (Vec<Arg>, bool) {
-        let mut texts: Vec<Arg> = self.split.redirections.fed_to(producer).cloned().collect();
-        let up = self.upstream(producer);
+        let mut texts: Vec<Arg> = self.split.text_fed_to(producer).cloned().collect();
+        let up = self.input_source(producer);
         texts.extend(up.texts);
         let mut unseen = up.unseen;
         for key in up.stages {
@@ -426,7 +426,7 @@ impl Checker<'_> {
                 unseen = true;
             } else {
                 self.data.depth += 1;
-                let said = self.stage_said(key);
+                let said = self.stage_output(key);
                 self.data.depth -= 1;
                 unseen |= self.data.unseen.contains(&key);
                 texts.extend(said.iter().cloned());
@@ -436,7 +436,7 @@ impl Checker<'_> {
     }
 
     /// What the stage `key` says, worked out once.
-    pub(crate) fn stage_said(&mut self, key: StageKey) -> Rc<Vec<Arg>> {
+    pub(crate) fn stage_output(&mut self, key: StageKey) -> Rc<Vec<Arg>> {
         if let Some(said) = self.data.said.get(&key) {
             return Rc::clone(said);
         }
@@ -451,18 +451,18 @@ impl Checker<'_> {
 
     /// Whether the stage `key` hands on what the line does not show.
     pub(super) fn stage_unseen(&mut self, key: StageKey) -> bool {
-        self.stage_said(key);
+        self.stage_output(key);
         self.data.unseen.contains(&key)
     }
 
     /// The command the unit at `at` runs for, the innermost one: the `sh` of
     /// `sh -c psql`, the command of a substitution. It is handed that
     /// command's input.
-    fn outer(&mut self, at: usize) -> Option<usize> {
+    fn enclosing_command(&mut self, at: usize) -> Option<usize> {
         let split = self.split;
         let outer = self.data.outer.get_or_insert_with(|| {
-            let mut outer: Vec<Option<(usize, usize)>> = vec![None; split.output.units().len()];
-            for nested in split.output.nested() {
+            let mut outer: Vec<Option<(usize, usize)>> = vec![None; split.units().len()];
+            for nested in split.nested_runs() {
                 let size = nested.inside.len();
                 for inside in nested.inside.clone() {
                     if let Some(slot) = outer.get_mut(inside) {
@@ -484,10 +484,9 @@ impl Checker<'_> {
     fn file_fed(&mut self, at: usize) -> bool {
         let split = self.split;
         let fed = self.data.files_in.get_or_insert_with(|| {
-            let mut fed = vec![false; split.output.units().len()];
-            for redirect in split.redirections.redirects() {
+            let mut fed = vec![false; split.units().len()];
+            for redirect in split.redirects() {
                 let shell = split
-                    .output
                     .unit(redirect.units.start)
                     .map_or(Shell::Posix, |unit| unit.shell);
                 if redirect.input && !redirect.text && !null_device(&redirect.target, shell) {
@@ -505,12 +504,12 @@ impl Checker<'_> {
 
     /// For the unit at `at`, the units that call the function whose body
     /// holds it (the innermost one): a call hands the body its input.
-    fn callers(&mut self, at: usize) -> Vec<usize> {
+    fn body_callers(&mut self, at: usize) -> Vec<usize> {
         let split = self.split;
         let (inside, calls) = self.data.bodies.get_or_insert_with(|| {
-            let mut inside: Vec<Option<(usize, usize)>> = vec![None; split.output.units().len()];
+            let mut inside: Vec<Option<(usize, usize)>> = vec![None; split.units().len()];
             let mut names: HashMap<String, usize> = HashMap::new();
-            for (index, (name, body)) in split.definitions.function_bodies().iter().enumerate() {
+            for (index, (name, body)) in split.function_bodies().iter().enumerate() {
                 names.insert(crate::unit::key(name, Shell::Posix), index);
                 for unit in body.clone() {
                     if let Some(slot) = inside.get_mut(unit) {
@@ -520,8 +519,8 @@ impl Checker<'_> {
                     }
                 }
             }
-            let mut calls = vec![Vec::new(); split.definitions.function_bodies().len()];
-            for (at, unit) in split.output.units().iter().enumerate() {
+            let mut calls = vec![Vec::new(); split.function_bodies().len()];
+            for (at, unit) in split.units().iter().enumerate() {
                 let called = unit
                     .key()
                     .filter(|_| unit.shell == Shell::Posix)
@@ -547,26 +546,20 @@ impl Checker<'_> {
 
     /// The `exec`s with no program that redirect the shell's own input
     /// (`exec < f`, `exec <<EOF`): what runs after one reads that input.
-    fn execs(&mut self) -> &[usize] {
+    fn input_redirecting_execs(&mut self) -> &[usize] {
         let split = self.split;
         self.data.execs.get_or_insert_with(|| {
             let mut fed: HashSet<usize> = HashSet::new();
-            for redirect in split
-                .redirections
-                .redirects()
-                .iter()
-                .filter(|redirect| redirect.input)
-            {
+            for redirect in split.redirects().iter().filter(|redirect| redirect.input) {
                 fed.extend(redirect.units.clone());
             }
             split
-                .output
                 .units()
                 .iter()
                 .enumerate()
                 .filter(|(at, unit)| {
                     unit.form.bare_exec
-                        && (fed.contains(at) || split.redirections.fed_to(*at).next().is_some())
+                        && (fed.contains(at) || split.text_fed_to(*at).next().is_some())
                 })
                 .map(|(at, _)| at)
                 .collect()
@@ -578,15 +571,14 @@ impl Checker<'_> {
     /// a container or on another machine is given.
     fn line_input(&mut self, at: usize, up: &mut Upstream) {
         let execs: Vec<usize> = self
-            .execs()
+            .input_redirecting_execs()
             .iter()
             .copied()
             .take_while(|exec| *exec < at)
             .collect();
         for exec in execs {
             up.unseen |= self.file_fed(exec);
-            up.texts
-                .extend(self.split.redirections.fed_to(exec).cloned());
+            up.texts.extend(self.split.text_fed_to(exec).cloned());
         }
         if let Some(inherited) = &self.data.inherited {
             up.texts.extend(inherited.texts.iter().cloned());
@@ -605,7 +597,7 @@ impl Checker<'_> {
     ///
     /// A file redirected onto it, or onto a command it runs for, is not shown
     /// by the line.
-    pub(super) fn upstream(&mut self, at: usize) -> Upstream {
+    pub(super) fn input_source(&mut self, at: usize) -> Upstream {
         let mut up = Upstream::default();
         let mut todo = vec![at];
         let mut seen = HashSet::from([at]);
@@ -621,10 +613,9 @@ impl Checker<'_> {
                     up.unseen = true;
                 }
                 if current != at {
-                    up.texts
-                        .extend(self.split.redirections.fed_to(current).cloned());
+                    up.texts.extend(self.split.text_fed_to(current).cloned());
                 }
-                let mut stage = self.split.output.unit(current).and_then(|unit| unit.stage);
+                let mut stage = self.split.unit(current).and_then(|unit| unit.stage);
                 let mut hops = 0;
                 let mut before = None;
                 while let Some(here) = stage {
@@ -637,7 +628,7 @@ impl Checker<'_> {
                         up.unseen = true;
                         return up;
                     }
-                    stage = self.split.output.pipeline_parent(here.pipeline);
+                    stage = self.split.pipeline_parent(here.pipeline);
                 }
                 if let Some(key) = before {
                     if !up.stages.contains(&key) {
@@ -645,11 +636,14 @@ impl Checker<'_> {
                     }
                     break;
                 }
-                if let Some(command) = self.outer(current).filter(|command| *command != current) {
+                if let Some(command) = self
+                    .enclosing_command(current)
+                    .filter(|command| *command != current)
+                {
                     current = command;
                     continue;
                 }
-                let callers = self.callers(current);
+                let callers = self.body_callers(current);
                 if callers.is_empty() {
                     self.line_input(current, &mut up);
                 }
@@ -675,7 +669,7 @@ impl Checker<'_> {
             return Rc::clone(readings);
         }
         let readings: Vec<SqlFindings> = self
-            .stage_said(key)
+            .stage_output(key)
             .iter()
             .map(|text| read_text(language, text))
             .collect();

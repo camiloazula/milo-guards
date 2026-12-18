@@ -45,8 +45,9 @@ fn no_answer_shows_a_password() {
     assert_eq!(with_one, 8, "the cases with a password");
 }
 
-/// A host name of `196 + last` bytes: three labels of 63 letters, one of
-/// `last`, and `com`.
+/// A host name of `196 + last` bytes.
+///
+/// It is three labels of 63 letters, one of `last` letters, and `com`.
 fn long_name(last: usize) -> String {
     let name = format!("{0}.{0}.{0}.{1}.com", "a".repeat(63), "a".repeat(last));
     assert_eq!(name.len(), 196 + last);

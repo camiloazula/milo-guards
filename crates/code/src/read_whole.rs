@@ -1,5 +1,6 @@
-//! The one gate in front of the inline readers: whether a piece of code is
-//! read whole, so that a line with nothing found in it is safe.
+//! The one gate in front of the inline readers: whether code is read whole.
+//!
+//! A line with nothing found in code read whole is safe.
 //!
 //! The readers find the calls that delete, write, move and run, and the paths
 //! they name. What they find is kept whatever the code looks like. But a line
@@ -102,8 +103,10 @@ fn shallow(above: &[Ancestor<'_>]) -> bool {
     above.len() <= MAX_TREE_DEPTH
 }
 
-/// Whether `code` holds a control character other than a newline or a tab,
-/// or a line separator the grammars and the interpreters read differently.
+/// Whether `code` holds a control character or a line separator read two ways.
+///
+/// That is a control character other than a newline or a tab. It is also a line
+/// separator the grammars and the interpreters read differently.
 fn has_odd_character(code: &str) -> bool {
     code.chars().any(|c| {
         (c.is_control() && !matches!(c, '\n' | '\t')) || matches!(c, '\u{2028}' | '\u{2029}')
@@ -125,8 +128,9 @@ fn text<'a>(node: Node<'_>, code: &'a str) -> &'a str {
     code.get(node.byte_range()).unwrap_or_default()
 }
 
-/// Whether the tree holds a statement that is not a comment, a node of the
-/// kind `comment` in its grammar.
+/// Whether the tree holds a statement that is not a comment.
+///
+/// A comment is a node of the kind `comment` in its grammar.
 fn has_statement(root: Node<'_>, comment: &str) -> bool {
     let mut cursor = root.walk();
     let found = root
@@ -135,10 +139,11 @@ fn has_statement(root: Node<'_>, comment: &str) -> bool {
     found
 }
 
-/// Perl code that is read whole: it parses with no error, and the text is in
-/// the subset of `perl`. That subset is written over the text and not over the
-/// tree. Perl's lexer reads a `/`, a `<` or a `{` by what came before it, and
-/// no grammar does.
+/// Perl code that is read whole: it parses with no error, in the `perl` subset.
+///
+/// The text must be in the subset of `perl`. That subset is written over the
+/// text and not over the tree. Perl's lexer reads a `/`, a `<` or a `{` by what
+/// came before it, and no grammar does.
 #[cfg(feature = "perl")]
 fn perl(code: &str, budget: &Budget) -> bool {
     matches!(crate::perl::parse(budget, code), Parsed::Tree(_)) && perl::accepts(code)

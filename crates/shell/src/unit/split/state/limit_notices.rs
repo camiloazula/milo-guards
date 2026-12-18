@@ -29,7 +29,7 @@ pub(crate) struct Notices {
 impl Notices {
     /// Note that `notice` is said, and tell whether this is the first time:
     /// only then is there something to say.
-    pub(crate) fn first(&mut self, notice: Notice) -> bool {
+    pub(in crate::unit) fn first(&mut self, notice: Notice) -> bool {
         if self.said.contains(&notice) {
             return false;
         }

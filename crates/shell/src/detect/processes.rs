@@ -16,7 +16,7 @@ pub(super) use windows::Pipeline;
 
 /// How a program reads the name it is given.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Names {
+enum ProcessNames {
     /// As written: `killall node`.
     Literal,
     /// As a regular expression, searched for in each name: `pkill node`.

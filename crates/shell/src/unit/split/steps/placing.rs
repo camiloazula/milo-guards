@@ -1,0 +1,123 @@
+//! The steps of `placing`, the ranges [`crate::locate`] asks for: how the
+//! rest of the crate reaches the group, and the steps that join it with
+//! `output`.
+//!
+//! The group's type, [`Ranges`], is in `located/`, with the code that
+//! measures ranges. The four steps that need `output` hand it a unit or a
+//! count from there (`located/split_ranges.rs`).
+
+use std::ops::Range;
+
+use crate::located::{Edit, Placing, Source};
+use crate::unit::{Arg, Split};
+
+/// The steps that place launched code and findings, which need `output`.
+impl Split {
+    /// Say that the code about to be read is what `source` says of the unit at `unit`.
+    ///
+    /// It lasts until [`Split::launch_done`] (see [`Placing::launched`]).
+    pub(crate) fn launch(&mut self, unit: usize, source: Source) {
+        self.placing.launch(self.output.unit(unit), source);
+    }
+
+    /// Say that the script about to be read is part of an argument of the unit at `unit`.
+    ///
+    /// The part is the argument at `at`, from `offset` on (see
+    /// [`Placing::launched`]).
+    pub(crate) fn launch_at(&mut self, unit: usize, at: usize, offset: usize) {
+        self.placing.launch_at(self.output.unit(unit), at, offset);
+    }
+
+    /// Note where the finding about to be added to [`Split::findings`] was found.
+    ///
+    /// It also notes where the finding's target is, when the target is a
+    /// part of the text being read.
+    pub(crate) fn place_finding(&mut self, target: Option<&str>) {
+        self.placing
+            .place_finding(self.output.findings().len(), target);
+    }
+
+    /// Note where the finding about to be added to [`Split::unread_findings`] was found.
+    ///
+    /// It is at the word that holds the code.
+    pub(crate) fn place_unread(&mut self) {
+        self.placing.place_unread(self.output.unread().len());
+    }
+}
+
+/// What the rest of the crate may read and change of the group `placing`.
+impl Split {
+    /// Begin reading the text a grammar is handed, made from `text` in `steps`.
+    pub(crate) fn begin_located_text(&mut self, text: &str, steps: &[(&str, Vec<Edit>)]) {
+        self.placing.begin_text(text, steps);
+    }
+
+    /// The text [`Split::begin_located_text`] began is read.
+    pub(crate) fn end_located_text(&mut self) {
+        self.placing.end_text();
+    }
+
+    /// Begin reading inline code the unit being launched hands its interpreter.
+    #[cfg_attr(
+        not(feature = "inline"),
+        allow(dead_code, reason = "only the reader of inline code reads code")
+    )]
+    pub(crate) fn enter_located_code(&mut self) {
+        self.placing.enter_code();
+    }
+
+    /// Begin reading, for its ranges, a command at `range` of the text being read.
+    pub(crate) fn enter_located_command(&mut self, range: Range<usize>) {
+        self.placing.enter_command(range);
+    }
+
+    /// Whether the walk keeps the ranges: [`crate::locate`] asked for them.
+    pub(crate) fn is_locating(&self) -> bool {
+        self.placing.is_some()
+    }
+
+    /// Keep the word at `range` of `source` when the line is read for ranges.
+    pub(crate) fn keep_word_spot(
+        &mut self,
+        source: &str,
+        range: Range<usize>,
+        arg: &Arg,
+        whole: bool,
+    ) -> Option<usize> {
+        self.placing.spot_in(source, range, arg, whole)
+    }
+
+    /// The script or code `Split::launch` named is read.
+    pub(crate) fn launch_done(&mut self) {
+        self.placing.launch_done();
+    }
+
+    /// Finish reading the inline code [`Split::enter_located_code`] began.
+    #[cfg_attr(
+        not(feature = "inline"),
+        allow(dead_code, reason = "only the reader of inline code reads code")
+    )]
+    pub(crate) fn leave_located_code(&mut self) {
+        self.placing.leave_code();
+    }
+
+    /// The command [`Split::enter_located_command`] began is read.
+    pub(crate) fn leave_located_command(&mut self) {
+        self.placing.leave_command();
+    }
+
+    /// Say whether the grammar read the text being read in full (see [`Text::broken`]).
+    pub(crate) fn located_text_read(&mut self, in_full: bool) {
+        self.placing.text_read(in_full);
+    }
+
+    /// What the walk keeps, when it keeps anything.
+    pub(crate) fn placing(&self) -> Option<&Placing> {
+        self.placing.as_deref()
+    }
+
+    /// Stretch the spot at `at` over what the guard cut off after it.
+    pub(crate) fn stretch_spot_past_cut(&mut self, at: Option<usize>, to: usize) {
+        self.placing.spot_past_cut(at, to);
+    }
+}

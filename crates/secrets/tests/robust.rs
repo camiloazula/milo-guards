@@ -1,5 +1,6 @@
-//! Whatever the text, reading it ends, never panics, and gives spans on
-//! character boundaries, in order and apart.
+//! Whatever the text, reading it ends and never panics.
+//!
+//! It gives spans on character boundaries, in order and apart.
 //!
 //! A hostile text of a megabyte is among them. Such a text is read in time
 //! linear in its length, which `timing.rs` checks. That holds because the
@@ -11,8 +12,10 @@ mod common;
 use common::hostile::{hostile, HOSTILE};
 use milo_guards_secrets::{find, find_high_entropy, find_spans, Span};
 
-/// Pieces of what a table of secrets looks for, joined at random into text
-/// no one expects: every prefix, name and separator it reads.
+/// Pieces of what a table of secrets looks for, joined at random.
+///
+/// They are every prefix, name and separator it reads, joined into text no one
+/// expects.
 const PIECES: [&str; 74] = [
     "AKIA",
     "ASIA",
@@ -92,8 +95,10 @@ const PIECES: [&str; 74] = [
 
 use milo_guards_testkit::lcg::Lcg;
 
-/// What every answer must hold: spans on boundaries, in order, apart, and one
-/// finding for each.
+/// What every answer must hold.
+///
+/// It must have spans on boundaries, in order and apart, and one finding for
+/// each.
 fn check_answer(text: &str) {
     let spans = find_spans(text);
     let assessment = find(text);
@@ -181,8 +186,10 @@ fn a_lone_character_never_panics_and_is_answered_whole() {
 
 // ---- hostile texts ----
 
-/// Spans on boundaries, in order and apart: what [`check_answer`] holds,
-/// without the findings, for a text too long to build them for each.
+/// Spans on boundaries, in order and apart, without the findings.
+///
+/// That is what [`check_answer`] holds, for a text too long to build the
+/// findings for each.
 fn check_answer_spans_only(text: &str) {
     let mut at = 0;
     for span in find_spans(text) {

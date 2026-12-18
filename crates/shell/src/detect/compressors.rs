@@ -405,7 +405,7 @@ enum Spelled {
 
 /// The mode `-d` or `-z` sets.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Mode {
+enum CompressMode {
     /// Compress (`-z`).
     Compress,
     /// Decompress (`-d`).
@@ -418,7 +418,7 @@ enum Mode {
     reason = "each is one thing an argument of a compressor may say, read in any order"
 )]
 #[derive(Default)]
-struct Run {
+struct CompressRun {
     /// Decompress (`-d`), as the name or the last of `-d` and `-z` says.
     decompress: bool,
     /// An argument only known when it runs may be `-d`.
@@ -459,11 +459,11 @@ struct Run {
     operands: Vec<Arg>,
 }
 
-impl Run {
+impl CompressRun {
     /// `-d` or `-z`: the last mode given wins, so a `-t` or `-l` before it
     /// is undone.
-    fn mode(&mut self, mode: Mode) {
-        self.decompress = mode == Mode::Decompress;
+    fn mode(&mut self, mode: CompressMode) {
+        self.decompress = mode == CompressMode::Decompress;
         self.nothing = false;
         self.maybe_mode = false;
     }
@@ -492,9 +492,9 @@ impl Run {
             return;
         }
         if long_is(name, spec.decompress.1, Spelled::PrefixToo) {
-            self.mode(Mode::Decompress);
+            self.mode(CompressMode::Decompress);
         } else if long_is(name, spec.compress.1, Spelled::Whole) {
-            self.mode(Mode::Compress);
+            self.mode(CompressMode::Compress);
         } else if spec.screen && long_is(name, &["stdout", "to-stdout"], Spelled::Whole) {
             self.screen = true;
         } else if spec.keeps && long_is(name, &["keep"], Spelled::Whole) {
@@ -557,8 +557,8 @@ impl Run {
                 return;
             }
             match letter {
-                _ if spec.decompress.0.contains(letter) => self.mode(Mode::Decompress),
-                _ if spec.compress.0.contains(letter) => self.mode(Mode::Compress),
+                _ if spec.decompress.0.contains(letter) => self.mode(CompressMode::Decompress),
+                _ if spec.compress.0.contains(letter) => self.mode(CompressMode::Compress),
                 'c' if spec.screen => self.screen = true,
                 'k' if spec.keeps => self.keep = true,
                 _ if spec.recursive.0 == Some(letter) => self.recursive = true,
@@ -596,10 +596,10 @@ impl Run {
 }
 
 /// Read a compressor's arguments as `spec` says.
-fn read(spec: &Spec, args: &[Arg], shell: Shell) -> Run {
-    let mut run = Run {
+fn read(spec: &Spec, args: &[Arg], shell: Shell) -> CompressRun {
+    let mut run = CompressRun {
         decompress: spec.decompresses,
-        ..Run::default()
+        ..CompressRun::default()
     };
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -724,12 +724,12 @@ impl Checker<'_> {
         let before = self.found.len();
         self.compressing(unit, &spec, &mut run);
         if run.nothing {
-            self.hedge(before);
+            self.hedge_findings_since(before);
         }
     }
 
     /// What a compressor that writes does, as `run` says.
-    fn compressing(&mut self, unit: &Unit, spec: &Spec, run: &mut Run) {
+    fn compressing(&mut self, unit: &Unit, spec: &Spec, run: &mut CompressRun) {
         let shell = unit.shell;
         let scope = unit.scope();
         let stdin = |arg: &Arg| arg.known() == Some("-");
@@ -745,7 +745,7 @@ impl Checker<'_> {
                 &Arg::Unknown("<a file named by an option>".to_string()),
                 "writes to",
             );
-            self.hedge(before);
+            self.hedge_findings_since(before);
         }
         let inputs: Vec<Arg> = run
             .operands
@@ -764,7 +764,7 @@ impl Checker<'_> {
         } else {
             Flagged::written(run.remove).or_unread(run.maybe_remove)
         };
-        self.flagged(removes, |checker| {
+        self.when_flagged(removes, |checker| {
             checker.delete(unit, &inputs.iter().collect::<Vec<_>>(), "deletes");
         });
         if run.recursive {
@@ -783,7 +783,7 @@ impl Checker<'_> {
     /// Writes the files a compressor's `-o` and its operands name, as `run`
     /// says. Gives whether its operands name an output, which keeps the input
     /// for a compressor that does so (`lz4 in out`).
-    fn outputs_written(&mut self, unit: &Unit, spec: &Spec, run: &mut Run) -> bool {
+    fn outputs_written(&mut self, unit: &Unit, spec: &Spec, run: &mut CompressRun) -> bool {
         let shell = unit.shell;
         let scope = unit.scope();
         let stdin = |arg: &Arg| arg.known() == Some("-");
@@ -820,7 +820,13 @@ impl Checker<'_> {
 
     /// The files a compressor writes beside each of its `inputs`: each name
     /// with the suffix it adds or takes off, in `-o`'s folder if one is named.
-    fn written_beside(&mut self, unit: &Unit, spec: &Spec, run: &Run, inputs: &[Arg]) -> Vec<Arg> {
+    fn written_beside(
+        &mut self,
+        unit: &Unit,
+        spec: &Spec,
+        run: &CompressRun,
+        inputs: &[Arg],
+    ) -> Vec<Arg> {
         let shell = unit.shell;
         let mut seen = HashSet::new();
         let mut written = Vec::new();
@@ -839,7 +845,7 @@ impl Checker<'_> {
             std::slice::from_ref(&run.decompress)
         };
         for input in inputs {
-            for found in self.expand(unit, input).0 {
+            for found in self.pipeline_places(unit, input).0 {
                 for &decompress in modes {
                     for suffix in &suffixes {
                         let name = written_for(spec, &found, decompress, suffix.as_ref());

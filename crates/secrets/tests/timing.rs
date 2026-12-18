@@ -1,5 +1,6 @@
-//! A hostile text of a megabyte is read inside a bound, in time linear in its
-//! length.
+//! A hostile text of a megabyte is read inside a bound.
+//!
+//! The time is linear in its length.
 //!
 //! That holds because the table's regular expressions never backtrack and the
 //! hand loops do not rescan. Every test of the guard that reads the clock is
@@ -70,8 +71,9 @@ fn under(what: &str, took: Duration, bound: Duration) -> bool {
     took < bound
 }
 
-/// Far above what a read of this size takes (under a second in a build with
-/// no optimisation), far below what a quadratic one would take.
+/// A bound far above a read of this size, and far below a quadratic one.
+///
+/// A read of this size takes under a second in a build with no optimisation.
 const LIMIT: Duration = Duration::from_secs(10);
 
 #[test]

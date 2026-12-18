@@ -65,13 +65,14 @@ impl Reader<'_> {
         }));
     }
 
-    /// A call the reader has no row for: not a delete, a write, a read or a
-    /// command it follows. A `new` counts too. It may read, write or delete a
-    /// file, or run anything, so the line is `unknown`. The exception is a call
-    /// on an explicit list of calls that touch nothing
-    /// ([`Self::touches_nothing`]). When it is given a path, as a string or
-    /// built from the home directory, the path is what is judged: `unknown`, or
-    /// `read_secret` when it is a key.
+    /// A call the reader has no row for.
+    ///
+    /// It is not a delete, a write, a read or a command it follows. A `new`
+    /// counts too. It may read, write or delete a file, or run anything, so the
+    /// line is `unknown`. The exception is a call on an explicit list of calls
+    /// that touch nothing ([`Self::touches_nothing`]). When it is given a path,
+    /// as a string or built from the home directory, the path is what is
+    /// judged: `unknown`, or `read_secret` when it is a key.
     pub(super) fn unmodeled(
         &mut self,
         function: Node<'_>,
@@ -178,8 +179,10 @@ impl Reader<'_> {
         }
     }
 
-    /// Whether the call of the dotted name `name` is one of the functions of
-    /// a module that only look at names or compute.
+    /// Whether a call of the dotted name `name` only looks at names or
+    /// computes.
+    ///
+    /// It is one of the functions of a module that do only that.
     pub(super) fn names_only(name: &str) -> bool {
         NAMES_ONLY.iter().any(|start| name.starts_with(start))
     }

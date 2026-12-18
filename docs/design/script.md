@@ -98,14 +98,14 @@ beside it.
 
 | Wire name | What it finds | The shell guard's name |
 | --- | --- | --- |
-| `delete` | A delete or a move of a path beyond the workspace, the workspace itself, a folder holding it, a key, a startup file, the repository's history, a protected path, or a path only known when the code runs: `deletes your home directory`, `moves your SSH keys`, `deletes the agent's settings`. Beyond the workspace it says what to do instead: `delete inside the workspace, or ask the user`. | the same |
+| `delete` | A delete or a move of a path beyond the workspace, the workspace itself, a folder holding it, a key, a startup file, the repository's history, a protected path, or a dynamic path: `deletes your home directory`, `moves your SSH keys`, `deletes the agent's settings`. Beyond the workspace it says what to do instead: `delete inside the workspace, or ask the user`. | the same |
 | `wipe_disk` | A write over a disk (`writes over a disk`), or a delete of one. | the same |
-| `overwrite` | A write to, a make of or a link to a file beyond the workspace, a key, a startup file, a file a tool runs on its own (`.envrc`, `.vscode/tasks.json`, a CI workflow), the repository's history, a protected path, or a file only known when the code runs: `writes to a file outside the workspace`, `writes to a shell startup file`, `links to your SSH keys`. A move into a folder also writes the name it lands at there. | the same |
+| `overwrite` | A write to, a make of or a link to a file beyond the workspace, a key, a startup file, a file a tool runs on its own (`.envrc`, `.vscode/tasks.json`, a CI workflow), the repository's history, a protected path, or a dynamic file: `writes to a file outside the workspace`, `writes to a shell startup file`, `links to your SSH keys`. A move into a folder also writes the name it lands at there. | the same |
 | `permissions` | A change of the permissions or the owner of a path beyond the workspace or a sensitive one (`changes permissions of your SSH keys`), or a mode that opens a file to everyone (`lets everyone change it`). | the same |
 | `read_secret` | A read of a key or a credential: a place core marks `Secret`, a secret the caller names (in the caller's words), a disk, what the kernel serves, another user's keys (`~alice/.ssh/id_rsa`), or the home directory read all the way down (`reads your SSH keys`, `reads the project's environment file`). | the same |
 | `run_downloaded` | Code that runs code it downloads (`import('https://…')`): `runs code it downloads`, with what to do instead. | the same |
 | `run_program` | Code that starts a program (`runs a program`: `subprocess.run([…])`, `child_process.spawn`, `os.kill`) or runs a command in a shell (`runs a command in a shell`: `os.system`, `child_process.exec`). | none: see below |
-| `unknown` | Code the guard does not read: what the reader does not follow (`eval` of a name, code loaded from outside the workspace, a path handed to a call it has no row for), a path, a program or a directory only known when the code runs, a read of a path that cannot be placed, code that declares another encoding, and code not read whole. | the same |
+| `unknown` | Code the guard does not read: what the reader does not follow (`eval` of a name, code loaded from outside the workspace, a path handed to a call it has no row for), a path, a program or a dynamic directory, a read of a path that cannot be placed, code that declares another encoding, and code not read whole. | the same |
 | `unreadable` | Code longer than `MAX_LEN` (64 KiB, the reader's limit), nested deeper than the reader walks, running code inside code deeper than `MAX_DEPTH` (8) or more than the nested budget, that does not parse, or that the reader stops on, past the work its grammar may do for it. | the same |
 
 The `Rule` enum is exhaustive, with `Rule::ALL`, an inherent `name` and core's
@@ -134,8 +134,8 @@ Those earlier folders are kept as the shell guard keeps them for a `cd`:
 - each once, and not the one the code moved to;
 - at most eight.
 
-Past eight, and from then on, the code may be anywhere. That is one folder
-only known when it runs, and a path from there is only known when it runs
+Past eight, and from then on, the code may be anywhere. That is one dynamic
+folder, and a path from there is dynamic
 too. The shell guard holds that a `cd` that only goes up does not fail. In
 code, a `..` makes the code anywhere already, so that never comes up. For a
 write, what the same write finds from any place the code may be in is what
@@ -203,15 +203,15 @@ guard's.
       (`& | < > ( ) ^ % ! "`) or a control character;
     - a quoted word ends in a backslash, which the C runtime reads as
       escaping the quote;
-    - a word is only known when the code runs, in whole or in part;
+    - a word is dynamic, in whole or in part;
     - the program's name is one cmd reads as its own (`if`, `for`, `rem`,
       a leading `@`, `/` or `-`: `executable='/bin/rm'`);
     - the code, at any depth, may hand a shell a list.
   - Run from another directory, the line starts `cd /d DIR && `. For a
     command line it is `cd /d DIR && cmd /c "…"`, which has no target when
     it holds a `"`. Two directories have no target. One that starts with
-    `/` or `-` would be read as a switch. One only known when it runs has
-    no word in cmd that the shell guard reads as one.
+    `/` or `-` would be read as a switch. A dynamic one has no word in cmd
+    that the shell guard reads as one.
 
   The front door's `tests/script_targets.rs` holds that cmd's reading of
   the targets finds each act:
@@ -225,16 +225,16 @@ guard's.
   `windows_programs.cases` holds each shape that has no target.
 - **Run from another directory** on a POSIX machine (`cwd='/tmp'`, after
   `os.chdir`), the line starts by moving there: `cd -- DIR && `. For a
-  command line it is `cd -- DIR && sh -c '…'`. A directory only known when
-  it runs is `"$UNKNOWN"`.
-- **A word only known when the code runs** is written as a variable no
+  command line it is `cd -- DIR && sh -c '…'`. A dynamic directory is
+  `"$UNKNOWN"`.
+- **A dynamic word** is written as a variable no
   shell sets, `"$UNKNOWN"`. That is on a POSIX machine; on Windows such a
-  program has no target. The shell guard reads it as a word only known when
-  the line runs. So `rm -rf "$UNKNOWN"` is a delete of a path only known
-  when it runs. A word whose start is known is that start followed by it
+  program has no target. The shell guard reads it as a dynamic word. So `rm
+  -rf "$UNKNOWN"` is a delete of a dynamic path. A word whose start is known
+  is that start followed by it
   (`'/home/me/.ssh/'"$UNKNOWN"`). Such a program is `unknown` too (`runs a
   program with an argument only known when the code runs`).
-- **A program whose name, or a command line, is only known when it runs**
+- **A program whose name, or a command line, is dynamic**
   gives no command to ask about. It is `unknown` (`runs a program only
   known when it runs`, `runs a script only known when it runs`).
 - **Input the code gives the program** (`input=`, `stdin=`, `communicate`,
@@ -328,9 +328,9 @@ The directory the code moves to (`os.chdir`, `process.chdir`, a program's
 - The code may be in more than one place when it makes an act. An example
   is a function defined before a `chdir` and called after it. Then each act
   is judged from each place, as the shell guard does.
-- The code may be anywhere. Examples are `chdir('..')` twice, a directory
-  only known when it runs, nested code that moves, and more than six moves.
-  Then a relative path is only known when it runs, and a read of one is
+- The code may be anywhere. Examples are `chdir('..')` twice, a dynamic
+  directory, nested code that moves, and more than six moves.
+  Then a relative path is dynamic, and a read of one is
   `unknown`. A name that is a key in the home directory, or a secret the
   caller named, is still a read of it.
 
@@ -458,14 +458,14 @@ The guard never panics, and never reads the disk, the environment or the
 clock. It gives the same answer for the same code on every machine. Its own
 work is bounded:
 - It judges each act from at most twelve places. From each folder a move
-  that may have failed left it in, it judges from at most eight, and one
-  only known when it runs.
-- It joins a directory and a name into at most 4 KiB. A longer path is one
-  only known when it runs.
+  that may have failed left it in, it judges from at most eight, and a
+  dynamic one.
+- It joins a directory and a name into at most 4 KiB. A longer path is a
+  dynamic one.
 - It joins the paths for one act, from every place and folder, into at most
-  16 KiB. Past that, every path of the act is read as from a folder only
-  known when it runs. A delete or a write of it is of a path only known
-  when it runs. A read of a name that is a key in the home directory, or a
+  16 KiB. Past that, every path of the act is read as from a dynamic folder.
+  A delete or a write of it is of a dynamic path. A read of a name that is a
+  key in the home directory, or a
   secret the caller named, is still a read of it.
 - It counts the places before it builds them, so a thousand `chdir`s cost
   what two do.

@@ -4,8 +4,8 @@
 //! and `mshta`.
 
 use super::{
-    after_known, folder_option, in_folder, join, running, runs, Launch, ShortValue, Table, Word,
-    UNKNOWN_OPTION, UNKNOWN_WORD,
+    after_known, folder_option, in_folder, join, running, runs, Launch, LauncherTable, ShortValue,
+    WrapperWord, UNKNOWN_OPTION, UNKNOWN_WORD,
 };
 use crate::located::Source;
 use crate::unit::{Arg, Unit};
@@ -50,13 +50,13 @@ pub(crate) fn conhost(args: &[Arg]) -> Launch {
 }
 
 /// The options of `wt` itself, before its first subcommand.
-const WT_GLOBAL: Table = Table {
+const WT_GLOBAL: LauncherTable = LauncherTable {
     values: &["-w", "--window", "--pos", "--size"],
     flags: &["-M", "--maximized", "-F", "--fullscreen", "-f", "--focus"],
 };
 
 /// The options of a `new-tab` or `split-pane`, which `wt` takes before them too.
-const WT_PANE: Table = Table {
+const WT_PANE: LauncherTable = LauncherTable {
     values: &[
         "-p",
         "--profile",
@@ -165,9 +165,9 @@ fn wt_folder(own: &[Arg]) -> Option<Arg> {
         ShortValue::NextWord,
         |text, _| {
             if WT_PANE.read(text) == Some(2) {
-                Word::Value
+                WrapperWord::Value
             } else {
-                Word::Flag
+                WrapperWord::Flag
             }
         },
     )

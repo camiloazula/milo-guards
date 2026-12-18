@@ -121,8 +121,10 @@ impl Reader<'_> {
         })
     }
 
-    /// A name or property used without being called: an alias of a call the
-    /// reader cannot follow, or a module put where it is lost.
+    /// A name or property used without being called.
+    ///
+    /// It is an alias of a call the reader cannot follow, or a module put where
+    /// it is lost.
     pub(super) fn reference<'t>(
         &mut self,
         node: Node<'t>,
@@ -192,8 +194,9 @@ impl Reader<'_> {
         }
     }
 
-    /// `fs[name](…)`: a member looked up by a name only known when it runs,
-    /// on an object whose members delete, write and run.
+    /// `fs[name](…)`: a member looked up by a dynamic name.
+    ///
+    /// The object's members delete, write and run.
     pub(super) fn subscript(&mut self, node: Node<'_>) {
         let (Some(object), Some(index)) = (
             node.child_by_field_name("object"),

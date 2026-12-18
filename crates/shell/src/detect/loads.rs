@@ -10,7 +10,7 @@ use super::{Checker, MOST_OPTION_VALUES};
 use crate::finding_message::Message;
 use crate::launch::{
     has_shell_syntax, is_node, java_loads, loads_ruby_libraries, option_loads, options,
-    rubyopt_loads, spec_loads, testopts_loads, Load, Options,
+    rubyopt_loads, spec_loads, testopts_loads, InterpreterOptions, Load,
 };
 use crate::unit::{Arg, Unit};
 use crate::{path, Rule, Shell};
@@ -58,7 +58,7 @@ pub(super) fn preloaded(key: &str, args: &[Arg], shell: Shell, semicolon: bool) 
 /// - the library looked up in each `-I` folder, with its extension (`-r s` is
 ///   `s.rb`, `-MFoo::Bar=x` is `Foo/Bar.pm`)
 /// - for ruby, a path from where the line is (`-r ./s`, `-r/tmp/s.rb`)
-fn libraries(key: &str, read: &Options, shell: Shell, semicolon: bool) -> Vec<Arg> {
+fn libraries(key: &str, read: &InterpreterOptions, shell: Shell, semicolon: bool) -> Vec<Arg> {
     let mut found = Vec::new();
     let includes = include_folders(key, read, semicolon);
     // Each library is looked up in each folder: past a count of those the
@@ -113,7 +113,7 @@ const MOST_LOOKUPS: usize = 256;
 
 /// The folders of the `-I`s of ruby and its kin, each value being a list of
 /// them (`-Ilib:test`, `;` on Windows); perl's is one.
-fn include_folders(key: &str, read: &Options, semicolon: bool) -> Vec<Arg> {
+fn include_folders(key: &str, read: &InterpreterOptions, semicolon: bool) -> Vec<Arg> {
     let separator = if semicolon { ';' } else { ':' };
     read.includes
         .iter()
@@ -211,7 +211,7 @@ impl Checker<'_> {
             // it calls.
             if name.eq_ignore_ascii_case("LOCATION")
                 && (crate::launch::runs_template(key, &unit.args)
-                    || (self.has_templates() && self.split.definitions.defines_function(key)))
+                    || (self.has_templates() && self.split.defines_function(key)))
             {
                 self.location_template(value);
             }
@@ -222,7 +222,7 @@ impl Checker<'_> {
     /// of a call to a function).
     fn has_templates(&self) -> bool {
         self.templates.get().unwrap_or_else(|| {
-            let found = self.split.output.units().iter().any(|unit| {
+            let found = self.split.units().iter().any(|unit| {
                 unit.key()
                     .is_some_and(|key| crate::launch::runs_template(&key, &unit.args))
             });

@@ -19,8 +19,9 @@ pub(super) struct WalkResources<'a> {
 }
 
 impl<'a> PartAt<'a> {
-    /// The part of `tail` at `depth`, with `**` read as `*` that may also
-    /// take more names: the parts after it start at it again.
+    /// The part of `tail` at `depth`, with `**` read as `*`.
+    ///
+    /// That `*` may also take more names: the parts after it start at it again.
     fn of(
         tail: &'a [String],
         depth: usize,
@@ -96,6 +97,14 @@ struct PartAt<'a> {
     matches: &'a dyn Fn(&str, &str, bool) -> bool,
 }
 
+/// The tree nodes a location's root and parts are at.
+pub(super) struct LocNodes {
+    /// The node of the root, if the tree has one.
+    pub(super) root: Option<u32>,
+    /// The node of each part, in order; `None` from the first part with none.
+    pub(super) parts: Vec<Option<u32>>,
+}
+
 impl Tree {
     /// The node of a root, when anything is below it.
     pub(super) fn root(&self, root: &Root) -> Option<u32> {
@@ -143,9 +152,10 @@ impl Tree {
         None
     }
 
-    /// The node of each part of `loc`, from its root: `None` from the first
-    /// name that has none.
-    pub(super) fn nodes_of(&self, loc: &Loc, budget: &Budget) -> (Option<u32>, Vec<Option<u32>>) {
+    /// The node of the root of `loc` and of each of its parts.
+    ///
+    /// A part's node is `None` from the first name that has none.
+    pub(super) fn nodes_of(&self, loc: &Loc, budget: &Budget) -> LocNodes {
         let base = self.root(&loc.root);
         let mut nodes = Vec::with_capacity(loc.parts.len());
         let mut at = base;
@@ -153,11 +163,16 @@ impl Tree {
             at = at.and_then(|node| self.child(node, part, &loc.root, budget));
             nodes.push(at);
         }
-        (base, nodes)
+        LocNodes {
+            root: base,
+            parts: nodes,
+        }
     }
 
-    /// Where `raw` lands: its parts walked in order from its root, `..` kept
-    /// where it was written, each name looked up as it comes.
+    /// Where `raw` lands: its parts walked in order from its root.
+    ///
+    /// Each `..` is kept where it was written, and each name is looked up as it
+    /// comes.
     ///
     /// A link is replaced by its target, whose parts are walked next. A `..`
     /// after it climbs from there, as a POSIX system climbs. Under a mount
@@ -193,8 +208,9 @@ impl Tree {
         })
     }
 
-    /// The names other links lend a path that landed at `out` by way of the
-    /// places `names`.
+    /// The names other links lend a path that landed at `out`.
+    ///
+    /// It landed there by way of the places `names`.
     ///
     /// Where it lands may be where a link lands too. Then that link's name is
     /// lent to it, and to each name it has on the way.
@@ -228,9 +244,10 @@ impl Tree {
         lent
     }
 
-    /// The readings of a pattern whose parts `tail` can pick a link or a
-    /// drive under a mount, from the folder it starts in (`folder`, already
-    /// landed).
+    /// The readings of a pattern that can pick a link or a mounted drive.
+    ///
+    /// The pattern's parts are `tail`. They start in the folder `folder`,
+    /// already landed.
     ///
     /// A part is matched against a link's name. `matches` says how, with
     /// whether the name is on Windows. One part matches one name, and a part
@@ -331,10 +348,11 @@ impl Tree {
         readings
     }
 
-    /// Where the walk of [`picked_once`](Self::picked_once) starts: the
-    /// folder's nodes in the trees of links and of mounts. A mount counts
-    /// only on the root a POSIX path is read on. `None` when it is in
-    /// neither tree.
+    /// Where the walk of [`picked_once`](Self::picked_once) starts.
+    ///
+    /// That is the folder's nodes in the trees of links and of mounts. A mount
+    /// counts only on the root a POSIX path is read on. It is `None` when it is
+    /// in neither tree.
     fn first_pick_step(
         &self,
         mounts: &Mounts,
@@ -356,9 +374,10 @@ impl Tree {
         })
     }
 
-    /// Match each name below the folder of `step` against the pattern part:
-    /// a link it matches is followed, and any other name it matches is one
-    /// more step on `stack`. It is `false` once the budget is spent.
+    /// Match each name below the folder of `step` against the pattern part.
+    ///
+    /// A link it matches is followed. Any other name it matches is one more
+    /// step on `stack`. It is `false` once the budget is spent.
     fn pick_below(
         &self,
         walk: &PickWalk<'_>,
@@ -467,8 +486,7 @@ impl Tree {
         )
     }
 
-    /// The names below a node of the link tree and a node of the mount tree,
-    /// of either tree, each once.
+    /// The names below a link tree node and a mount tree node, each once.
     fn names_below<'a>(
         &'a self,
         link: Option<u32>,
@@ -506,8 +524,9 @@ impl Tree {
         below
     }
 
-    /// Whether a name below is a link that lands somewhere harmless, with
-    /// nothing serious at or below where it lands.
+    /// Whether a name below is a link that lands somewhere harmless.
+    ///
+    /// Nothing serious may be at or below where it lands.
     ///
     /// The build worked that out. Such a link gives a reading no answer is
     /// more serious for. So it is not matched or read again, and costs the
@@ -520,8 +539,9 @@ impl Tree {
             })
     }
 
-    /// Where the link in the folder `at` with the target `target` lands,
-    /// with `rest` after it.
+    /// Where the link with the target `target` in the folder `at` lands.
+    ///
+    /// The rest of the path, `rest`, comes after it.
     pub(super) fn through(
         &self,
         resources: WalkResources<'_>,
@@ -540,8 +560,10 @@ impl Tree {
         self.reading(resources, raw, rest, mapping)
     }
 
-    /// `raw` with the plain parts of `rest` up to its next wildcard part,
-    /// landed, and the parts from that one on.
+    /// `raw` with the plain parts of `rest` landed, and the parts after.
+    ///
+    /// The plain parts go up to the next wildcard part. The parts from that one
+    /// on are kept as they are.
     pub(super) fn reading(
         &self,
         resources: WalkResources<'_>,
@@ -564,16 +586,19 @@ impl Tree {
     }
 }
 
-/// A name below a node of the link tree and a node of the mount tree: the
-/// node of each tree it is in.
+/// A name below a link tree node and a mount tree node.
+///
+/// It holds the node of each tree it is in.
 struct Below<'a> {
     name: &'a str,
     link: Option<u32>,
     mount: Option<usize>,
 }
 
-/// One walk of a path through the trees: where it is, what is left of it to
-/// walk, and the links it has followed.
+/// One walk of a path through the trees.
+///
+/// It holds where it is, what is left of it to walk, and the links it has
+/// followed.
 struct Following<'t> {
     tree: &'t Tree,
     mounts: &'t Mounts,
@@ -661,8 +686,10 @@ impl<'t> Following<'t> {
         }
     }
 
-    /// Walk a `..`: up a part, or from the root of a drive entered through a
-    /// mount's folder, to that folder.
+    /// Walk a `..`: up a part, or out of a drive to its mount's folder.
+    ///
+    /// The drive is one entered through a mount's folder, and the walk is at
+    /// its root.
     fn climb(&mut self) -> Option<()> {
         if self.out.parts.pop().is_some() {
             self.walk.pop();
@@ -677,8 +704,10 @@ impl<'t> Following<'t> {
         Some(())
     }
 
-    /// Whether `part` is a drive's letter in a mount's folder, where a POSIX
-    /// path is read as a drive's: the walk then goes on from that drive.
+    /// Whether `part` is a drive's letter in a mount's folder.
+    ///
+    /// There a POSIX path is read as a drive's, and the walk goes on from that
+    /// drive.
     fn enters_drive(&mut self, part: &str) -> bool {
         let on_mount = self
             .mapping
@@ -700,8 +729,9 @@ impl<'t> Following<'t> {
         true
     }
 
-    /// Follow the link just walked, whose target is `target`: its parts are
-    /// walked next, from where its start says.
+    /// Follow the link just walked, whose target is `target`.
+    ///
+    /// Its parts are walked next, from where its start says.
     fn follow(&mut self, target: u32) -> Option<()> {
         self.hops += 1;
         if self.hops > MOST_HOPS {
@@ -754,8 +784,10 @@ impl<'t> Following<'t> {
     }
 }
 
-/// Where a walk is in both trees: the link tree's node of each part of the
-/// path so far, and the mount tree's.
+/// Where a walk is in both trees.
+///
+/// That is the link tree's node of each part of the path so far, and the mount
+/// tree's.
 pub(super) struct Walk {
     link_base: Option<u32>,
     links: Vec<Option<u32>>,
@@ -766,7 +798,10 @@ pub(super) struct Walk {
 impl Walk {
     /// The nodes of `loc` in both trees.
     pub(super) fn of(tree: &Tree, mounts: &Mounts, loc: &Loc, budget: &Budget) -> Self {
-        let (link_base, links) = tree.nodes_of(loc, budget);
+        let LocNodes {
+            root: link_base,
+            parts: links,
+        } = tree.nodes_of(loc, budget);
         let mount_base = mounts.root_node(&loc.root);
         let mut at = mount_base;
         let mut nodes = Vec::with_capacity(loc.parts.len());
@@ -835,8 +870,10 @@ pub(super) fn find(children: &[(Box<str>, u32)], key: &str) -> Option<u32> {
         .map(|at| children[at].1)
 }
 
-/// The parts of a link's target, `.` and empty parts dropped and each `..`
-/// kept, a Windows name read as Windows reads it.
+/// The parts of a link's target.
+///
+/// The `.` and empty parts are dropped and each `..` is kept. A Windows name is
+/// read as Windows reads it.
 pub(super) fn split(text: &str, flavour: Flavour) -> Vec<String> {
     let names: Vec<&str> = text.split(flavour.separators()).collect();
     names

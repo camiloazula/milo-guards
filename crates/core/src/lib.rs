@@ -52,9 +52,10 @@ pub use place::{Place, Sensitivity, SessionKind, TopKind};
 pub use resolve::{Flavour, Resolver, Spelling};
 pub use verdict::{Assessment, Finding, RuleName};
 
-/// The README's example, compiled and run with the doctests so it cannot
-/// drift from the code. Only rustdoc's doctest pass reads the file, so
-/// building this crate never needs the README.
+/// The README's example, compiled and run with the doctests.
+///
+/// So the example cannot drift from the code. Only rustdoc's doctest pass reads
+/// the file, so building this crate never needs the README.
 #[cfg(doctest)]
 #[allow(
     clippy::disallowed_macros,

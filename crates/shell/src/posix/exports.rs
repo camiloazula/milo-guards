@@ -86,7 +86,7 @@ impl Walker<'_> {
         if unit::read_as_arguments(name) {
             // A value of a variable Ruby reads, written with the folder
             // the line is in, is judged against every move of the line.
-            self.split.program_env.note_ruby_pwd(name, source);
+            self.split.note_ruby_pwd(name, source);
             let sure = self.split.sure_named(name);
             if appends {
                 self.split
@@ -101,10 +101,7 @@ impl Walker<'_> {
             // An append adds to the value the line gave it, which may
             // make an option of the two.
             let value = if appends {
-                match (
-                    self.split.program_env.node_options().values().last(),
-                    &value,
-                ) {
+                match (self.split.node_options().values().last(), &value) {
                     (Some(Arg::Known(before)), Arg::Known(after)) => {
                         Arg::Known(format!("{before}{after}"))
                     }
@@ -114,28 +111,20 @@ impl Walker<'_> {
             } else {
                 value
             };
-            self.split.program_env.add_node_option(value);
+            self.split.add_node_option(value);
             return true;
         }
         if name == "PYTHONPATH" {
-            self.split.program_env.add_python_path(value);
+            self.split.add_python_path(value);
             return true;
         }
         let sure = self.split.sure_named(name);
         if appends {
-            self.split.program_env.append_zip_variable(
-                name,
-                &value,
-                Names::Exact,
-                Certainty::of(sure),
-            );
+            self.split
+                .append_zip_variable(name, &value, Names::Exact, Certainty::of(sure));
         } else {
-            self.split.program_env.set_zip_variable(
-                name,
-                &value,
-                Names::Exact,
-                Certainty::of(sure),
-            );
+            self.split
+                .set_zip_variable(name, &value, Names::Exact, Certainty::of(sure));
         }
         false
     }
@@ -161,7 +150,6 @@ impl Walker<'_> {
         {
             let noted = self
                 .split
-                .program_env
                 .argument_variables()
                 .iter()
                 .any(|(noted, _)| noted == name);
@@ -212,7 +200,7 @@ impl Walker<'_> {
             // more it may hold, next to the value as written.
             let mut done = false;
             self.reference_assigned(&name, &value);
-            for value in self.split.variables.attributed(&name, value, source) {
+            for value in self.split.attributed_values(&name, value, source) {
                 done = self.exported_value(&name, appends, value, source);
             }
             return done;
@@ -229,39 +217,27 @@ impl Walker<'_> {
         match word.known() {
             Some(text) => {
                 if let Some(value) = text.strip_prefix("NODE_OPTIONS=") {
-                    self.split
-                        .program_env
-                        .add_node_option(Arg::Known(value.to_string()));
+                    self.split.add_node_option(Arg::Known(value.to_string()));
                 } else if text == "NODE_OPTIONS" {
-                    self.split
-                        .program_env
-                        .add_node_option(Arg::Unknown(text.to_string()));
+                    self.split.add_node_option(Arg::Unknown(text.to_string()));
                 } else if let Some(value) = text.strip_prefix("PYTHONPATH=") {
-                    self.split
-                        .program_env
-                        .add_python_path(Arg::Known(value.to_string()));
+                    self.split.add_python_path(Arg::Known(value.to_string()));
                 } else if text == "PYTHONPATH" {
-                    self.split
-                        .program_env
-                        .add_python_path(Arg::Unknown(text.to_string()));
+                    self.split.add_python_path(Arg::Unknown(text.to_string()));
                 } else if !text.contains('=') {
-                    self.split.program_env.export_zip_variable(text, text);
+                    self.split.export_zip_variable(text, text);
                 }
             }
             None if source.starts_with("NODE_OPTIONS") => {
-                self.split
-                    .program_env
-                    .add_node_option(Arg::Unknown(source.to_string()));
+                self.split.add_node_option(Arg::Unknown(source.to_string()));
             }
             None if source.starts_with("PYTHONPATH") => {
-                self.split
-                    .program_env
-                    .add_python_path(Arg::Unknown(source.to_string()));
+                self.split.add_python_path(Arg::Unknown(source.to_string()));
             }
             None => match source.split_once('=') {
                 Some((name, _)) => {
                     let sure = self.split.sure_named(name);
-                    self.split.program_env.set_zip_variable(
+                    self.split.set_zip_variable(
                         name,
                         &Arg::Unknown(source.to_string()),
                         Names::Exact,
@@ -269,7 +245,7 @@ impl Walker<'_> {
                     );
                 }
                 None => {
-                    self.split.program_env.export_zip_variable(source, source);
+                    self.split.export_zip_variable(source, source);
                 }
             },
         }
@@ -293,7 +269,7 @@ impl Walker<'_> {
     /// one of the four variables they tie to the environment is the `setenv`
     /// of its twin ([`Self::tied_set`]).
     pub(super) fn foreign_export(&mut self, program: Option<&str>, args: &[Arg]) {
-        let Some(dialect) = self.split.reading_shell.family() else {
+        let Some(dialect) = self.split.reading_shell_family() else {
             return;
         };
         // fish's `builtin set -x NAME …` is the `set` itself; a word of it
@@ -477,13 +453,13 @@ impl Walker<'_> {
             self.reference_assigned(text, &value);
         }
         if self.sets_hiding(node) {
-            self.split.options.hide();
+            self.split.turn_dotglob_on();
         }
         if self.sets_option(node, extended_glob::EXTENDED_GLOB) {
-            self.split.options.extend_glob();
+            self.split.turn_extended_glob_on();
         }
         if self.sets_option(node, extended_glob::AUTO_CD) {
-            self.split.options.turn_autocd_on();
+            self.split.turn_autocd_on();
         }
         // Set on a line of its own, or after `export`: the programs after it
         // have it, so it stays for the rest of the line.
@@ -498,7 +474,7 @@ impl Walker<'_> {
     /// Keep the value `assignment` gives its variable, for the ranges of the
     /// line's findings (see [`crate::located`]).
     pub(super) fn value_spot(&mut self, assignment: Node<'_>) {
-        if self.split.placing.is_some() {
+        if self.split.is_locating() {
             if let Some(value) = assignment.child_by_field_name("value") {
                 let arg = self.arg(value);
                 let end = cut_chain(value, self.source).end;
@@ -538,21 +514,21 @@ impl Walker<'_> {
         };
         // A variable the line made read-only keeps what it held, and the
         // value it is given is one more it may hold.
-        let locked = self.split.variables.is_locked(name);
+        let locked = self.split.is_variable_locked(name);
         // A value of a variable Ruby reads, written with the folder the line
         // is in, is judged against every move of the line, once it is read.
         if terraform {
             let written = unit::text(&assignment, self.source);
-            self.split.program_env.note_ruby_pwd(name, written);
+            self.split.note_ruby_pwd(name, written);
         }
         // What an attribute of the variable may make of the value is one more
         // it may hold, next to the value as written.
         let written = unit::text(&assignment, self.source);
-        for value in self.split.variables.attributed(name, value, written) {
+        for value in self.split.attributed_values(name, value, written) {
             if terraform {
                 self.note_argument_value(assignment, name, value, assigned, locked);
             } else if name == "PYTHONPATH" {
-                self.split.program_env.add_python_path(value);
+                self.split.add_python_path(value);
             } else if name == "NODE_OPTIONS" {
                 self.note_node_options(assignment, name, value);
             } else {
@@ -560,7 +536,7 @@ impl Walker<'_> {
                 let appends = unit::text(&assignment, self.source)
                     .get(name.len()..)
                     .is_some_and(|rest| rest.starts_with("+="));
-                let sure = !locked && (scoped || self.split.depth.sure());
+                let sure = !locked && (scoped || self.split.surely_runs_here());
                 self.note_zip_env(name, &value, appends, sure);
             }
         }
@@ -583,7 +559,7 @@ impl Walker<'_> {
             .get(name.len()..)
             .is_some_and(|rest| rest.starts_with("+="));
         // A command's own value is not what the variable holds after it.
-        let sure = !scoped && self.split.depth.sure() && !locked;
+        let sure = !scoped && self.split.surely_runs_here() && !locked;
         if appends {
             self.split
                 .note_append(name, value, written, self.appended(), sure);
@@ -604,7 +580,7 @@ impl Walker<'_> {
     /// What an append adds in the shell the line is read in: a word of a
     /// list in fish, text elsewhere.
     fn appended(&self) -> Added {
-        if self.split.reading_shell.is_fish() {
+        if self.split.reads_fish() {
             Added::Word
         } else {
             Added::Text
@@ -620,10 +596,7 @@ impl Walker<'_> {
             .get(name.len()..)
             .is_some_and(|rest| rest.starts_with("+="));
         let value = if appends {
-            match (
-                self.split.program_env.node_options().values().last(),
-                &value,
-            ) {
+            match (self.split.node_options().values().last(), &value) {
                 (Some(Arg::Known(before)), Arg::Known(after)) => {
                     Arg::Known(format!("{before}{after}"))
                 }
@@ -633,22 +606,17 @@ impl Walker<'_> {
         } else {
             value
         };
-        self.split.program_env.add_node_option(value);
+        self.split.add_node_option(value);
     }
 
     /// Note a value given `ZIPOPT` or `ZIP`, which `appends` to the value
     /// the line gave it with `+=`.
     fn note_zip_env(&mut self, name: &str, value: &Arg, appends: bool, sure: bool) {
         if appends {
-            self.split.program_env.append_zip_variable(
-                name,
-                value,
-                Names::Exact,
-                Certainty::of(sure),
-            );
+            self.split
+                .append_zip_variable(name, value, Names::Exact, Certainty::of(sure));
         } else {
             self.split
-                .program_env
                 .set_zip_variable(name, value, Names::Exact, Certainty::of(sure));
         }
     }

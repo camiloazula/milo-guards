@@ -15,7 +15,7 @@ use crate::launch;
 use crate::powershell::node_kinds;
 use crate::programs::zip_env_options::Names;
 use crate::shell_startup;
-use crate::unit::{self, Arg, Certainty, Split, Unit, Variables};
+use crate::unit::{self, Arg, Certainty, Split, Unit};
 use crate::{Rule, Shell};
 use milo_guards_core::spelling::glob;
 use milo_guards_core::Flavour;
@@ -76,7 +76,7 @@ impl SessionChanges {
         if !self.all[drive as usize] {
             self.all[drive as usize] = true;
             for place in drive.places() {
-                reassign(&mut split.variables, drive, place);
+                reassign(split, drive, place);
             }
         }
     }
@@ -97,7 +97,7 @@ impl SessionChanges {
         let pattern = glob::has_wildcard(name);
         for place in drive.places() {
             if *place == name || (pattern && glob::matches(name, place, Flavour::Windows, true)) {
-                reassign(&mut split.variables, drive, place);
+                reassign(split, drive, place);
             }
         }
     }
@@ -105,10 +105,10 @@ impl SessionChanges {
 
 /// Note that the line changes the item `name` of `drive`, by the name its
 /// reads ask for (`env:temp`, `home`).
-fn reassign(variables: &mut Variables, drive: Session, name: &str) {
+fn reassign(split: &mut Split, drive: Session, name: &str) {
     match drive {
-        Session::Environment => variables.reassign(&format!("env:{name}")),
-        Session::Variables => variables.reassign(name),
+        Session::Environment => split.reassign(&format!("env:{name}")),
+        Session::Variables => split.reassign(name),
     }
 }
 
@@ -228,7 +228,6 @@ impl Walker<'_> {
         let value = self.env_value(node, left, terraform.as_deref(), startup || function);
         if let Some(name) = &terraform {
             self.split
-                .program_env
                 .note_ruby_pwd(name, unit::text(&node, self.source));
         }
         // `$env:BASH_ENV = 'x.sh'`: a bash the line starts runs the file
@@ -241,15 +240,11 @@ impl Walker<'_> {
             Some(name) => self.split.note_argument_variable(name, value),
             // `$env:NODE_OPTIONS='--require ./x.js'`: every node a later
             // program starts loads it first.
-            None if node_options => self.split.program_env.add_node_option(value),
+            None if node_options => self.split.add_node_option(value),
             None => {
-                let sure = self.split.depth.sure();
-                self.split.program_env.set_zip_variable(
-                    &name,
-                    &value,
-                    Names::Folded,
-                    Certainty::of(sure),
-                );
+                let sure = self.split.surely_runs_here();
+                self.split
+                    .set_zip_variable(&name, &value, Names::Folded, Certainty::of(sure));
             }
         }
     }
@@ -410,7 +405,7 @@ impl Walker<'_> {
                 .note_argument_variable(unit::GIT_CONFIG_PARAMETERS.to_string(), value.clone());
         }
         if is("NODE_OPTIONS") {
-            self.split.program_env.add_node_option(value.clone());
+            self.split.add_node_option(value.clone());
         }
         // `Set-Item Env:BASH_ENV x.sh`: a bash the line starts runs the
         // file first.
@@ -431,13 +426,9 @@ impl Walker<'_> {
         }
         for zip in ["ZIPOPT", "ZIP"] {
             if is(zip) {
-                let sure = self.split.depth.sure();
-                self.split.program_env.set_zip_variable(
-                    zip,
-                    value,
-                    Names::Folded,
-                    Certainty::of(sure),
-                );
+                let sure = self.split.surely_runs_here();
+                self.split
+                    .set_zip_variable(zip, value, Names::Folded, Certainty::of(sure));
             }
         }
     }
@@ -556,7 +547,7 @@ impl Walker<'_> {
     /// `Set-Item Env:TEMP ~`, `Remove-Item Env:TEMP` and
     /// `cd Env:; Set-Item TEMP ~` change `$env:TEMP`. And
     /// `Set-Item Variable:HOME C:\x` changes `$HOME`. So each is then only
-    /// known when it runs (see `Variables::reassign`), here and in a cmd the
+    /// known when it runs (see `Split::reassign`), here and in a cmd the
     /// line starts.
     ///
     /// Each word is read as the walk reads it, with its escapes and quotes
@@ -726,7 +717,7 @@ impl Walker<'_> {
             return Vec::new();
         };
         let mut keys = vec![unit::key(program, Shell::PowerShell)];
-        let aliases = self.split.powershell.aliases_mut();
+        let aliases = self.split.powershell_aliases_mut();
         if !aliases.is_empty() && !aliases.exhausted() {
             let resolved = aliases.resolve(program);
             keys.extend(
@@ -880,7 +871,7 @@ impl Walker<'_> {
             }
             !self.variables.inert(value, self.source)
         };
-        self.split.powershell.note_sets_defaults(defaults);
+        self.split.note_sets_defaults(defaults);
         if defaults && unread() {
             self.split.problem(
                 Rule::Unknown,
@@ -911,7 +902,6 @@ impl Walker<'_> {
             .and_then(|member| blocks::called(*member, self.source));
         // A method only known when it runs may be one of them.
         self.split
-            .powershell
             .note_sets_defaults(matches!(method.as_deref(), None | Some("add" | "set_item")));
         if !matches!(method.as_deref(), Some("add" | "set_item")) {
             return false;

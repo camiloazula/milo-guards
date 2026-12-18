@@ -92,7 +92,7 @@ struct Checker<'a> {
     patterns: Vec<WrittenPattern>,
     /// The lower-case names of files the line writes that may be in several folders.
     ///
-    /// See [`Output::unsure_writes`]. When a `cd` before the write did not
+    /// See [`Split::unsure_writes`]. When a `cd` before the write did not
     /// run, the file is in a folder the walk may no longer have. So a script
     /// of that name, in any folder, may be it.
     unsure_names: HashSet<String>,
@@ -138,7 +138,7 @@ struct Checker<'a> {
     data: data::Cache,
     /// The number of stages of each pipeline.
     lengths: HashMap<usize, usize>,
-    /// The redirects on each descriptor number, by index in [`Redirections::openings`].
+    /// The redirects on each descriptor number, by index in [`Split::descriptor_openings`].
     ///
     /// Each list holds the last of those on one range of units and one width
     /// of what they are written on. It is worked out once for the line, when a
@@ -205,18 +205,16 @@ impl<'a> Checker<'a> {
             descriptors: None,
             pipelines: HashMap::new(),
             flow: send::Flow::default(),
-            respelled: split.variables.declares_unread()
-                || split
-                    .variables
-                    .reassigned_any(|name| !leaves_programs(name))
-                || split.output.units().iter().any(respells),
+            respelled: split.declares_unread()
+                || split.is_any_reassigned(|name| !leaves_programs(name))
+                || split.units().iter().any(respells),
             whole: Vec::new(),
             owners: Owners::default(),
             current: None,
             idents: None,
             standing: Vec::new(),
         };
-        if split.placing.is_some() {
+        if split.is_locating() {
             checker.owners = Owners::of(split);
             checker.idents = Some(HashMap::new());
         }
@@ -229,7 +227,7 @@ impl<'a> Checker<'a> {
     /// of each pipeline, the first unit and every unit of each stage, and
     /// the length of each pipeline.
     fn index_stages(&mut self) {
-        for (at, unit) in self.split.output.units().iter().enumerate() {
+        for (at, unit) in self.split.units().iter().enumerate() {
             let Some(stage) = unit.stage else {
                 continue;
             };
@@ -301,14 +299,14 @@ impl Checker<'_> {
         // judge the words the program is given (see [`crate::git_bash`]), in
         // place of the POSIX rules. What one reading finds that another found
         // too is said once.
-        if self.split.platform.on_windows() || self.resolver.mounted() {
-            let views = crate::git_bash::views(unit, self.split.platform.slashed(), self.resolver);
+        if self.split.on_windows() || self.resolver.mounted() {
+            let views = crate::git_bash::views(unit, self.split.slashed_words(), self.resolver);
             if !views.is_empty() {
                 let before = self.found.len();
                 for view in &views {
                     let mine = self.found.len();
                     self.unit_as_read(at, view, runs);
-                    self.once(before, mine);
+                    self.keep_new_findings_once(before, mine);
                 }
                 return;
             }
@@ -322,7 +320,7 @@ impl Checker<'_> {
         // A host that names the mount judges the line as spelled too, by the
         // POSIX rules. They read a word `//E` of such a program as the option it
         // is to the program, not as a folder of a share.
-        if self.split.platform.mounted() {
+        if self.split.drives_mounted() {
             if let Some(read) = crate::git_bash::switches(unit) {
                 self.unit_as_read(at, &read, runs);
                 return;
@@ -369,7 +367,7 @@ impl Checker<'_> {
         self.secrets_sent(at, unit, &key);
         self.databases(at, unit, &key);
         self.resources(unit, &key);
-        self.mounts(unit, &key);
+        self.judge_mounts(unit, &key);
         self.builds(unit, &key);
         self.container_copy(unit, &key);
         self.ssh_configuration(unit, &key);

@@ -1,5 +1,7 @@
-//! What the tests share: a short, stable spelling of an act, so a case reads
-//! as the acts it expects, and the runner of the case files (`cases`).
+//! What the tests share: a short spelling of an act, and the case runner.
+//!
+//! The spelling is short and stable, so a case reads as the acts it expects.
+//! The runner of the case files is `cases`.
 
 #![allow(dead_code, unreachable_pub)]
 
@@ -8,9 +10,10 @@ pub mod shapes;
 
 use milo_guards_code::{Act, Arg, Language};
 
-/// An argument as a case spells it: the value when the code gives it,
-/// `?` when only known when it runs, `FOLDER*` for a path somewhere in a
-/// folder.
+/// An argument as a case spells it.
+///
+/// It is the value when the code gives it, `?` when it is dynamic, and
+/// `FOLDER*` for a path somewhere in a folder.
 pub fn arg(arg: &Arg) -> String {
     match arg {
         Arg::Known(text) => text.clone(),

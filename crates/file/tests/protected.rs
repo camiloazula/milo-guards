@@ -1,6 +1,8 @@
-//! What the caller gates with: a write to it breaks `write_protected` with
-//! the caller's words, wherever it sits and however it is spelled, and a read
-//! of it is safe. The cases are in `tests/cases/protected.cases`.
+//! What the caller gates with: a write to it breaks `write_protected`.
+//!
+//! The finding carries the caller's words, wherever the path sits and however
+//! it is spelled. A read of it is safe. The cases are in
+//! `tests/cases/protected.cases`.
 
 use crate::common;
 

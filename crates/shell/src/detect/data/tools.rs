@@ -232,10 +232,10 @@ impl Checker<'_> {
                 None => reading.merge(SqlFindings::UNREADABLE),
             }
         }
-        for text in self.split.redirections.fed_to(at) {
+        for text in self.split.text_fed_to(at) {
             reading.merge(read_text(ClientLanguage::Redis, text));
         }
-        let up = self.upstream(at);
+        let up = self.input_source(at);
         for text in &up.texts {
             reading.merge(read_text(ClientLanguage::Redis, text));
         }
@@ -257,7 +257,7 @@ impl Checker<'_> {
             }
         }
         reading.unseen |= unseen;
-        self.judge(&reading, target, DatabaseOwner::Other);
+        self.judge_statements(&reading, target, DatabaseOwner::Other);
     }
 
     /// Whether the line lists keys in Redis, worked out once for the line.
@@ -273,7 +273,7 @@ impl Checker<'_> {
     /// Whether the line lists keys in Redis: `redis-cli --scan`, `keys` or
     /// `scan`.
     fn scans_keys(&self) -> bool {
-        self.split.output.units().iter().any(|unit| {
+        self.split.units().iter().any(|unit| {
             matches!(
                 unit.key().as_deref(),
                 Some("redis-cli" | "valkey-cli" | "keydb-cli")

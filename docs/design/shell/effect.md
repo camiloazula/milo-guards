@@ -563,7 +563,7 @@ Each runs a program or touches the network from configuration the guard cannot s
 ### Other programs and settings
 
 - Package managers and build tools (`cargo`, `npm`, `pip`, `make`, `brew`, `dotnet`, ...) are `Changes` whatever their subcommand.
-  Some subcommands are only known when they run.
+  Some subcommands are dynamic.
   That is `Unknown` for `cargo`, `npm`, `pnpm`, `yarn`, `uv`, `pipx`, and a runner of a project's environment (`poetry`, `pdm`, `hatch`, `conda`, `pixi`, `pipenv`, `volta`).
   It may be a command that runs a program, or a program the tool finds by that name.
 - A program named with a folder is the program the shell finds by that name only in a system folder.

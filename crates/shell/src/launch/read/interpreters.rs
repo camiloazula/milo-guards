@@ -4,7 +4,7 @@
 //! as `sed -i` is read.
 
 use super::commands::is_stdin;
-use super::option_readers::{after_options, after_options_by, join, Word};
+use super::option_readers::{after_options, after_options_by, join, WrapperWord};
 use super::wrappers::{runner, runner_in, running, running_package, DELETERS};
 use crate::inline_code;
 use crate::launch::Launch;
@@ -39,7 +39,7 @@ pub(crate) use option_lists::{
     has_shell_syntax, java_loads, option_loads, rubyopt_loads, spec_loads, testopts_loads, Load,
 };
 use options::{bundle_has_code, RUNS_GIVEN};
-pub(crate) use options::{code_options, options, ruby_tail, valued_options, Options};
+pub(crate) use options::{code_options, options, ruby_tail, valued_options, InterpreterOptions};
 pub(crate) use perl::perl_edits;
 pub(crate) use rake::{
     loads_rake_project, rails_or_rake, rails_rc, rake_arguments, rake_options, runs_rake,
@@ -137,7 +137,7 @@ pub(super) fn interpreter(key: &str, args: &[Arg], shell: Shell, input: Input) -
 /// It runs the program NAME of `PATH` with the rest. A name that is a path
 /// (`-S ~/x.rb`, `-S /dev/stdin`) is run as the file it names, as `ruby PATH`
 /// runs it. That is judged as a script, and the answer is `None`.
-fn ruby_searched(key: &str, args: &[Arg], read: &Options) -> Option<Launch> {
+fn ruby_searched(key: &str, args: &[Arg], read: &InterpreterOptions) -> Option<Launch> {
     if !read.searches {
         return None;
     }
@@ -162,7 +162,7 @@ fn ruby_searched(key: &str, args: &[Arg], read: &Options) -> Option<Launch> {
 
 /// Whether the interpreter `key` is given code to run by its options in
 /// `args`, which `read` read.
-fn takes_code(key: &str, args: &[Arg], read: &Options) -> bool {
+fn takes_code(key: &str, args: &[Arg], read: &InterpreterOptions) -> bool {
     let (short, long) = code_options(key);
     // CPython's words after the script or the module are its own arguments,
     // not the interpreter's: `python3 -m zipfile -c a.zip src` makes an
@@ -196,7 +196,7 @@ fn takes_code(key: &str, args: &[Arg], read: &Options) -> bool {
 /// What the module or the script `read` names in `args` makes the
 /// interpreter read, when that is not its file alone. `input` is whether it
 /// is handed an input.
-fn module_or_script_unread(args: &[Arg], read: &Options, input: bool) -> Option<Launch> {
+fn module_or_script_unread(args: &[Arg], read: &InterpreterOptions, input: bool) -> Option<Launch> {
     // `python3 -m timeit CODE` runs the code it is given, `-m pdb` what it
     // reads; a module only known when it runs may be any.
     if let Some((module, _)) = &read.module {

@@ -56,7 +56,7 @@ impl Checker<'_> {
         let in_place = in_place_of(&libraries);
         // Each file awk reads, but `-` (its input) and an assignment
         // (`x=1`), which it reads as one.
-        self.flagged(in_place, |checker| {
+        self.when_flagged(in_place, |checker| {
             for operand in operands.iter().filter(|operand| {
                 !operand
                     .known()
@@ -172,7 +172,7 @@ pub(super) fn library(value: AwkValue<'_>) -> Library<'_> {
 
 /// How a gawk option takes a value.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Takes {
+enum AwkTakes {
     Nothing,
     /// The rest of the word, or else the next word.
     Value,
@@ -182,40 +182,40 @@ enum Takes {
 
 /// gawk's options as its `getopt_long` table has them: the long name, the
 /// letter (none for a space), and how it takes a value.
-const AWK_OPTIONS: [(&str, char, Takes); 33] = [
-    ("assign", 'v', Takes::Value),
-    ("bignum", 'M', Takes::Nothing),
-    ("characters-as-bytes", 'b', Takes::Nothing),
-    ("copyright", 'C', Takes::Nothing),
-    ("csv", 'k', Takes::Nothing),
-    ("debug", 'D', Takes::Optional),
-    ("dump-variables", 'd', Takes::Optional),
-    ("exec", 'E', Takes::Value),
-    ("field-separator", 'F', Takes::Value),
-    ("file", 'f', Takes::Value),
-    ("gen-pot", 'g', Takes::Nothing),
-    ("help", 'h', Takes::Nothing),
-    ("include", 'i', Takes::Value),
-    ("lint", 'L', Takes::Optional),
-    ("lint-old", 't', Takes::Nothing),
-    ("load", 'l', Takes::Value),
-    ("locale", 'Z', Takes::Value),
-    ("no-optimize", 's', Takes::Nothing),
-    ("non-decimal-data", 'n', Takes::Nothing),
-    ("nostalgia", ' ', Takes::Nothing),
-    ("optimize", 'O', Takes::Nothing),
-    ("parsedebug", 'Y', Takes::Nothing),
-    ("persist", ' ', Takes::Optional),
-    ("posix", 'P', Takes::Nothing),
-    ("pretty-print", 'o', Takes::Optional),
-    ("profile", 'p', Takes::Optional),
-    ("re-interval", 'r', Takes::Nothing),
-    ("sandbox", 'S', Takes::Nothing),
-    ("source", 'e', Takes::Value),
-    ("trace", 'I', Takes::Nothing),
-    ("traditional", 'c', Takes::Nothing),
-    ("use-lc-numeric", 'N', Takes::Nothing),
-    ("version", 'V', Takes::Nothing),
+const AWK_OPTIONS: [(&str, char, AwkTakes); 33] = [
+    ("assign", 'v', AwkTakes::Value),
+    ("bignum", 'M', AwkTakes::Nothing),
+    ("characters-as-bytes", 'b', AwkTakes::Nothing),
+    ("copyright", 'C', AwkTakes::Nothing),
+    ("csv", 'k', AwkTakes::Nothing),
+    ("debug", 'D', AwkTakes::Optional),
+    ("dump-variables", 'd', AwkTakes::Optional),
+    ("exec", 'E', AwkTakes::Value),
+    ("field-separator", 'F', AwkTakes::Value),
+    ("file", 'f', AwkTakes::Value),
+    ("gen-pot", 'g', AwkTakes::Nothing),
+    ("help", 'h', AwkTakes::Nothing),
+    ("include", 'i', AwkTakes::Value),
+    ("lint", 'L', AwkTakes::Optional),
+    ("lint-old", 't', AwkTakes::Nothing),
+    ("load", 'l', AwkTakes::Value),
+    ("locale", 'Z', AwkTakes::Value),
+    ("no-optimize", 's', AwkTakes::Nothing),
+    ("non-decimal-data", 'n', AwkTakes::Nothing),
+    ("nostalgia", ' ', AwkTakes::Nothing),
+    ("optimize", 'O', AwkTakes::Nothing),
+    ("parsedebug", 'Y', AwkTakes::Nothing),
+    ("persist", ' ', AwkTakes::Optional),
+    ("posix", 'P', AwkTakes::Nothing),
+    ("pretty-print", 'o', AwkTakes::Optional),
+    ("profile", 'p', AwkTakes::Optional),
+    ("re-interval", 'r', AwkTakes::Nothing),
+    ("sandbox", 'S', AwkTakes::Nothing),
+    ("source", 'e', AwkTakes::Value),
+    ("trace", 'I', AwkTakes::Nothing),
+    ("traditional", 'c', AwkTakes::Nothing),
+    ("use-lc-numeric", 'N', AwkTakes::Nothing),
+    ("version", 'V', AwkTakes::Nothing),
 ];
 
 /// An option's value: the rest of its word, or the next word.
@@ -327,16 +327,16 @@ fn awk_bundle<'a>(
             continue;
         };
         let value = match takes {
-            Takes::Nothing => {
+            AwkTakes::Nothing => {
                 read.options.push((name, None));
                 continue;
             }
-            Takes::Optional => (!rest.is_empty()).then_some(AwkValue::Joined(rest)),
-            Takes::Value if rest.is_empty() => {
+            AwkTakes::Optional => (!rest.is_empty()).then_some(AwkValue::Joined(rest)),
+            AwkTakes::Value if rest.is_empty() => {
                 *at += 1;
                 args.get(*at - 1).map(AwkValue::Word)
             }
-            Takes::Value => Some(AwkValue::Joined(rest)),
+            AwkTakes::Value => Some(AwkValue::Joined(rest)),
         };
         read.options.push((name, value));
         return;
@@ -380,9 +380,9 @@ fn awk_long<'a>(
         return;
     };
     let value = match (takes, joined) {
-        (Takes::Nothing, _) | (Takes::Optional, None) => None,
+        (AwkTakes::Nothing, _) | (AwkTakes::Optional, None) => None,
         (_, Some(value)) => Some(AwkValue::Joined(value)),
-        (Takes::Value, None) => {
+        (AwkTakes::Value, None) => {
             *at += 1;
             args.get(*at - 1).map(AwkValue::Word)
         }

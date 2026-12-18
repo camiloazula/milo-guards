@@ -1,5 +1,6 @@
-//! The node kinds of the tree-sitter-python grammar that the Python reader compares
-//! a node's kind with, by name.
+//! The node kinds of the tree-sitter-python grammar the reader compares.
+//!
+//! The Python reader compares a node's kind with them, by name.
 
 crate::node_kinds::kinds! {
     named: {

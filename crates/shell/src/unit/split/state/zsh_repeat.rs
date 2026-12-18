@@ -1,5 +1,7 @@
 //! What the walk sets aside of zsh's `repeat` bodies.
 
+use crate::unit::Split;
+
 /// The `repeat` bodies, `do` lists and waits a script read in the middle
 /// of them sets aside (see [`ZshRepeat::take_repeats`]).
 pub(crate) struct Repeats {
@@ -73,51 +75,51 @@ pub(crate) struct ZshRepeat {
 impl ZshRepeat {
     /// Note `count` more groups a command's first word opened that the
     /// grammar did not see.
-    pub(crate) fn note_open_groups(&mut self, count: usize) {
+    pub(in crate::unit) fn note_open_groups(&mut self, count: usize) {
         self.open_groups += count;
     }
 
     /// Whether a group the grammar did not see is open.
-    pub(crate) fn has_open_groups(&self) -> bool {
+    pub(in crate::unit) fn has_open_groups(&self) -> bool {
         self.open_groups > 0
     }
 
     /// Note that the walk took off a `}` that closes a group the grammar did
     /// not see.
-    pub(crate) fn close_group(&mut self) {
+    pub(in crate::unit) fn close_group(&mut self) {
         self.open_groups -= 1;
     }
 
     /// Whether a list a `repeat N do` opened is open.
-    pub(crate) fn has_open_dos(&self) -> bool {
+    pub(in crate::unit) fn has_open_dos(&self) -> bool {
         self.open_dos > 0
     }
 
     /// Note that a `repeat N` ends its command, when `bare` is true: the
     /// statement after it is its body.
-    pub(crate) fn note_bare_count(&mut self, bare: bool) {
+    pub(in crate::unit) fn note_bare_count(&mut self, bare: bool) {
         self.bare_count |= bare;
     }
 
     /// Whether the command just read was a `repeat N` that ends its command;
     /// the flag is off after.
-    pub(crate) fn take_bare_count(&mut self) -> bool {
+    pub(in crate::unit) fn take_bare_count(&mut self) -> bool {
         std::mem::take(&mut self.bare_count)
     }
 
     /// Note that the next statement that starts with `do` is the list of the
     /// `repeat N` before it.
-    pub(crate) fn expect_do(&mut self) {
+    pub(in crate::unit) fn expect_do(&mut self) {
         self.do_next = true;
     }
 
     /// Note that no `do` is expected: a command was read.
-    pub(crate) fn expect_no_do(&mut self) {
+    pub(in crate::unit) fn expect_no_do(&mut self) {
         self.do_next = false;
     }
 
     /// Whether a `do` was expected; it is not after.
-    pub(crate) fn take_expected_do(&mut self) -> bool {
+    pub(in crate::unit) fn take_expected_do(&mut self) -> bool {
         std::mem::take(&mut self.do_next)
     }
 
@@ -126,7 +128,7 @@ impl ZshRepeat {
     /// It ends with the statement whose node id is `node`, when the walk
     /// leaves it (see `Split::left`). When `node` is `None`, it may close as
     /// soon as its groups and lists do.
-    pub(crate) fn repeat_until(&mut self, at: usize, node: Option<usize>) {
+    pub(in crate::unit) fn repeat_until(&mut self, at: usize, node: Option<usize>) {
         match node {
             Some(node) => self.waits.push((node, at)),
             None => {
@@ -138,19 +140,19 @@ impl ZshRepeat {
     }
 
     /// How many `repeat` bodies are open, for `Split::end_repeats`.
-    pub(crate) fn repeats_open(&self) -> usize {
+    pub(in crate::unit) fn repeats_open(&self) -> usize {
         self.repeating.len()
     }
 
     /// Note that the walk took off a `done` that closes a list a `repeat`
     /// opened; the body closes once its command is read.
-    pub(crate) fn close_do(&mut self) {
+    pub(in crate::unit) fn close_do(&mut self) {
         self.open_dos = self.open_dos.saturating_sub(1);
     }
 
     /// Set aside the `repeat` bodies and `do` lists open, for a script read
     /// in the middle of them: a body closes in the script it opens in.
-    pub(crate) fn take_repeats(&mut self) -> Repeats {
+    pub(in crate::unit) fn take_repeats(&mut self) -> Repeats {
         Repeats {
             repeating: std::mem::take(&mut self.repeating),
             dos: std::mem::take(&mut self.open_dos),
@@ -170,4 +172,67 @@ pub(crate) enum RepeatBody {
     /// The command after the count and the chain of `&&`, `||` and `|` it
     /// starts, which opens neither (`repeat 3 rm -rf build && cd /`).
     Short,
+}
+
+/// What the rest of the crate may read and change of the group `zsh_repeat`.
+impl Split {
+    /// Note that the walk took off a `done` that closes a `repeat` list.
+    pub(crate) fn close_do(&mut self) {
+        self.zsh_repeat.close_do();
+    }
+
+    /// Note that the walk took off a `}` the grammar did not see open.
+    pub(crate) fn close_group(&mut self) {
+        self.zsh_repeat.close_group();
+    }
+
+    /// Note that the next statement starting with `do` is a `repeat N` list.
+    pub(crate) fn expect_do(&mut self) {
+        self.zsh_repeat.expect_do();
+    }
+
+    /// Note that no `do` is expected: a command was read.
+    pub(crate) fn expect_no_do(&mut self) {
+        self.zsh_repeat.expect_no_do();
+    }
+
+    /// Whether a list a `repeat N do` opened is open.
+    pub(crate) fn has_open_dos(&self) -> bool {
+        self.zsh_repeat.has_open_dos()
+    }
+
+    /// Whether a group the grammar did not see is open.
+    pub(crate) fn has_open_groups(&self) -> bool {
+        self.zsh_repeat.has_open_groups()
+    }
+
+    /// Note, when `bare`, that a `repeat N` ends its command.
+    pub(crate) fn note_bare_count(&mut self, bare: bool) {
+        self.zsh_repeat.note_bare_count(bare);
+    }
+
+    /// Note `count` more groups a first word opened that the grammar did not see.
+    pub(crate) fn note_open_groups(&mut self, count: usize) {
+        self.zsh_repeat.note_open_groups(count);
+    }
+
+    /// Note where the `repeat` body at `at` ends (see `Split::begin_repeat`).
+    pub(crate) fn repeat_until(&mut self, at: usize, node: Option<usize>) {
+        self.zsh_repeat.repeat_until(at, node);
+    }
+
+    /// How many `repeat` bodies are open, for `Split::end_repeats`.
+    pub(crate) fn repeats_open(&self) -> usize {
+        self.zsh_repeat.repeats_open()
+    }
+
+    /// Whether the command just read was a bare `repeat N`; clears the flag.
+    pub(crate) fn take_bare_count(&mut self) -> bool {
+        self.zsh_repeat.take_bare_count()
+    }
+
+    /// Whether a `do` was expected; it is not after.
+    pub(crate) fn take_expected_do(&mut self) -> bool {
+        self.zsh_repeat.take_expected_do()
+    }
 }

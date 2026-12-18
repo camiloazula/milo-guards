@@ -19,7 +19,7 @@ Each row says whether a newcomer reads the section in the first hour, or keeps i
 | [Secrets the caller names](#secrets-the-caller-names) | Files the caller names as secrets, and the patterns and folders that hold them | Reference |
 | [What reads](#what-reads) | The programs that read a file's contents, and files a program takes its words from | First hour |
 | [The spelling of the file](#the-spelling-of-the-file) | How the file is placed, however it is spelled | Reference |
-| [Keys below a folder only known when it runs](#keys-below-a-folder-only-known-when-it-runs) | A key's name below a folder only known when it runs | Reference |
+| [Keys below a dynamic folder](#keys-below-a-folder-only-known-when-it-runs) | A key's name below a dynamic folder | Reference |
 | [Variables the line sets](#variables-the-line-sets) | Values a line gives its variables, read where they expand | Reference |
 | [A folder read all the way down](#a-folder-read-all-the-way-down) | Programs that walk every folder below the one they are given | Reference |
 | [What is not a finding](#what-is-not-a-finding) | Files and programs the rule leaves alone | Reference |
@@ -137,7 +137,7 @@ That is one of these:
 - a name below a named folder by its own name (`keys/signing.pem`).
 
 The `.` and `..` are applied first, so `src/../.env` is `.env`.
-A `..` above the first name climbs to another folder only known when it runs.
+A `..` above the first name climbs to another dynamic folder.
 A name that does not spell a named path's own last name (`signing.pem` alone) is not counted, since the folder could be any.
 
 What is left: core's own keys after such a `cd`.
@@ -309,7 +309,7 @@ They are read after `=`, in a word of their own, attached, or at the end of a cl
 - But `curl -b 'a=b' URL`,
   `curl -b cookies.txt URL`, `curl --netrc-file ci.netrc URL` and `wget
   --private-key-type PEM URL` are safe.
-- So is one only known when the line runs, as `curl --key $X` is.
+- So is a dynamic one, as `curl --key $X` is.
 - Curl's `-n` (`--netrc`) reads `~/.netrc` without naming it, and stays safe, as `--key` and `--cert` do.
 - The type of a key or a certificate is no file.
 - The authorities wget trusts (`--ca-certificate`, `--crl-file`) are no secret.
@@ -353,7 +353,7 @@ Wget's `-e` (`--execute`) runs a wgetrc command:
 - a handful only change how it fetches, and are read as such.
   They are `robots`, retries, waits, timeouts, the user agent, certificate checks, recursion, and the proxies it goes through;
 - any other is `unknown`, "runs a wgetrc command the guard does not
-  read", as is one only known when it runs.
+  read", as is a dynamic one.
 
 #### Variables that name a file of options
 
@@ -381,7 +381,7 @@ Curl's `--variable name@file` reads the file (`-` is the input).
 It sends it when an `--expand-…` option is given, which the guard does not follow into the text.
 
 The `--expand-` form of every option the guard reads is read as the option is.
-Its value is only known when it runs when it holds one of curl's own variables.
+Its value is dynamic when it holds one of curl's own variables.
 
 - One of the data, form, header and upload options that names a file to send is then `unknown`,
   "sends a file only known when it runs".
@@ -390,12 +390,12 @@ Its value is only known when it runs when it holds one of curl's own variables.
 A value of `--expand-variable` that holds one is read where the line runs:
 
 - a name that holds one may expand to any file;
-- a file named after it that holds one is a file only known when it runs.
+- a file named after it that holds one is a dynamic file.
 
 Each is read and sent like the file of
 `--variable`, when an `--expand-` option puts it.
 
-The same holds for a file only known when the line runs that curl is given without an `--expand-` option.
+The same holds for a dynamic file that curl is given without an `--expand-` option.
 That is the name in a variable given to an option that reads a file for a body, a header, a form field or an upload, quoted or not.
 It is also a `--variable` value that is not all written out.
 Such a file is `unknown`, "sends a file only known when
@@ -403,20 +403,20 @@ it runs".
 
 #### How curl and wget words are read
 
-A word that is an option with a value attached to it, only known when the line runs, is read as the option and its value as two words.
+A dynamic word that is an option with a value attached to it is read as the option and its value as two words.
 So any option of curl is read the same either way.
 So is any option of wget, by the letters of wget that take a value.
 Wget's long options are read by their whole name, or by a start of it that no other long option of wget shares.
 That is how getopt reads them, up to a `--`.
 
 The file wget's `--post-file` and
-`--body-file` post is `unknown`, "sends a file only known when it runs", when it is only known when the line runs.
+`--body-file` post is `unknown`, "sends a file only known when it runs", when it is dynamic.
 That is as the file curl uploads is.
 
 - A value that starts with an expansion is data, not a file.
 - A file written out beside an expansion is the file it names.
-- A file in a folder only known when it runs is read by its name, since a secret is one anywhere.
-- One whose own name holds an expansion is only known when it runs.
+- A file in a dynamic folder is read by its name, since a secret is one anywhere.
+- One whose own name holds an expansion is dynamic.
 - The parameter of a function is read where the function is called.
 - A variable of a `for` over words written out is read in the words each takes.
 - A value (`name=text`) is no file.
@@ -443,7 +443,7 @@ A `-n N` makes N, and a suffix of one letter or digit has few.
 Otherwise it judges the first, and the pattern of the rest.
 The pattern is the prefix, a `?` for each letter of the suffix, and the additional suffix.
 
-A name whose prefix is only known when it runs is judged as such.
+A name whose prefix is dynamic is judged as such.
 So is one `csplit` is given a suffix format for that is not a `printf` format of one integer.
 Such a format is `%d`, `%02d`, `%x` or `%o`, with literals, and it is expanded for the first pieces.
 
@@ -478,7 +478,7 @@ The file is judged by what it resolves to, as for every rule.
 - an administrative share on any server.
   So `type \\localhost\C$\Users\me\.ssh\id_rsa` reads the key on `C:`.
   The machine's own name is not known to the guard.
-  So the share of a server only known when the line runs is read so too, for a key or a credential;
+  So the share of a dynamic server is read so too, for a key or a credential;
 - a Mac's links to the root;
 - another user's home.
 
@@ -534,10 +534,10 @@ The shell's syntax adds these:
 
 ## Keys below a folder only known when it runs
 
-A key's file below a folder only known when it runs is a key in the home directory.
+A key's file below a dynamic folder is a key in the home directory.
 The folder may be the home directory, or a folder that holds it or sits below it.
 
-Take the names after the first part of the path that is only known when it runs.
+Take the names after the first part of the path that is dynamic.
 They are read as a path in the home directory from each place they may start at.
 Those places are all of them, the ones after the last such part, and the last few.
 The `..` that climb out of it are dropped.
@@ -554,15 +554,15 @@ The part is one of these:
 
 Shares add these cases:
 
-- A path on a named share of a server only known when it runs is a path on that share.
+- A path on a named share of a dynamic server is a path on that share.
   That holds in cmd and PowerShell, and in a POSIX line that runs on Windows.
   A share that is a disk's, `C$`, is read as the disk where the path is placed.
-- A path on a share whose name is only known when it runs may be on this machine's disk, whatever the server is.
+- A path on a share whose name is dynamic may be on this machine's disk, whatever the server is.
   Examples are `type \\%X%\%S%\Users\me\.ssh\id_rsa`,
   `Get-Content \\$env:X\$env:S\.ssh\id_rsa`, and `cat //$X/$S/.ssh/id_rsa` on Windows.
-  So the names after the share are read as below any other folder only known when it runs.
-- An administrative share of a server only known when it runs may be this machine's disk.
-  With a folder only known when it runs below it, it is that drive's path in cmd and PowerShell.
+  So the names after the share are read as below any other dynamic folder.
+- An administrative share of a dynamic server may be this machine's disk.
+  With a dynamic folder below it, it is that drive's path in cmd and PowerShell.
   So `type \\%X%\C$\%Y%\.ssh\id_rsa` is `type C:\%Y%\.ssh\id_rsa`.
   Piped to
   `ssh` it is a send too: `path::share_on_unknown_server`.
@@ -624,14 +624,14 @@ But a field in any other folder (`f=@$X/notes/$U`), and `body=@$FILE`, stay safe
 A value the line gives a variable, spliced before a variable it does not give, is read in the word it makes.
 So `X="-T"; curl
 $X$Y/.ssh/id_rsa URL` is `curl -T$Y/.ssh/id_rsa URL`.
-That is an option with its file attached below a folder only known when it runs, so `send_secret`.
+That is an option with its file attached below a dynamic folder, so `send_secret`.
 The `-b` and the other options of the same readers are likewise `read_secret`.
 That holds whether the value is a variable of the line or a word of a `for` loop.
 The rest of the word stays a template where the guard cannot name it (`variable_values::held` and
 `operands::substitute`).
 A value that takes no file (`-s`) leaves a cluster of flags, and a file that is no key stays safe.
 
-A word of PowerShell or cmd only known when it runs, quoted whole, is read as the same word unquoted.
+A dynamic word of PowerShell or cmd, quoted whole, is read as the same word unquoted.
 Its option, its mark and its file are read as before.
 Examples are `"--upload-file=$HOME\.ssh\id_rsa"`,
 `"--upload-file=$env:X\.ssh\id_rsa"` and `"-T%X%\.ssh\id_rsa"`.
@@ -662,9 +662,9 @@ So a line of many is `unknown` past it.
 A name only partly known is a name in the folder written before it.
 The word is read as that folder is.
 
-The folder a `cd` to such a word leads to is a folder only known when it runs.
+The folder a `cd` to such a word leads to is a dynamic folder.
 A name read from it is read the same way.
-Take the names of the folder after its first part only known when it runs, and the names of the plain relative word.
+Take the names of the folder after its dynamic first part, and the names of the plain relative word.
 They are read as the names of one word.
 A `..` among them takes off the name before it.
 So `cd "$X" && cat me/.ssh/id_rsa` is read as `cat "$X"/me/.ssh/id_rsa`.
@@ -681,7 +681,7 @@ That holds whether the word is read, sent
 (`curl -T me/.ssh/id_rsa URL`, `scp`), or put to another command.
 The last eight names are tried, as for a word.
 
-A write is the write it is of the word: a file only known when it runs.
+A write is the write it is of the word: a dynamic file.
 So `cd "$X" && echo x >> me/.bashrc` is read as `echo x >>
 "$X"/me/.bashrc`.
 Startup files and keys are named only for a word that spells them below the variable (`dd of=$X/.bashrc`).
@@ -698,11 +698,11 @@ It is the key that path is.
 So `cat ~/.ssh$Y/id_rsa` is `read_secret`, and `scp ~/.ssh$Y/id_rsa h:` and `curl -T
 ~/.ssh$Y/id_rsa URL` are `send_secret`.
 
-- A value that starts the word stays a folder only known when it runs, as above.
+- A value that starts the word stays a dynamic folder, as above.
 - A word that starts as an option (`cat
   -$X/.ssh/id_rsa`) stays the program's options.
 - A name below a folder written out is no folder of its own.
-  So `~/.ssh$Y/id_rsa` is not `id_rsa` below a folder only known when it runs.
+  So `~/.ssh$Y/id_rsa` is not `id_rsa` below a dynamic folder.
 - A value that is never empty (`${Y:-x}`) is read so too, an accepted false alarm.
 
 What it may be when it is not empty is not guessed.
@@ -739,7 +739,7 @@ A secret below the user's own home directory is read as one in it, as above.
 
 A POSIX word is read by the name it ends in before the tails are tried.
 So `cat "$X"/etc/shadow` is `etc/shadow`.
-So `Checker::homed` hands the word on as the secret from the root of the disk when its tails name one
+So `Checker::home_path_of` hands the word on as the secret from the root of the disk when its tails name one
 (`/etc/shadow`, `Resolver::system_secret_rooted`).
 The word is read, sent (`curl -T "$X"/etc/shadow URL`), or put to another command, as that path is.
 
@@ -751,7 +751,7 @@ The word is read, sent (`curl -T "$X"/etc/shadow URL`), or put to another comman
 
 #### After a cd
 
-A name after a `cd` to a folder only known when it runs is read so too, in every shell.
+A name after a `cd` to a dynamic folder is read so too, in every shell.
 It is read as the word that spells the folder and then the name is.
 The names of the folder and of the name are one word.
 A tail of them that starts with the secret's own names is the secret
@@ -793,7 +793,7 @@ What it finds that the command as written found too is said once.
 - One that moves the line (`cd`, `pushd`) is read with each value too.
   The folder it leads to is one the line may be in.
 - The command as written is read as well.
-  A variable only known when it runs is one the guard cannot judge, and an unread
+  A dynamic variable is one the guard cannot judge, and an unread
   `$f` stays one.
 - The same is read for the file a redirect names, whether it reads or writes.
 
@@ -804,8 +804,8 @@ It is one word inside quotes, whatever it holds.
 A value of more than sixteen words that a command expands outside quotes is not read.
 Then the word is read with fewer values than the line gives.
 
-A value only known when it runs (command output, `read`) has nothing to read.
-A variable set from another is only known when it runs.
+A dynamic value (command output, `read`) has nothing to read.
+A variable set from another is dynamic.
 
 The words that expand variables are read with the values of those variables together, when they are few and their values make few readings.
 Else each word is read with its own.
@@ -900,8 +900,8 @@ Examples are these:
 
 Some are findings, though:
 
-- a key below a folder only known when it runs (see
-  [Keys below a folder only known when it runs](#keys-below-a-folder-only-known-when-it-runs));
+- a key below a dynamic folder (see
+  [Keys below a dynamic folder](#keys-below-a-folder-only-known-when-it-runs));
 - a variable the line sets to the path of a key in text (see
   [Variables the line sets](#variables-the-line-sets)).
 
@@ -960,7 +960,7 @@ file whose path is only known when the code runs`, and the path as the target.
 
 The exception is a path whose given part already lies in a place that holds a key.
 That is `read_secret`, as `cat ~/.ssh/$n` is.
-So a path that starts in a key folder and ends in something only known when the code runs is `read_secret`.
+So a path that starts in a key folder and ends in something dynamic is `read_secret`.
 The folder must come before the first part that is not a literal.
 Examples are these:
 
@@ -975,7 +975,7 @@ Every other path not given whole is `unknown`:
 - one in a folder that holds no key
   (`open('/etc/' + n)`, `open('src/' + n)`);
 - the home directory with a name after it: `~/`, and each name `os.listdir` gives, dotfiles among them;
-- a path only known when the code runs: `open(sys.argv[1])`, `open(input())`, and
+- a dynamic path: `open(sys.argv[1])`, `open(input())`, and
   `fileinput.input()` given no files, which reads the ones the line names;
 - a string made by a call the reader does not follow.
   Examples are `'…'.strip()`, `[:-1]`,
@@ -1041,7 +1041,7 @@ They are `read_secret` when one is a key.
 - And `x = 'a.txt'` followed by it is `unknown`.
 
 A path worked out from such a name is `unknown` as well, whatever the order the code writes them in.
-A name that is only ever set in any other way (a parameter, an unpacking) is a path only known when the code runs.
+A name that is only ever set in any other way (a parameter, an unpacking) is a dynamic path.
 
 ### Other cases
 
@@ -1140,7 +1140,7 @@ Core's table does not hold it, since that would make `rm .env` a `delete` in the
 
 #### Names below a folder only known when it runs
 
-A name written out under a folder only known when it runs is read by the name.
+A name written out under a dynamic folder is read by the name.
 These send `.env` from wherever the folder is:
 
 - `curl -T "$x/.env"`;
@@ -1170,7 +1170,7 @@ It is read by any of these:
 - the same listed or printed (`Get-Item`, `Get-Content env:*`, `gc env:AWS*`);
 - .NET's
   `[Environment]::GetEnvironmentVariables()`, or `GetEnvironmentVariable`
-  given a name only known when it runs.
+  given a dynamic name.
 
 One variable is not (`printenv HOME`,
 `Get-ChildItem env:PATH`, `gc env:PATH`,
@@ -1325,8 +1325,8 @@ secretsmanager create-secret --secret-string file://~/.aws/credentials`, and
 The CLI reads it and sends it to the service as the parameter.
 
 The path after the scheme is judged as the file of `aws s3 cp` is.
-That covers `~`, `$HOME`, a path relative to where the line is, and a folder only known when it runs, which is the home directory it may be.
-One that is only known when it runs (`fileb://$X`), or in the workspace and no secret, stays safe.
+That covers `~`, `$HOME`, a path relative to where the line is, and a dynamic folder, which is the home directory it may be.
+One that is dynamic (`fileb://$X`), or in the workspace and no secret, stays safe.
 
 The CLI opens the path as written.
 So `file://localhost/…` is a relative path, and a wildcard is a letter.
@@ -1438,7 +1438,7 @@ But `--exclude .env` alone still sends `.env.local` and `.envrc`.
 So does an archive of the workspace sent on (`tar czf - . | ssh host …`, `tar czf x.tgz . && scp x.tgz host:`).
 So does a copy of it sent on (`cp -r . /tmp/w && scp -r /tmp/w host:`).
 
-A destination only known when it runs counts as remote for `scp` and `sftp`.
+A dynamic destination counts as remote for `scp` and `sftp`.
 It counts so for the others when it holds a colon.
 
 The key a program logs in with is not sent (`ssh -i`, `scp -i`, `-o
@@ -1456,7 +1456,7 @@ The files the stage before lists are judged as the names `xargs` is handed:
 - a listing none of which is a secret (`ls docs | gsutil cp -I gs://b/`) is safe;
 - an input the guard cannot list (`gsutil cp -I gs://b/x`, `< files.txt`, `cat files.txt |`) is
   `unknown`, `uploads the files its input names`.
-  That is as a file only known when it runs is for `curl`.
+  That is as a dynamic file is for `curl`.
 
 The input is names, not content.
 So a secret read by the stage before it (`cat .env | gsutil cp -I gs://b/`) is not what is sent.
@@ -1661,7 +1661,7 @@ A variable piped on is a stage that reads what it holds (`$b | irm …`).
 
 `Get-Variable` prints what the variables it names hold (`(Get-Variable b).Value | irm …`, `Get-Variable b
 -ValueOnly | irm …`).
-It prints every variable the line has set before it when it names none, a wildcard, or a name only known when it runs.
+It prints every variable the line has set before it when it names none, a wildcard, or a dynamic name.
 An assignment to a member or an element
 (`$r.Content = …`, `$a[0] = …`) holds it in the whole variable.
 
@@ -1726,7 +1726,7 @@ A quoted brace list is read as a list too, as the read rule reads it.
 
 Not read, so the caller has to account for them:
 
-- a PowerShell variable set by a name only known when it runs (`Set-Variable $n …`);
+- a PowerShell variable set by a dynamic name (`Set-Variable $n …`);
 - one set or read through the `variable:` drive (`Get-Content variable:k`) or
   `$ExecutionContext.SessionState.PSVariable`;
 - a `Write` on a network stream held in a variable set some other way than from a value that opens it;

@@ -95,7 +95,7 @@ impl Walker<'_> {
     pub(super) fn read_arguments(&mut self, nodes: Vec<Node<'_>>) -> Arguments {
         let qualified = nodes.iter().any(|arg| self.qualified(*arg));
         let mut read = Arguments::new(nodes.len(), qualified);
-        read.placing = self.split.placing.is_some();
+        read.placing = self.split.is_locating();
         let mut nodes = Cursor::new(nodes);
         while let Some(arg) = nodes.next() {
             // `exec {fd}>out`: a `{NAME}` stuck to a redirect is where bash
@@ -236,7 +236,7 @@ impl Walker<'_> {
         if only_reads_as_assignment(&value, written) || quoted_time(&value, written) {
             read.lookalikes.push(read.args.len());
         }
-        self.split.program_env.note_ruby_pwd_word(&value, written);
+        self.split.note_ruby_pwd_word(&value, written);
         if let Some(reading) = self.zsh_reading(arg) {
             read.readings.push(ZshReading {
                 at: read.args.len(),

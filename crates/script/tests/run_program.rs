@@ -8,8 +8,7 @@ fn a_program_the_code_starts_is_run_program_with_its_command_line() {
     common::cases::check("run_program");
 }
 
-/// A program run from a directory only known when the code runs is run from a
-/// word only known then.
+/// A program run from a dynamic directory is run from a dynamic word.
 ///
 /// That is the second finding, which a case line cannot name.
 #[test]

@@ -1,6 +1,7 @@
-//! A write beyond the workspace, to a sensitive file, to a file a tool
-//! runs on its own, or over a disk. The cases are in
-//! `tests/cases/overwrite.cases`.
+//! A write to a risky file.
+//!
+//! That is a file beyond the workspace, a sensitive file, a file a tool runs on
+//! its own, or a disk. The cases are in `tests/cases/overwrite.cases`.
 
 use crate::common;
 

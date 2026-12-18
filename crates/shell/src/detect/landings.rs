@@ -41,7 +41,7 @@ impl Checker<'_> {
             return true;
         }
         let moved = Arg::Unknown("where the line moves to".to_string());
-        let dir = if code.runs.repeated && self.split.cds.ever_moves() {
+        let dir = if code.runs.repeated && self.split.ever_moves() {
             Some(&moved)
         } else {
             code.dir.as_deref()
@@ -61,7 +61,13 @@ impl Checker<'_> {
     }
 
     /// Where `arg` lands, run from `dir` where a `cd` moved.
-    pub(super) fn place(&self, shell: Shell, scope: Scope<'_>, arg: &Arg, access: Access) -> Place {
+    pub(super) fn landing_of(
+        &self,
+        shell: Shell,
+        scope: Scope<'_>,
+        arg: &Arg,
+        access: Access,
+    ) -> Place {
         self.resolver
             .place(scope.dir, arg, shell, scope.hidden, access)
     }
@@ -79,7 +85,7 @@ impl Checker<'_> {
         scope: Scope<'_>,
         folder: &Arg,
     ) -> Option<Cow<'static, str>> {
-        match self.place(shell, scope, folder, Access::Item) {
+        match self.landing_of(shell, scope, folder, Access::Item) {
             Place::Protected(words) => Some(words),
             Place::Inside
             | Place::Temp { .. }
@@ -104,7 +110,7 @@ impl Checker<'_> {
     /// patch, an archive). When the folder can hold a protected path, the
     /// program may change it. A folder only known when it runs can hold any.
     pub(super) fn changes_in(&mut self, shell: Shell, scope: Scope<'_>, folder: &Arg) {
-        let words = match self.place(shell, scope, folder, Access::Item) {
+        let words = match self.landing_of(shell, scope, folder, Access::Item) {
             Place::Unknown => self.resolver.any_protected(),
             _ => self.protected_in(shell, scope, folder),
         };
@@ -113,7 +119,7 @@ impl Checker<'_> {
         }
     }
 
-    /// As [`place`](Self::place), for a path something is written into.
+    /// As [`Self::landing_of`], for a path something is written into.
     pub(super) fn place_into(
         &self,
         shell: Shell,
@@ -128,7 +134,7 @@ impl Checker<'_> {
     /// The words of the file a tool runs on its own, when a write to `arg` is
     /// that file. The write runs from `dir`, where a `cd` moved. With `below`,
     /// it is also a file that a recursive copy to `arg` can replace.
-    pub(super) fn startup(
+    pub(super) fn startup_file_words(
         &self,
         shell: Shell,
         scope: Scope<'_>,
@@ -156,7 +162,7 @@ impl Checker<'_> {
         access: Access,
     ) {
         if self
-            .startup(shell, scope, target, Replaces::Itself)
+            .startup_file_words(shell, scope, target, Replaces::Itself)
             .is_none()
         {
             self.write_as(shell, scope, target, "creates", access);

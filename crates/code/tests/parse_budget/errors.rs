@@ -1,4 +1,6 @@
-//! Code the reader does not read for an error, or for the stars and slashes its grammar cannot take.
+//! Code the reader does not read for an error, or for stars and slashes.
+//!
+//! The grammar cannot take those stars and slashes.
 
 use milo_guards_code::testing::Work;
 use milo_guards_code::Language::{JavaScript, Python, Ruby};
@@ -118,8 +120,9 @@ pub(super) fn code_with_an_error_is_not_read_through_it() {
     }
 }
 
-/// `code` is refused before it is parsed, for its stars where Python
-/// allows none: an `Unread` alone, not understood, and no report made.
+/// `code` is refused before its parse, for stars where Python allows none.
+///
+/// It gives an `Unread` alone, is not understood, and makes no report.
 pub(super) fn refused(code: &str, at: &str) {
     let (reading, work) = testing::read(Python, code);
     within(code.len(), work, at);
@@ -310,8 +313,9 @@ pub(super) fn real_python_with_stars_in_its_strings_is_read() {
     }
 }
 
-/// `code` is not parsed, refused as code that does not parse or as code
-/// not read: an `Unread` alone, not understood, and no report made.
+/// `code` is not parsed: it does not parse, or is not read.
+///
+/// It gives an `Unread` alone, is not understood, and makes no report.
 pub(super) fn refused_unparsed(language: Language, code: &str, at: &str) -> Work {
     let (reading, work) = testing::read(language, code);
     within(code.len(), work, at);
@@ -324,8 +328,9 @@ pub(super) fn refused_unparsed(language: Language, code: &str, at: &str) -> Work
     work
 }
 
-/// `code` is not read, and not parsed: an `Unread` alone, not understood,
-/// and no report made.
+/// `code` is not read, and not parsed.
+///
+/// It gives an `Unread` alone, is not understood, and makes no report.
 pub(super) fn not_parsed(language: Language, code: &str, at: &str) -> Work {
     let (reading, work) = testing::read(language, code);
     within(code.len(), work, at);

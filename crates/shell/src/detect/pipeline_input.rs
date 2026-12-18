@@ -13,14 +13,14 @@ impl Checker<'_> {
     /// unit lists, so does each other listing at that stage. That is a second
     /// reading of it (`ls -d .gi#t` as zsh reads it with `extendedglob` on), or
     /// another listing in its group.
-    pub(super) fn expand(&self, unit: &Unit, arg: &Arg) -> (Vec<Arg>, bool) {
+    pub(super) fn pipeline_places(&self, unit: &Unit, arg: &Arg) -> (Vec<Arg>, bool) {
         if *arg != Arg::Input {
             return (vec![arg.clone()], false);
         }
         let stage = self.source_stage(unit);
         let producer = stage
             .and_then(|stage| self.producers.get(&stage))
-            .and_then(|&at| self.split.output.unit(at));
+            .and_then(|&at| self.split.unit(at));
         let mut hidden =
             producer.is_some_and(|producer| producer.standing.hidden || lists_hidden(producer));
         let Some(mut found) = producer.and_then(listed) else {
@@ -31,7 +31,7 @@ impl Checker<'_> {
             .into_iter()
             .flatten()
             .skip(1)
-            .filter_map(|&at| self.split.output.unit(at));
+            .filter_map(|&at| self.split.unit(at));
         for other in others {
             if let Some(more) = listed(other) {
                 found.extend(more);

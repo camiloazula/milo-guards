@@ -250,7 +250,7 @@ enum JobValue {
 }
 
 /// What [`read_options`] finds before the command.
-struct Options {
+struct ParallelOptions {
     /// Where the command starts.
     start: usize,
     /// The string replaced by the whole value (`-I`): `{}` by default.
@@ -282,7 +282,7 @@ struct Options {
 /// not given its code (`sh`, `python3 x.py`, not `sh -c '…'`). That reading
 /// is judged beside the jobs.
 pub(super) fn parallel(args: &[Arg], input: bool) -> Launch {
-    read(args, Mode::Parallel { input })
+    read(args, ParallelMode::Parallel { input })
 }
 
 /// `sem`, GNU parallel's `parallel --semaphore`: its options, as
@@ -290,12 +290,12 @@ pub(super) fn parallel(args: &[Arg], input: bool) -> Launch {
 /// without reading its input. With no command (`sem --wait`) it runs
 /// nothing.
 pub(super) fn sem(args: &[Arg]) -> Launch {
-    read(args, Mode::Semaphore)
+    read(args, ParallelMode::Semaphore)
 }
 
 /// Which program is read: `parallel` or `sem`.
 #[derive(Clone, Copy)]
-enum Mode {
+enum ParallelMode {
     /// `parallel`, which hands its own input to the job when it is `input`.
     Parallel { input: bool },
     /// `sem`, which runs its command once, reading no input.
@@ -303,10 +303,10 @@ enum Mode {
 }
 
 /// [`parallel`], or [`sem`] when `mode` says so.
-fn read(args: &[Arg], mode: Mode) -> Launch {
+fn read(args: &[Arg], mode: ParallelMode) -> Launch {
     let (semaphore, input) = match mode {
-        Mode::Parallel { input } => (false, input),
-        Mode::Semaphore => (true, false),
+        ParallelMode::Parallel { input } => (false, input),
+        ParallelMode::Semaphore => (true, false),
     };
     let Some(options) = read_options(args) else {
         return Launch::Opaque(UNREAD);
@@ -381,7 +381,11 @@ fn source_values(words: &[Arg], trim: &str) -> Vec<JobValue> {
 /// known value is read as the program. One only known when it runs, or read
 /// from a file, is read as any. A word after it that holds a replacement
 /// string, or that is only known when it runs, may be any ([`reads_input`]).
-fn job_reads(command: &[Arg], options: &Options, sources: &[Vec<JobValue>]) -> Option<InputReader> {
+fn job_reads(
+    command: &[Arg],
+    options: &ParallelOptions,
+    sources: &[Vec<JobValue>],
+) -> Option<InputReader> {
     // A program only known when it runs may be any.
     if command.first()?.known().is_none() {
         return Some(InputReader::Shell);
@@ -474,7 +478,12 @@ fn reads(launch: &Launch) -> bool {
 
 /// The launch of `command` run with the values of `sources`, as [`read`]
 /// reads it.
-fn run(command: &[Arg], options: &Options, sources: &[Vec<JobValue>], grouping: bool) -> Launch {
+fn run(
+    command: &[Arg],
+    options: &ParallelOptions,
+    sources: &[Vec<JobValue>],
+    grouping: bool,
+) -> Launch {
     if command.is_empty() {
         return values_as_lines(sources);
     }
@@ -599,7 +608,7 @@ fn is_separator(text: &str) -> bool {
 
 /// Whether the command's words reach the shell as the same words: each is
 /// known and plain, and the only replacement string is the whole value.
-fn plain(command: &[Arg], options: &Options) -> bool {
+fn plain(command: &[Arg], options: &ParallelOptions) -> bool {
     command.iter().enumerate().all(|(at, word)| {
         word.known().is_some_and(|text| {
             let rest = text.replace(options.replace.as_str(), "");
@@ -617,8 +626,8 @@ fn plain(command: &[Arg], options: &Options) -> bool {
 /// may be bundled, and a long option may be given by an unambiguous start of
 /// its name. It is `None` for an option that changes how jobs are built, or
 /// that it does not know.
-fn read_options(args: &[Arg]) -> Option<Options> {
-    let mut options = Options {
+fn read_options(args: &[Arg]) -> Option<ParallelOptions> {
+    let mut options = ParallelOptions {
         start: args.len(),
         replace: "{}".to_string(),
         quote: false,
@@ -661,7 +670,7 @@ fn read_options(args: &[Arg]) -> Option<Options> {
 /// `options`, moving `at` past a value it takes as the next word. Gives the
 /// option's full name, or `None` for one `read_options` refuses.
 fn read_long_option(
-    options: &mut Options,
+    options: &mut ParallelOptions,
     args: &[Arg],
     at: &mut usize,
     long: &str,
@@ -701,7 +710,7 @@ fn read_long_option(
 /// `options`. Move `at` past a value a letter takes as the next word. `None`
 /// for a letter `read_options` refuses.
 fn read_short_bundle(
-    options: &mut Options,
+    options: &mut ParallelOptions,
     args: &[Arg],
     at: &mut usize,
     bundle: &str,

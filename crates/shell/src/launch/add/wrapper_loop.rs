@@ -27,7 +27,7 @@ use crate::launch::read::wrappers;
 use crate::launch::read::wrappers::{env_sets, ruby_moved, start};
 use crate::launch::{Launch, MAX_FISH_CODES};
 use crate::programs::builtins::STARTS_NOTHING;
-use crate::unit::{Arg, Platform, Split, Unit};
+use crate::unit::{Arg, Split, Unit};
 use crate::{unit, words::dotglob, Rule, Shell};
 
 /// The note on a program that runs a script given encoded, such as
@@ -151,26 +151,26 @@ fn read_program(
     }
     // `env GLOBIGNORE=x bash -c '…'` hands the option to what it runs.
     if unit.args.iter().any(dotglob::assigns_hiding) {
-        split.options.hand_on_hidden();
+        split.hand_dotglob_on();
     }
     let (mut unit, key) = named_program(split, unit)?;
     // `ruby -C DIR x.rb` runs the script in another folder.
     if first_reading && is_ruby(&key) && ruby_moved(&key, &unit).is_some() {
-        split.program_env.starts_elsewhere();
+        split.starts_elsewhere();
     }
     if skips_spelled_reading(split, &unit, &key) {
         return None;
     }
     settle_program(split, &mut unit, &key);
-    let input = fed(&unit) || split.depth.inherits_input();
+    let input = fed(&unit) || split.inherits_input();
     if first_reading {
         note_beside_the_program(split, &unit, &key, depth);
     }
     // `repeat 3; do rm -rf build; done`: the `do` the walk read as the list
     // of the `repeat` before it runs the command after it.
-    if key == "do" && unit.shell == Shell::Posix && split.zsh_repeat.take_expected_do() {
+    if key == "do" && unit.shell == Shell::Posix && split.take_expected_do() {
         *given = Some(command_after(
-            Operands::of(&unit, split.reading_shell.is_fish()),
+            Operands::of(&unit, split.reads_fish()),
             0,
             StartedBy::Repeat,
         ));
@@ -220,7 +220,7 @@ fn expand_alias(split: &mut Split, unit: &mut Unit, depth: usize, left: usize) -
         && unit
             .program
             .known()
-            .is_some_and(|name| split.definitions.is_alias(name))
+            .is_some_and(|name| split.is_alias(name))
         && add_aliased(split, unit, depth, left)
 }
 
@@ -266,15 +266,15 @@ fn skips_spelled_reading(split: &mut Split, unit: &Unit, key: &str) -> bool {
     // A move to a folder a variable holds is read with each value, as one
     // the line may make.
     let moves = matches!(key, "cd" | "chdir" | "pushd");
-    if !(split.readings.is_spelled()
+    if !(split.in_spelled_reading()
         && keeps_its_words(key, unit)
-        && !(split.readings.is_valued() && moves))
+        && !(split.in_valued_reading() && moves))
     {
         return false;
     }
     // The reading with the values of variables is no list the guard fails
     // to spell out: it only is not made twice.
-    if !split.readings.is_valued() {
+    if !split.in_valued_reading() {
         split.unspelled(Some(unit.program.text()));
     }
     true
@@ -289,12 +289,12 @@ fn skips_spelled_reading(split: &mut Split, unit: &Unit, key: &str) -> bool {
 fn settle_program(split: &mut Split, unit: &mut Unit, key: &str) {
     // `ZIPOPT=-m zip …`: zip reads its options from there first, on Windows
     // too (`$env:ZIPOPT`, `set ZIPOPT=`).
-    if key == "zip" && !split.program_env.zip_env().is_empty() {
+    if key == "zip" && !split.zip_env().is_empty() {
         zip_options(split, unit);
     }
     // What the line sets for the program where it runs, which a runner reads
     // (`npm_config_call='…' npx`).
-    unit.argument_variables = split.program_env.argument_variables().clone();
+    unit.argument_variables = split.argument_variables().clone();
     // The long options of the GNU programs the guard reads the options of
     // are read by their whole names (`cp --target=DIR`).
     if let Some(args) = crate::programs::gnu_long_options::whole(key, &unit.args) {
@@ -303,7 +303,7 @@ fn settle_program(split: &mut Split, unit: &mut Unit, key: &str) {
     // `time` is the shell's word only where it is written bare and the shell
     // has it. A path (`/usr/bin/time`) and a plain `sh`'s `time` are the
     // program, which runs its first word.
-    if key == "time" && (split.reading_shell.has_no_time_word() || unit.program.text() != key) {
+    if key == "time" && (split.has_no_time_word() || unit.program.text() != key) {
         unit.form.plain_time = true;
     }
 }
@@ -332,9 +332,9 @@ fn note_beside_the_program(split: &mut Split, unit: &Unit, key: &str, depth: usi
     }
     // What fish writes besides: its own output files, and what it keeps for
     // later shells.
-    let code = if split.reading_shell.is_fish() {
+    let code = if split.reads_fish() {
         fish_files::Code::Fish
-    } else if split.reading_shell.is_known_not_fish() {
+    } else if split.reads_known_non_fish() {
         fish_files::Code::Other
     } else {
         fish_files::Code::Unknown
@@ -351,7 +351,7 @@ fn gives_fish_too_many_commands(split: &mut Split, unit: &Unit, key: &str) -> bo
         return false;
     }
     let codes = fish_codes(&unit.args).codes.len();
-    if codes <= 1 || split.work.count_fish_codes(codes, MAX_FISH_CODES) {
+    if codes <= 1 || split.count_fish_codes(codes, MAX_FISH_CODES) {
         return false;
     }
     split.problem(
@@ -376,11 +376,11 @@ fn next_launch(
     }
     if key == "start"
         && unit.shell == Shell::Posix
-        && (split.platform.on_windows() || split.platform.mounted())
+        && (split.on_windows() || split.drives_mounted())
     {
-        return git_bash_start(&mut split.platform, unit);
+        return git_bash_start(split, unit);
     }
-    let fish = split.reading_shell.is_fish();
+    let fish = split.reads_fish();
     let launched = launch(key, unit, Launched { input, fish });
     let launched = if fish {
         fish_launch(key, unit, launched)
@@ -396,9 +396,9 @@ fn next_launch(
 /// among them is the `/d` the shell hands it, where the walk did not read it
 /// so. That happens on a host that only names the mount. There the line
 /// without the mount does not know `start`, so its effect is not known.
-fn git_bash_start(platform: &mut Platform, unit: &Unit) -> Launch {
-    if !platform.on_windows() {
-        platform.note_mounted_start();
+fn git_bash_start(split: &mut Split, unit: &Unit) -> Launch {
+    if !split.on_windows() {
+        split.note_mounted_start();
     }
     let args: Vec<Arg> = unit
         .args
@@ -421,7 +421,7 @@ fn note_launched(split: &mut Split, unit: &Unit, key: &str) {
     // `time PATH=/tmp/e f`, `repeat 2 PATH=/tmp/e f`: the assignments the
     // word steps over are in front of the command after them.
     if unit.shell == Shell::Posix
-        && (key == "coproc" || key == "do" || starts_command(key, split.reading_shell.family()))
+        && (key == "coproc" || key == "do" || starts_command(key, split.reading_shell_family()))
     {
         note_stepped_assignments(split, unit);
     }
@@ -449,19 +449,19 @@ fn reads_unread_variable(split: &mut Split, unit: &Unit, key: &str, launched: &L
 /// `env X=1 cmd` and `env -u X cmd` change the program's environment, as
 /// `coproc X=1 cmd` and `time X=1 cmd` do.
 fn note_assignments(split: &mut Split, unit: &Unit, key: &str, launched: &Launch) {
-    if !split.effect_only.is_on() || unit.shell == Shell::Cmd {
+    if !split.is_read_for_effect() || unit.shell == Shell::Cmd {
         return;
     }
     let names = match key {
         "env" => env_sets(&unit.args),
         key if unit.shell == Shell::Posix
-            && (key == "coproc" || starts_command(key, split.reading_shell.family())) =>
+            && (key == "coproc" || starts_command(key, split.reading_shell_family())) =>
         {
-            assigned_before(unit, launched, split.reading_shell.is_fish())
+            assigned_before(unit, launched, split.reads_fish())
         }
         _ => Vec::new(),
     };
     for name in names {
-        split.effect_only.set(&name);
+        split.note_set_for_effect(&name);
     }
 }

@@ -1,5 +1,8 @@
-//! The groups of [`Split`](super::Split), one file each: the data of the
-//! group and the methods that need only it.
+//! The groups of [`Split`](super::Split), one file each.
+//!
+//! A file holds the group's data and the methods that need only it. It ends
+//! with an `impl Split` block, which the rest of the crate reaches the group
+//! through.
 
 mod and_or_lists;
 mod body_records;

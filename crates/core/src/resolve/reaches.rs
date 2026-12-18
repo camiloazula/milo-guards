@@ -20,11 +20,12 @@ struct SecretAt<'a> {
 }
 
 impl Resolver {
-    /// Whether reading what `path` names can reach a secret
-    /// ([`Sensitivity::Secret`] place, core's own or one the caller named in
-    /// `Paths::secrets`) below it, that [`place`](Self::place) does not say.
-    /// A path that is itself a secret, or inside one, is `place`'s to say;
-    /// this is for a folder read whole, and for a pattern. Only a folder the
+    /// Whether reading what `path` names can reach a secret below it.
+    ///
+    /// The secret is a [`Sensitivity::Secret`] place, core's own or one the
+    /// caller named in `Paths::secrets`, that [`place`](Self::place) does not
+    /// say. A path that is itself a secret, or inside one, is `place`'s to say.
+    /// This is for a folder read whole, and for a pattern. Only a folder the
     /// caller named has something below its name for a pattern to go into.
     ///
     /// With `deep`, what the path names is read with everything below it.
@@ -34,9 +35,9 @@ impl Resolver {
     /// is not opened. A pattern reaches a secret only when it picks the
     /// secret itself, or goes below it.
     ///
-    /// A pattern is read as the shell reads it, with `hidden` for a shell
-    /// whose wildcards match a leading dot (`dotglob`); Windows wildcards
-    /// always do. A path known only when it runs may reach any, so it does.
+    /// A pattern is read as the shell reads it, with `hidden` for a shell whose
+    /// wildcards match a leading dot (`dotglob`); Windows wildcards always do.
+    /// A dynamic path may reach any secret, so it does.
     #[must_use]
     pub fn reaches_secret(
         &self,
@@ -79,8 +80,11 @@ impl Resolver {
         })
     }
 
-    /// Whether `folder`, where `path` lands, is or holds the folder of a
-    /// drive mount, read as one there (see [`mapping`](Self::mapping)).
+    /// Whether `folder`, where `path` lands, is or holds a drive mount's
+    /// folder.
+    ///
+    /// The folder is read as a drive mount there (see
+    /// [`mapping`](Self::mapping)).
     pub(super) fn holds_drives(&self, folder: &Loc, path: Spelling<'_>, flavour: Flavour) -> bool {
         self.landing
             && self
@@ -90,7 +94,9 @@ impl Resolver {
     }
 
     /// Whether a pattern reaches a secret through a drive in a mount it can
-    /// pick: what the drive's path lands on, or what the rest of the pattern
+    /// pick.
+    ///
+    /// That is what the drive's path lands on, or what the rest of the pattern
     /// reaches there.
     pub(super) fn picked_reaches(
         &self,
@@ -181,8 +187,9 @@ impl Resolver {
             )
     }
 
-    /// The words of a key or a credential `loc` is, or is under: one the
-    /// caller named, or one core knows of.
+    /// The words of a key or a credential `loc` is, or is under.
+    ///
+    /// It is one the caller named, or one core knows of.
     pub(super) fn secret_at(&self, loc: &Loc) -> Option<Cow<'static, str>> {
         self.named_at(loc).or_else(|| {
             self.sensitive_at(loc)
@@ -191,8 +198,9 @@ impl Resolver {
         })
     }
 
-    /// Whether `folder` is, or holds, another user's home directory or the
-    /// root user's, whose own secrets are in it.
+    /// Whether `folder` is, or holds, another user's home directory.
+    ///
+    /// The root user's counts too. Their own secrets are in it.
     pub(super) fn holds_homes(&self, folder: &Loc) -> bool {
         self.root_homes.iter().any(|home| above(folder, home))
             || self.neighbours.iter().any(|homes| {

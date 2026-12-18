@@ -6,6 +6,7 @@ use std::ops::Range;
 use crate::unit::limits::MAX_BODIES;
 use crate::unit::walk_types::{AliasCommands, Reaching};
 use crate::unit::Names;
+use crate::unit::Split;
 
 /// The functions and aliases the line defines, and the calls of them.
 #[derive(Debug, Default)]
@@ -61,25 +62,25 @@ pub(crate) struct Definitions {
 
 impl Definitions {
     /// Each function the line defines, by name, with the units of its body.
-    pub(crate) fn function_bodies(&self) -> &[(String, Range<usize>)] {
+    pub(in crate::unit) fn function_bodies(&self) -> &[(String, Range<usize>)] {
         &self.function_bodies
     }
 
     /// Count `words` more that the uses of aliases took from the aliases'
     /// commands; `false` once past `most`.
-    pub(crate) fn count_alias_words(&mut self, words: usize, most: usize) -> bool {
+    pub(in crate::unit) fn count_alias_words(&mut self, words: usize, most: usize) -> bool {
         self.alias_words += words;
         self.alias_words <= most
     }
 
     /// Note `units`, those of the last command the POSIX script just read ran.
-    pub(crate) fn note_last_read(&mut self, units: Range<usize>) {
+    pub(in crate::unit) fn note_last_read(&mut self, units: Range<usize>) {
         self.last_read = units;
     }
 
     /// Take the units of the last command the last POSIX script read ran,
     /// and forget them.
-    pub(crate) fn take_last_read(&mut self) -> Range<usize> {
+    pub(in crate::unit) fn take_last_read(&mut self) -> Range<usize> {
         std::mem::take(&mut self.last_read)
     }
 
@@ -89,7 +90,7 @@ impl Definitions {
     /// [`MAX_BODIES`] for one name, the first two are kept as one range. It
     /// runs from the start of the first to the end of the second. So it holds
     /// both, and whatever the line runs between them.
-    pub(crate) fn body(&mut self, name: &str, units: Range<usize>) {
+    pub(in crate::unit) fn body(&mut self, name: &str, units: Range<usize>) {
         if units.is_empty() {
             return;
         }
@@ -105,14 +106,14 @@ impl Definitions {
 
     /// Note that `units` are the value of `alias name=…`: a call of `name`
     /// runs it, with the call's words after its last command.
-    pub(crate) fn alias_body(&mut self, name: &str, units: Range<usize>) {
+    pub(in crate::unit) fn alias_body(&mut self, name: &str, units: Range<usize>) {
         self.body(name, units);
         self.aliases.insert(name.to_string());
     }
 
     /// The units of the last commands of the values an `alias` gives
     /// `name`, or `None` when no `alias` on the line defines it.
-    pub(crate) fn alias_commands(&self, name: &str) -> Option<AliasCommands<'_>> {
+    pub(in crate::unit) fn alias_commands(&self, name: &str) -> Option<AliasCommands<'_>> {
         self.alias_commands
             .get(name)
             .map(|commands| match commands {
@@ -122,23 +123,23 @@ impl Definitions {
     }
 
     /// Whether an `alias` on the line defines `name`.
-    pub(crate) fn is_alias(&self, name: &str) -> bool {
+    pub(in crate::unit) fn is_alias(&self, name: &str) -> bool {
         self.aliases.contains(name)
     }
 
     /// The units of the bodies a unit that runs the program `name` may run:
     /// the functions and aliases of that name the line defines.
-    pub(crate) fn bodies_of(&self, name: &str) -> &[Range<usize>] {
+    pub(in crate::unit) fn bodies_of(&self, name: &str) -> &[Range<usize>] {
         self.called_bodies.get(name).map_or(&[], Vec::as_slice)
     }
 
     /// Note that the line defines the function `name`.
-    pub(crate) fn define_function(&mut self, name: &str) {
+    pub(in crate::unit) fn define_function(&mut self, name: &str) {
         self.functions.push(name.to_string());
     }
 
     /// Whether the line defines the function `name`.
-    pub(crate) fn defines_function(&self, name: &str) -> bool {
+    pub(in crate::unit) fn defines_function(&self, name: &str) -> bool {
         self.functions.iter().any(|known| known == name)
     }
 
@@ -155,7 +156,65 @@ impl Definitions {
     /// a second.
     /// A unit's program only turns unknown after it is added, never known,
     /// so what was noted still holds or says more than the units do.
-    pub(crate) fn renames_builtins(&self) -> bool {
+    pub(in crate::unit) fn renames_builtins(&self) -> bool {
         self.renaming
+    }
+}
+
+/// What the rest of the crate may read and change of the group `definitions`.
+impl Split {
+    /// The units of the last commands an `alias` of `name` holds, if any.
+    pub(crate) fn alias_commands(&self, name: &str) -> Option<AliasCommands<'_>> {
+        self.definitions.alias_commands(name)
+    }
+
+    /// The units of the functions and aliases named `name` that the line defines.
+    pub(crate) fn bodies_run_by(&self, name: &str) -> &[Range<usize>] {
+        self.definitions.bodies_of(name)
+    }
+
+    /// Count `words` more taken from aliases' commands; `false` once past `most`.
+    pub(crate) fn count_alias_words(&mut self, words: usize, most: usize) -> bool {
+        self.definitions.count_alias_words(words, most)
+    }
+
+    /// Note that the line defines the function `name`.
+    pub(crate) fn define_function(&mut self, name: &str) {
+        self.definitions.define_function(name);
+    }
+
+    /// Whether the line defines the function `name`.
+    pub(crate) fn defines_function(&self, name: &str) -> bool {
+        self.definitions.defines_function(name)
+    }
+
+    /// Each function the line defines, by name, with the units of its body.
+    pub(crate) fn function_bodies(&self) -> &[(String, Range<usize>)] {
+        self.definitions.function_bodies()
+    }
+
+    /// Whether an `alias` on the line defines `name`.
+    pub(crate) fn is_alias(&self, name: &str) -> bool {
+        self.definitions.is_alias(name)
+    }
+
+    /// Note that `units` are the value of `alias name=…`, which a call of `name` runs.
+    pub(crate) fn note_alias_body(&mut self, name: &str, units: Range<usize>) {
+        self.definitions.alias_body(name, units);
+    }
+
+    /// Note `units`, those of the last command the POSIX script just read ran.
+    pub(crate) fn note_last_read(&mut self, units: Range<usize>) {
+        self.definitions.note_last_read(units);
+    }
+
+    /// Whether a command read so far may change what a builtin's name stands for.
+    pub(crate) fn renames_builtins(&self) -> bool {
+        self.definitions.renames_builtins()
+    }
+
+    /// Take, and forget, the units of the last POSIX script's last command.
+    pub(crate) fn take_last_read(&mut self) -> Range<usize> {
+        self.definitions.take_last_read()
     }
 }

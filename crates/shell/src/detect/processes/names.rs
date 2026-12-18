@@ -1,6 +1,6 @@
 //! The processes and units the system needs, and how a name or a pattern is matched against them.
 
-use super::Names;
+use super::ProcessNames;
 use crate::detect::regex::{self, Comparison, Syntax};
 
 /// Processes the system needs, as they are named without `.exe`: stopping
@@ -144,7 +144,7 @@ pub(super) fn process_name(name: &str) -> String {
 pub(crate) fn is_system_unit(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     let unit = lower.strip_suffix(".service").unwrap_or(&lower);
-    matches!(unit, "ssh" | "dbus") || names_system_process(unit, Names::Literal)
+    matches!(unit, "ssh" | "dbus") || names_system_process(unit, ProcessNames::Literal)
 }
 
 /// Whether a unit pattern may match one of `names`.
@@ -223,7 +223,7 @@ fn braces_as_stars(pattern: &str) -> String {
 /// A wildcard read against one name after another, with the room it needs
 /// kept between them.
 pub(super) struct Matcher {
-    pieces: Vec<Piece>,
+    pieces: Vec<NamePiece>,
     /// The pieces that each take one character.
     needed: usize,
     pub(super) marked: Vec<bool>,
@@ -231,10 +231,10 @@ pub(super) struct Matcher {
 }
 
 impl Matcher {
-    pub(super) fn new(pieces: Vec<Piece>) -> Self {
+    pub(super) fn new(pieces: Vec<NamePiece>) -> Self {
         let needed = pieces
             .iter()
-            .filter(|piece| !matches!(piece, Piece::Star))
+            .filter(|piece| !matches!(piece, NamePiece::Star))
             .count();
         let room = pieces.len() + 1;
         Self {
@@ -259,7 +259,7 @@ impl Matcher {
         }
         let spread = |at: &mut [bool]| {
             for index in 0..end {
-                if at[index] && matches!(pieces[index], Piece::Star) {
+                if at[index] && matches!(pieces[index], NamePiece::Star) {
                     at[index + 1] = true;
                 }
             }
@@ -277,10 +277,10 @@ impl Matcher {
                     continue;
                 }
                 let to = match piece {
-                    Piece::Star => index,
-                    Piece::One => index + 1,
-                    Piece::Char(p) if *p == c => index + 1,
-                    Piece::Char(_) => continue,
+                    NamePiece::Star => index,
+                    NamePiece::One => index + 1,
+                    NamePiece::Char(p) if *p == c => index + 1,
+                    NamePiece::Char(_) => continue,
                 };
                 self.next[to] = true;
                 alive = true;
@@ -312,12 +312,12 @@ pub(crate) fn is_system_label(target: &str) -> bool {
     let label = target.rsplit('/').next().unwrap_or(target);
     label
         .split('.')
-        .any(|part| names_system_process(part, Names::Literal))
+        .any(|part| names_system_process(part, ProcessNames::Literal))
 }
 
 /// Whether `text` names a process the system needs, or (for a wildcard
 /// or a regular expression) matches one.
-fn names_system_process(text: &str, kind: Names) -> bool {
+fn names_system_process(text: &str, kind: ProcessNames) -> bool {
     let [system] = names_process(
         text,
         kind,
@@ -333,18 +333,18 @@ fn names_system_process(text: &str, kind: Names) -> bool {
 /// tables, as a line may give thousands of them.
 pub(super) fn names_process<const N: usize>(
     text: &str,
-    kind: Names,
+    kind: ProcessNames,
     tables: [(&[&str], &[&str]); N],
 ) -> [bool; N] {
     let names = tables.map(|(names, _)| names);
     match kind {
         // `killall` picks a process by its file when the name has a folder in
         // it (`/sbin/init`): the last part is the name.
-        Names::Literal => {
+        ProcessNames::Literal => {
             let name = process_name(text.rsplit('/').next().unwrap_or(text));
             names.map(|processes| is_one_of(&name, processes))
         }
-        Names::Regex {
+        ProcessNames::Regex {
             exact,
             ignore_case,
             full,
@@ -386,7 +386,7 @@ pub(super) fn names_process<const N: usize>(
             }
             found
         }
-        Names::Wildcard => {
+        ProcessNames::Wildcard => {
             let pieces = wildcard_pieces(&process_name(text));
             let mut name = Vec::new();
             names.map(|processes| {
@@ -410,7 +410,7 @@ fn is_one_of(name: &str, processes: &[&str]) -> bool {
 
 /// One piece of a wildcard.
 #[derive(Clone, Copy)]
-pub(super) enum Piece {
+pub(super) enum NamePiece {
     /// `*`: any run of characters. Runs of them are one.
     Star,
     /// `?`, or a `[…]` set, which counts as any one character (that can only
@@ -420,7 +420,7 @@ pub(super) enum Piece {
 }
 
 /// A wildcard as pieces. A `[` with no `]` after it is a plain character.
-fn wildcard_pieces(pattern: &str) -> Vec<Piece> {
+fn wildcard_pieces(pattern: &str) -> Vec<NamePiece> {
     let chars: Vec<char> = pattern.chars().collect();
     // A `[` has a `]` after it only before the last one, so the scan for
     // its close runs only when there is one and the set is skipped.
@@ -431,18 +431,18 @@ fn wildcard_pieces(pattern: &str) -> Vec<Piece> {
         at += 1;
         match c {
             '*' => {
-                if !matches!(pieces.last(), Some(Piece::Star)) {
-                    pieces.push(Piece::Star);
+                if !matches!(pieces.last(), Some(NamePiece::Star)) {
+                    pieces.push(NamePiece::Star);
                 }
             }
-            '?' => pieces.push(Piece::One),
+            '?' => pieces.push(NamePiece::One),
             '[' if last_close.is_some_and(|close| close >= at) => {
                 if let Some(close) = chars[at..].iter().position(|c| *c == ']') {
                     at += close + 1;
                 }
-                pieces.push(Piece::One);
+                pieces.push(NamePiece::One);
             }
-            c => pieces.push(Piece::Char(c)),
+            c => pieces.push(NamePiece::Char(c)),
         }
     }
     pieces
@@ -450,13 +450,13 @@ fn wildcard_pieces(pattern: &str) -> Vec<Piece> {
 
 /// Whether the wildcard `pieces` match `name`, in time proportional to
 /// their number times the name's length.
-fn wildcard_matches(pieces: &[Piece], name: &[char]) -> bool {
+fn wildcard_matches(pieces: &[NamePiece], name: &[char]) -> bool {
     // Every piece but a star takes one character, so a name shorter than that
     // many pieces is not matched. This also keeps the work below to the name's
     // length, however long the wildcard is.
     let needed = pieces
         .iter()
-        .filter(|piece| !matches!(piece, Piece::Star))
+        .filter(|piece| !matches!(piece, NamePiece::Star))
         .count();
     // Without a star, it takes exactly that many.
     if needed > name.len() || (needed == pieces.len() && needed != name.len()) {
@@ -466,7 +466,7 @@ fn wildcard_matches(pieces: &[Piece], name: &[char]) -> bool {
     // far; a star can also match nothing.
     let spread = |at: &mut [bool]| {
         for index in 0..pieces.len() {
-            if at[index] && matches!(pieces[index], Piece::Star) {
+            if at[index] && matches!(pieces[index], NamePiece::Star) {
                 at[index + 1] = true;
             }
         }
@@ -482,9 +482,9 @@ fn wildcard_matches(pieces: &[Piece], name: &[char]) -> bool {
                 continue;
             }
             match piece {
-                Piece::Star => next[index] = true,
-                Piece::One => next[index + 1] = true,
-                Piece::Char(p) => next[index + 1] |= *p == c,
+                NamePiece::Star => next[index] = true,
+                NamePiece::One => next[index + 1] = true,
+                NamePiece::Char(p) => next[index + 1] |= *p == c,
             }
         }
         spread(&mut next);

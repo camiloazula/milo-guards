@@ -525,8 +525,8 @@ A text with such a value is built in Rust (`tests/common`), so that none
 sits in the repository. It stays in the test file. `tests/cases.rs` tests
 the runner.
 
-- `tests/rules.rs`: one table of texts per rule. The spelling variants a
-  reviewer would try are rows of their own. It holds a Discord bot token
+- `tests/rules.rs`: one table of texts per rule. Each spelling
+  variant of a credential is a row of its own. It holds a Discord bot token
   found by its own shape, and the real passwords and tokens beside the Safe
   rows.
 - `tests/safe.rs`: the texts that must be Safe. They are the files of a

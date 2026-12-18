@@ -57,16 +57,19 @@ const MAC_LINKS: [&[&str]; 3] = [
     &["Volumes", "Macintosh HD - Data"],
 ];
 
-/// How a path is spelled: what its separators are, and whether it can name
-/// a drive or a share. It follows the system the path will be used on, not
-/// the host the guard runs on.
+/// How a path is spelled: its separators, and whether it can name a drive.
+///
+/// It also says whether it can name a share. It follows the system the path
+/// will be used on, not the host the guard runs on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Flavour {
     /// `/` separates, a file name may hold `:` and `\`, and names compare
     /// with case.
     Posix,
-    /// `/` and `\` separate, a path can start with a drive letter (`C:`) or
-    /// a share (`\\server\share`), and names compare without case.
+    /// `/` and `\` separate, and names compare without case.
+    ///
+    /// A path can start with a drive letter (`C:`) or a share
+    /// (`\\server\share`).
     Windows,
 }
 
@@ -86,8 +89,9 @@ impl Flavour {
 pub(crate) enum Dots {
     /// It climbs to the folder above, as a path's text reads.
     Applied,
-    /// It stays where it was written, as the system opens a path: what it
-    /// names depends on the link before it.
+    /// It stays where it was written, as the system opens a path.
+    ///
+    /// What it names depends on the link before it.
     Kept,
 }
 
@@ -175,8 +179,9 @@ impl Loc {
         self.parts.len() == other.parts.len() && self.holds(other)
     }
 
-    /// A string that is the same for two paths that name the same file, for
-    /// matching a script a line both writes and runs.
+    /// A string that is the same for two paths that name the same file.
+    ///
+    /// It is for matching a script a line both writes and runs.
     fn key(&self) -> String {
         let root = match &self.root {
             Root::Unix => "/".to_string(),
@@ -310,8 +315,9 @@ impl Loc {
         self.link().map(|_| self.clone().firm())
     }
 
-    /// The other spelling a protected path or a secret the caller named,
-    /// already [`firm`](Self::firm), is looked up by.
+    /// The other spelling a protected path or a named secret is looked up by.
+    ///
+    /// The path is already [`firm`](Self::firm).
     ///
     /// It is for one under `/tmp`, `/var` or `/etc`: the other side of the
     /// link a Mac makes from the root into `/private`. `/tmp/x` and
@@ -350,8 +356,11 @@ impl Loc {
     }
 }
 
-/// Whether `home` (already [`firm`](Loc::firm)) is a Mac's: under `/Users`, or
-/// the root user's, `/var/root` or `/private/var/root`.
+/// Whether `home` is a Mac's home directory.
+///
+/// The path `home` is already [`firm`](Loc::firm). It is a Mac's when it is
+/// under `/Users`, or it is the root user's, `/var/root` or
+/// `/private/var/root`.
 fn is_mac(home: &Loc) -> bool {
     matches!(home.root, Root::Unix)
         && match home.parts.iter().map(String::as_str).collect::<Vec<_>>()[..] {
@@ -395,8 +404,7 @@ impl Holding {
     }
 }
 
-/// Whether a path that ends at a link is read through it, or is the link
-/// itself.
+/// Whether a path that ends at a link goes through it or is the link.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Follow {
     /// Read through the link: a read, a write.
@@ -438,9 +446,10 @@ struct Touch {
     follow: Follow,
 }
 
-/// A workspace folder, and whether it is itself inside something sensitive
-/// (a workspace in `~/.docker/x`), where the folder's own paths stay the
-/// agent's.
+/// A workspace folder, and whether it is itself inside something sensitive.
+///
+/// An example is a workspace in `~/.docker/x`. There the folder's own paths
+/// stay the agent's.
 #[derive(Debug, Clone)]
 struct Workspace {
     /// Where it lands (see `mount`), which paths are compared with.
@@ -464,11 +473,11 @@ struct Cut {
     tail: Option<Vec<String>>,
     /// Whether a link the caller named moved it.
     moved: bool,
-    /// The link a path with no wildcard ends at, when it ends at one (see
-    /// `land`).
+    /// The link a path with no wildcard ends at, if any (see `land`).
     itself: Option<Loc>,
-    /// Whether it is a name a link lends the place (see `Landed::lent`):
-    /// it counts only for what it means by name.
+    /// Whether it is a name a link lends the place (see `Landed::lent`).
+    ///
+    /// Such a name counts only for what it means by name.
     lent: bool,
 }
 
@@ -509,33 +518,40 @@ struct NamedPlace {
 /// Judges paths against the caller's directories.
 #[derive(Debug, Clone)]
 pub struct Resolver {
-    /// The working directory as the caller spelled it: a path is walked from
-    /// it, and lands where `mount` says.
+    /// The working directory as the caller spelled it.
+    ///
+    /// A path is walked from it, and lands where `mount` says.
     cwd: Loc,
     /// Whether this is a Mac: see [`Loc::firm`].
     mac: bool,
     /// The home directory where it lands, which paths are compared with.
     home: Loc,
-    /// The home directory as the caller spelled it: a `~` path is walked from
-    /// it, and it says how the machine spells its paths.
+    /// The home directory as the caller spelled it.
+    ///
+    /// A `~` path is walked from it, and it says how the machine spells its
+    /// paths.
     spelled_home: Loc,
-    /// The user's Windows home directory on a machine whose own is not one
-    /// (WSL), where it lands: a home directory too.
+    /// Where the user's Windows home directory lands, on a machine whose own is
+    /// not.
+    ///
+    /// That machine is WSL. The folder is a home directory too.
     windows_home: Option<Loc>,
     /// The folders drives are mounted in (see `mount`).
     tree: Mounts,
     /// The links the caller has resolved (see `land`), when it names any.
     links: Option<Arc<Prepared>>,
-    /// Whether any mount or link is named: without one, a path lands where
-    /// its spelling says, as it always has.
+    /// Whether any mount or link is named.
+    ///
+    /// Without one, a path lands where its spelling says, as it always has.
     landing: bool,
     /// The work this resolver's walks may still spend (see `mount`).
     budget: Budget,
-    /// The drives a pattern in a mount is read as picking: where a Windows
-    /// home and the system keep what core knows of.
+    /// The drives a pattern in a mount is read as picking.
+    ///
+    /// They are where a Windows home and the system keep what core knows of.
     letters: Vec<char>,
-    /// On Windows, the folder of each drive mount, on the root a POSIX `/`
-    /// is read on.
+    /// On Windows, each drive mount's folder, on the root a POSIX `/` is read
+    /// on.
     ///
     /// A relative POSIX path that climbs above its drive's root is in it. Git
     /// Bash's `..` from `C:\` is `/`.
@@ -543,11 +559,14 @@ pub struct Resolver {
     workspaces: Vec<Workspace>,
     temps: Vec<Loc>,
     /// What is sensitive under this home directory, and the system's own
-    /// secrets by their full place.
+    /// secrets.
+    ///
+    /// The system's secrets are kept by their full place.
     sensitive: Vec<SensitivePlace>,
-    /// The folders whose entries are users' home directories: the one holding
-    /// this home directory, and the places systems keep them (`/home`,
-    /// `/Users`, `C:\Users`), whatever this user's own home is.
+    /// The folders whose entries are users' home directories.
+    ///
+    /// That is the one holding this home directory, and the places systems keep
+    /// them (`/home`, `/Users`, `C:\Users`), whatever this user's own home is.
     neighbours: Vec<Loc>,
     /// The root user's home directory.
     root_homes: Vec<Loc>,
@@ -556,11 +575,14 @@ pub struct Resolver {
     /// Each path the caller named a secret (`Paths::secrets`).
     secrets: Vec<NamedPlace>,
     system: Vec<Loc>,
-    /// Whether the working directory is in a workspace folder that holds no
-    /// sensitive place, and is not the kernel's: see [`Resolver::cwd_is_clear`]
-    /// and [`Resolver::cwd_is_clear_but_for_named`].
+    /// Whether the working directory is in a clear workspace folder.
+    ///
+    /// A clear folder holds no sensitive place, and is not the kernel's. See
+    /// [`Resolver::cwd_is_clear`] and [`Resolver::cwd_is_clear_but_for_named`].
     cwd_clear: CwdClear,
-    /// Whether a protected or a named path has a `[`, a `*` or a `?` in it.
+    /// Whether a protected or a named path holds a wildcard character.
+    ///
+    /// That is a `[`, a `*` or a `?`.
     ///
     /// A pattern part spelled out may be such a name (see
     /// [`named_matches`]). Without one a part is read as a pattern only,

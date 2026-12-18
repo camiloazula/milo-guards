@@ -1,5 +1,6 @@
-//! The node kinds of the tree-sitter-javascript grammar that the JavaScript reader compares
-//! a node's kind with, by name.
+//! The node kinds of the tree-sitter-javascript grammar the reader compares.
+//!
+//! The JavaScript reader compares a node's kind with them, by name.
 
 crate::node_kinds::kinds! {
     named: {

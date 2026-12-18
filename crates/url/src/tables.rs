@@ -44,8 +44,10 @@ pub(crate) const METADATA: [(Endpoint, &str); 13] = [
     ),
 ];
 
-/// Names that only ever mean this machine: `localhost` and everything under
-/// it (RFC 6761), which a resolver answers with a loopback address.
+/// Names that only ever mean this machine.
+///
+/// That is `localhost` and everything under it (RFC 6761), which a resolver
+/// answers with a loopback address.
 pub(crate) const LOOPBACK_NAME: &str = "localhost";
 
 /// Name endings that are for a local network and never delegated on the

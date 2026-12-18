@@ -14,8 +14,9 @@ impl<'s> Reader<'s> {
         parse_budget::text(&node, self.src)
     }
 
-    /// What a name stands for in this code: what `require`, `import` or a
-    /// destructuring bound it to, or itself.
+    /// What a name stands for in this code, or itself.
+    ///
+    /// It is what `require`, `import` or a destructuring bound it to.
     pub(super) fn resolve(&self, name: &str) -> String {
         self.cache
             .aliases
@@ -25,13 +26,16 @@ impl<'s> Reader<'s> {
     }
 
     /// Whether `name`, a dotted name the reader found, is one it reads calls
-    /// by: a call it knows, or a module or an object that holds them.
+    /// by.
+    ///
+    /// That is a call it knows, or a module or an object that holds them.
     pub(super) fn followed(&self, name: &str) -> bool {
         kind(name).is_some() || self.holds_calls(name)
     }
 
-    /// Whether literal code that `eval` runs shares names with this code, in
-    /// a way the reader would not see.
+    /// Whether literal `eval` code shares names with this code unseen.
+    ///
+    /// The reader would not see the shared names.
     ///
     /// The code runs in this code's scope. So a name it binds is a name here
     /// (`eval("var m = require('fs')")`, then `m.rm(…)`). And a name this code
@@ -122,7 +126,9 @@ impl<'s> Reader<'s> {
         }
     }
 
-    /// `import fs from 'fs'`, `import * as fs from 'fs'`,
+    /// The forms of an `import` statement.
+    ///
+    /// Examples are `import fs from 'fs'`, `import * as fs from 'fs'` and
     /// `import { rmSync as rm } from 'node:fs'`.
     pub(super) fn import(&mut self, node: Node<'_>) {
         let Some(source) = node.child_by_field_name("source") else {
@@ -231,9 +237,9 @@ impl<'s> Reader<'s> {
                                         let inner = member(from, &property);
                                         self.bind_pattern(value, &inner, level + 1);
                                     }
-                                    // A key only known when it runs, taken
-                                    // from a module, is a member under a
-                                    // name the reader cannot follow.
+                                    // A dynamic key, taken from a module, is a
+                                    // member under a name the reader cannot
+                                    // follow.
                                     None if self.holds_calls(from) => {
                                         self.reading.unread(self.text(part));
                                     }
@@ -254,10 +260,11 @@ impl<'s> Reader<'s> {
         }
     }
 
-    /// The member a key of a destructuring pattern or an import names:
-    /// `rmSync`, `"rmSync"`, `["rmSync"]`, ``[`rm${"Sync"}`]``, a number. A
-    /// key only known when it runs (`[k]`) or a string whose escapes the
-    /// reader does not decode names none.
+    /// The member a key of a destructuring pattern or an import names.
+    ///
+    /// Examples are `rmSync`, `"rmSync"`, `["rmSync"]`, ``[`rm${"Sync"}`]`` and
+    /// a number. A dynamic key (`[k]`) names none. So does a string whose
+    /// escapes the reader does not decode.
     pub(super) fn key_name(&mut self, key: Node<'_>) -> Option<String> {
         match key.kind() {
             node_kinds::STRING | node_kinds::TEMPLATE_STRING => self.literal(key),
@@ -273,8 +280,9 @@ impl<'s> Reader<'s> {
         }
     }
 
-    /// Whether `name` is a module, or a member of one that is a namespace of
-    /// its own (`fs.promises`).
+    /// Whether `name` is a module, or a member that is a namespace of its own.
+    ///
+    /// An example of such a member is `fs.promises`.
     ///
     /// A key looked up on such an object is a call the reader looks for.
     pub(super) fn holds_calls(&self, name: &str) -> bool {
@@ -285,8 +293,9 @@ impl<'s> Reader<'s> {
             })
     }
 
-    /// `import 'data:…'`, `export * from 'data:…'`: the code in a `data:` URL
-    /// runs where it is written, and is not read.
+    /// `import 'data:…'` and `export * from 'data:…'`.
+    ///
+    /// The code in a `data:` URL runs where it is written, and is not read.
     pub(super) fn module_source(&mut self, node: Node<'_>) {
         let Some(source) = node.child_by_field_name("source") else {
             return;

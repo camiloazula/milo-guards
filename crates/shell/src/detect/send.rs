@@ -56,7 +56,7 @@ const TEMPLATES: [&str; 4] = ["example", "sample", "template", "dist"];
 /// The most times the line is followed again for files it wrote from a secret.
 ///
 /// These files are written through what a command prints (see
-/// [`Checker::trace`]). `k=$(cat a); echo "$k" > b` needs the line followed
+/// [`Checker::trace_secrets`]). `k=$(cat a); echo "$k" > b` needs the line followed
 /// again once `a` is known to hold a secret. A copy, a link, an archive and a
 /// redirect of a file's contents are followed apart, to any depth, in each
 /// pass. A line that still writes a new one after this many passes is
@@ -126,7 +126,7 @@ pub(super) struct Flow {
     sourced: Option<(usize, Hit)>,
     /// Each unit that calls a function or an alias the line defines, by
     /// index: what the call is given, and whether a body it may run sends.
-    calls: HashMap<usize, Call>,
+    calls: HashMap<usize, SendingCall>,
 }
 
 /// A file the line copies, links, packs or redirects into another.
@@ -149,7 +149,7 @@ struct Copy {
 
 /// A call of a function or an alias the line defines.
 #[derive(Debug, Default)]
-struct Call {
+struct SendingCall {
     /// A secret the call names in its own words (`f .env`), which a body
     /// that sends may send (`f() { curl -T "$1" …; }`).
     given: Option<Hit>,
@@ -201,19 +201,19 @@ impl Checker<'_> {
     /// any depth. The line is followed again with the files it wrote from what
     /// a command printed, until no new one is written. Past [`MAX_PASSES`]
     /// the flow is marked unfollowed.
-    pub(super) fn trace(&self) -> Flow {
+    pub(super) fn trace_secrets(&self) -> Flow {
         if !self.can_send() {
             return Flow::default();
         }
-        let (copies, unlisted) = self.copies();
-        let mut written = self.copied(&copies, HashMap::new());
+        let (copies, unlisted) = self.all_copies();
+        let mut written = self.with_copied_secrets(&copies, HashMap::new());
         let mut flow = self.trace_with(written.clone());
         for pass in 1..=MAX_PASSES {
             let before = written.len();
             for (key, hit) in self.secret_writes(&flow) {
                 written.entry(key).or_insert(hit);
             }
-            written = self.copied(&copies, written);
+            written = self.with_copied_secrets(&copies, written);
             if written.len() == before {
                 break;
             }
@@ -227,7 +227,7 @@ impl Checker<'_> {
         flow
     }
 
-    fn sent(&mut self, hit: &Hit) {
+    fn say_secret_sent(&mut self, hit: &Hit) {
         let reason = if hit.words == WORKSPACE {
             "sends your workspace off the machine, and it may hold an .env file".to_string()
         } else {
@@ -261,7 +261,7 @@ impl Checker<'_> {
     fn send_emptied(&mut self, unit: &Unit, key: &str) {
         if let Some(emptied) = Self::emptied(unit) {
             for file in uploads(&emptied, key) {
-                if let Some(hit) = self.secret(
+                if let Some(hit) = self.secret_named(
                     &emptied,
                     &file.arg,
                     Lookup {
@@ -269,7 +269,7 @@ impl Checker<'_> {
                         glob: file.word,
                     },
                 ) {
-                    self.sent(&self.as_written(unit, hit));
+                    self.say_secret_sent(&self.hit_as_written(unit, hit));
                 }
             }
         }
@@ -290,7 +290,7 @@ impl Checker<'_> {
         // sends. A use of an alias with words of its own is followed by the
         // command it runs. That is the alias's last command with the words
         // after its own, judged as such.
-        self.call(at);
+        self.judge_sending_call(at);
         // A file named under a folder only known when it runs is sent by
         // its name (`curl -T "$PWD/.env"`).
         let named = self.named_send(unit);
@@ -300,8 +300,7 @@ impl Checker<'_> {
         // read rule reads it the same way.
         let enclosing: Vec<_> = self
             .split
-            .output
-            .bindings()
+            .loop_bindings()
             .iter()
             .filter(|binding| binding.units.contains(&at))
             .collect();
@@ -312,7 +311,7 @@ impl Checker<'_> {
             self.sftp_batch(at, unit);
         }
         for unit in std::iter::once(unit).chain(&copies) {
-            self.copy(unit, key);
+            self.judge_remote_copy(unit, key);
         }
         let network = NETWORK.contains(&key);
         let to_network = self.flow.to_network.get(at).copied().unwrap_or(false);
@@ -323,30 +322,30 @@ impl Checker<'_> {
             && unit.args.contains(&Arg::Input)
             && unit.wrappers.iter().any(|wrapper| wrapper == "xargs")
         {
-            let (listed, _) = self.expand(unit, &Arg::Input);
+            let (listed, _) = self.pipeline_places(unit, &Arg::Input);
             let dotfiles = self.lists_dotfiles(unit);
             let hit = listed
                 .iter()
                 .find_map(|arg| self.listed_secret(unit, arg, Lookup::FILE, dotfiles));
             if let Some(hit) = hit {
-                self.sent(&hit);
+                self.say_secret_sent(&hit);
             }
         }
         // `find . -exec curl -T {} url \;`: the file handed on is each one
         // `find` finds, a folder it hands on whole listed as for `xargs`.
-        // The copiers judge it by where they copy to (see `Self::copy`).
+        // The copiers judge it by where they copy to (see `Self::judge_remote_copy`).
         if network && !matches!(key, "scp" | "sftp" | "rsync" | "rclone") {
             let hit = unit
                 .args
                 .iter()
                 .find_map(|arg| self.found_workspace(unit, arg));
             if let Some(hit) = hit {
-                self.sent(&hit);
+                self.say_secret_sent(&hit);
             }
         }
         if network {
             if let Some(hit) = self.flow.fed(at).cloned() {
-                self.sent(&hit);
+                self.say_secret_sent(&hit);
             }
         }
     }
@@ -357,7 +356,7 @@ impl Checker<'_> {
     fn send_uploads(&mut self, unit: &Unit, key: &str, copies: &[Unit]) {
         for (index, unit) in std::iter::once(unit).chain(copies).enumerate() {
             for file in uploads(unit, key) {
-                if let Some(hit) = self.secret(
+                if let Some(hit) = self.secret_named(
                     unit,
                     &file.arg,
                     Lookup {
@@ -365,7 +364,7 @@ impl Checker<'_> {
                         glob: file.word,
                     },
                 ) {
-                    self.sent(&hit);
+                    self.say_secret_sent(&hit);
                 } else if matches!(key, "curl" | "wget")
                 && file.arg.known().is_none()
                 // The words a loop's variable takes are read in the
@@ -404,7 +403,7 @@ impl Checker<'_> {
             };
             let hit = piped.or(self.flow.stdin(at)).or(own).cloned();
             if let Some(hit) = hit {
-                self.sent(&hit);
+                self.say_secret_sent(&hit);
             }
         }
     }
@@ -416,7 +415,7 @@ impl Checker<'_> {
     /// - is handed it by a substitution or a variable;
     /// - has it piped in (`cat .env | f`);
     /// - has it redirected onto its input (`f < .env`).
-    fn call(&mut self, at: usize) {
+    fn judge_sending_call(&mut self, at: usize) {
         let Some(call) = self.flow.calls.get(&at).filter(|call| call.sends) else {
             return;
         };
@@ -432,7 +431,7 @@ impl Checker<'_> {
             .or_else(|| self.flow.stdin(at))
             .cloned();
         if let Some(hit) = hit {
-            self.sent(&hit);
+            self.say_secret_sent(&hit);
         }
     }
 }

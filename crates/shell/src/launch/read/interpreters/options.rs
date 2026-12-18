@@ -58,7 +58,7 @@ pub(crate) fn valued_options(key: &str) -> &'static [char] {
 /// How an interpreter reads its options, besides the ones that carry code
 /// ([`code_options`]) and the short ones that take a value
 /// ([`valued_options`]).
-pub(super) struct Table {
+pub(super) struct InterpreterTable {
     /// Short options that take the rest of their word as a value, and never
     /// the next word: perl's `-i.bak`, `-0777`, `-l`, ruby's `-W2`.
     attached: &'static [char],
@@ -232,8 +232,8 @@ pub(super) const NODE_VALUES: [&str; 58] = [
     clippy::too_many_lines,
     reason = "a table of what each interpreter reads, one arm each"
 )]
-pub(super) fn table(key: &str) -> Table {
-    let plain = Table {
+pub(super) fn table(key: &str) -> InterpreterTable {
+    let plain = InterpreterTable {
         attached: &[],
         long_values: &[],
         long_lists: &[],
@@ -245,7 +245,7 @@ pub(super) fn table(key: &str) -> Table {
         harmless_long: None,
     };
     if is_ipython(key) {
-        return Table {
+        return InterpreterTable {
             long_values: &IPYTHON_VALUES,
             interactive: Some('i'),
             names_script: Some('m'),
@@ -254,7 +254,7 @@ pub(super) fn table(key: &str) -> Table {
         };
     }
     if is_python(key) {
-        return Table {
+        return InterpreterTable {
             long_values: &["check-hash-based-pycs"],
             interactive: Some('i'),
             names_script: Some('m'),
@@ -262,7 +262,7 @@ pub(super) fn table(key: &str) -> Table {
         };
     }
     if is_node(key) {
-        return Table {
+        return InterpreterTable {
             long_values: &NODE_VALUES,
             strict: false,
             interactive: Some('i'),
@@ -270,11 +270,11 @@ pub(super) fn table(key: &str) -> Table {
         };
     }
     match key {
-        "perl" => Table {
+        "perl" => InterpreterTable {
             attached: &['0', 'l', 'i', 'x', 'd', 'D', 'C', 'F', 'V'],
             ..plain
         },
-        key if is_jruby(key) => Table {
+        key if is_jruby(key) => InterpreterTable {
             attached: &['i', 'x', 'F', 'X'],
             long_values: &[
                 "require",
@@ -290,7 +290,7 @@ pub(super) fn table(key: &str) -> Table {
             ],
             ..plain
         },
-        key if is_ruby(key) => Table {
+        key if is_ruby(key) => InterpreterTable {
             attached: &['i', 'x', 'F'],
             long_values: &[
                 "require",
@@ -308,16 +308,16 @@ pub(super) fn table(key: &str) -> Table {
         },
         // irb's options that take the next word; it knows more than the
         // table, so one it does not know may take one too.
-        "irb" | "jirb" => Table {
+        "irb" | "jirb" => InterpreterTable {
             long_values: &["context-mode", "prompt", "prompt-mode", "back-trace-limit"],
             strict: false,
             ..plain
         },
-        "erb" => Table {
+        "erb" => InterpreterTable {
             strict: false,
             ..plain
         },
-        "php" => Table {
+        "php" => InterpreterTable {
             long_values: &[
                 "php-ini",
                 "define",
@@ -332,14 +332,14 @@ pub(super) fn table(key: &str) -> Table {
             names_script: Some('f'),
             ..plain
         },
-        "lua" => Table {
+        "lua" => InterpreterTable {
             interactive: Some('i'),
             ..plain
         },
         // `xonsh --rc FILE… script`, `--shell-type readline` (`-st
         // readline`): Python's `argparse` takes an option by a shorter start
         // of it, so one it does not know may still take a value.
-        "xonsh" => Table {
+        "xonsh" => InterpreterTable {
             long_values: &["shell-type"],
             long_lists: &["rc"],
             abbreviated: true,
@@ -348,7 +348,7 @@ pub(super) fn table(key: &str) -> Table {
             interactive: Some('i'),
             ..plain
         },
-        _ => Table {
+        _ => InterpreterTable {
             strict: false,
             ..plain
         },
@@ -363,7 +363,7 @@ pub(super) fn table(key: &str) -> Table {
     clippy::struct_excessive_bools,
     reason = "each flag says one thing the options show, and none follows from another"
 )]
-pub(crate) struct Options {
+pub(crate) struct InterpreterOptions {
     /// Where the script is: the first word that is not an option, or the
     /// value of php's `-f`. A word only known when it runs there may be an
     /// option too; it is where the script is all the same.
@@ -388,7 +388,7 @@ pub(crate) struct Options {
     /// name.
     pub(crate) preloads: Vec<Arg>,
     /// The libraries ruby's `-r` and perl's `-M` and `-m` load by name before
-    /// the script. They are looked up in [`Options::includes`], and by ruby as
+    /// the script. They are looked up in [`InterpreterOptions::includes`], and by ruby as
     /// a path when one starts with `./`. So `-r s` is `s.rb`, and `-MFoo::Bar`
     /// is `Foo/Bar.pm`.
     pub(crate) requires: Vec<Arg>,
@@ -405,7 +405,7 @@ pub(crate) struct Options {
     pub(crate) dirs: Vec<Arg>,
 }
 
-impl Options {
+impl InterpreterOptions {
     /// Note the value of the short option `letter` of `key` when it loads code
     /// before the script or names where a library is looked up. The option is
     /// one that takes a value ([`valued_options`]).
@@ -439,7 +439,7 @@ impl Options {
 
 /// Read the options of the interpreter `key`, its own arguments (see
 /// [`own_args`]), up to the script, the module, or the code it is given.
-pub(crate) fn options(key: &str, args: &[Arg]) -> Options {
+pub(crate) fn options(key: &str, args: &[Arg]) -> InterpreterOptions {
     let mut reading = InterpreterOptionReader::new(key, args);
     while let Some(arg) = args.get(reading.at) {
         if reading.word(arg) == Step::Stop {
@@ -461,7 +461,7 @@ struct InterpreterOptionReader<'a> {
     key: &'a str,
     args: &'a [Arg],
     /// The interpreter's own table of the options that take a value.
-    table: Table,
+    table: InterpreterTable,
     /// The letters and the names of the options that give code, which end
     /// the options.
     code_short: &'static [char],
@@ -469,7 +469,7 @@ struct InterpreterOptionReader<'a> {
     /// The letters of the short options that take a value.
     valued: &'static [char],
     node: bool,
-    found: Options,
+    found: InterpreterOptions,
     /// Whether the word before is a long option the table does not know.
     unknown_before: bool,
     /// Where the word being read is.
@@ -487,7 +487,7 @@ impl<'a> InterpreterOptionReader<'a> {
             code_long,
             valued: valued_options(key),
             node: is_node(key),
-            found: Options::default(),
+            found: InterpreterOptions::default(),
             unknown_before: false,
             at: 0,
         }

@@ -2,7 +2,7 @@
 //!
 //! This file also finds the folder a wrapper's option starts the program in.
 
-use super::{Launch, Word};
+use super::{Launch, WrapperWord};
 use crate::unit::Arg;
 
 /// How a program that reads its options as GNU `getopt_long` does reads them.
@@ -48,7 +48,7 @@ pub(super) const ENV_OPTIONS: Getopt = Getopt {
 /// What [`getopt`] reads in one word that starts with a dash.
 pub(crate) struct GetoptWord {
     /// Whether the word takes the word after it too.
-    pub(crate) word: Word,
+    pub(crate) word: WrapperWord,
     /// The option in the word that takes a value, when there is one.
     pub(crate) valued: Option<ValuedOption>,
 }
@@ -56,14 +56,14 @@ pub(crate) struct GetoptWord {
 impl GetoptWord {
     /// A word of options that take no value.
     const FLAGS: Self = Self {
-        word: Word::Flag,
+        word: WrapperWord::Flag,
         valued: None,
     };
 
     /// A word that ends with the option `name` and its `value` attached.
     fn attached(name: &'static str, value: &str) -> Self {
         Self {
-            word: Word::Flag,
+            word: WrapperWord::Flag,
             valued: Some(ValuedOption {
                 name,
                 value: Some(Arg::Known(value.to_string())),
@@ -74,7 +74,7 @@ impl GetoptWord {
     /// A word that ends with the option `name`, whose value is `next`.
     fn takes_next(name: &'static str, next: Option<&Arg>) -> Self {
         Self {
-            word: Word::Value,
+            word: WrapperWord::Value,
             valued: Some(ValuedOption {
                 name,
                 value: next.cloned(),
@@ -163,7 +163,7 @@ pub(crate) enum ShortValue {
 /// The folder the last of the options `names` gives among `args`.
 ///
 /// `args` are a wrapper's own options before what it runs. Each other
-/// option is read as `read` says (see [`Word`]). The forms are `--dir DIR`
+/// option is read as `read` says (see [`WrapperWord`]). The forms are `--dir DIR`
 /// and `--dir=DIR` for a long name, `-C DIR` for a short one, and also
 /// `-CDIR` when `short` says so. The words that do not start with a dash (a
 /// subcommand, `exec`) are passed over.
@@ -171,7 +171,7 @@ pub(crate) fn folder_option(
     args: &[Arg],
     names: &[&str],
     short: ShortValue,
-    read: impl Fn(&str, Option<&Arg>) -> Word,
+    read: impl Fn(&str, Option<&Arg>) -> WrapperWord,
 ) -> Option<Arg> {
     let mut folder = None;
     let mut at = 0;
@@ -204,8 +204,8 @@ pub(crate) fn folder_option(
         }
         at += if text.len() > 1 && text.starts_with('-') {
             match read(text, args.get(at + 1)) {
-                Word::Flag | Word::Operand => 1,
-                Word::Value => 2,
+                WrapperWord::Flag | WrapperWord::Operand => 1,
+                WrapperWord::Value => 2,
             }
         } else {
             1

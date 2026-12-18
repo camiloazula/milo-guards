@@ -2,7 +2,7 @@
 //!
 //! `git submodule foreach` runs its command in each submodule.
 
-use super::option_readers::Word;
+use super::option_readers::WrapperWord;
 use crate::launch::Launch;
 use crate::located::Source;
 use crate::unit::{self, Arg};
@@ -227,7 +227,8 @@ pub(super) fn launch(args: &[Arg]) -> Launch {
         return Launch::Itself;
     }
     let after = rest.get(foreach + 1..).unwrap_or_default();
-    let Some(start) = super::option_readers::after_options_by(after, |_, _| Word::Flag) else {
+    let Some(start) = super::option_readers::after_options_by(after, |_, _| WrapperWord::Flag)
+    else {
         return Launch::Itself;
     };
     let command = after.get(start..).unwrap_or_default();

@@ -13,10 +13,14 @@ pub(super) struct Args<'t> {
     /// Whether `*args` or `**kwargs` may stand for any argument.
     pub(super) splat: bool,
     /// How many positional arguments come before the first `*args` or
-    /// `**kwargs`: a path joined from them is only known up to there.
+    /// `**kwargs`.
+    ///
+    /// A path joined from them is known only up to there.
     pub(super) splat_at: Option<usize>,
-    /// Whether a `dir_fd`, `src_dir_fd` or `dst_dir_fd` makes a relative path
-    /// count from a directory only known when it runs.
+    /// Whether a `dir_fd` argument makes a relative path count from a dynamic
+    /// folder.
+    ///
+    /// The arguments are `dir_fd`, `src_dir_fd` and `dst_dir_fd`.
     pub(super) dir_fd: bool,
 }
 

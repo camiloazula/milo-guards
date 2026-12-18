@@ -2,7 +2,9 @@
 //!
 //! This file also reads the variables a wrapper sets for the program it runs.
 
-use super::{getopt, in_folder, is_assignment_word, Launch, ValuedOption, Word, ENV_OPTIONS};
+use super::{
+    getopt, in_folder, is_assignment_word, Launch, ValuedOption, WrapperWord, ENV_OPTIONS,
+};
 use crate::located::Source;
 use crate::unit::{Arg, Unit};
 use crate::{unit, Shell};
@@ -61,7 +63,7 @@ pub(crate) fn env(unit: &Unit) -> Launch {
             Some("-") if options => at += 1,
             Some(text) if options && text.len() > 1 && text.starts_with('-') => {
                 let read = getopt(text, args.get(at + 1), &ENV_OPTIONS);
-                let used = if matches!(read.word, Word::Value) {
+                let used = if matches!(read.word, WrapperWord::Value) {
                     2
                 } else {
                     1
@@ -446,7 +448,7 @@ pub(crate) fn env_unset(args: &[Arg], start: usize) -> Vec<Option<String>> {
         {
             names.push(value.and_then(|value| value.known().map(str::to_string)));
         }
-        at += if matches!(read.word, Word::Value) {
+        at += if matches!(read.word, WrapperWord::Value) {
             2
         } else {
             1

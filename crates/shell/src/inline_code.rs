@@ -245,7 +245,7 @@ fn python_code(args: &[Arg]) -> Option<Code> {
 }
 
 /// A piece of code given with `-e`, and where it is among the arguments.
-type Piece = (Arg, Source);
+type InlinePiece = (Arg, Source);
 
 /// What ruby's options say, read up to its script or the code's arguments.
 ///
@@ -259,7 +259,7 @@ type Piece = (Arg, Source);
 /// - any other the guard does not know.
 ///
 /// The loops `-n` and `-p` read their code as it is, around it.
-fn ruby_options(args: &[Arg]) -> Option<(Vec<Piece>, Option<Arg>)> {
+fn ruby_options(args: &[Arg]) -> Option<(Vec<InlinePiece>, Option<Arg>)> {
     let mut pieces = Vec::new();
     let mut dir = None;
     let mut iter = args.iter();
@@ -308,7 +308,7 @@ fn ruby_bundle(
     arg: &Arg,
     bundle: &str,
     iter: &mut std::slice::Iter<'_, Arg>,
-    pieces: &mut Vec<Piece>,
+    pieces: &mut Vec<InlinePiece>,
     dir: &mut Option<Arg>,
 ) -> Option<()> {
     let mut next = 0;
@@ -369,7 +369,7 @@ fn ruby_bundle(
 ///   (`-C`, `-F`);
 /// - the ones that only check (`-c`, `-T`, `-t`, `-u`, `-U`);
 /// - the long options, and anything else.
-fn perl_options(args: &[Arg]) -> Option<Vec<Piece>> {
+fn perl_options(args: &[Arg]) -> Option<Vec<InlinePiece>> {
     let mut pieces = Vec::new();
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {

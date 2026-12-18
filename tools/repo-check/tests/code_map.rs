@@ -12,7 +12,7 @@
 //! - "`Checker`'s methods by file" names every method of each `impl Checker`
 //!   block under `detect/`, and no other;
 //! - no file of `launch/read/` names `Split`;
-//! - no file of the answers writes the line's `Split`.
+//! - no file of the answers writes the line's `Split` or adds methods to it.
 
 #![allow(
     clippy::disallowed_methods,
@@ -210,8 +210,7 @@ fn the_launch_readers_never_name_the_walks_state() -> Result<(), String> {
 
 /// The answers only read the line's `Split`. The code map says so, and this
 /// keeps it true: no file of `detect`, `effect`, `located` or `explain` takes
-/// a `&mut Split`. Only `located/split_ranges.rs` adds steps to `Split`,
-/// which the walk calls.
+/// a `&mut Split` or adds methods to `Split`.
 #[test]
 fn the_answers_never_write_the_walks_state() -> Result<(), String> {
     let src = root().join("crates/shell/src");
@@ -231,18 +230,17 @@ fn the_answers_never_write_the_walks_state() -> Result<(), String> {
         "too few answer files under {}",
         src.display()
     );
-    let ranges = src.join("located/split_ranges.rs");
     let mut writing = Vec::new();
     for file in &files {
         let text =
             fs::read_to_string(file).map_err(|error| format!("{}: {error}", file.display()))?;
-        if text.contains("&mut Split") || (file != &ranges && text.contains("impl Split")) {
+        if text.contains("&mut Split") || text.contains("impl Split") {
             writing.push(file.display().to_string());
         }
     }
     assert!(
         writing.is_empty(),
-        "these answer files write Split; give its group a `&self` method instead: {writing:?}"
+        "these answer files write Split; give it a `&self` method in `unit` instead: {writing:?}"
     );
     Ok(())
 }

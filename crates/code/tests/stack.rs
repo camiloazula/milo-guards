@@ -1,5 +1,6 @@
-//! The code reader's readings at the bounds of its scan before a parse fit a
-//! thread of a small stack.
+//! The code reader's readings fit a small stack at the reader's scan bounds.
+//!
+//! The bounds are those of the reader's scan before a parse.
 //!
 //! tree-sitter's parser goes back through its stack by recursion as it merges
 //! the ways it reads code. The reader walks the tree it builds by recursion
@@ -31,8 +32,9 @@ const STACK: usize = if cfg!(coverage) {
     1 << 20
 };
 
-/// Code at the bounds of the reader's scan before a parse, each within the
-/// length limit, as `(python, code)`.
+/// Code at the bounds of the reader's scan before a parse.
+///
+/// Each is within the length limit, as `(python, code)`.
 ///
 /// The rows are:
 /// - code nested just within the depth the scan lets through, by each opener it
@@ -125,8 +127,9 @@ fn at_the_bounds() -> Vec<(bool, String)> {
     ]
 }
 
-/// Ruby at the bounds of the reader's scan before a parse, each within the
-/// length limit.
+/// Ruby at the bounds of the reader's scan before a parse.
+///
+/// Each is within the length limit.
 ///
 /// The rows are:
 /// - code nested just within the depth the scan lets through, by each opener it
@@ -209,8 +212,9 @@ fn ruby_at_the_bounds() -> Vec<String> {
     ]
 }
 
-/// Perl at the bounds of the reader's scan before a parse, each within the
-/// length limit and each parsed.
+/// Perl at the bounds of the reader's scan before a parse.
+///
+/// Each is within the length limit, and each is parsed.
 ///
 /// The rows are code nested just within the depth the scan lets through, by
 /// each bracket it counts. They also hold the quotes and heredocs the grammar's
@@ -290,8 +294,9 @@ fn readings_at_the_bounds_fit_a_small_stack() {
         .unwrap();
 }
 
-/// Valid JavaScript and Python, each with a delete after it, that one bound
-/// of the scan alone stops: whether it is Python, and the code.
+/// Valid code with a delete after it, which one scan bound alone stops.
+///
+/// Each is JavaScript or Python. It gives whether it is Python, and the code.
 fn javascript_and_python_shapes() -> Vec<(bool, String)> {
     let deep = MAX_TREE_DEPTH * 5;
     let awaited: Vec<String> = (0..5).map(|i| format!("await /a{i}/")).collect();

@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::unit::cd_target::Dir;
 use crate::unit::split::{FunctionRun, Moved};
+use crate::unit::Split;
 
 /// The `cd`s the walk has read, and where each is among the units.
 #[derive(Debug, Default)]
@@ -59,7 +60,7 @@ pub(crate) struct Cds {
 
 impl Cds {
     /// Count one more `cd`, run by this shell and read by the walk.
-    pub(crate) fn count(&mut self) {
+    pub(in crate::unit) fn count(&mut self) {
         self.in_shell += 1;
         self.all += 1;
     }
@@ -105,7 +106,7 @@ impl Cds {
 
     /// Whether the line moves to another folder anywhere: `cd`, `pushd`,
     /// `popd`.
-    pub(crate) fn ever_moves(&self) -> bool {
+    pub(in crate::unit) fn ever_moves(&self) -> bool {
         self.all > 0
     }
 
@@ -113,13 +114,13 @@ impl Cds {
     ///
     /// A subshell gives the count back, as it does the directory. So a `cd` in
     /// one has not moved the line.
-    pub(crate) fn moves_so_far(&self) -> usize {
+    pub(in crate::unit) fn moves_so_far(&self) -> usize {
         self.in_shell
     }
 
     /// How many `cd`s the walk has read, in a subshell or not, for
     /// `Split::opens_before`.
-    pub(crate) fn moved_so_far(&self) -> usize {
+    pub(in crate::unit) fn moved_so_far(&self) -> usize {
         self.all
     }
 
@@ -129,10 +130,33 @@ impl Cds {
     /// This is asked when that call read from where a command started. A
     /// PowerShell `$()` argument runs in the session (`cd $(cd ..; 'x')`). A
     /// `cd` in a subshell or a POSIX substitution has not moved it.
-    pub(crate) fn moved_since_start(&self) -> bool {
+    pub(in crate::unit) fn moved_since_start(&self) -> bool {
         self.entered_starts
             .last()
             .and_then(Option::as_ref)
             .is_some_and(|moved| moved.moves != self.in_shell)
+    }
+}
+
+/// What the rest of the crate may read and change of the group `cds`.
+impl Split {
+    /// How many `cd`s the walk has read, in a subshell or not, for `Split::opens_before`.
+    pub(crate) fn cds_read_so_far(&self) -> usize {
+        self.cds.moved_so_far()
+    }
+
+    /// How many `cd`s this shell has run so far, for `Split::opens_before`.
+    pub(crate) fn cds_run_so_far(&self) -> usize {
+        self.cds.moves_so_far()
+    }
+
+    /// Whether the line moves to another folder anywhere: `cd`, `pushd`, `popd`.
+    pub(crate) fn ever_moves(&self) -> bool {
+        self.cds.ever_moves()
+    }
+
+    /// Whether what was read since the last `Split::enter_start` moved the line itself.
+    pub(crate) fn moved_since_start(&self) -> bool {
+        self.cds.moved_since_start()
     }
 }

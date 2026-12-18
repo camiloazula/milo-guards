@@ -77,7 +77,7 @@ struct Loop {
 
 /// A call from one function the line defines to another, or to itself, and
 /// where it stands.
-struct Call {
+struct FunctionCall {
     from: usize,
     to: usize,
     /// It starts a process of its own.
@@ -172,7 +172,7 @@ impl Walker<'_> {
         outer: BodyPosition,
         caller: &Caller<'_>,
         varies: &HashSet<usize>,
-        calls: &mut Vec<Call>,
+        calls: &mut Vec<FunctionCall>,
     ) {
         let Caller { from, index } = *caller;
         let mut stack = vec![(body, outer)];
@@ -220,7 +220,7 @@ impl Walker<'_> {
         line: &str,
         scope: BodyPosition,
         caller: &Caller<'_>,
-        calls: &mut Vec<Call>,
+        calls: &mut Vec<FunctionCall>,
     ) {
         // The walk reads the same line, and says when it is too deep or too
         // long to read.
@@ -280,7 +280,12 @@ impl Walker<'_> {
     /// In such a loop it starts many copies otherwise. It does too when the
     /// loop is over the arguments and it passes two or more words, which may
     /// grow with each copy.
-    fn placed(&self, scope: &BodyPosition, edge: &Edge<'_>, varies: &HashSet<usize>) -> Call {
+    fn placed(
+        &self,
+        scope: &BodyPosition,
+        edge: &Edge<'_>,
+        varies: &HashSet<usize>,
+    ) -> FunctionCall {
         let Edge {
             from,
             to,
@@ -306,7 +311,7 @@ impl Walker<'_> {
                 many = true;
             }
         }
-        Call {
+        FunctionCall {
             from,
             to,
             forks: scope.forks || forks,
@@ -639,7 +644,7 @@ struct Cycles {
 
 /// What each of the `count` components of `component` does through the
 /// `calls` within it, among `functions` functions.
-fn cycles(calls: &[Call], component: &[usize], count: usize, functions: usize) -> Cycles {
+fn cycles(calls: &[FunctionCall], component: &[usize], count: usize, functions: usize) -> Cycles {
     let mut forks = vec![false; count];
     let mut guarded = vec![false; count];
     let mut copies = vec![0_usize; functions];

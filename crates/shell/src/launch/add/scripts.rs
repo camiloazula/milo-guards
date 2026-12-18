@@ -173,7 +173,7 @@ pub(super) fn both_readings(key: &str, launched: Launch) -> Launch {
 /// leaves the `left` wrappers the walk has not taken off yet, as each launch
 /// that reads `unit` again does.
 pub(super) fn add_plain(split: &mut Split, unit: Unit, depth: usize, left: usize, script: Launch) {
-    split.reading_shell.note_second_reading();
+    split.note_second_reading();
     add_launched(split, unit, depth, left, Some(script));
 }
 
@@ -255,7 +255,7 @@ fn script_to_read(
             (Arg::Known(text), Some(written))
         }
         other => match crate::words::brace_expansion::ansi_word(&other) {
-            Some(text) if posix && split.reading_shell.ansi_c_words() => (Arg::Known(text), None),
+            Some(text) if posix && split.reads_ansi_c_words() => (Arg::Known(text), None),
             _ => (other, None),
         },
     }
@@ -294,7 +294,7 @@ pub(super) fn add_script(
         key, shell, depth, ..
     } = launching;
     let posix = unit.shell == Shell::Posix;
-    let shell_at = split.output.next_unit();
+    let shell_at = split.next_unit();
     split.push(unit);
     let (script, written) = script_to_read(split, key, script, posix);
     let text = match script {
@@ -307,7 +307,7 @@ pub(super) fn add_script(
     } else {
         split.launch(shell_at, source_of);
         unit::script_in(split, &text, shell, depth + 1, run.runs_in());
-        split.placing.launch_done();
+        split.launch_done();
     }
     leave_script(split, &run, outer, shell_at, written.as_deref());
 }
@@ -387,39 +387,38 @@ fn enter_script(split: &mut Split, run: &ScriptRun<'_>) -> BeforeScript {
     // `eval` and `trap` run in this shell, or in a subshell when they are a
     // stage of a pipeline, which can turn the option on but not off. A
     // `GLOBIGNORE` in front of any is in its environment.
-    let hidden = split.options.hidden_snapshot();
-    if run.starts.hidden || split.options.scoped_hidden() {
-        split.options.hide_for_script();
+    let hidden = split.dotglob_snapshot();
+    if run.starts.hidden || split.is_dotglob_scoped() {
+        split.turn_dotglob_on_for_script();
     }
     if run.starts.extended {
-        split.options.extend_glob();
+        split.turn_extended_glob_on();
     }
     // `autocd` too, which an `eval`, a `trap` or an alias turns on for the
     // line, as each runs in this shell.
-    let autocd = split.options.autocd_on();
+    let autocd = split.autocd_setting();
     if run.starts.autocd {
-        split.options.turn_autocd_on();
+        split.turn_autocd_on();
     }
     // A `trap`'s script runs later: when the line ends, or between its
     // commands. It is a body, judged with the option on if the line ever
     // turns it on. Nothing in it is certain to run before the line's next
     // unit.
     let later = (run.launching.key == "trap").then(|| {
-        split.depth.enter_branches(1);
-        split.depth.enter_bodies(1);
+        split.enter_branches(1);
+        split.enter_bodies(1);
         split.begin_later()
     });
-    split.depth.enter_piped_input(usize::from(run.hands_input));
-    split.depth.enter_repeats(usize::from(run.per_item));
+    split.enter_piped_input(usize::from(run.hands_input));
+    split.enter_repeats(usize::from(run.per_item));
     // `git submodule foreach` runs its command in a folder the line does not
     // name. The rest of the line is where it was.
     let dir = run.launching.elsewhere.then(|| split.dir_snapshot());
     if run.launching.elsewhere {
         split.move_unknown("the folder it runs in");
     }
-    let reading_shell = enter_shell(&mut split.reading_shell, run.launching.key);
-    let variables =
-        (run.runs_in() == RunsIn::ThisShell).then(|| split.program_env.variables_mark());
+    let reading_shell = enter_shell(split.reading_shell_mut(), run.launching.key);
+    let variables = (run.runs_in() == RunsIn::ThisShell).then(|| split.variables_mark());
     BeforeScript {
         hidden,
         autocd,
@@ -445,24 +444,21 @@ fn leave_script(
 ) {
     // What it set of the variables programs read stays set.
     if let Some(mark) = before.variables {
-        split.program_env.carry_since(&mark);
+        split.carry_variables_since(&mark);
     }
-    split.reading_shell.restore(before.reading_shell);
+    split.restore_reading_shell(before.reading_shell);
     if let Some(place) = before.dir {
         split.restore_dir(place);
     }
-    split.depth.leave_repeats(usize::from(run.per_item));
-    split.depth.leave_piped_input(usize::from(run.hands_input));
+    split.leave_repeats(usize::from(run.per_item));
+    split.leave_piped_input(usize::from(run.hands_input));
     // What the script runs, it runs for the shell that started it.
-    split.output.nest(
-        shell_at..shell_at + 1,
-        shell_at + 1..split.output.next_unit(),
-    );
+    split.nest(shell_at..shell_at + 1, shell_at + 1..split.next_unit());
     if let Some(began) = before.later {
-        split.depth.leave_branches(1);
-        split.depth.leave_bodies(1);
+        split.leave_branches(1);
+        split.leave_bodies(1);
         if let Some(source) = written {
-            split.output.show_source(began, source);
+            split.show_source(began, source);
         }
         split.end_later(began, run.inherited);
     }
@@ -527,13 +523,11 @@ fn restore_script_options(
     in_pipeline: bool,
 ) {
     if !matches!(key, "eval" | "trap" | "alias") {
-        split.options.back_to_autocd(outer_autocd);
+        split.back_to_autocd(outer_autocd);
     }
     if !matches!(key, "eval" | "trap") {
-        split.options.restore_hidden(outer);
+        split.restore_dotglob(outer);
     } else if in_pipeline {
-        split
-            .options
-            .restore_hidden(outer.or(split.options.hidden_snapshot()));
+        split.restore_dotglob(outer.or(split.dotglob_snapshot()));
     }
 }

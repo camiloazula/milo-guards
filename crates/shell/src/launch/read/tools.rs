@@ -9,7 +9,7 @@
 
 use super::option_readers::{
     after_assignments, after_getopt, after_options, after_options_by, getopt_script,
-    getopt_subcommand, getopt_word, join, runs, shell_word, shell_words, Word,
+    getopt_subcommand, getopt_word, join, runs, shell_word, shell_words, WrapperWord,
 };
 use super::wrappers::{
     folder_option, getopt, running, Getopt, GetoptWord, ShortValue, ValuedOption,
@@ -121,7 +121,7 @@ fn flock_reading(args: &[Arg], from: usize, file: usize) -> Launch {
                 Launch::Script(Shell::Posix, line, Source::NONE)
             });
         }
-        at += if matches!(read.word, Word::Value) {
+        at += if matches!(read.word, WrapperWord::Value) {
             2
         } else {
             1

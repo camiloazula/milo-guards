@@ -4,7 +4,7 @@
 use super::copies::{candidates, copied_by, network_device, Copied};
 use super::secrets::{mentions, text_mentions, Lookup};
 use super::tables::{COPIERS, NAMES_ONLY, NETWORK, SINKS};
-use super::{Call, Copy, Flow, Hit};
+use super::{Copy, Flow, Hit, SendingCall};
 use crate::detect::Checker;
 use crate::unit::{operands, referenced, Arg, Nested, OptionArgs, OptionSpec, Split, Unit};
 use crate::Shell;
@@ -16,8 +16,8 @@ impl Checker<'_> {
     /// Every file the line copies, links, packs or redirects into another:
     /// what one holds, the other then holds. Also whether a command copies
     /// into more paths than are followed (see [`copied_by`]).
-    pub(super) fn copies(&self) -> (Vec<Copy>, bool) {
-        let units = self.split.output.units();
+    pub(super) fn all_copies(&self) -> (Vec<Copy>, bool) {
+        let units = self.split.units();
         let mut found = Vec::new();
         let mut unlisted = false;
         for (at, unit) in units.iter().enumerate() {
@@ -29,13 +29,12 @@ impl Checker<'_> {
             found.extend(
                 copies
                     .into_iter()
-                    .filter_map(|copied| self.placed(at, copied)),
+                    .filter_map(|copied| self.placed_copy(at, copied)),
             );
         }
         // `cat a > b`, `sort < a > b`: what a command reads, its output holds.
         for redirect in self
             .split
-            .redirections
             .redirects()
             .iter()
             .filter(|redirect| !redirect.text && !redirect.input)
@@ -45,7 +44,6 @@ impl Checker<'_> {
             };
             let inputs = self
                 .split
-                .redirections
                 .redirects()
                 .iter()
                 .filter(|other| other.input && !other.text && other.units == redirect.units)
@@ -69,7 +67,7 @@ impl Checker<'_> {
                     whole: false,
                     workspace: false,
                 };
-                found.extend(self.placed(at, copied));
+                found.extend(self.placed_copy(at, copied));
             }
         }
         (found, unlisted)
@@ -78,14 +76,14 @@ impl Checker<'_> {
     /// The copy that the unit at `at` makes, with its paths placed.
     ///
     /// `None` when there is no such unit, or the file it writes has no place.
-    fn placed(&self, at: usize, copied: Copied) -> Option<Copy> {
+    fn placed_copy(&self, at: usize, copied: Copied) -> Option<Copy> {
         let Copied {
             from,
             to,
             whole,
             workspace,
         } = copied;
-        let unit = self.split.output.unit(at)?;
+        let unit = self.split.unit(at)?;
         let file = |text: &str| {
             self.resolver.file_key(
                 unit.dir.as_deref(),
@@ -116,7 +114,7 @@ impl Checker<'_> {
     /// - a file already known to hold one.
     ///
     /// A copy of that counts too, to any depth, each file once.
-    pub(super) fn copied(
+    pub(super) fn with_copied_secrets(
         &self,
         copies: &[Copy],
         mut written: HashMap<String, Hit>,
@@ -145,7 +143,7 @@ impl Checker<'_> {
     /// The secret `copy` copies from by its source alone: a secret by its
     /// name, or the workspace or home directory copied whole.
     fn copied_secret(&self, copy: &Copy) -> Option<Hit> {
-        let unit = self.split.output.unit(copy.at)?;
+        let unit = self.split.unit(copy.at)?;
         let lookup = Lookup {
             home: copy.whole,
             glob: true,
@@ -153,19 +151,19 @@ impl Checker<'_> {
         self.secret_of(unit, &copy.from, lookup, &HashMap::new())
             .or_else(|| {
                 copy.workspace
-                    .then(|| self.workspace(unit, &copy.from))
+                    .then(|| self.workspace_holder(unit, &copy.from))
                     .flatten()
             })
     }
 
-    /// One pass of [`Self::trace`], with the files known so far to be
+    /// One pass of [`Self::trace_secrets`], with the files known so far to be
     /// written from a secret.
     pub(super) fn trace_with(&self, written: HashMap<String, Hit>) -> Flow {
-        let units = self.split.output.units();
-        let nested = self.split.output.nested();
+        let units = self.split.units();
+        let nested = self.split.nested_runs();
         let mut flow = Flow {
             active: true,
-            parent: self.split.output.pipeline_parents().clone(),
+            parent: self.split.pipeline_parents().clone(),
             own: vec![None; units.len()],
             fed: vec![None; units.len()],
             stdin: vec![None; units.len()],
@@ -174,14 +172,14 @@ impl Checker<'_> {
             written,
             ..Flow::default()
         };
-        let calls = self.calls();
+        let calls = self.function_calls();
         place_in_stages(&mut flow, self.split);
         self.read_redirects(&mut flow);
         self.read_units(&mut flow);
         for (at, _) in &calls {
             flow.calls.insert(
                 *at,
-                Call {
+                SendingCall {
                     given: flow.own(*at).cloned(),
                     sends: false,
                 },
@@ -196,7 +194,7 @@ impl Checker<'_> {
         flow.sourced = find_sourced(&flow, units);
         // A variable set from what a secret-reading command prints holds
         // the secret, and so does one set from that.
-        let held = self.held(&flow);
+        let held = self.secret_variables(&flow);
         spread_held(&mut flow, units, &held);
         self.read_here_texts(&mut flow, &held);
         self.follow_calls(&mut flow, &calls);
@@ -210,10 +208,9 @@ impl Checker<'_> {
     /// units run: its target is read once, from where its first unit starts,
     /// and the hit goes to them all.
     fn read_redirects(&self, flow: &mut Flow) {
-        let units = self.split.output.units();
+        let units = self.split.units();
         for redirect in self
             .split
-            .redirections
             .redirects()
             .iter()
             .filter(|redirect| !redirect.text)
@@ -251,7 +248,7 @@ impl Checker<'_> {
 
     /// Note the secret each unit reads itself.
     fn read_units(&self, flow: &mut Flow) {
-        for (at, unit) in self.split.output.units().iter().enumerate() {
+        for (at, unit) in self.split.units().iter().enumerate() {
             // Read from each other folder a `cd` before it may have left the
             // line in too, as the rules judge it (see [`Unit::others`]).
             let own = self
@@ -266,8 +263,7 @@ impl Checker<'_> {
                 .or_else(|| {
                     let enclosing: Vec<_> = self
                         .split
-                        .output
-                        .bindings()
+                        .loop_bindings()
                         .iter()
                         .filter(|binding| binding.units.contains(&at))
                         .collect();
@@ -286,7 +282,6 @@ impl Checker<'_> {
     fn read_here_texts(&self, flow: &mut Flow, held: &HashMap<String, Hit>) {
         for redirect in self
             .split
-            .redirections
             .redirects()
             .iter()
             .filter(|redirect| redirect.text)
@@ -313,15 +308,14 @@ impl Checker<'_> {
     /// Each unit that calls a function or an alias the line defines, with the
     /// bodies the call may run. A body runs where its call stands, in its stage
     /// of a pipeline.
-    pub(super) fn calls(&self) -> Vec<(usize, &[Range<usize>])> {
+    pub(super) fn function_calls(&self) -> Vec<(usize, &[Range<usize>])> {
         self.split
-            .output
             .units()
             .iter()
             .enumerate()
             .filter(|(_, unit)| unit.shell == Shell::Posix)
             .filter_map(|(at, unit)| {
-                let bodies = self.split.definitions.bodies_of(unit.program.known()?);
+                let bodies = self.split.bodies_run_by(unit.program.known()?);
                 (!bodies.is_empty()).then_some((at, bodies))
             })
             .collect()
@@ -339,7 +333,7 @@ impl Checker<'_> {
         if calls.is_empty() {
             return;
         }
-        let units = self.split.output.units();
+        let units = self.split.units();
         let count = units.len();
         // The first unit from each index on that reads a secret, and how many
         // units before each index can send: a body's own answers are a lookup.
@@ -372,9 +366,9 @@ impl Checker<'_> {
     ///
     /// Each comes with the secret it holds. They are a redirect of what a unit
     /// that reads or is handed one prints (`env > e.txt`), and what `tee` is
-    /// handed. A copy of a file is among [`Self::copies`].
+    /// handed. A copy of a file is among [`Self::all_copies`].
     pub(super) fn secret_writes(&self, flow: &Flow) -> Vec<(String, Hit)> {
-        let units = self.split.output.units();
+        let units = self.split.units();
         let handed = |at: usize| {
             flow.own(at)
                 .or(flow.fed(at))
@@ -400,7 +394,6 @@ impl Checker<'_> {
         };
         for redirect in self
             .split
-            .redirections
             .redirects()
             .iter()
             .filter(|redirect| !redirect.text && !redirect.input)
@@ -432,14 +425,14 @@ impl Checker<'_> {
     /// program this rule sends with, or a redirect opens a connection. Then
     /// no secret it reads goes anywhere, and following them is skipped.
     pub(super) fn can_send(&self) -> bool {
-        let program = self.split.output.units().iter().any(|unit| {
+        let program = self.split.units().iter().any(|unit| {
             unit.key().is_some_and(|key| {
                 let key = key.as_str();
                 NETWORK.contains(&key) || SINKS.contains(&key) || COPIERS.contains(&key)
             })
         });
         program
-            || self.split.redirections.redirects().iter().any(|redirect| {
+            || self.split.redirects().iter().any(|redirect| {
                 !redirect.text
                     && !redirect.input
                     && redirect.target.known().is_some_and(network_device)
@@ -457,9 +450,9 @@ impl Checker<'_> {
     ///
     /// Each name is settled once, from the first secret found for it, whatever
     /// the order the line sets them in. A loop or a function runs them again.
-    pub(super) fn held(&self, flow: &Flow) -> HashMap<String, Hit> {
-        let units = self.split.output.units();
-        let assigned = self.split.output.assigned();
+    pub(super) fn secret_variables(&self, flow: &Flow) -> HashMap<String, Hit> {
+        let units = self.split.units();
+        let assigned = self.split.substitution_assignments();
         // The names a unit reads in its arguments.
         let mut reads: Vec<Vec<String>> = vec![Vec::new(); units.len()];
         for (at, unit) in units.iter().enumerate() {
@@ -523,12 +516,7 @@ impl Checker<'_> {
 /// units it feeds as a range: not copied into every one of them.
 fn fed_names(split: &Split) -> HashMap<String, Vec<&Range<usize>>> {
     let mut fed_names: HashMap<String, Vec<&Range<usize>>> = HashMap::new();
-    for redirect in split
-        .redirections
-        .redirects()
-        .iter()
-        .filter(|redirect| redirect.text)
-    {
+    for redirect in split.redirects().iter().filter(|redirect| redirect.text) {
         let names: HashSet<String> = referenced(redirect.target.text()).into_iter().collect();
         for name in names {
             fed_names.entry(name).or_default().push(&redirect.units);
@@ -568,8 +556,8 @@ pub(super) fn runs_for_find(unit: &Unit) -> bool {
 /// stage: the nearest command that holds it says which. Outer commands were
 /// noted last, and hand their place down first.
 fn place_in_stages(flow: &mut Flow, split: &Split) {
-    let units = split.output.units();
-    for nested in split.output.nested().iter().rev() {
+    let units = split.units();
+    for nested in split.nested_runs().iter().rev() {
         let outer = nested
             .command
             .clone()
@@ -582,7 +570,7 @@ fn place_in_stages(flow: &mut Flow, split: &Split) {
             }
         }
     }
-    for nested in split.output.nested() {
+    for nested in split.nested_runs() {
         let outer = nested
             .command
             .clone()
@@ -653,7 +641,7 @@ fn hand_input_to_nested(flow: &mut Flow, nested: &[Nested]) {
 }
 
 /// What runs for a command hands it what it reads: a substitution, or a
-/// script it starts (see [`crate::unit::Split::nested`]).
+/// script it starts (see [`Split::nested_runs`]).
 fn handed(flow: &mut Flow, nested: &[Nested]) {
     for nested in nested {
         let hit = nested.inside.clone().find_map(|at| flow.own(at).cloned());

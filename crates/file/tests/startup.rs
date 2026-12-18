@@ -3,8 +3,8 @@
 //!
 //! A write to one is `write_sensitive`, at any depth in a workspace folder and
 //! however it is spelled. A read is safe. Files that only run when someone
-//! asks, such as `Makefile`, `justfile` and `package.json`, stay safe. Every
-//! spelling a review could try is a case in `tests/cases/startup.cases`.
+//! asks, such as `Makefile`, `justfile` and `package.json`, stay safe. Each
+//! way to spell such a file is a case in `tests/cases/startup.cases`.
 
 use crate::common;
 

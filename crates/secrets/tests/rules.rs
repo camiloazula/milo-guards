@@ -1,6 +1,6 @@
 //! Texts by rule: each text must break its rule.
 //!
-//! The spelling variants a reviewer would try are rows of their own. A Discord
+//! Each spelling variant of a key is a row of its own. A Discord
 //! bot token is found by its own shape: its first part is a user id in
 //! base64url, digits when decoded. The real passwords and tokens beside the
 //! rows of `safe.rs` are still found.

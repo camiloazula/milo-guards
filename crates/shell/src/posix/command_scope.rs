@@ -24,7 +24,7 @@ pub(super) enum UnitReading {
 /// is missed.
 pub(super) struct CommandScope {
     /// Whether the command handed its shell the option that shows hidden
-    /// files, before this one (see `ShellOptions::scope_hidden`).
+    /// files, before this one (see `Split::scope_dotglob`).
     hidden: bool,
     /// The values noted before the command's own (what its assignments and
     /// the builtin it runs note), which are taken off at the end.
@@ -49,10 +49,10 @@ impl CommandScope {
     /// it, which hands its shell the option that shows hidden files when
     /// `hides`. The assignments are in its environment until [`Self::close`].
     pub(super) fn open(split: &mut Split, hides: bool, environed: usize) -> Self {
-        let hidden = split.options.scope_hidden(hides);
-        let values = split.program_env.variables_mark();
+        let hidden = split.scope_dotglob(hides);
+        let values = split.variables_mark();
         // Inline code is not read whole by a program given an environment.
-        split.program_env.enter_own_environments(environed);
+        split.enter_own_environments(environed);
         Self {
             hidden,
             values,
@@ -66,46 +66,46 @@ impl CommandScope {
     pub(super) fn enter_words(&mut self, split: &mut Split, qualified: bool) {
         // What a script this command runs in this shell (`eval`) sets stays
         // set past the assignments in front of the command.
-        let boundary = split.program_env.variables_mark();
+        let boundary = split.variables_mark();
         self.words = Some(WordsScope {
             boundary,
-            qualified: split.options.qualify(qualified),
+            qualified: split.qualify_dotglob(qualified),
         });
     }
 
     /// Put back what the command took of `split`.
     pub(super) fn close(self, split: &mut Split) {
-        split.program_env.leave_own_environments(self.environed);
+        split.leave_own_environments(self.environed);
         if let Some(words) = &self.words {
-            split.options.restore_qualified(words.qualified);
-            split.program_env.carry_since(&words.boundary);
+            split.restore_dotglob_qualified(words.qualified);
+            split.carry_variables_since(&words.boundary);
         }
-        split.program_env.leave_variables(&self.values);
+        split.leave_variables(&self.values);
         split.restore_carried();
-        split.options.unscope_hidden(self.hidden);
+        split.unscope_dotglob(self.hidden);
     }
 }
 
 impl Walker<'_> {
     /// Run `body` with `count` more redirects that may fail open.
     pub(super) fn with_failing<R>(&mut self, count: usize, body: impl FnOnce(&mut Self) -> R) -> R {
-        self.split.depth.enter_failing(count);
+        self.split.enter_failing(count);
         let result = body(self);
-        self.split.depth.leave_failing(count);
+        self.split.leave_failing(count);
         result
     }
 
     /// Run `body` as the reading of a command `reading` names (see
-    /// [`Readings::is_spelled`]).
+    /// [`Split::in_spelled_reading`]).
     pub(super) fn with_reading<R>(
         &mut self,
         reading: UnitReading,
         body: impl FnOnce(&mut Self) -> R,
     ) -> R {
         let spelled = reading == UnitReading::Spelled;
-        let before = self.split.readings.enter_spelled(spelled);
+        let before = self.split.enter_spelled(spelled);
         let result = body(self);
-        self.split.readings.back_to_spelled(before);
+        self.split.back_to_spelled(before);
         result
     }
 
@@ -115,9 +115,9 @@ impl Walker<'_> {
         count: usize,
         body: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        self.split.depth.enter_branches(count);
+        self.split.enter_branches(count);
         let result = body(self);
-        self.split.depth.leave_branches(count);
+        self.split.leave_branches(count);
         result
     }
 

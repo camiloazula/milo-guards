@@ -1,6 +1,7 @@
-//! Code judged on a machine that mounts another system's drives
-//! (`Paths::drive_mounts`): a path through WSL's `/mnt/c` is judged where
-//! `C:\` lands. The cases are in `tests/cases/drives.cases`.
+//! Code judged on a machine that mounts another system's drives.
+//!
+//! The mounts are `Paths::drive_mounts`. A path through WSL's `/mnt/c` is
+//! judged where `C:\` lands. The cases are in `tests/cases/drives.cases`.
 
 use crate::common;
 

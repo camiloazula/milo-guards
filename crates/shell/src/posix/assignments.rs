@@ -222,20 +222,20 @@ pub(super) struct Declared {
 /// The name is before an `=` or `+=`, without a subscript. It is `None` for a
 /// word that names no variable. It is `Some(None)` for a name only known when
 /// it runs, which may be any.
-pub(super) fn declared_name(word: &Arg) -> Option<Name> {
+pub(super) fn declared_name(word: &Arg) -> Option<VariableName> {
     let text = word.text();
     let name = text.split('=').next().unwrap_or(text);
     if word.known().is_none() && name.contains(['$', '`', '"', '\\', '\'']) {
-        return Some(Name(None));
+        return Some(VariableName(None));
     }
     match plain_name(name) {
-        Some(name) => Some(Name(Some(name))),
-        None => word.known().is_none().then_some(Name(None)),
+        Some(name) => Some(VariableName(Some(name))),
+        None => word.known().is_none().then_some(VariableName(None)),
     }
 }
 
 /// A variable's name, or `None` for any variable (see [`declared_name`]).
-pub(super) struct Name(pub(super) Option<String>);
+pub(super) struct VariableName(pub(super) Option<String>);
 
 /// `name` as a variable's name, `+` and subscript off.
 pub(super) fn plain_name(name: &str) -> Option<String> {
@@ -703,7 +703,7 @@ pub(super) fn environment(split: &mut Split, root: Node<'_>, source: &str) {
     unit::for_each_node(root, |node| match node.kind() {
         node_kinds::VARIABLE_ASSIGNMENT => {
             if let Some(name) = node.child_by_field_name("name") {
-                split.effect_only.set(unit::text(&name, source));
+                split.note_set_for_effect(unit::text(&name, source));
             }
         }
         // `export "PATH=."`: a quoted assignment is a string, not an
@@ -714,7 +714,7 @@ pub(super) fn environment(split: &mut Split, root: Node<'_>, source: &str) {
                 if child.kind() != node_kinds::VARIABLE_ASSIGNMENT {
                     let text = unit::text(&child, source).trim_matches(['"', '\'']);
                     if let Some((name, _)) = text.split_once('=') {
-                        split.effect_only.set(name);
+                        split.note_set_for_effect(name);
                     }
                 }
             }
@@ -724,13 +724,13 @@ pub(super) fn environment(split: &mut Split, root: Node<'_>, source: &str) {
             for name in node.named_children(&mut cursor) {
                 let name = unit::text(&name, source);
                 if !name.starts_with('-') {
-                    split.effect_only.set(name);
+                    split.note_set_for_effect(name);
                 }
             }
         }
         node_kinds::FOR_STATEMENT => {
             if let Some(name) = node.child_by_field_name("variable") {
-                split.effect_only.kept_loop(unit::text(&name, source));
+                split.keep_loop_for_effect(unit::text(&name, source));
             }
         }
         _ => {}
@@ -795,7 +795,7 @@ pub(super) const CHAINS: [&str; 4] = [
 /// The kinds of node that are a statement of their own.
 ///
 /// The right side of an `&&` after one runs when it succeeded, whatever a
-/// `cd` before it did (see `Locations::statement`).
+/// `cd` before it did (see `Split::note_statement`).
 pub(super) const STATEMENTS: [&str; 18] = [
     node_kinds::COMMAND,
     node_kinds::REDIRECTED_STATEMENT,

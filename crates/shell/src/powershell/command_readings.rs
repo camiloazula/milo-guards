@@ -32,11 +32,11 @@ impl Walker<'_> {
         let Some(name) = program.known() else {
             return readings;
         };
-        if self.split.powershell.aliases().is_empty() || self.split.powershell.aliases().exhausted()
+        if self.split.powershell_aliases().is_empty() || self.split.powershell_aliases().exhausted()
         {
             return readings;
         }
-        let resolved = self.split.powershell.aliases_mut().resolve(name);
+        let resolved = self.split.powershell_aliases_mut().resolve(name);
         let text = unit::text(&node, self.source);
         if resolved.unknown {
             self.split.problem(
@@ -53,7 +53,7 @@ impl Walker<'_> {
             );
         }
         for command in &resolved.commands {
-            if let Some(first) = self.split.powershell.aliases_mut().reading() {
+            if let Some(first) = self.split.powershell_aliases_mut().reading() {
                 if first {
                     self.split.problem(
                         Rule::Unreadable,
@@ -83,7 +83,7 @@ impl Walker<'_> {
             .map(|program| unit::key(program, Shell::PowerShell));
         // The words of the program and of each argument, in step with
         // `args`, for the first reading of the name.
-        let keep = first && self.split.placing.is_some();
+        let keep = first && self.split.is_locating();
         let program_word = node
             .child_by_field_name("command_name")
             .filter(|_| keep)
@@ -121,7 +121,7 @@ impl Walker<'_> {
         let at = unit.stage;
         let scope = self.add_unit(node, key.as_deref(), unit);
         if let Some(scope) = scope {
-            self.split.program_env.leave_variables(&scope);
+            self.split.leave_variables(&scope);
         }
         if stops {
             // `ForEach-Object Kill` stops each process it is handed, as a
@@ -201,7 +201,7 @@ impl Walker<'_> {
             }
         }
         let scope = (key == Some("start-process")).then(|| {
-            let scope = self.split.program_env.variables_mark();
+            let scope = self.split.variables_mark();
             self.start_environment(node, &mut unit);
             scope
         });

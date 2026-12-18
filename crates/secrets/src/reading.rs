@@ -17,7 +17,7 @@
 
 use std::borrow::Cow;
 
-/// A text and the same text read; and where each part of the one came from.
+/// A text, the same text read, and where each part of the one came from.
 pub(crate) struct Reading<'a> {
     /// The text as it was written.
     written: &'a str,
@@ -112,8 +112,9 @@ impl<'a> Reading<'a> {
         !self.edits.is_empty()
     }
 
-    /// Where the byte `at` of the written text is in the read one: the
-    /// inverse of [`Reading::written_point`].
+    /// Where the byte `at` of the written text is in the read one.
+    ///
+    /// It is the inverse of [`Reading::written_point`].
     pub(crate) fn read_point(&self, at: usize) -> usize {
         let before = self
             .edits
@@ -176,8 +177,10 @@ impl<'a> Reading<'a> {
     }
 }
 
-/// The printable ASCII character an escape at the start of `rest` stands for,
-/// and how many bytes the escape takes.
+/// The character an escape at the start of `rest` stands for, and its length.
+///
+/// The character is printable ASCII. The length is how many bytes the escape
+/// takes.
 fn escape(rest: &str) -> Option<(usize, char)> {
     let bytes = rest.as_bytes();
     let (length, code) = match bytes.first()? {

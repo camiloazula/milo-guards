@@ -46,17 +46,17 @@ pub(crate) enum Ident {
 /// is what it judged: the step of [`crate::detect`] that found it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Origin {
-    /// What splitting found, by its place in [`Output::findings`].
+    /// What splitting found, by its place in [`Split::findings`].
     Line(usize),
-    /// What the unit at this place in [`Output::units`] found.
+    /// What the unit at this place in [`Split::units`] found.
     Unit(usize),
-    /// What the read through `<` at this place in [`Output::reads`] found.
+    /// What the read through `<` at this place in [`Split::redirect_reads`] found.
     Read(usize),
-    /// What the write at this place in [`Output::writes`] found.
+    /// What the write at this place in [`Split::writes`] found.
     Write(usize),
-    /// Inline code not read whole, at this place in [`Output::unread`].
+    /// Inline code not read whole, at this place in [`Split::unread_findings`].
     Unread(usize),
-    /// Inline Python that imports, at this place in [`Output::importing`].
+    /// Inline Python that imports, at this place in [`Split::importing_code`].
     Importing(usize),
     /// What a unit's step said of the whole line.
     Whole,
@@ -169,23 +169,23 @@ pub(super) fn resolve(
 fn owned_spot(split: &Split, spots: &[Spot], owned: Owned) -> Option<usize> {
     let (spot, text) = match owned {
         Owned::Arg { unit, at } => {
-            let unit = split.output.unit(unit)?;
+            let unit = split.unit(unit)?;
             return unit.words.0.as_deref()?.of(&unit.args, at, spots);
         }
         Owned::Program(unit) => {
-            let unit = split.output.unit(unit)?;
+            let unit = split.unit(unit)?;
             (unit.words.0.as_deref()?.program?, unit.program.text())
         }
         Owned::Write(at) => {
-            let write = split.output.writes().get(at)?;
+            let write = split.writes().get(at)?;
             (write.spot?, write.target.text())
         }
         Owned::Read(at) => {
-            let read = split.output.reads().get(at)?;
+            let read = split.redirect_reads().get(at)?;
             (read.spot?, read.target.text())
         }
         Owned::Redirect(at) => {
-            let redirect = split.redirections.redirects().get(at)?;
+            let redirect = split.redirects().get(at)?;
             (redirect.spot?, redirect.target.text())
         }
     };
@@ -201,13 +201,13 @@ pub(crate) fn locate(line: &str, reading: &Reading) -> Vec<crate::Located> {
 /// which `tests/robust.rs` holds to a bound through the `__testing` feature.
 pub(crate) fn counted(line: &str, reading: &Reading) -> (Vec<crate::Located>, usize) {
     let found = &reading.judged.found;
-    let Some(placing) = reading.split.placing.as_deref() else {
+    let Some(placing) = reading.split.placing() else {
         return (whole_line(line, found), 0);
     };
     let split = &reading.split;
     let origins = &reading.judged.origins;
     let idents = &reading.judged.idents;
-    let (held, swept) = held(split.output.units().len(), &placing.holds);
+    let (held, swept) = held(split.units().len(), &placing.holds);
     let locating = Locating {
         line,
         reading,
@@ -226,19 +226,16 @@ pub(crate) fn counted(line: &str, reading: &Reading) -> (Vec<crate::Located>, us
                     unit.as_ref()
                 }
                 Some(Origin::Read(at)) => split
-                    .output
-                    .reads()
+                    .redirect_reads()
                     .get(at)
                     .and_then(|read| read.place.0.as_deref()),
                 Some(Origin::Write(at)) => split
-                    .output
                     .writes()
                     .get(at)
                     .and_then(|write| write.line_part.0.as_deref()),
                 Some(Origin::Unread(at)) => placing.unread.get(at).map(Rc::as_ref),
                 Some(Origin::Importing(at)) => split
-                    .output
-                    .importing()
+                    .importing_code()
                     .get(at)
                     .and_then(|code| code.place.0.as_deref()),
                 Some(Origin::Whole) | None => None,
@@ -271,7 +268,7 @@ fn whole_line(line: &str, found: &[Finding]) -> Vec<crate::Located> {
 /// Where the unit at `at` is: its own place, and the redirects it holds
 /// (see [`held`]).
 pub(super) fn unit_here(split: &Split, held: &[Option<Range<usize>>], at: usize) -> Option<Here> {
-    let place = split.output.unit(at)?.line_part.0.as_deref()?;
+    let place = split.unit(at)?.line_part.0.as_deref()?;
     Some(match held.get(at).cloned().flatten() {
         Some(redirect) => Here {
             range: place.range.start.min(redirect.start)..place.range.end.max(redirect.end),

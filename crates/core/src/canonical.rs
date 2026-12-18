@@ -38,8 +38,9 @@ const S_BASE: u32 = 0xAC00;
 const L_BASE: u32 = 0x1100;
 /// The first vowel jamo.
 const V_BASE: u32 = 0x1161;
-/// The code point before the first trailing consonant jamo, so that the
-/// trailing consonant of index 1 is the first.
+/// The code point before the first trailing consonant jamo.
+///
+/// So the trailing consonant of index 1 is the first.
 const T_BASE: u32 = 0x11A7;
 /// How many trailing consonants a syllable can have, with none counted.
 const T_COUNT: u32 = 28;
@@ -52,8 +53,9 @@ const L_COUNT: u32 = 19;
 /// How many Hangul syllables there are.
 const S_COUNT: u32 = L_COUNT * N_COUNT;
 
-/// The canonical combining class of `c`: 0 for a character that is not a
-/// combining mark.
+/// The canonical combining class of `c`.
+///
+/// It is 0 for a character that is not a combining mark.
 fn class(c: char) -> u8 {
     CLASSES
         .binary_search_by(|&(from, to, _)| {
@@ -108,11 +110,12 @@ pub(crate) fn decomposed(name: &str) -> Vec<char> {
     out
 }
 
-/// `name` decomposed ([`decomposed`]) with its combining marks dropped: the
-/// letters a pattern's `?` or class picks one by one, whichever spelling the
-/// disk keeps (`caf?` picks `café` written either way). Names that differ
-/// only in their marks are the same here, so it is used only where matching
-/// too much fails closed.
+/// `name` decomposed ([`decomposed`]), with its combining marks dropped.
+///
+/// These are the letters a pattern's `?` or class picks one by one, whichever
+/// spelling the disk keeps (`caf?` picks `café` written either way). Names that
+/// differ only in their marks are the same here. So it is used only where
+/// matching too much fails closed.
 pub(crate) fn without_marks(name: &str) -> String {
     decomposed(name)
         .into_iter()

@@ -365,7 +365,7 @@ impl Walker<'_> {
                 if let Some(outer) = open.last_mut() {
                     // The list read was the left side of `outer`.
                     self.leave(done.node, super::Job::Foreground);
-                    self.split.lists.no_list_head();
+                    self.split.no_list_head();
                     outer.at += 1;
                 }
                 continue;
@@ -378,7 +378,7 @@ impl Walker<'_> {
                 if self.enter(child, level, super::Job::Foreground) {
                     self.list_open(open, child, stage, level);
                 } else {
-                    self.split.lists.no_list_head();
+                    self.split.no_list_head();
                     reading.at += 1;
                 }
                 continue;
@@ -427,7 +427,7 @@ impl Walker<'_> {
                     .is_none_or(|left| self.negates(left))
                 && !["cd", "chdir", "pushd", "popd"]
                     .iter()
-                    .any(|name| self.split.definitions.defines_function(name))
+                    .any(|name| self.split.defines_function(name))
             {
                 reading.exit = Some(self.split.exits_after());
             }
@@ -446,14 +446,14 @@ impl Walker<'_> {
         if Some(child.id()) == reading.last {
             self.tail = Some(Tail {
                 here: self.split.opens_here(),
-                now: self.split.locations.opens_now(),
-                moved: self.split.cds.moved_so_far(),
-                moves: self.split.cds.moves_so_far(),
-                first: self.split.output.next_unit(),
+                now: self.split.opens_now(),
+                moved: self.split.cds_read_so_far(),
+                moves: self.split.cds_run_so_far(),
+                first: self.split.next_unit(),
             });
         }
         if reading.link.is_none() {
-            self.split.lists.list_head(heads_list(child));
+            self.split.set_list_head(heads_list(child));
         }
         Some((stage, reading.level + 1))
     }
@@ -471,7 +471,7 @@ impl Walker<'_> {
                 self.split.exited(exit);
             }
         } else {
-            self.split.lists.no_list_head();
+            self.split.no_list_head();
         }
         reading.at += 1;
     }
@@ -521,7 +521,7 @@ impl Walker<'_> {
                 .is_some_and(|name| unit::text(&name, self.source) == "exit")
             && one
             && !redirected
-            && !self.split.definitions.defines_function("exit")
-            && !self.split.definitions.renames_builtins()
+            && !self.split.defines_function("exit")
+            && !self.split.renames_builtins()
     }
 }

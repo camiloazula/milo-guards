@@ -142,7 +142,7 @@ struct ValueTemplate {
 
 /// What the line sets one variable to, read once when it is set.
 #[derive(Debug, Default)]
-struct Entry {
+struct ValueEntry {
     /// The texts it is set to, to tell a value seen before.
     texts: Vec<String>,
     /// The values made of other variables.
@@ -177,7 +177,7 @@ struct Followed {
 /// scripts nested in it (`x=…; eval 'echo $((x))'`).
 #[derive(Debug, Default)]
 pub(crate) struct Values {
-    set: HashMap<String, Entry>,
+    set: HashMap<String, ValueEntry>,
     /// The variables given the integer attribute (`declare -i n`): an
     /// assignment to one reads its value as arithmetic.
     integers: HashSet<String>,
@@ -730,7 +730,7 @@ fn run(split: &mut Split, text: &str, depth: usize) {
 pub(crate) fn arithmetic(split: &mut Split, names: &[String], site: &str, depth: usize) {
     let mut said = false;
     for name in names {
-        let followed = split.variables.values_mut().follow(name);
+        let followed = split.variable_values_mut().follow(name);
         if followed.unknown.is_some() && !said {
             said = true;
             split.problem(Rule::Unknown, UNKNOWN, Some(site));
@@ -744,7 +744,7 @@ pub(crate) fn arithmetic(split: &mut Split, names: &[String], site: &str, depth:
 /// `${!name}` reads the variable the value of `name` names, with its
 /// subscript read as arithmetic.
 pub(crate) fn indirect(split: &mut Split, name: &str, site: &str, depth: usize) {
-    let Some(entry) = split.variables.values().set.get(name) else {
+    let Some(entry) = split.variable_values().set.get(name) else {
         return;
     };
     let unknown = entry.unknown.is_some();
@@ -776,7 +776,7 @@ pub(crate) fn referenced(split: &mut Split, value: &VariableValue, depth: usize)
 /// `${name@P}` expands the value of `name` as a prompt: its escapes decoded,
 /// then its expansions and command substitutions.
 pub(crate) fn prompt(split: &mut Split, name: &str, site: &str, depth: usize) {
-    let Some(entry) = split.variables.values().set.get(name) else {
+    let Some(entry) = split.variable_values().set.get(name) else {
         return;
     };
     let unknown = entry.unknown.is_some();

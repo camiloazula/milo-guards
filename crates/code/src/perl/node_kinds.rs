@@ -1,5 +1,6 @@
-//! The node kinds of the ts-parser-perl grammar that the Perl reader compares
-//! a node's kind with, by name.
+//! The node kinds of the ts-parser-perl grammar the reader compares.
+//!
+//! The Perl reader compares a node's kind with them, by name.
 
 crate::node_kinds::kinds! {
     named: {

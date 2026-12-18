@@ -19,7 +19,7 @@ impl Checker<'_> {
         let Some(options) = build_options(resources::read_as(key), &unit.args) else {
             return;
         };
-        let folders = self.folders(unit.shell);
+        let folders = self.own_folder_writes(unit.shell);
         for sent in sent_to_build(unit, options) {
             let (word, say): (Arg, &dyn Fn(&str) -> String) = match sent {
                 Sent::Ssh(word) => {

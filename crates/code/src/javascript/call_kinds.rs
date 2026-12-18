@@ -1,4 +1,7 @@
-//! What a call to a JavaScript name does, and the modules and globals that tell which.
+//! What a call to a JavaScript name does, and the modules and globals behind
+//! it.
+//!
+//! The modules and globals tell which call it is.
 
 use crate::file_ops::FileOp;
 
@@ -16,16 +19,22 @@ pub(super) enum Kind {
     Kill,
     /// `fs.openSync(path, flags)`.
     Open,
-    /// `fs.readFileSync(path, options)`, `fs.createReadStream(path, options)`
-    /// and the class `fs.ReadStream` it makes: reads, unless a `flag` opens the file for writing (`w`
+    /// `fs.readFileSync`, `fs.createReadStream` and `fs.ReadStream`: reads,
+    /// mostly.
+    ///
+    /// The calls are `fs.readFileSync(path, options)`,
+    /// `fs.createReadStream(path, options)` and the class `fs.ReadStream` it
+    /// makes. They read, unless a `flag` opens the file for writing (`w`
     /// truncates it).
     ReadFile,
     /// `Deno.open(path, options)`.
     DenoOpen,
     /// `Bun.write(path, data)`: the path may be `Bun.file(path)`.
     BunWrite,
-    /// `Bun.file(path)`: a handle on a file, which `.text()`, `.stream()` and
-    /// the rest read, and is a copy's source when handed to `Bun.write`.
+    /// `Bun.file(path)`: a handle on a file.
+    ///
+    /// `.text()`, `.stream()` and the rest read it. It is a copy's source when
+    /// handed to `Bun.write`.
     BunFile,
     /// Runs a command line.
     Script,
@@ -45,8 +54,10 @@ pub(super) enum Kind {
     Require,
 }
 
-/// The module `name` names, once Node's spellings are one: `node:fs`,
-/// `fs/promises`, and `fs-extra`, which has `fs`'s calls too.
+/// The module `name` names, once Node's spellings are one.
+///
+/// The spellings are `node:fs`, `fs/promises`, and `fs-extra`, which has `fs`'s
+/// calls too.
 pub(super) fn module(name: &str) -> String {
     let name = name.strip_prefix("node:").unwrap_or(name);
     match name {
@@ -236,7 +247,9 @@ pub(super) const ROOTS: [&str; 11] = [
 ];
 
 /// The builtin classes whose members, and whose `prototype`'s, the reader
-/// models: an assignment to one changes the calls it follows for every value.
+/// models.
+///
+/// An assignment to one changes the calls it follows for every value.
 pub(super) const BUILTIN_CLASSES: [&str; 24] = [
     "String",
     "Array",
@@ -264,18 +277,22 @@ pub(super) const BUILTIN_CLASSES: [&str; 24] = [
     "TextDecoder",
 ];
 
-/// What `globalThis`, `global` and `window` are named, once the reader
-/// has put them back: a member of it is the name alone (`globalThis.require`
-/// is `require`).
+/// The names of the global object, once the reader has put them back.
+///
+/// They are `globalThis`, `global` and `window`. A member of it is the name
+/// alone (`globalThis.require` is `require`).
 pub(super) const GLOBAL: &str = "globalThis";
 
-/// `this`, which is the global object in `node -e`, and is taken for it where a
-/// member of it is named. It is not one of [`ROOTS`], so a `this[key]` of a
-/// class is not a lookup the reader cannot follow.
+/// `this`, which is the global object in `node -e`.
+///
+/// It is taken for it where a member of it is named. It is not one of
+/// [`ROOTS`], so a `this[key]` of a class is not a lookup the reader cannot
+/// follow.
 pub(super) const THIS: &str = "this";
 
-/// What a name stands for in code that has bound nothing: itself, and the
-/// global object under its other names.
+/// What a name stands for in code that has bound nothing.
+///
+/// That is itself, and the global object under its other names.
 pub(super) fn fresh(name: &str) -> String {
     if matches!(name, "global" | "window") {
         GLOBAL.to_string()

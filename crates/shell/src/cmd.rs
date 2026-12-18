@@ -28,7 +28,7 @@ use percent_expansion::CmdVariables;
 
 use self::command_text::{
     expand, expand_variables, find_unquoted, uncaret, unescape, unquoted, unquoted_any,
-    unquoted_operator, vbs_read, without_substitutions, ArgInSource, Scan,
+    unquoted_operator, vbs_read, without_substitutions, ArgInSource, CommandTextScan,
 };
 use self::lines::{
     after_label, blank_after_join, first_line, holds_more, is_rem, joined_rest, joined_split,
@@ -44,13 +44,11 @@ pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
     } else {
         format!("{text}\n")
     };
-    if split.placing.is_some() {
-        split
-            .placing
-            .begin_text(text, &[(&ended, ended_at(text, &ended))]);
+    if split.is_locating() {
+        split.begin_located_text(text, &[(&ended, ended_at(text, &ended))]);
     }
     read(split, &ended, depth);
-    split.placing.end_text();
+    split.end_located_text();
 }
 
 /// The edit that put a line break at the end of `text`, to make `ended`.
@@ -74,7 +72,7 @@ fn read(split: &mut Split, text: &str, depth: usize) {
     // to the grammar. The grammar is handed the text with each such quote
     // written as a letter, the same length. The words are read from the
     // text as written, where the program gets its `"`.
-    let dynamic = !split.cmd.extensions_off();
+    let dynamic = !split.cmd_extensions_off();
     let variables = if dynamic {
         CmdVariables::Defined
     } else {
@@ -91,7 +89,7 @@ fn read(split: &mut Split, text: &str, depth: usize) {
         return;
     };
     split.note_grammar(depth, &tree);
-    split.placing.text_read(!tree.root_node().has_error());
+    split.located_text_read(!tree.root_node().has_error());
     assigned(split, tree.root_node(), text);
     phase_problems(split, &phase);
     let mut walker = Walker {
@@ -212,8 +210,8 @@ fn assigned(split: &mut Split, root: Node<'_>, text: &str) {
         }
     });
     for name in names {
-        split.variables.reassign(&name);
-        split.effect_only.set(&name);
+        split.reassign(&name);
+        split.note_set_for_effect(&name);
     }
 }
 
@@ -286,26 +284,26 @@ struct Walker<'a> {
 impl Walker<'_> {
     /// Run `body` with `count` more branches the line may not take.
     fn with_branches<R>(&mut self, count: usize, body: impl FnOnce(&mut Self) -> R) -> R {
-        self.split.depth.enter_branches(count);
+        self.split.enter_branches(count);
         let result = body(self);
-        self.split.depth.leave_branches(count);
+        self.split.leave_branches(count);
         result
     }
 
     fn walk(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        if self.split.depth.too_deep_at(level) {
+        if self.split.too_deep_at(level) {
             self.split.problem(Rule::Unreadable, TOO_DEEP, None);
             return;
         }
-        let above = self.split.depth.enter_tree_level(level);
+        let above = self.split.enter_tree_level(level);
         self.walk_kind(node, stage, level);
-        self.split.depth.back_to_tree_level(above);
+        self.split.back_to_tree_level(above);
     }
 
     fn walk_kind(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         // The right side of an `&&` after a statement runs when it
         // succeeded, whatever a `cd` before it did (see
-        // `Locations::statement`).
+        // `Split::note_statement`).
         if matches!(
             node.kind(),
             node_kinds::PIPE_STMT
@@ -315,12 +313,12 @@ impl Walker<'_> {
                 | node_kinds::FOR_STMT
                 | node_kinds::IF_STMT
         ) {
-            self.split.locations.statement();
+            self.split.note_statement();
         }
         match node.kind() {
             node_kinds::CMD | node_kinds::CALL_STMT => self.command_node(node, stage, level),
             node_kinds::PIPE_STMT => {
-                let pipeline = self.split.output.pipeline(stage);
+                let pipeline = self.split.new_pipeline(stage);
                 self.pipe_in(node, pipeline, 0, level);
             }
             // The right side of `&&` and `||` may not run. The right side of
@@ -368,7 +366,7 @@ impl Walker<'_> {
             Some((id, range)) if *id == node.id() => range.clone(),
             _ => node.byte_range(),
         };
-        self.split.placing.enter_command(range);
+        self.split.enter_located_command(range);
         if node.kind() == node_kinds::CALL_STMT {
             self.called_set(unit::text(&node, self.source));
         }
@@ -376,7 +374,7 @@ impl Walker<'_> {
             self.command(node, stage, level);
             self.children(node, None, level);
         }
-        self.split.placing.leave_command();
+        self.split.leave_located_command();
     }
 
     /// Commands joined by `&&` and `||`. An arm of [`Self::walk`], kept out of
@@ -416,10 +414,9 @@ impl Walker<'_> {
                 }
             } else {
                 self.split
-                    .lists
-                    .list_head(child.kind() == node_kinds::COND_EXEC);
+                    .set_list_head(child.kind() == node_kinds::COND_EXEC);
                 self.walk(child, stage, level + 1);
-                self.split.lists.no_list_head();
+                self.split.no_list_head();
             }
             at += 1;
         }
@@ -445,7 +442,7 @@ impl Walker<'_> {
                 self.redirected = Some((only.id(), node.byte_range()));
             }
         }
-        self.split.placing.enter_command(node.byte_range());
+        self.split.enter_located_command(node.byte_range());
         // What the commands read from their input is the file: an
         // interpreter runs it (`python < x.py`).
         let outer = self.input;
@@ -456,9 +453,9 @@ impl Walker<'_> {
             .iter()
             .filter(|child| child.kind() != node_kinds::REDIRECTION)
         {
-            let first = self.split.output.next_unit();
+            let first = self.split.next_unit();
             self.walk(*child, stage, level + 1);
-            let range = first..self.split.output.next_unit();
+            let range = first..self.split.next_unit();
             own = Some(own.map_or(range.clone(), |own| own.start..range.end));
         }
         self.input = outer;
@@ -468,20 +465,20 @@ impl Walker<'_> {
         let from = own.clone().map_or(OpensFrom::Line, |own| {
             self.split.starts_in(own, FileNaming::ByFolder)
         });
-        let before = self.split.redirections.open_from(from);
+        let before = self.split.open_redirects_from(from);
         for child in children
             .iter()
             .filter(|child| child.kind() == node_kinds::REDIRECTION)
         {
             inputs.extend(self.redirect(*child));
         }
-        self.split.redirections.open_from(before);
+        self.split.open_redirects_from(before);
         if let Some(own) = own {
             for (target, file) in inputs {
                 self.split.redirect_input_at(own.clone(), target, file);
             }
         }
-        self.split.placing.leave_command();
+        self.split.leave_located_command();
         self.redirected = outer_redirected;
     }
 
@@ -489,7 +486,7 @@ impl Walker<'_> {
     /// nests as deep as the tree.
     #[inline(never)]
     fn for_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        self.split.depth.enter_repeats(1);
+        self.split.enter_repeats(1);
         self.split.begin_body();
         self.children(node, stage, level);
         self.open_loop(node);
@@ -527,7 +524,7 @@ impl Walker<'_> {
     /// Note that a `for` loop's command has been read to its end.
     fn end_loop(&mut self) {
         self.split.end_body(None);
-        self.split.depth.leave_repeats(1);
+        self.split.leave_repeats(1);
     }
 
     /// End every loop still open once the line is read.
@@ -541,7 +538,7 @@ impl Walker<'_> {
     /// number after the last. The grammar nests `a | b | c` as
     /// `(a | b) | c`: the inner pipe is part of the same pipeline.
     fn pipe_in(&mut self, node: Node<'_>, pipeline: usize, first: usize, level: usize) -> usize {
-        if self.split.depth.too_deep_at(level) {
+        if self.split.too_deep_at(level) {
             self.split.problem(Rule::Unreadable, TOO_DEEP, None);
             return first;
         }

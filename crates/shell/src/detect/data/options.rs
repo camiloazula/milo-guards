@@ -132,7 +132,7 @@ pub(super) enum Asked<'u> {
 
 /// What a long option of a client does with what follows it.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Long {
+enum ClientLong {
     /// Its value is a statement.
     Statement,
     /// Its value is a file of statements.
@@ -181,26 +181,26 @@ impl Client {
     }
 
     /// What the long option `name` (see [`Self::resolve`]) does.
-    fn long_option(&self, name: &str) -> Long {
+    fn long_option(&self, name: &str) -> ClientLong {
         let Some(option) = self.resolve(name) else {
-            return Long::Flag;
+            return ClientLong::Flag;
         };
         if self.long_statement.contains(&option) {
-            Long::Statement
+            ClientLong::Statement
         } else if self.long_file.contains(&option) {
-            Long::File
+            ClientLong::File
         } else if self.long_output.contains(&option) {
-            Long::Output
+            ClientLong::Output
         } else if self.long_program.contains(&option) {
-            Long::Program
+            ClientLong::Program
         } else if self.long_values.contains(&option) {
             match self.loose {
-                Loose::Every => Long::Loose,
-                Loose::Only(names) if names.contains(&option) => Long::Loose,
-                Loose::No | Loose::Only(_) => Long::Value,
+                Loose::Every => ClientLong::Loose,
+                Loose::Only(names) if names.contains(&option) => ClientLong::Loose,
+                Loose::No | Loose::Only(_) => ClientLong::Value,
             }
         } else {
-            Long::Flag
+            ClientLong::Flag
         }
     }
 
@@ -305,7 +305,7 @@ impl Client {
             None => (name, None),
         };
         let long = self.long_option(name);
-        walk.given.exits |= long == Long::Statement
+        walk.given.exits |= long == ClientLong::Statement
             && self
                 .resolve(name)
                 .is_some_and(|option| self.long_exits.contains(&option));
@@ -313,28 +313,28 @@ impl Client {
         let given = &mut walk.given;
         if let Some(value) = value {
             match long {
-                Long::Statement => given.statements.push(carry(value, holes, arg)),
-                Long::File => given.files.push(carry(value, holes, arg)),
-                Long::Output => given.outputs.push(carry(value, holes, arg)),
-                Long::Program => given.programs.push(Some(carry(value, holes, arg))),
-                Long::Value | Long::Loose | Long::Flag => {}
+                ClientLong::Statement => given.statements.push(carry(value, holes, arg)),
+                ClientLong::File => given.files.push(carry(value, holes, arg)),
+                ClientLong::Output => given.outputs.push(carry(value, holes, arg)),
+                ClientLong::Program => given.programs.push(Some(carry(value, holes, arg))),
+                ClientLong::Value | ClientLong::Loose | ClientLong::Flag => {}
             }
-        } else if long == Long::Program {
+        } else if long == ClientLong::Program {
             given.programs.push(None);
-        } else if long == Long::Statement {
+        } else if long == ClientLong::Statement {
             self.statement_value(&mut walk.iter, &mut given.statements);
-        } else if long == Long::File {
+        } else if long == ClientLong::File {
             given
                 .files
                 .extend(Self::value(&mut walk.iter, loose).cloned());
-        } else if long == Long::Output {
+        } else if long == ClientLong::Output {
             given
                 .outputs
                 .extend(Self::value(&mut walk.iter, loose).cloned());
-        } else if long == Long::Value
-            || (long == Long::Loose && self.operands != Operands::Statements)
+        } else if long == ClientLong::Value
+            || (long == ClientLong::Loose && self.operands != Operands::Statements)
         {
-            Self::value(&mut walk.iter, long == Long::Loose);
+            Self::value(&mut walk.iter, long == ClientLong::Loose);
         }
         // An optional value is left where it is read as an operand
         // too: `clickhouse-client --password 'DROP TABLE t'` may run

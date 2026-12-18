@@ -5,8 +5,10 @@ use crate::common;
 use common::fill;
 use milo_guards_secrets::{find, find_high_entropy, Rule};
 
-/// A base64 string of `length` characters that looks random, made by a
-/// fixed generator so that it is the same on every run and is no real key.
+/// A base64 string of `length` characters that looks random.
+///
+/// A fixed generator makes it, so it is the same on every run and is no real
+/// key.
 fn random_looking(seed: u64, length: usize) -> String {
     const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut state = seed;

@@ -34,10 +34,11 @@ fn decode(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// Whether `text` is the base64url of a number of 17 to 21 digits and
-/// nothing else: the id of a user, as a Discord bot token begins. The URL-safe
-/// alphabet (`-` and `_`), no padding. A word of code is base64 too, and
-/// decodes to letters; an id decodes to digits only.
+/// Whether `text` is the base64url of a user id of 17 to 21 digits.
+///
+/// A Discord bot token begins with such an id, and holds nothing else here. The
+/// alphabet is the URL-safe one (`-` and `_`), with no padding. A word of code
+/// is base64 too, and decodes to letters; an id decodes to digits only.
 pub(crate) fn is_numeric_id(text: &str) -> bool {
     let standard: String = text
         .chars()

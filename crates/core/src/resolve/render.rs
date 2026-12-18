@@ -71,9 +71,10 @@ impl Resolver {
         ))
     }
 
-    /// The plain path a Windows long path names (`\\?\C:\x` is `C:\x`,
-    /// `\\?\UNC\server\share\x` is `\\server\share\x`); `None` for a path
-    /// that is not one.
+    /// The plain path a Windows long path names.
+    ///
+    /// So `\\?\C:\x` is `C:\x`, and `\\?\UNC\server\share\x` is
+    /// `\\server\share\x`. It is `None` for a path that is not one.
     pub(super) fn plain(&self, path: Spelling<'_>, flavour: Flavour) -> Option<String> {
         let Spelling::Plain(text) = path else {
             return None;
@@ -88,11 +89,12 @@ impl Resolver {
         }
     }
 
-    /// Whether `path` is on a drive's own working directory (`C:x`, `C:`),
-    /// and the working directory is not on that drive.
+    /// Whether `path` is on a drive's own working directory, off the working
+    /// drive.
     ///
-    /// Then which folder it is depends on the process: known only when it
-    /// runs.
+    /// Examples are `C:x` and `C:`. The working directory is not on that drive.
+    ///
+    /// Then which folder it is depends on the process: it is dynamic.
     pub(super) fn elsewhere(&self, path: Spelling<'_>, flavour: Flavour) -> bool {
         let Spelling::Plain(text) = path else {
             return false;
@@ -104,9 +106,11 @@ impl Resolver {
             })
     }
 
-    /// The location a path names, made absolute however it was spelled, and
-    /// landed (the first of [`landings`](Self::landings)); `None` for a
-    /// landing past the budget.
+    /// The location a path names, made absolute and landed.
+    ///
+    /// It is made absolute however it was spelled, and landed as the first of
+    /// [`landings`](Self::landings). It is `None` for a landing past the
+    /// budget.
     pub(super) fn locate(&self, path: Spelling<'_>, flavour: Flavour) -> Option<Loc> {
         self.landings(path, flavour)
             .into_iter()

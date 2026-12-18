@@ -17,7 +17,13 @@ impl Checker<'_> {
     /// `=`, and what curl puts before the name of a file in a value (see
     /// [`Via`]). Nothing when the word names no file, as a value of a curl
     /// option that reads none does not.
-    pub(crate) fn homed(&self, arg: &Arg, shell: Shell, hidden: bool, via: Via) -> Option<Arg> {
+    pub(crate) fn home_path_of(
+        &self,
+        arg: &Arg,
+        shell: Shell,
+        hidden: bool,
+        via: Via,
+    ) -> Option<Arg> {
         let (prefix, value) = before_file(arg, via, shell)?;
         // An option with its value attached (`-i$d/.ssh/id_rsa`) that is no
         // option of curl's is read as the program reads it. It is not a file of
@@ -27,7 +33,7 @@ impl Checker<'_> {
         {
             return None;
         }
-        let windows = shell != Shell::Posix || self.split.platform.on_windows();
+        let windows = shell != Shell::Posix || self.split.on_windows();
         let (homes, partly): (Vec<String>, Vec<String>) =
             crate::path::below_unknown_folder(&value, shell, windows)
                 .into_iter()
@@ -64,7 +70,7 @@ impl Checker<'_> {
     /// The first of `partly` that is a name in a folder holding keys or credentials.
     ///
     /// `partly` are the paths in the home directory `arg` may be whose name
-    /// is only partly known (see [`Self::homed`]). Each expansion in it is as
+    /// is only partly known (see [`Self::home_path_of`]). Each expansion in it is as
     /// `arg` spells it (`~/.ssh/id_$U`).
     fn partly_homed(
         &self,
@@ -90,7 +96,7 @@ impl Checker<'_> {
     }
 
     /// The paths in the home directory `arg` may be a name below (see
-    /// [`Self::homed`]). A name only partly known in them is read as the folder
+    /// [`Self::home_path_of`]). A name only partly known in them is read as the folder
     /// it is a name in, whatever the rest is.
     pub(crate) fn home_places(arg: &Arg, shell: Shell, windows: bool) -> Vec<Arg> {
         crate::path::below_unknown_folder(arg, shell, windows)
@@ -106,7 +112,7 @@ impl Checker<'_> {
     }
 
     /// `unit` with each word that is a key below a folder only known when it
-    /// runs as the path in the home directory it may be (see [`Self::homed`]).
+    /// runs as the path in the home directory it may be (see [`Self::home_path_of`]).
     pub(crate) fn homed_unit<'u>(&self, unit: &'u Unit) -> Cow<'u, Unit> {
         let curl = unit.key().as_deref() == Some("curl");
         let homes: Vec<Option<Arg>> = unit
@@ -129,7 +135,7 @@ impl Checker<'_> {
                     (true, false, true) => Via::Curl(None),
                     _ => Via::Read,
                 };
-                self.homed(arg, unit.shell, unit.standing.hidden, via)
+                self.home_path_of(arg, unit.shell, unit.standing.hidden, via)
             })
             .collect();
         if homes.iter().all(Option::is_none) {

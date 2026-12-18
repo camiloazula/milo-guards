@@ -1,4 +1,6 @@
-//! The work of the walk over the tree, held to its units and the bytes names may take.
+//! The walk's work over the tree, held to its units and name bytes.
+//!
+//! The name bytes are the bytes names may take.
 
 use milo_guards_code::Language::{JavaScript, Python};
 use milo_guards_code::{testing, Budget, Language, Understanding};
@@ -10,8 +12,10 @@ use super::{
     WALK_BASE, WALK_BYTES, WALK_NAME_BYTES,
 };
 
-/// Python of `before` KB of statements, then a function whose body holds a
-/// run of `lines` comment lines of `width` characters each.
+/// Python of `before` KB of statements, then a function of comment lines.
+///
+/// The function's body holds a run of `lines` comment lines of `width`
+/// characters each.
 pub(super) fn comments_in_a_block(before: usize, width: usize, lines: usize) -> String {
     let mut code = "x = 1\n".repeat(before * 1024 / 6);
     code.push_str("import shutil\nshutil.rmtree('/home/me')\ndef f():\n    x = 1\n");
@@ -64,8 +68,9 @@ pub(super) fn a_run_of_comment_lines_in_a_block_is_read_up_to_the_bytes_handed()
     }
 }
 
-/// The units of the walk a reading of a chain of `unit`, at the length
-/// limit, may take: a few for each byte, never the square of the chain.
+/// The walk units a read of a `unit` chain may take at the length limit.
+///
+/// It is a few for each byte, never the square of the chain.
 pub(super) const CHAIN_UNITS: usize = 12;
 
 #[test]
@@ -254,8 +259,9 @@ pub(super) fn a_name_worked_out_costs_a_unit_of_the_walk_for_each_256_bytes() {
     }
 }
 
-/// A budget made for `len` bytes, of whose walk units earlier readings spent
-/// all but a few thousand.
+/// A budget for `len` bytes whose walk units are nearly all spent.
+///
+/// Earlier readings spent all but a few thousand.
 ///
 /// It is not spent. A question whose own walk is longer runs out of units
 /// inside.

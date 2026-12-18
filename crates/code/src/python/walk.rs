@@ -52,13 +52,14 @@ pub(super) fn opens_for_writing(literal: &str) -> bool {
         || matches!(literal, "c" | "n")
 }
 
-/// A string literal's text with its escapes read, as Python reads a string
-/// that is not raw.
+/// A string literal's text with its escapes read.
 ///
-/// It reads `\n`, `\x41`, `é` and octal, and a backslash before anything
-/// else stays. It is `None` when an escape is not decoded: `\N{NAME}`, a
-/// `\x` or `\u` without its digits, a number that is no character. The
-/// string is then only known when it runs.
+/// Python reads a string that is not raw so.
+///
+/// It reads `\n`, `\x41`, `é` and octal, and a backslash before anything else
+/// stays. It is `None` when an escape is not decoded: `\N{NAME}`, a `\x` or
+/// `\u` without its digits, a number that is no character. The string is then
+/// dynamic.
 pub(super) fn unescape(text: &str) -> Option<String> {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
@@ -171,8 +172,9 @@ impl Reader<'_> {
         });
     }
 
-    /// A name or attribute used without being called: an alias of a call the
-    /// reader cannot follow.
+    /// A name or attribute used without being called.
+    ///
+    /// It is an alias of a call the reader cannot follow.
     pub(super) fn reference<'t>(
         &mut self,
         node: Node<'t>,
@@ -191,10 +193,12 @@ impl Reader<'_> {
         self.used(node, field, above);
     }
 
-    /// A name, attribute or call that is a name (`__import__('os')`) in the
-    /// place `field` of the last of `above`. It is unread when it is a call the
-    /// reader cannot follow handed on. It is also unread when it is a module
-    /// put where its attributes are not looked up by name.
+    /// A name, attribute or call-as-name in the place `field` of the last of
+    /// `above`.
+    ///
+    /// A call-as-name is one like `__import__('os')`. It is unread when it is a
+    /// call the reader cannot follow handed on. It is also unread when it is a
+    /// module put where its attributes are not looked up by name.
     pub(super) fn used<'t>(&mut self, node: Node<'t>, field: Option<&str>, above: &[Ancestor<'t>]) {
         let Some(parent) = above.last() else {
             return;
@@ -241,9 +245,10 @@ impl Reader<'_> {
         }
     }
 
-    /// A decorator that is not a call (`@foo.bar`) calls what it names with
-    /// the function it decorates: a call the reader has no row for unless it
-    /// touches nothing.
+    /// A decorator that is not a call (`@foo.bar`).
+    ///
+    /// It calls what it names with the function it decorates. That is a call
+    /// the reader has no row for, unless it touches nothing.
     pub(super) fn decorator(&mut self, node: Node<'_>) {
         let Some(expression) = node.named_child(0) else {
             return;
@@ -270,10 +275,11 @@ impl Reader<'_> {
         }
     }
 
-    /// A name bound in the body of a class is an attribute of the class (`class
-    /// C: o = os`, `C.o.remove(…)`), not a name of its own. So the reader does
-    /// not follow an import there, or an assignment of a module or of a call it
-    /// knows.
+    /// A name bound in a class body is a class attribute, not a name.
+    ///
+    /// An example is `class C: o = os`, then `C.o.remove(…)`. So the reader
+    /// does not follow an import there, or an assignment of a module or of a
+    /// call it knows.
     pub(super) fn class_binding<'t>(&mut self, node: Node<'t>, above: &[Ancestor<'t>]) {
         // The nodes above are looked through: units of the reader's work.
         if !self.budget.walk(above.len()) {
@@ -306,8 +312,10 @@ impl Reader<'_> {
         }
     }
 
-    /// Whether `name` is a module, whose attributes reach other modules and
-    /// so the calls the reader looks for.
+    /// Whether `name` is a module.
+    ///
+    /// A module's attributes reach other modules, and so the calls the reader
+    /// looks for.
     pub(super) fn is_module(&self, name: &str) -> bool {
         MODULES.contains(&name) || HOLDERS.contains(&name) || self.modules.contains(name)
     }
@@ -368,8 +376,9 @@ impl Reader<'_> {
         false
     }
 
-    /// Python 2's `exec "code"`, with or without `in globals`: a literal is
-    /// code like `exec("…")`'s, anything else is only known when it runs.
+    /// Python 2's `exec "code"`, with or without `in globals`.
+    ///
+    /// A literal is code like `exec("…")`'s. Anything else is dynamic.
     pub(super) fn exec_statement(&mut self, node: Node<'_>) {
         let code = node.child_by_field_name("code");
         let text = code

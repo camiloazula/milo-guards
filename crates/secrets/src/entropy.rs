@@ -52,8 +52,7 @@ fn is_edge(byte: u8) -> bool {
     matches!(byte, b'+' | b'/' | b'_' | b'-')
 }
 
-/// Whether the run has a letter and a digit, and is none of the shapes known
-/// to be safe.
+/// Whether the run has a letter and a digit, and no known safe shape.
 ///
 /// Those are a hash (32, 40, 56, 64, 96 or 128 hex digits), a UUID, and a
 /// lockfile's integrity hash (`sha512-…`).
