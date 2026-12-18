@@ -18,7 +18,7 @@ use milo_guards_core::reasons::LOST;
 use super::Checker;
 use crate::effect::{operands as table, received};
 use crate::path::Links;
-use crate::unit::{Arg, Unit};
+use crate::unit::{Arg, Binding, Unit};
 use crate::variable_values::substituted;
 use crate::{Rule, Shell};
 
@@ -45,7 +45,7 @@ impl Checker<'_> {
                 hidden: read.hidden,
             };
             // In a `for` over words written out, with each word in place of
-            // the variable: as a unit whose one argument is the target.
+            // the variable.
             let enclosing: Vec<_> = split
                 .output
                 .bindings()
@@ -65,40 +65,40 @@ impl Checker<'_> {
                 );
             }
             for group in held.groups {
-                let held: Vec<&crate::unit::Binding> = group.iter().collect();
-                let target = Unit::new(
-                    read.shell,
-                    Arg::Known(String::new()),
-                    vec![read.target.clone()],
-                    None,
-                );
-                for copy in substituted(&target, &held).unwrap_or_default() {
-                    if let Some(each) = copy.args.first() {
-                        self.secret_in(&scope, each, &read.target, WalkReach::default());
-                    }
-                }
+                let held: Vec<&Binding> = group.iter().collect();
+                self.secret_in_substituted(&scope, &read.target, &held);
             }
-            if enclosing.is_empty() {
+            if enclosing.is_empty() || !self.secret_in_substituted(&scope, &read.target, &enclosing)
+            {
                 self.secret_in(&scope, &read.target, &read.target, WalkReach::default());
-                return;
-            }
-            let target = Unit::new(
-                read.shell,
-                Arg::Known(String::new()),
-                vec![read.target.clone()],
-                None,
-            );
-            match substituted(&target, &enclosing) {
-                Some(copies) => {
-                    for copy in &copies {
-                        if let Some(each) = copy.args.first() {
-                            self.secret_in(&scope, each, &read.target, WalkReach::default());
-                        }
-                    }
-                }
-                None => self.secret_in(&scope, &read.target, &read.target, WalkReach::default()),
             }
         }
+    }
+
+    /// Reports a secret `target` reads with each set of values `bindings`
+    /// give its variables. Whether the guard could put the values in.
+    fn secret_in_substituted(
+        &mut self,
+        scope: &ReadOrigin<'_>,
+        target: &Arg,
+        bindings: &[&Binding],
+    ) -> bool {
+        // As a unit whose one argument is the target.
+        let unit = Unit::new(
+            scope.shell,
+            Arg::Known(String::new()),
+            vec![target.clone()],
+            None,
+        );
+        let Some(copies) = substituted(&unit, bindings) else {
+            return false;
+        };
+        for copy in &copies {
+            if let Some(each) = copy.args.first() {
+                self.secret_in(scope, each, target, WalkReach::default());
+            }
+        }
+        true
     }
 
     /// A file PowerShell is given as the program: `. FILE` dot-sources it and
@@ -331,18 +331,7 @@ impl Checker<'_> {
         let each: &[Arg] = if one_path(arg, scope.shell) {
             std::slice::from_ref(arg)
         } else {
-            spelled = {
-                let mut spelled = candidates(arg, scope.shell, self.split);
-                // A link the caller named may be named with braces, and a
-                // quoted word is that name.
-                if self.resolver.wild_links()
-                    && arg.known().is_some_and(|text| text.contains('{'))
-                    && !spelled.contains(arg)
-                {
-                    spelled.push(arg.clone());
-                }
-                spelled
-            };
+            spelled = self.spelled_candidates(arg, scope.shell);
             &spelled
         };
         for candidate in each {
@@ -363,35 +352,58 @@ impl Checker<'_> {
             }
             // A folder read all the way down holds what is in it: the home
             // directory, a folder holding it, the root of the disk.
-            if reach.recursive {
-                let parent = match (candidate, reach.found) {
-                    (Arg::Known(text), true) => Arg::Known(format!("{text}/..")),
-                    _ => candidate.clone(),
-                };
-                let holds = [candidate, &parent].into_iter().find_map(|folder| {
-                    self.resolver.holder(
-                        scope.dir,
-                        folder,
-                        scope.shell,
-                        scope.hidden,
-                        if reach.follows {
-                            Links::Followed
-                        } else {
-                            Links::Kept
-                        },
-                    )
-                });
-                if let Some(words) = holds {
-                    self.add(
-                        Rule::ReadSecret,
-                        format!("reads {words}, and the keys in it"),
-                        Some(written),
-                    );
-                    return true;
-                }
+            if reach.recursive && self.secret_held_below(scope, candidate, written, reach) {
+                return true;
             }
         }
         false
+    }
+
+    /// The paths a word that is not one path as written may be.
+    fn spelled_candidates(&self, arg: &Arg, shell: Shell) -> Vec<Arg> {
+        let mut spelled = candidates(arg, shell, self.split);
+        // A link the caller named may be named with braces, and a quoted word
+        // is that name.
+        if self.resolver.wild_links()
+            && arg.known().is_some_and(|text| text.contains('{'))
+            && !spelled.contains(arg)
+        {
+            spelled.push(arg.clone());
+        }
+        spelled
+    }
+
+    /// Reports a secret in the folder `candidate`, read all the way down, or
+    /// in its parent when the read found it. Whether it did.
+    fn secret_held_below(
+        &mut self,
+        scope: &ReadOrigin<'_>,
+        candidate: &Arg,
+        written: &Arg,
+        reach: WalkReach,
+    ) -> bool {
+        let parent = match (candidate, reach.found) {
+            (Arg::Known(text), true) => Arg::Known(format!("{text}/..")),
+            _ => candidate.clone(),
+        };
+        let links = if reach.follows {
+            Links::Followed
+        } else {
+            Links::Kept
+        };
+        let holds = [candidate, &parent].into_iter().find_map(|folder| {
+            self.resolver
+                .holder(scope.dir, folder, scope.shell, scope.hidden, links)
+        });
+        let Some(words) = holds else {
+            return false;
+        };
+        self.add(
+            Rule::ReadSecret,
+            format!("reads {words}, and the keys in it"),
+            Some(written),
+        );
+        true
     }
 
     /// What the stage before `unit` hands it.

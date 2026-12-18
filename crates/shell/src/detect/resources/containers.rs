@@ -38,6 +38,18 @@ pub(super) fn engine<'a>(args: &'a [Arg], unit: &Unit, split: &Split) -> Say<'a>
     let Some(sub_name) = sub.known() else {
         return Unread(None);
     };
+    engine_object(name, sub_name, after, unit, split)
+}
+
+/// What a container engine's object command does, such as `volume prune`:
+/// `name` is the object, `sub_name` its command and `after` the rest.
+fn engine_object<'a>(
+    name: &str,
+    sub_name: &str,
+    after: &'a [Arg],
+    unit: &Unit,
+    split: &Split,
+) -> Say<'a> {
     let target = words(after, PRUNE_VALUES).first().copied();
     match (name, sub_name) {
         ("system", "prune") if has_flag(after, None, Some("volumes")) => {
@@ -188,31 +200,14 @@ pub(super) fn kubectl(args: &[Arg], shell: Shell) -> Say<'_> {
         return Unread(None);
     };
     let mut rest = rest;
-    // OpenShift's `oc adm`: its `drain` is kubectl's, and `prune` deletes
-    // old images, builds or deployments once `--confirm` is given (without
-    // it, the command only lists them).
     if name == "adm" {
-        let Some((sub, after)) = command(rest, KUBECTL_VALUES) else {
-            return Safe;
-        };
-        match sub.known() {
-            Some("drain") => {}
-            Some("prune") => {
-                return destroys(
-                    Flagged::written(turned_on(after, "confirm")).or_unread(may_be_option(
-                        after,
-                        shell,
-                        |start| could_be(start, None, Some("confirm")),
-                    )),
-                    "deletes old images, builds or deployments",
-                    words(after, KUBECTL_VALUES).first().copied(),
-                )
+        match adm(rest, shell) {
+            Ok(after) => {
+                name = "drain";
+                rest = after;
             }
-            Some(_) => return Safe,
-            None => return Unread(None),
+            Err(say) => return say,
         }
-        name = "drain";
-        rest = after;
     }
     // A rehearsal before the command counts too. The kubectl tool reads the
     // flags of its command on either side of it, and one it does not take there
@@ -220,6 +215,36 @@ pub(super) fn kubectl(args: &[Arg], shell: Shell) -> Say<'_> {
     if !matches!(name, "delete" | "drain" | "scale" | "replace" | "apply") || dry_run(args) {
         return Safe;
     }
+    kubectl_command(name, rest, shell)
+}
+
+/// OpenShift's `oc adm`: its `drain` is kubectl's, and `prune` deletes old
+/// images, builds or deployments once `--confirm` is given (without it, the
+/// command only lists them). `Ok` holds the arguments after a `drain`, and
+/// `Err` the answer for every other command.
+fn adm(rest: &[Arg], shell: Shell) -> Result<&[Arg], Say<'_>> {
+    let Some((sub, after)) = command(rest, KUBECTL_VALUES) else {
+        return Err(Safe);
+    };
+    match sub.known() {
+        Some("drain") => Ok(after),
+        Some("prune") => Err(destroys(
+            Flagged::written(turned_on(after, "confirm")).or_unread(may_be_option(
+                after,
+                shell,
+                |start| could_be(start, None, Some("confirm")),
+            )),
+            "deletes old images, builds or deployments",
+            words(after, KUBECTL_VALUES).first().copied(),
+        )),
+        Some(_) => Err(Safe),
+        None => Err(Unread(None)),
+    }
+}
+
+/// What a kubectl command that may destroy does: `name` is the command and
+/// `rest` the arguments after it.
+fn kubectl_command<'a>(name: &str, rest: &'a [Arg], shell: Shell) -> Say<'a> {
     let operands = words(rest, KUBECTL_VALUES);
     let target = operands.first().copied();
     match name {

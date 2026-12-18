@@ -70,25 +70,6 @@ fn curl_options(args: &[Arg]) -> Vec<Upload> {
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let Some(text) = arg.known() else { continue };
-        // `attached` says the value is a part of the option's word.
-        let mut take = |kind: char, value: Option<Arg>, attached: bool| match value {
-            Some(Arg::Known(value)) => {
-                if kind == 'T' && globs {
-                    for name in curl_glob(&value) {
-                        files.extend(curl_file(kind, &name, !attached));
-                    }
-                } else {
-                    files.extend(curl_file(kind, &value, !attached));
-                }
-            }
-            // A value only known when it runs (`@"$F"`, `f=@$F`, a value an
-            // `--expand-…` option makes of a variable, `{{HOME}}`) names
-            // the files it names where it runs.
-            Some(value @ (Arg::Unknown(_) | Arg::Template { .. })) => {
-                files.extend(unknown_curl_files(kind, &value, !attached));
-            }
-            _ => {}
-        };
         if let Some(long) = text.strip_prefix("--") {
             let (name, attached) = long
                 .split_once('=')
@@ -105,7 +86,7 @@ fn curl_options(args: &[Arg]) -> Vec<Upload> {
                 Some(value) => Some(Arg::Known(value.to_string())),
                 None => iter.next().cloned(),
             };
-            take(kind, value, attached.is_some());
+            curl_value(&mut files, kind, value, attached.is_some(), globs);
         } else if let Some(bundle) = text.strip_prefix('-') {
             for (at, letter) in bundle.char_indices() {
                 let value = |rest: &str, iter: &mut std::slice::Iter<'_, Arg>| {
@@ -117,7 +98,8 @@ fn curl_options(args: &[Arg]) -> Vec<Upload> {
                 };
                 let rest = bundle.get(at + letter.len_utf8()..).unwrap_or_default();
                 if matches!(letter, 'd' | 'F' | 'T' | 'H') {
-                    take(letter, value(rest, &mut iter), !rest.is_empty());
+                    let value = value(rest, &mut iter);
+                    curl_value(&mut files, letter, value, !rest.is_empty(), globs);
                     break;
                 }
                 if CURL_VALUES.contains(letter) {
@@ -128,6 +110,36 @@ fn curl_options(args: &[Arg]) -> Vec<Upload> {
         }
     }
     files
+}
+
+/// Adds to `files` the files the value of one of curl's options of `kind`
+/// names. `attached` says the value is a part of the option's word, and
+/// `globs` that curl expands `{a,b}` in an upload's name.
+fn curl_value(
+    files: &mut Vec<Upload>,
+    kind: char,
+    value: Option<Arg>,
+    attached: bool,
+    globs: bool,
+) {
+    match value {
+        Some(Arg::Known(value)) => {
+            if kind == 'T' && globs {
+                for name in curl_glob(&value) {
+                    files.extend(curl_file(kind, &name, !attached));
+                }
+            } else {
+                files.extend(curl_file(kind, &value, !attached));
+            }
+        }
+        // A value only known when it runs (`@"$F"`, `f=@$F`, a value an
+        // `--expand-…` option makes of a variable, `{{HOME}}`) names the
+        // files it names where it runs.
+        Some(value @ (Arg::Unknown(_) | Arg::Template { .. })) => {
+            files.extend(unknown_curl_files(kind, &value, !attached));
+        }
+        _ => {}
+    }
 }
 
 /// The files one `curl` option's value names, when it is only known when it runs.

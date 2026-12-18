@@ -8,6 +8,7 @@ use super::{Call, Copy, Flow, Hit};
 use crate::detect::Checker;
 use crate::unit::{operands, referenced, Arg, Nested, OptionArgs, OptionSpec, Split, Unit};
 use crate::Shell;
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
@@ -120,43 +121,14 @@ impl Checker<'_> {
         copies: &[Copy],
         mut written: HashMap<String, Hit>,
     ) -> HashMap<String, Hit> {
-        let empty = HashMap::new();
         let mut from: HashMap<&str, Vec<&Copy>> = HashMap::new();
         let mut work: Vec<String> = written.keys().cloned().collect();
         for copy in copies {
             if let Some(key) = &copy.from_key {
                 from.entry(key.as_str()).or_default().push(copy);
             }
-            let Some(unit) = self.split.output.unit(copy.at) else {
-                continue;
-            };
-            let hit = self
-                .secret_of(
-                    unit,
-                    &copy.from,
-                    Lookup {
-                        home: copy.whole,
-                        glob: true,
-                    },
-                    &empty,
-                )
-                .or_else(|| {
-                    copy.workspace
-                        .then(|| self.workspace(unit, &copy.from))
-                        .flatten()
-                });
-            if let Some(hit) = hit {
-                if !written.contains_key(&copy.to) {
-                    written.insert(
-                        copy.to.clone(),
-                        Hit {
-                            words: hit.words,
-                            target: copy.target.clone(),
-                            from: None,
-                        },
-                    );
-                    work.push(copy.to.clone());
-                }
+            if let Some(hit) = self.copied_secret(copy) {
+                copy_holds(&mut written, &mut work, copy, hit.words);
             }
         }
         while let Some(key) = work.pop() {
@@ -164,20 +136,26 @@ impl Checker<'_> {
                 continue;
             };
             for copy in from.get(key.as_str()).into_iter().flatten() {
-                if !written.contains_key(&copy.to) {
-                    written.insert(
-                        copy.to.clone(),
-                        Hit {
-                            words: words.clone(),
-                            target: copy.target.clone(),
-                            from: None,
-                        },
-                    );
-                    work.push(copy.to.clone());
-                }
+                copy_holds(&mut written, &mut work, copy, words.clone());
             }
         }
         written
+    }
+
+    /// The secret `copy` copies from by its source alone: a secret by its
+    /// name, or the workspace or home directory copied whole.
+    fn copied_secret(&self, copy: &Copy) -> Option<Hit> {
+        let unit = self.split.output.unit(copy.at)?;
+        let lookup = Lookup {
+            home: copy.whole,
+            glob: true,
+        };
+        self.secret_of(unit, &copy.from, lookup, &HashMap::new())
+            .or_else(|| {
+                copy.workspace
+                    .then(|| self.workspace(unit, &copy.from))
+                    .flatten()
+            })
     }
 
     /// One pass of [`Self::trace`], with the files known so far to be
@@ -489,21 +467,7 @@ impl Checker<'_> {
                 names.extend(unit.variables());
             }
         }
-        // The names a here-string or here-document reads, once for each, and
-        // the units it feeds as a range: not copied into every one of them.
-        let mut fed_names: HashMap<String, Vec<&Range<usize>>> = HashMap::new();
-        for redirect in self
-            .split
-            .redirections
-            .redirects()
-            .iter()
-            .filter(|redirect| redirect.text)
-        {
-            let names: HashSet<String> = referenced(redirect.target.text()).into_iter().collect();
-            for name in names {
-                fed_names.entry(name).or_default().push(&redirect.units);
-            }
-        }
+        let fed_names = fed_names(self.split);
         let mut readers: HashMap<&str, Vec<usize>> = HashMap::new();
         let mut work: Vec<(String, Hit)> = Vec::new();
         // Each assignment is handed work once: a name is settled by the
@@ -520,22 +484,7 @@ impl Checker<'_> {
                 readers.entry(name).or_default().push(at);
             }
         }
-        // The names a builtin sets from what it reads or is handed. Examples
-        // are `read k < .env`, `cat .env | while read l`, `mapfile -t a < .env`
-        // and `printf -v k '%s' "$(cat .env)"`.
-        for (at, unit) in units.iter().enumerate() {
-            let names = sets(unit);
-            if names.is_empty() {
-                continue;
-            }
-            let hit = flow
-                .own(at)
-                .or(flow.fed(at))
-                .or_else(|| flow.stage_of(at).and_then(|stage| flow.piped(stage)));
-            if let Some(hit) = hit {
-                work.extend(names.into_iter().map(|name| (name, hit.clone())));
-            }
-        }
+        work.extend(builtin_sets(units, flow));
         let mut held: HashMap<String, Hit> = HashMap::new();
         while let Some((name, hit)) = work.pop() {
             if held.contains_key(&name) {
@@ -568,6 +517,45 @@ impl Checker<'_> {
         }
         held
     }
+}
+
+/// The names a here-string or here-document reads, once for each, and the
+/// units it feeds as a range: not copied into every one of them.
+fn fed_names(split: &Split) -> HashMap<String, Vec<&Range<usize>>> {
+    let mut fed_names: HashMap<String, Vec<&Range<usize>>> = HashMap::new();
+    for redirect in split
+        .redirections
+        .redirects()
+        .iter()
+        .filter(|redirect| redirect.text)
+    {
+        let names: HashSet<String> = referenced(redirect.target.text()).into_iter().collect();
+        for name in names {
+            fed_names.entry(name).or_default().push(&redirect.units);
+        }
+    }
+    fed_names
+}
+
+/// The names a builtin sets from what it reads or is handed, each with the
+/// secret it holds then. Examples are `read k < .env`, `cat .env | while read
+/// l`, `mapfile -t a < .env` and `printf -v k '%s' "$(cat .env)"`.
+fn builtin_sets(units: &[Unit], flow: &Flow) -> Vec<(String, Hit)> {
+    let mut sets_from = Vec::new();
+    for (at, unit) in units.iter().enumerate() {
+        let names = sets(unit);
+        if names.is_empty() {
+            continue;
+        }
+        let hit = flow
+            .own(at)
+            .or(flow.fed(at))
+            .or_else(|| flow.stage_of(at).and_then(|stage| flow.piped(stage)));
+        if let Some(hit) = hit {
+            sets_from.extend(names.into_iter().map(|name| (name, hit.clone())));
+        }
+    }
+    sets_from
 }
 
 /// Whether `unit` is a program a `find`'s `-exec` (or `-execdir`, `-ok`,
@@ -950,4 +938,27 @@ fn apply_to_calls(
             flow.calls.entry(*at).or_default().sends = true;
         }
     }
+}
+
+/// Records that the file `copy` writes holds the secret `words` name, and
+/// queues it so a copy of it counts too. A file already recorded keeps its
+/// first secret.
+fn copy_holds(
+    written: &mut HashMap<String, Hit>,
+    work: &mut Vec<String>,
+    copy: &Copy,
+    words: Cow<'static, str>,
+) {
+    if written.contains_key(&copy.to) {
+        return;
+    }
+    written.insert(
+        copy.to.clone(),
+        Hit {
+            words,
+            target: copy.target.clone(),
+            from: None,
+        },
+    );
+    work.push(copy.to.clone());
 }
