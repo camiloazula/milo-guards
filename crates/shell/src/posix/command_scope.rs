@@ -4,7 +4,17 @@
 use std::ops::Range;
 
 use super::Walker;
-use crate::unit::{OpensFrom, Split, VariablesMark};
+use crate::unit::{OpensFrom, Split, StartRead, VariablesMark};
+
+/// Which reading of a command the units being added are.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum UnitReading {
+    /// The command as the line writes it.
+    AsWritten,
+    /// The command with the words its brace lists make, or with the values
+    /// of its variables.
+    Spelled,
+}
 
 /// What a command takes of the split while it is added.
 ///
@@ -85,10 +95,15 @@ impl Walker<'_> {
         result
     }
 
-    /// Run `body` with the reading of the words a brace list makes on or off
-    /// (see [`Readings::is_spelled`]).
-    pub(super) fn with_spelled<R>(&mut self, on: bool, body: impl FnOnce(&mut Self) -> R) -> R {
-        let before = self.split.readings.enter_spelled(on);
+    /// Run `body` as the reading of a command `reading` names (see
+    /// [`Readings::is_spelled`]).
+    pub(super) fn with_reading<R>(
+        &mut self,
+        reading: UnitReading,
+        body: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let spelled = reading == UnitReading::Spelled;
+        let before = self.split.readings.enter_spelled(spelled);
         let result = body(self);
         self.split.readings.back_to_spelled(before);
         result
@@ -107,15 +122,15 @@ impl Walker<'_> {
     }
 
     /// Run `body` reading from where the commands in `units` start, and put
-    /// the line back after it (see [`Split::enter_start`]). `plain` says what
-    /// `body` reads holds nothing that runs.
+    /// the line back after it (see [`Split::enter_start`]). `read` says
+    /// whether what `body` reads holds anything that runs.
     pub(super) fn with_start<R>(
         &mut self,
         units: &Range<usize>,
-        plain: bool,
+        read: StartRead,
         body: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        self.split.enter_start(units, plain);
+        self.split.enter_start(units, read);
         let result = body(self);
         self.split.leave_start();
         result
@@ -134,7 +149,7 @@ impl Walker<'_> {
         body: impl FnOnce(&mut Self) -> R,
     ) -> R {
         let Some(from) = from else {
-            return self.with_start(units, plain, body);
+            return self.with_start(units, StartRead::plain_if(plain), body);
         };
         self.split.enter_from(from);
         let result = body(self);

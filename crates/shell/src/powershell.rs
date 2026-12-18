@@ -50,7 +50,7 @@ pub(crate) use aliases::Aliases;
 pub(crate) use defaults::Defaults;
 
 use crate::finding_message::Message;
-use crate::unit::{self, ActionCopied, Arg, Split, Stage, Unit, WordSpan};
+use crate::unit::{self, ActionCopied, Arg, Split, Stage, StartRead, Unit, WordSpan};
 use crate::{Rule, Shell};
 
 use self::operators::refused_input;
@@ -831,7 +831,8 @@ impl Walker<'_> {
     /// - the command moves the line on from there once all are read.
     fn command_children(&mut self, node: Node<'_>, own: Range<usize>, level: usize, job: bool) {
         let folder = job.then(|| self.job_folder(own.clone()));
-        self.split.enter_start(&own, plain(node));
+        self.split
+            .enter_start(&own, StartRead::plain_if(plain(node)));
         let mut state = Redirects {
             seen: own.end,
             own,

@@ -10,7 +10,8 @@ use tree_sitter::Node;
 use super::grammar_cuts::cut_chain;
 use super::lists::Cursor;
 use super::words::{
-    literal_tilde, literal_user_tilde, only_reads_as_assignment, quoted_time, Alt, WordEnd,
+    literal_tilde, literal_user_tilde, only_reads_as_assignment, quoted_time, Alt, BraceReading,
+    WordEnd,
 };
 use super::{bare_balance, Walker};
 use crate::launch;
@@ -200,7 +201,7 @@ impl Walker<'_> {
             // The nodes joined are not read again one at a time, whether or
             // not the word makes any.
             read.alt_until = read.alt_until.max(end);
-            if let Some(made) = self.spelled_words(range.clone(), false) {
+            if let Some(made) = self.spelled_words(range.clone(), BraceReading::Spelled) {
                 let spots = made
                     .iter()
                     .map(|word| self.spot(range.clone(), word, WordSpan::Part))
@@ -324,7 +325,7 @@ impl Walker<'_> {
             }
             let at = before + alts.len();
             let range = start..end;
-            let args_of = self.spelled_words(range.clone(), false);
+            let args_of = self.spelled_words(range.clone(), BraceReading::Spelled);
             alts.push(args_of.map(|args| {
                 let spots = args
                     .iter()

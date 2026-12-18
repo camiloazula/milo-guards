@@ -304,6 +304,16 @@ pub(super) fn quoted_time(value: &Arg, written: &str) -> bool {
     matches!(value, Arg::Known(text) if text == "time") && written != "time"
 }
 
+/// How the walk reads the brace lists of a word (see [`Walker::spelled_words`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum BraceReading {
+    /// Spelled out into words, as bash and zsh do.
+    Spelled,
+    /// As each element of its lists alone, as for a word zsh reads another
+    /// way with `extendedglob` on.
+    ZshElements,
+}
+
 impl Walker<'_> {
     /// The words the shell makes of the word at `range` with a brace list.
     ///
@@ -312,15 +322,20 @@ impl Walker<'_> {
     /// word: a tilde, a quoted empty word, a part only known when it runs as
     /// a template.
     ///
-    /// A word that zsh reads another way with `extendedglob` on (`zsh`) is
-    /// read as each element of its lists alone. A word the guard cannot read
+    /// A word that zsh reads another way with `extendedglob` on
+    /// ([`BraceReading::ZshElements`]) is read as each element of its lists
+    /// alone. A word the guard cannot read
     /// at all is one only known when it runs, and a finding of its own. That
     /// is a list too long to read, or a form the guard does not model. `None`
     /// for a word with no list, which is read as it is written.
-    pub(super) fn spelled_words(&mut self, range: Range<usize>, zsh: bool) -> Option<Vec<Arg>> {
+    pub(super) fn spelled_words(
+        &mut self,
+        range: Range<usize>,
+        reading: BraceReading,
+    ) -> Option<Vec<Arg>> {
         let text: &str = self.source;
         let source = text.get(range)?;
-        let spelled = if zsh {
+        let spelled = if reading == BraceReading::ZshElements {
             brace_expansion::elements(source, self.split)
         } else {
             brace_expansion::spell(source, self.split)
@@ -426,9 +441,13 @@ impl Walker<'_> {
             after.get(chain.joined..).unwrap_or_default(),
         );
         let count = 1 + joined;
-        let zsh = self.zsh_reading(node).is_some();
+        let reading = if self.zsh_reading(node).is_some() {
+            BraceReading::ZshElements
+        } else {
+            BraceReading::Spelled
+        };
         let range = node.start_byte()..end;
-        let Some(args) = self.spelled_words(range.clone(), zsh) else {
+        let Some(args) = self.spelled_words(range.clone(), reading) else {
             return (end, None);
         };
         let spots = args

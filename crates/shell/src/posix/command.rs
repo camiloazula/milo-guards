@@ -26,7 +26,7 @@ use super::words::quoted_time;
 use super::Walker;
 use crate::posix::node_kinds;
 use crate::shell_startup::{self, Startup};
-use crate::unit::{self, Arg, Stage, Unit, WordSpan};
+use crate::unit::{self, Arg, Stage, StartRead, Unit, WordSpan};
 use crate::Shell;
 
 /// How many words of a command a prefix assignment looks at, from the program
@@ -160,7 +160,7 @@ impl Walker<'_> {
         let alone = self.split.zsh_repeat.take_bare_count();
         self.split.zsh_repeat.expect_no_do();
         let own = first..self.split.output.next_unit();
-        self.with_start(&own, plain(node), |walker| {
+        self.with_start(&own, StartRead::plain_if(plain(node)), |walker| {
             let mut cursor = node.walk();
             for child in node.named_children(&mut cursor) {
                 if child.kind() == node_kinds::VARIABLE_ASSIGNMENT {

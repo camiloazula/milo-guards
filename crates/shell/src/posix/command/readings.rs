@@ -10,6 +10,7 @@ use super::msys_words::MsysWords;
 use super::CommandParts;
 use crate::launch;
 use crate::posix::arguments::{Arguments, ZshReading};
+use crate::posix::command_scope::UnitReading;
 use crate::posix::words::spelled_arguments;
 use crate::posix::Walker;
 use crate::unit::{self, Arg, Unit};
@@ -139,7 +140,7 @@ impl Walker<'_> {
                 }
             }
         }
-        self.with_spelled(false, |walker| {
+        self.with_reading(UnitReading::AsWritten, |walker| {
             launch::add_either(walker.split, unit, others, walker.depth);
         });
         self.add_spelled(spelled);
@@ -150,7 +151,7 @@ impl Walker<'_> {
     /// It is not a reading of the words a brace list makes, whatever it is
     /// added inside.
     fn add_written(&mut self, unit: Unit) {
-        self.with_spelled(false, |walker| {
+        self.with_reading(UnitReading::AsWritten, |walker| {
             launch::add(walker.split, unit, walker.depth);
         });
     }
@@ -162,7 +163,7 @@ impl Walker<'_> {
     /// left out.
     fn add_valued(&mut self, unit: Unit) {
         let valued = self.split.readings.enter_valued();
-        self.with_spelled(true, |walker| {
+        self.with_reading(UnitReading::Spelled, |walker| {
             launch::add(walker.split, unit, walker.depth);
         });
         self.split.readings.back_to_valued(valued);
@@ -177,7 +178,7 @@ impl Walker<'_> {
         let Some(unit) = unit else {
             return;
         };
-        self.with_spelled(true, |walker| {
+        self.with_reading(UnitReading::Spelled, |walker| {
             launch::add(walker.split, unit, walker.depth);
         });
     }

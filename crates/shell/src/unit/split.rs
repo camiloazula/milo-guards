@@ -56,7 +56,7 @@ pub(crate) use state::{
     ProgramEnv, Pwd, ReadingShell, Readings, RedirectRead, Redirections, RepeatBody, Repeating,
     Repeats, Runs, Saved, SavedLocation, ShellOptions, Stack, Variables, Work, ZshRepeat,
 };
-pub(crate) use steps::{Added, FileNaming, LoopStart, OpensBefore};
+pub(crate) use steps::{Added, FileNaming, LoopStart, OpensBefore, StartRead};
 
 /// Everything the walk learns of a line, unit by unit, and the state it keeps
 /// of folders, bodies and repeats, in groups of what belongs together.

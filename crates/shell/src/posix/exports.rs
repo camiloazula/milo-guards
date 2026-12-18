@@ -16,6 +16,7 @@ use crate::posix::node_kinds;
 use crate::programs::zip_env_options::Names;
 use crate::shell_startup;
 use crate::unit::{self, Added, Arg, RunsIn, WordSpan};
+use crate::variable_values::AssignOp;
 use crate::words::dotglob;
 use crate::words::extended_glob;
 use crate::{Rule, Shell};
@@ -365,7 +366,12 @@ impl Walker<'_> {
         let Some(name) = args.get(at) else {
             return;
         };
-        self.exported_pair(name, &args[at + 1..], appends);
+        let op = if appends {
+            AssignOp::Append
+        } else {
+            AssignOp::Set
+        };
+        self.exported_pair(name, &args[at + 1..], op);
     }
 
     /// `set NAME=VALUE`, `set NAME = VALUE` and several of them in one `set`, in csh and tcsh.
@@ -407,13 +413,13 @@ impl Walker<'_> {
                 _ if name.contains(['$', '`']) => Arg::Unknown(name.to_string()),
                 _ => continue,
             };
-            self.exported_pair(&tied, &values, false);
+            self.exported_pair(&tied, &values, AssignOp::Set);
         }
     }
 
     /// `NAME VALUE…` of a `setenv`, or an assignment of a `set` read as one:
     /// see [`Self::foreign_export`].
-    fn exported_pair(&mut self, name: &Arg, values: &[Arg], appends: bool) {
+    fn exported_pair(&mut self, name: &Arg, values: &[Arg], op: AssignOp) {
         let Some(name_text) = name.known() else {
             self.split.problem(
                 Rule::Unknown,
@@ -422,7 +428,10 @@ impl Walker<'_> {
             );
             return;
         };
-        let operator = if appends { "+=" } else { "=" };
+        let operator = match op {
+            AssignOp::Append => "+=",
+            AssignOp::Set => "=",
+        };
         let source = std::iter::once(name_text)
             .chain(std::iter::once(operator))
             .chain(values.iter().map(Arg::text))
@@ -643,13 +652,13 @@ impl Walker<'_> {
             // (`command export X=y`), is not such a statement.
             let fails = name.is_none_or(|name| declaration_fails(name, &args[at..]));
             let effects = effects_of_declaration(name.unwrap_or("local"), &args[at..]);
-            self.declares(&effects, true);
+            self.declares_before(&effects);
             self.with_failing(usize::from(fails), |walker| {
                 for word in &args[at..] {
                     walker.exported_word(word, word.text());
                 }
             });
-            self.declares(&effects, false);
+            self.declares_after(&effects);
         }
     }
 

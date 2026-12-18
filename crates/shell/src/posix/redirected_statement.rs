@@ -9,7 +9,7 @@ use super::lists::{last_simple, list_ids, piped_heredoc, plain};
 
 use super::{Tail, Walker};
 use crate::posix::node_kinds;
-use crate::unit::{FileNaming, OpensBefore, OpensFrom, RedirectForm, Split, Stage};
+use crate::unit::{FileNaming, OpensBefore, OpensFrom, RedirectForm, Split, Stage, StartRead};
 
 /// What the body of a redirected statement is, as far as its redirects go.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -209,7 +209,9 @@ impl Walker<'_> {
         let mover = run.mover();
         let mut inside = Vec::new();
         let first = self.split.output.next_unit();
-        self.with_start(&mover, false, |walker| walker.heredoc_backticks(heredoc));
+        self.with_start(&mover, StartRead::MayRun, |walker| {
+            walker.heredoc_backticks(heredoc)
+        });
         inside.push(first..self.split.output.next_unit());
         let mut cursor = heredoc.walk();
         for part in heredoc.named_children(&mut cursor) {
@@ -217,7 +219,7 @@ impl Walker<'_> {
             if part.kind() == node_kinds::PIPELINE {
                 self.pipeline_in(part, pipeline, run.next, level + 1);
             } else {
-                self.with_start(&mover, plain(part), |walker| {
+                self.with_start(&mover, StartRead::plain_if(plain(part)), |walker| {
                     walker.walk(part, None, level + 1);
                 });
                 inside.push(first..self.split.output.next_unit());

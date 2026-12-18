@@ -16,7 +16,7 @@ use crate::arg::OPAQUE;
 use crate::posix::node_kinds;
 use crate::shell_startup;
 use crate::unit::{self, Arg};
-use crate::variable_values::{self, VariableValue};
+use crate::variable_values::{self, AssignOp, VariableValue};
 
 mod arithmetic;
 mod expansions;
@@ -168,9 +168,14 @@ impl Walker<'_> {
         };
         let name = self.assigned_name(name);
         let mut cursor = node.walk();
-        let appends = node
+        let op = if node
             .children(&mut cursor)
-            .any(|child| !child.is_named() && unit::text(&child, self.source) == "+=");
+            .any(|child| !child.is_named() && unit::text(&child, self.source) == "+=")
+        {
+            AssignOp::Append
+        } else {
+            AssignOp::Set
+        };
         let found: Vec<VariableValue> = match node.child_by_field_name("value") {
             None => vec![VariableValue::Text(String::new())],
             Some(array) if array.kind() == node_kinds::ARRAY => {
@@ -210,12 +215,12 @@ impl Walker<'_> {
             }
             Some(value) => {
                 let found = self.value(value);
-                self.note_made(&name, value, &found, appends);
+                self.note_made(&name, value, &found, op);
                 vec![found]
             }
         };
         for value in found {
-            let value = if appends {
+            let value = if op == AssignOp::Append {
                 self.split.variables.values_mut().appended(&name, value)
             } else {
                 value
@@ -228,10 +233,10 @@ impl Walker<'_> {
     ///
     /// That is when `value` is only known when it runs because it expands
     /// them (`y=$x`, `z="$y/id_rsa"`). A command that expands `name` is read
-    /// with the values the line gives those variables. With `append`, for
-    /// `name+=…`, it notes what each text it held, or none, comes to with
-    /// this added.
-    fn note_made(&mut self, name: &str, node: Node<'_>, value: &VariableValue, append: bool) {
+    /// with the values the line gives those variables. For an
+    /// [`AssignOp::Append`] (`name+=…`), it notes what each text it held, or
+    /// none, comes to with this added.
+    fn note_made(&mut self, name: &str, node: Node<'_>, value: &VariableValue, op: AssignOp) {
         if !matches!(value, VariableValue::Unknown(_))
             || !matches!(
                 node.kind(),
@@ -245,10 +250,7 @@ impl Walker<'_> {
             return;
         }
         let arg = self.arg(node);
-        self.split
-            .variables
-            .values_mut()
-            .add_made(name, &arg, append);
+        self.split.variables.values_mut().add_made(name, &arg, op);
     }
 
     /// Whether the word `node` ends where the shell ends it: at the end of
@@ -457,7 +459,7 @@ impl Walker<'_> {
                     value => value,
                 }
             };
-            self.note_made(&name, word, &value, false);
+            self.note_made(&name, word, &value, AssignOp::Set);
             self.record(node, &name, value);
         }
     }
@@ -522,7 +524,7 @@ impl Walker<'_> {
                 self.split
                     .variables
                     .values_mut()
-                    .add_made(&name, &other, false);
+                    .add_made(&name, &other, AssignOp::Set);
                 VariableValue::Unknown(other.text().to_string())
             }
         };
@@ -701,7 +703,7 @@ impl Walker<'_> {
                 VariableValue::Text(written.to_string())
             };
             let key = unit::text(&node, self.source).to_string();
-            self.note_made(&key, word, &value, false);
+            self.note_made(&key, word, &value, AssignOp::Set);
             self.record(node, &key, value);
             return;
         }

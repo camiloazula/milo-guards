@@ -51,6 +51,15 @@ pub(crate) const OUTPUT: &str = "may run code in a command's output that arithme
 /// `$@` and `$*` read them all.
 pub(crate) const POSITIONAL: &str = "@";
 
+/// How an assignment gives a variable its value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AssignOp {
+    /// `name=…`: the value replaces what the variable held.
+    Set,
+    /// `name+=…`: the value is added to what the variable held.
+    Append,
+}
+
 /// One value the line gives a variable.
 #[derive(Debug, Clone)]
 pub(crate) enum VariableValue {
@@ -265,9 +274,9 @@ impl Values {
     /// `name` is read with what the line gives those variables in place of
     /// them. A word that expands anything but a variable (`$(cmd)`, `$1`) is
     /// not kept, as what it comes to is not known.
-    /// With `append`, for `name+=…`, it is what each text the line set `name`
-    /// to so far, or none, comes to with this added.
-    pub(crate) fn add_made(&mut self, name: &str, arg: &Arg, append: bool) {
+    /// For an [`AssignOp::Append`] (`name+=…`), it is what each text the line
+    /// set `name` to so far, or none, comes to with this added.
+    pub(crate) fn add_made(&mut self, name: &str, arg: &Arg, op: AssignOp) {
         let (text, source) = match arg {
             Arg::Unknown(source) => (None, source.as_str()),
             Arg::Template {
@@ -296,7 +305,7 @@ impl Values {
             return;
         }
         let entry = self.set.entry(name.to_string()).or_default();
-        let before: Vec<String> = if append {
+        let before: Vec<String> = if op == AssignOp::Append {
             entry.texts.clone()
         } else {
             Vec::new()

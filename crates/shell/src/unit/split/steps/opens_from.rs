@@ -11,6 +11,27 @@ use crate::unit::split::{Moved, Split};
 use crate::unit::walk_types::{OpensFrom, Start, Went};
 use crate::Rule;
 
+/// Whether what is read from where a command starts holds anything that
+/// runs (see [`Split::enter_start`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StartRead {
+    /// Nothing in it runs (`cd sub`), so where it is read from does not matter.
+    Plain,
+    /// Something in it may run, such as a substitution.
+    MayRun,
+}
+
+impl StartRead {
+    /// [`Self::Plain`] when `plain`, otherwise [`Self::MayRun`].
+    pub(crate) fn plain_if(plain: bool) -> Self {
+        if plain {
+            Self::Plain
+        } else {
+            Self::MayRun
+        }
+    }
+}
+
 /// How a redirect names its file, which says whether a function's `cd`
 /// places it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -250,12 +271,12 @@ impl Split {
     /// The `cd` may start from a folder that is not certain. A loop or a
     /// function body runs again from where its last pass went (see
     /// [`Cds::unsure_starts`]). Then the line may also be where it went. When
-    /// none of `units` moves the line, or `plain` says what is read holds
+    /// none of `units` moves the line, or `read` says what is read holds
     /// nothing that runs (`cd sub`), nothing changes. Kept in the split, not
     /// in the walk's frame, which recurses once for each level of the parse
     /// tree.
-    pub(crate) fn enter_start(&mut self, units: &Range<usize>, plain: bool) {
-        if plain {
+    pub(crate) fn enter_start(&mut self, units: &Range<usize>, read: StartRead) {
+        if read == StartRead::Plain {
             self.cds.entered_starts.push(None);
             return;
         }

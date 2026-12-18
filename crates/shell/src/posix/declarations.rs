@@ -58,11 +58,11 @@ impl Walker<'_> {
         let effects = self.declaration_effects(node);
         // What an attribute does to a value counts for the assignments of
         // the declaration that gives it, and what comes after.
-        self.declares(&effects, true);
+        self.declares_before(&effects);
         self.with_failing(usize::from(fails), |walker| {
             walker.declaration_read(node, stage, level);
         });
-        self.declares(&effects, false);
+        self.declares_after(&effects);
     }
 
     /// What the declaration `node` does to the variables it names (see
@@ -84,23 +84,25 @@ impl Walker<'_> {
         effects_of_declaration(unit::text(&keyword, self.source), &words)
     }
 
-    /// Note what a declaration does to the variables it names.
-    ///
-    /// With `before`, before it is read, it notes the attributes that change
-    /// the values it gives. After, it notes what makes the assignments after
-    /// it fail. It also notes what takes the variable out of what programs
-    /// are given (`export -n` of `ZIPOPT` leaves `ZIP` to read).
-    pub(super) fn declares(&mut self, effects: &Declared, before: bool) {
-        if before {
-            if effects.attributes.is_some() {
-                for name in &effects.names {
-                    self.split
-                        .variables
-                        .lock(name.as_deref(), effects.attributes);
-                }
+    /// Note what a declaration does to the variables it names, before it is
+    /// read: the attributes that change the values it gives.
+    pub(super) fn declares_before(&mut self, effects: &Declared) {
+        if effects.attributes.is_some() {
+            for name in &effects.names {
+                self.split
+                    .variables
+                    .lock(name.as_deref(), effects.attributes);
             }
-            return;
         }
+    }
+
+    /// Note what a declaration does to the variables it names, once it is
+    /// read.
+    ///
+    /// It notes what makes the assignments after it fail. It also notes what
+    /// takes the variable out of what programs are given (`export -n` of
+    /// `ZIPOPT` leaves `ZIP` to read).
+    pub(super) fn declares_after(&mut self, effects: &Declared) {
         for target in &effects.references {
             self.refer(target.as_deref());
         }
