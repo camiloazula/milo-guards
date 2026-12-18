@@ -1,5 +1,6 @@
-//! The paths a program's arguments open, by what the program and its
-//! options take as a file.
+//! The paths a program's arguments open, by what it takes as a file.
+//!
+//! What it takes is set by the program and its options.
 
 use std::borrow::Cow;
 
@@ -12,26 +13,35 @@ use crate::powershell::Params;
 use crate::unit::{Arg, Unit};
 use crate::Shell;
 
-/// What a unit opens: the places its program names, and what [`reach`] needs
-/// to know about how it was given them.
+/// What a unit opens, and how it was given the places.
+///
+/// It holds the places its program names, and what [`reach`] needs to know
+/// about how it was given them.
 #[derive(Default)]
 pub(crate) struct Opened<'a> {
-    /// Every place the program opens: its operands, and the values of the
-    /// options that take a file.
+    /// Every place the program opens.
+    ///
+    /// They are its operands, and the values of the options that take a file.
     pub(crate) places: Vec<Cow<'a, Arg>>,
-    /// How many of them are operands, the places it searches or lists: a file
-    /// an option names (`grep -f words.txt`) is not one.
+    /// How many of them are operands, the places it searches or lists.
+    ///
+    /// A file an option names (`grep -f words.txt`) is not one.
     pub(crate) operands: usize,
-    /// For `git`, the operands that are revisions and pathspecs, which git
-    /// takes inside the work tree and the guard does not read as places.
+    /// For `git`, the operands that are revisions and pathspecs.
+    ///
+    /// Git takes them inside the work tree, and the guard does not read them as
+    /// places.
     pub(crate) pathspecs: Vec<&'a Arg>,
-    /// For `git`, the folders `-C` names, in order: each is relative to the
-    /// one before it.
+    /// For `git`, the folders `-C` names, in order.
+    ///
+    /// Each is relative to the one before it.
     pub(crate) dirs: Vec<&'a Arg>,
 }
 
-/// The arguments of `unit` that are places its program opens, and the places
-/// that switches name (`findstr /F:file`), which are not whole arguments.
+/// The arguments of `unit` that are places its program opens.
+///
+/// It also gives the places that switches name (`findstr /F:file`), which are
+/// not whole arguments.
 pub(super) fn path_args<'a>(unit: &'a Unit, key: &str) -> Opened<'a> {
     let args = unit.args.as_slice();
     if takes_no_paths(unit.shell, key) {
@@ -66,8 +76,9 @@ pub(super) fn path_args<'a>(unit: &'a Unit, key: &str) -> Opened<'a> {
     paths
 }
 
-/// The places a program opens as the table says, for the rule about reading
-/// a key: the same table [`operands`] judges and `reach` reads.
+/// The places a program opens as the table says, for the key-reading rule.
+///
+/// It is the same table that [`operands`] judges and `reach` reads.
 pub(crate) fn path_places<'a>(unit: &'a Unit, key: &str) -> Vec<Cow<'a, Arg>> {
     path_args(unit, key).places
 }
@@ -97,9 +108,9 @@ pub(super) fn borrowed(args: Vec<&Arg>) -> Opened<'_> {
 /// search for. A run with a letter `findstr` does not know is `Unknown`. So
 /// is a value switch that is not last.
 ///
-/// The program `dir` has `/`-switches that are all data (`/A:`, `/O:`,
-/// `/T:`), and `type` has none. A value known only when it runs, or an
-/// operand that is, is an operand, and so a place.
+/// The program `dir` has `/`-switches that are all data (`/A:`, `/O:`, `/T:`),
+/// and `type` has none. A dynamic value, or a dynamic operand, is an operand,
+/// and so a place.
 pub(super) fn cmd_paths<'a>(key: &str, args: &'a [Arg]) -> Opened<'a> {
     let mut paths = Vec::new();
     let mut operands: Vec<&Arg> = Vec::new();
@@ -136,8 +147,8 @@ pub(super) fn cmd_paths<'a>(key: &str, args: &'a [Arg]) -> Opened<'a> {
         }
         operands.push(arg);
     }
-    // The first operand is what to search for, when it is known: one known
-    // only when it runs could be a switch.
+    // The first operand is what to search for, when it is known. A dynamic one
+    // could be a switch.
     if findstr
         && !given
         && operands
@@ -161,8 +172,10 @@ pub(super) enum Switch<'a> {
     Operand,
     /// A switch run the guard does not read.
     Unread,
-    /// A switch run read, and the switch in it that takes a value (`a`, `c`,
-    /// `d`, `f`, `g`), with the value.
+    /// A switch run read, with its value switch and the value.
+    ///
+    /// The value switch is the one that takes a value (`a`, `c`, `d`, `f`,
+    /// `g`).
     Run {
         value: Option<char>,
         text: Option<&'a str>,
@@ -219,8 +232,10 @@ pub(super) fn findstr_switch(text: &str) -> Switch<'_> {
     Switch::Run { value, text }
 }
 
-/// The places a `find` searches: its arguments before the first test or
-/// action, after its own options.
+/// The places a `find` searches.
+///
+/// They are its arguments before the first test or action, after its own
+/// options.
 pub(super) fn find_starts(args: &[Arg]) -> Vec<&Arg> {
     let mut at = 0;
     while let Some(text) = args.get(at).and_then(Arg::known) {
@@ -241,10 +256,12 @@ pub(super) fn find_starts(args: &[Arg]) -> Vec<&Arg> {
         .collect()
 }
 
-/// The places a `git` command names: the folder of `-C`, and what its
-/// reading subcommand names (see [`git::read`]). The other operands are
-/// revisions and pathspecs inside the work tree, which git does not take
-/// outside it, and are not read as places.
+/// The places a `git` command names.
+///
+/// They are the folder of `-C`, and what its reading subcommand names (see
+/// [`git::read`]). The other operands are revisions and pathspecs inside the
+/// work tree. Git does not take them outside it, and they are not read as
+/// places.
 pub(super) fn git_paths(args: &[Arg]) -> Opened<'_> {
     let mut opened = Opened::default();
     let mut at = 0;
@@ -268,12 +285,17 @@ pub(super) fn git_paths(args: &[Arg]) -> Opened<'_> {
     opened
 }
 
-/// The places a PowerShell cmdlet names: `-Path` and `-LiteralPath` (of
-/// `Get-ChildItem`, `Get-Item`, `Get-Content`, `Select-String`, `Test-Path`
-/// and `Resolve-Path`), `Resolve-Path -RelativeBasePath`, and the positional
-/// arguments (the first, for `Select-String`, is the pattern). The other
-/// parameters of these name no place: `-Filter`, `-Include`, `-Exclude`,
-/// `-Stream` (a stream's name), `-Encoding`, `-Delimiter`, `-Tail`,
+/// The places a PowerShell cmdlet names.
+///
+/// They are named by:
+/// - `-Path` and `-LiteralPath`, of `Get-ChildItem`, `Get-Item`, `Get-Content`,
+///   `Select-String`, `Test-Path` and `Resolve-Path`;
+/// - `Resolve-Path -RelativeBasePath`;
+/// - the positional arguments, but the first of `Select-String`, which is the
+///   pattern.
+///
+/// The other parameters of these name no place: `-Filter`, `-Include`,
+/// `-Exclude`, `-Stream` (a stream's name), `-Encoding`, `-Delimiter`, `-Tail`,
 /// `-TotalCount`, `-Pattern`, `-PathType`, `-OlderThan`. None writes.
 pub(super) fn powershell_paths<'a>(key: &str, args: &'a [Arg]) -> Vec<&'a Arg> {
     let params = Params::read(args);
@@ -304,8 +326,11 @@ pub(super) fn powershell_paths<'a>(key: &str, args: &'a [Arg]) -> Vec<&'a Arg> {
     paths
 }
 
-/// Whether `arg` is `-Depth` or `-Attributes`, or an abbreviation of either
-/// that no other parameter of `Get-ChildItem` shares (two letters at least).
+/// Whether `arg` is `-Depth` or `-Attributes`, or a safe abbreviation of
+/// either.
+///
+/// The abbreviation is two letters at least, and no other parameter of
+/// `Get-ChildItem` shares it.
 pub(super) fn listing_parameter(arg: &Arg) -> bool {
     let Some(name) = arg.known().and_then(|text| text.strip_prefix('-')) else {
         return false;
@@ -317,7 +342,9 @@ pub(super) fn listing_parameter(arg: &Arg) -> bool {
 }
 
 /// Whether `arg` can be the value of `-Depth` or `-Attributes` and nothing
-/// else: a number, or attribute names (`Hidden`, `!System`, `Hidden+System`)
+/// else.
+///
+/// That is a number, or attribute names (`Hidden`, `!System`, `Hidden+System`)
 /// with no separator, drive or dot in them.
 pub(super) fn listing_value(arg: &Arg) -> bool {
     arg.known().is_some_and(|text| {

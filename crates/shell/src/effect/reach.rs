@@ -41,16 +41,18 @@ mod flags;
 
 use self::flags::{only_listed, DU, FD, FIND, GREP, LS, RG};
 
-/// How a unit reads the places it names: whether its wildcards match a
-/// leading dot, whether it goes below the folders it names, and how it walks
-/// them.
+/// How a unit reads the places it names.
+///
+/// It says whether its wildcards match a leading dot, whether it goes below the
+/// folders it names, and how it walks them.
 #[derive(Debug, Default, Clone, Copy)]
 pub(super) struct Manner {
     pub(super) hidden: bool,
     pub(super) deep: bool,
     pub(super) walk: FolderWalk,
-    /// Whether a deep read opens what it finds through the links it meets,
-    /// so a folder holds what the links the caller names below it land on.
+    /// Whether a deep read opens what it finds through the links it meets.
+    ///
+    /// Then a folder holds what the links the caller names below it land on.
     pub(super) follows: bool,
 }
 
@@ -69,8 +71,10 @@ impl Manner {
 /// How a unit walks the folders it names, for the paths a line reads.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(super) enum FolderWalk {
-    /// It does not walk them: it opens only what it names, or goes into a
-    /// folder (`cd`) and reads nothing below it.
+    /// It does not walk the folders it names.
+    ///
+    /// It opens only what it names, or goes into a folder (`cd`) and reads
+    /// nothing below it.
     #[default]
     No,
     /// It walks them and does not open what it finds through symbolic links.
@@ -107,7 +111,8 @@ enum PathForm {
 }
 
 impl PathForm {
-    /// [`PathForm::JoinedToFolder`] when `joined`, else [`PathForm::Whole`].
+    /// The form [`PathForm::JoinedToFolder`] when `joined`, else
+    /// [`PathForm::Whole`].
     fn joined_if(joined: bool) -> Self {
         if joined {
             Self::JoinedToFolder
@@ -145,9 +150,9 @@ impl Context<'_> {
         if self.beyond.get() && self.landed.is_none() {
             return;
         }
-        // Some reads the guard could not finish placing: too many links, a
-        // link it cannot place, or past the work the line may spend. Such a
-        // read is of a place only known when it runs: not beyond, not known.
+        // Some reads the guard could not finish placing: too many links, a link
+        // it cannot place, or past the work the line may spend. Such a read is
+        // of a dynamic place, so it is neither beyond nor known.
         if place == Place::Unknown && self.resolver.lost(None, from, shell) {
             self.lost.set(true);
             return;
@@ -187,9 +192,10 @@ impl Context<'_> {
         }
     }
 
-    /// Whether what `from` reaches past its own place may be a secret: a
-    /// link it follows, what a pattern can pick, or what a deep read goes
-    /// below. The flag `pattern` says whether `from` holds a wildcard.
+    /// Whether what `from` reaches past its own place may be a secret.
+    ///
+    /// That is a link it follows, what a pattern can pick, or what a deep read
+    /// goes below. The flag `pattern` says whether `from` holds a wildcard.
     fn reaches_secret_within(&self, shell: Shell, from: &Arg, pattern: bool, how: Manner) -> bool {
         // What a pattern can pick, and what a deep read goes below, may be a
         // secret that the place of the folder does not say.
@@ -220,8 +226,9 @@ impl Context<'_> {
                 ))
     }
 
-    /// Whether a read of `from` that lands at `place` is beyond the
-    /// workspace, by the place alone; `pattern` says `from` has a wildcard.
+    /// Whether a read of `from` that lands at `place` is beyond the workspace.
+    ///
+    /// It is judged by the place alone. `pattern` says `from` has a wildcard.
     fn place_beyond(&self, place: Place, from: &Arg, shell: Shell, pattern: bool) -> bool {
         match place {
             Place::Inside
@@ -324,13 +331,14 @@ impl Context<'_> {
         self.land_arg(unit.shell, &from, form, how)
     }
 
-    /// Record a read of `from`, a path already joined to where the line
-    /// runs (`form` as in [`record`](Self::record)): the place it lands, and
-    /// `Unknown` when that cannot be said.
+    /// Record a read of `from`, a path already joined to where the line runs.
+    ///
+    /// The `form` is as in [`record`](Self::record). It records the place the
+    /// path lands, or `Unknown` when that cannot be said.
     fn land_arg(&self, shell: Shell, from: &Arg, form: PathForm, how: Manner) -> OptionKind {
         let mut place = self.resolver.place_joined(from, shell, how.hidden);
-        // Another user's home is read as the places it may be, but it is not
-        // one that can be named as a path: it stays only known when it runs.
+        // Another user's home is read as the places it may be. But it is not
+        // one that can be named as a path, so it stays dynamic.
         if from
             .known()
             .is_some_and(|text| self.resolver.other_home(text, shell))
@@ -346,7 +354,7 @@ impl Context<'_> {
     }
 }
 
-/// Whether a POSIX `text` has a part after a `..` which climbed out of a part.
+/// Whether a POSIX `text` has a part after a `..` that climbed out of a part.
 ///
 /// The part may be anywhere in it, and may or may not still be there at the
 /// end. Examples are `link/../etc`, `link/../etc/..`, `a/../b/..` and
@@ -633,8 +641,8 @@ fn implicit(unit: &Unit, key: &str, opened: &Opened<'_>) -> bool {
 /// Whether any argument asks for what `letters` or `longs` mean.
 ///
 /// The `letters` are short flags, in a bundle. The `longs` are long options,
-/// matched by any prefix of the name, as GNU programs read them. An argument
-/// known only when it runs could ask for them.
+/// matched by any prefix of the name, as GNU programs read them. A dynamic
+/// argument could ask for them.
 fn asks(args: &[Arg], letters: &str, longs: &[&str]) -> bool {
     args.iter().any(|arg| {
         let Some((head, tail)) = shape(arg) else {
@@ -657,8 +665,10 @@ fn asks(args: &[Arg], letters: &str, longs: &[&str]) -> bool {
     })
 }
 
-/// Whether a `grep` is given a flag that makes it search folders (`-r`,
-/// `-R`, `-d`, `--recursive`, `--directories`, by any prefix of the name).
+/// Whether a `grep` is given a flag that makes it search folders.
+///
+/// The flags are `-r`, `-R`, `-d`, `--recursive` and `--directories`, by any
+/// prefix of the name.
 fn grep_recursive(args: &[Arg]) -> bool {
     asks(
         args,
@@ -667,8 +677,9 @@ fn grep_recursive(args: &[Arg]) -> bool {
     )
 }
 
-/// Whether a PowerShell parameter list asks for `-Recurse` or `-Depth`, by
-/// any prefix of the name (`-r`, `-Rec`), as PowerShell reads it.
+/// Whether a PowerShell parameter list asks for `-Recurse` or `-Depth`.
+///
+/// Any prefix of the name counts (`-r`, `-Rec`), as PowerShell reads it.
 fn powershell_recursive(args: &[Arg]) -> bool {
     args.iter().any(|arg| match arg.known() {
         None => true,
@@ -735,8 +746,7 @@ fn deep(unit: &Unit, key: &str) -> bool {
 /// `--dereference`. A lower-case `-r` follows them on macOS and the BSDs,
 /// where GNU's does not. On FreeBSD 13 and later it follows them even after
 /// `-P`. So `-r` is read as following, the cautious side, unless a `-P` or
-/// `--no-dereference` comes after it. A word only known when it runs may be
-/// any of them.
+/// `--no-dereference` comes after it. A dynamic word may be any of them.
 fn cp_follows(args: &[Arg]) -> bool {
     let mut follows = false;
     for arg in args {
@@ -767,11 +777,10 @@ fn cp_follows(args: &[Arg]) -> bool {
     follows
 }
 
-/// Whether a word of `args` is the short flag `short` or one of the long
-/// flags `long`.
+/// Whether a word of `args` is the flag `short` or one of the `long` flags.
 ///
-/// The short flag may be alone or in a bundle (`-RL`). A word only known
-/// when it runs may be one.
+/// The short flag may be alone or in a bundle (`-RL`). A dynamic word may be
+/// one.
 pub(super) fn flagged(args: &[Arg], short: char, long: &[&str]) -> bool {
     args.iter().any(|arg| match arg.known() {
         None => true,
