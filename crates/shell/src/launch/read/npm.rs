@@ -378,7 +378,7 @@ fn takes_word(key: &str, word: &str) -> bool {
 /// How `npm` (and `npm exec`) read one word that starts with a dash, given
 /// the word after it.
 pub(super) fn npm_word(text: &str, next: Option<&Arg>) -> Word {
-    read_npm(text, next, false, "call").word
+    read_npm(text, next, Reader::Npm, "call").word
 }
 
 /// How `npm exec` reads one word `npx` hands it. It reads it the same, after
@@ -389,7 +389,27 @@ pub(super) fn npm_word(text: &str, next: Option<&Arg>) -> Word {
 /// - Taken out: `--npm x`, `-n x`, `--node-arg x`, `--always-spawn`,
 ///   `--ignore-existing` and `--shell-auto-fallback`.
 fn npx_lead_word(text: &str, next: Option<&Arg>) -> Word {
-    read_npm(text, next, true, "call").word
+    read_npm(text, next, Reader::Npx, "call").word
+}
+
+/// Which program a word that starts with a dash is given to.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reader {
+    /// `npm` or `npm exec`, which reads it as written.
+    Npm,
+    /// `npx`, which rewrites some words and takes out others first.
+    Npx,
+}
+
+impl Reader {
+    /// [`Self::Npx`] when `npx`, otherwise [`Self::Npm`].
+    fn of(npx: bool) -> Self {
+        if npx {
+            Self::Npx
+        } else {
+            Self::Npm
+        }
+    }
 }
 
 /// What reading one word that starts with a dash came to.
@@ -405,19 +425,21 @@ struct Read {
 /// option may be anywhere in them, also before `exec` (`npm -c 'x' exec`),
 /// at the end of a bundle (`-yc`), spelt `--c`, or given its value after `=`.
 pub(super) fn call_script(words: &[Arg], npx: bool) -> Option<Arg> {
-    setting_values(words, npx, "call").into_iter().next()
+    setting_values(words, Reader::of(npx), "call")
+        .into_iter()
+        .next()
 }
 
 /// The folder `npm exec` and `npx` run the program in when `--prefix` (`-C`)
 /// is among `words`, the options before the program, read as
 /// [`call_script`] reads `--call`: the last one given.
 pub(super) fn prefix_folder(words: &[Arg], npx: bool) -> Option<Arg> {
-    setting_values(words, npx, "prefix").pop()
+    setting_values(words, Reader::of(npx), "prefix").pop()
 }
 
 /// The values the setting `wanted` is given among `words`, in order, each
 /// word read as [`read_npm`] reads it.
-fn setting_values(words: &[Arg], npx: bool, wanted: &str) -> Vec<Arg> {
+fn setting_values(words: &[Arg], reader: Reader, wanted: &str) -> Vec<Arg> {
     let mut values = Vec::new();
     let mut at = 0;
     while let Some(arg) = words.get(at) {
@@ -429,7 +451,7 @@ fn setting_values(words: &[Arg], npx: bool, wanted: &str) -> Vec<Arg> {
             at += 1;
             continue;
         }
-        let read = read_npm(text, words.get(at + 1), npx, wanted);
+        let read = read_npm(text, words.get(at + 1), reader, wanted);
         values.extend(read.call);
         at += if matches!(read.word, Word::Value) {
             2
@@ -441,9 +463,9 @@ fn setting_values(words: &[Arg], npx: bool, wanted: &str) -> Vec<Arg> {
 }
 
 /// Read one word `text` that starts with a dash, given the word `next` after
-/// it, as npm does. When `npx`, read it as `npx` hands it. Keep the value of
+/// it, as npm does, or as `npx` hands it when `reader` says. Keep the value of
 /// the setting `wanted` when the word gives it one.
-fn read_npm(text: &str, next: Option<&Arg>, npx: bool, wanted: &str) -> Read {
+fn read_npm(text: &str, next: Option<&Arg>, reader: Reader, wanted: &str) -> Read {
     let mut queue: VecDeque<String> = VecDeque::from([text.to_string()]);
     let mut used = false;
     let mut call = None;
@@ -468,7 +490,7 @@ fn read_npm(text: &str, next: Option<&Arg>, npx: bool, wanted: &str) -> Read {
             return operand(call);
         }
         let mut name = option.trim_start_matches('-');
-        if npx {
+        if reader == Reader::Npx {
             match npx_option(name) {
                 NpxOption::Npm(npm_name) => name = npm_name,
                 NpxOption::Own => continue,

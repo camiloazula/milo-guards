@@ -9,6 +9,7 @@ use super::wrappers::{runner, runner_in, running, running_package, DELETERS};
 use crate::inline_code;
 use crate::launch::Launch;
 use crate::unit::{Arg, InputReader};
+use crate::Shell;
 
 mod clusters;
 mod fish_code;
@@ -81,14 +82,13 @@ impl Input {
 /// the interpreter's own table of the options that take a value
 /// ([`options`]). `perl -I lib` has no script, so it reads its input.
 ///
-/// `posix` is whether the line is a POSIX shell's. `input` is whether the
-/// interpreter is handed an input: something piped into it, a file
-/// redirected onto it. A line with nothing to run always reads its input
-/// under a POSIX shell. Under cmd and PowerShell it does only when it is
-/// handed one.
-pub(super) fn interpreter(key: &str, args: &[Arg], posix: bool, input: Input) -> Launch {
+/// `shell` is the line's. `input` is whether the interpreter is handed an
+/// input: something piped into it, a file redirected onto it. A line with
+/// nothing to run always reads its input under a shell that is not cmd.
+/// Under cmd it does only when it is handed one.
+pub(super) fn interpreter(key: &str, args: &[Arg], shell: Shell, input: Input) -> Launch {
     let input = input == Input::Handed;
-    let console = posix || input;
+    let console = shell != Shell::Cmd || input;
     // `py -0` lists the Pythons it knows; `py -3 …` runs Python 3 with the
     // rest.
     if is_py_launcher(key) && py_lists(args) {

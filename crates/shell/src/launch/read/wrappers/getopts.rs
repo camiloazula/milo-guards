@@ -141,6 +141,16 @@ pub(crate) fn in_folder(folder: Option<Arg>, launch: Launch) -> Launch {
     }
 }
 
+/// Where a command's options may stand among its operands.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OptionPlaces {
+    /// Among them, up to a `--`, as GNU `getopt` and a fish function's
+    /// `argparse` take them.
+    Anywhere,
+    /// Before the first, as fish's builtin `set` reads them.
+    BeforeOperands,
+}
+
 /// How a short option of [`folder_option`] may be given its value.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ShortValue {

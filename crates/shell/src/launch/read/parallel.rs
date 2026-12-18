@@ -441,7 +441,7 @@ fn reads_input(name: &str, args: &[Option<&str>]) -> Option<InputReader> {
         let launch = if shell_reads {
             shell(&key, &args, Shell::Posix)
         } else {
-            interpreter(&key, &args, true, Input::Handed)
+            interpreter(&key, &args, Shell::Posix, Input::Handed)
         };
         reads(&launch)
     });

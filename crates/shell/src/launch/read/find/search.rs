@@ -31,7 +31,7 @@ use std::collections::BTreeMap;
 use milo_guards_core::spelling::glob;
 use milo_guards_core::Flavour;
 
-use crate::unit::{may_split, Arg};
+use crate::unit::{may_split, Arg, Certainty};
 use crate::Shell;
 
 /// How deep brackets and negations may nest before the expression is not
@@ -332,7 +332,7 @@ impl Search {
             walk.hands_on = true;
             return walk;
         };
-        let answer = self.eval(root, place, git, true, &mut walk);
+        let answer = self.eval(root, place, git, Certainty::Sure, &mut walk);
         if !self.acts && answer != Tri::False {
             walk.hands_on = true;
         }
@@ -340,15 +340,16 @@ impl Search {
     }
 
     /// The answer of the node `at` for `place`, noting in `walk` what it may
-    /// run; `sure` says the node is sure to be reached.
+    /// run; `reached` says whether the node is sure to be reached.
     fn eval(
         &self,
         at: usize,
         place: Subject<'_>,
         git: Option<&[String]>,
-        sure: bool,
+        reached: Certainty,
         walk: &mut ExpressionFound,
     ) -> Tri {
+        let sure = reached.is_sure();
         match &self.nodes[at] {
             Node::Fixed(answers) => match place {
                 Subject::At(place) => answers[place.index()],
@@ -380,11 +381,12 @@ impl Search {
                 walk.prunes |= sure && place == Subject::At(SearchTarget::GitFolder);
                 Tri::True
             }
-            Node::Not(inner) => self.eval(*inner, place, git, sure, walk).not(),
+            Node::Not(inner) => self.eval(*inner, place, git, reached, walk).not(),
             Node::All(parts) => {
                 let mut answer = Tri::True;
                 for part in parts {
-                    let got = self.eval(*part, place, git, sure && answer == Tri::True, walk);
+                    let part_reached = Certainty::of(sure && answer == Tri::True);
+                    let got = self.eval(*part, place, git, part_reached, walk);
                     answer = match (answer, got) {
                         (_, Tri::False) => Tri::False,
                         (Tri::True, Tri::True) => Tri::True,
@@ -399,7 +401,8 @@ impl Search {
             Node::Any(parts) => {
                 let mut answer = Tri::False;
                 for part in parts {
-                    let got = self.eval(*part, place, git, sure && answer == Tri::False, walk);
+                    let part_reached = Certainty::of(sure && answer == Tri::False);
+                    let got = self.eval(*part, place, git, part_reached, walk);
                     answer = match (answer, got) {
                         (_, Tri::True) => Tri::True,
                         (Tri::False, Tri::False) => Tri::False,
@@ -414,7 +417,7 @@ impl Search {
             Node::Each(parts) => {
                 let mut answer = Tri::True;
                 for part in parts {
-                    answer = self.eval(*part, place, git, sure, walk);
+                    answer = self.eval(*part, place, git, reached, walk);
                 }
                 answer
             }
@@ -540,7 +543,7 @@ fn matching(raw: &str, read: &str, subject: &str, fold: bool) -> Tri {
 /// (`! -name RULES.MD` may delete `rules.md`).
 fn named_answer(raw: &str, read: &str, name: &str, fold: bool) -> Tri {
     if fold {
-        matching(raw, read, name, true)
+        matching(raw, read, name, fold)
     } else if glob::matches_in_any_case(read, name, Flavour::Posix, true) {
         Tri::Maybe
     } else {

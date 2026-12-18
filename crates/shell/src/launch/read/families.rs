@@ -630,7 +630,9 @@ fn scripting_programs(call: &Call<'_>) -> Option<Launch> {
         // only where it did before. That is under any shell but cmd, and
         // anywhere when something is piped into it or a file is redirected onto
         // it.
-        key if is_interpreter(key) => interpreter(key, args, call.not_cmd(), Input::of(call.input)),
+        key if is_interpreter(key) => {
+            interpreter(key, args, call.unit.shell, Input::of(call.input))
+        }
         _ => return None,
     })
 }

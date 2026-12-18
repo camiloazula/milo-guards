@@ -28,6 +28,7 @@
 //! operand is `NAME=BODY` is zsh's. Inside `fish -c`, either form is a save.
 
 use super::interpreters::{fish_codes, ShellFamily};
+use super::wrappers::OptionPlaces;
 use crate::unit::Arg;
 
 /// What is known of the shell that reads the line.
@@ -93,15 +94,6 @@ fn long_of(spec: &[Opt], name: &str) -> Option<Opt> {
         .filter(|(_, long, _)| !name.is_empty() && long.starts_with(name));
     let first = starts.next()?;
     starts.next().is_none().then_some(*first)
-}
-
-/// Where a command's options may stand among its operands.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum OptionPlaces {
-    /// Among them, as a fish function's `argparse` takes them.
-    Anywhere,
-    /// Before the first, as the builtin `set` reads them.
-    BeforeOperands,
 }
 
 /// `args` read by `spec`, with options where `places` says. An option `spec`
