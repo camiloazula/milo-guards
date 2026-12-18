@@ -47,17 +47,28 @@ fn shown(path: String) -> String {
         .collect()
 }
 
-/// The reason a `file:` URL is risky, and the path it is about.
+/// Why a `file:` URL is risky, and the path it reads.
+pub(crate) struct FileRead {
+    /// The finding's reason, such as `reads your SSH keys`.
+    pub(crate) reason: String,
+    /// The path, as a prompt shows it.
+    pub(crate) path: String,
+}
+
+/// Why a `file:` URL is risky, and the path it reads.
 ///
 /// A `file:` URL is always a finding, since a page fetch is not how a file is
 /// meant to be read; where the path lands only sharpens the words. A `file:`
 /// URL with a host names a file on another machine, which a Windows client
 /// reaches over the network.
-pub(crate) fn judge(url: &Url, paths: &Paths) -> (String, String) {
+pub(crate) fn judge(url: &Url, paths: &Paths) -> FileRead {
     let flavour = flavour(paths);
     let path = path_of(url, flavour);
     if url.host().is_some() {
-        return ("reads a file from another machine".to_string(), shown(path));
+        return FileRead {
+            reason: "reads a file from another machine".to_string(),
+            path: shown(path),
+        };
     }
     // A control character cannot be placed: the name is not what it reads as.
     let words = if path.chars().any(char::is_control) {
@@ -83,7 +94,10 @@ pub(crate) fn judge(url: &Url, paths: &Paths) -> (String, String) {
             Cow::Owned(place.words().to_owned())
         }
     };
-    (format!("reads {words}"), shown(path))
+    FileRead {
+        reason: format!("reads {words}"),
+        path: shown(path),
+    }
 }
 
 /// How much a place's words tell: a key's most, then any other sensitive

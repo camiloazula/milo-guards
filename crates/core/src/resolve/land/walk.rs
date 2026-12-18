@@ -96,6 +96,14 @@ struct PartAt<'a> {
     matches: &'a dyn Fn(&str, &str, bool) -> bool,
 }
 
+/// The tree nodes a location's root and parts are at.
+pub(super) struct LocNodes {
+    /// The node of the root, if the tree has one.
+    pub(super) root: Option<u32>,
+    /// The node of each part, in order; `None` from the first part with none.
+    pub(super) parts: Vec<Option<u32>>,
+}
+
 impl Tree {
     /// The node of a root, when anything is below it.
     pub(super) fn root(&self, root: &Root) -> Option<u32> {
@@ -143,9 +151,10 @@ impl Tree {
         None
     }
 
-    /// The node of each part of `loc`, from its root: `None` from the first
-    /// name that has none.
-    pub(super) fn nodes_of(&self, loc: &Loc, budget: &Budget) -> (Option<u32>, Vec<Option<u32>>) {
+    /// The node of the root of `loc` and of each of its parts.
+    ///
+    /// A part's node is `None` from the first name that has none.
+    pub(super) fn nodes_of(&self, loc: &Loc, budget: &Budget) -> LocNodes {
         let base = self.root(&loc.root);
         let mut nodes = Vec::with_capacity(loc.parts.len());
         let mut at = base;
@@ -153,7 +162,10 @@ impl Tree {
             at = at.and_then(|node| self.child(node, part, &loc.root, budget));
             nodes.push(at);
         }
-        (base, nodes)
+        LocNodes {
+            root: base,
+            parts: nodes,
+        }
     }
 
     /// Where `raw` lands: its parts walked in order from its root, `..` kept
@@ -766,7 +778,10 @@ pub(super) struct Walk {
 impl Walk {
     /// The nodes of `loc` in both trees.
     pub(super) fn of(tree: &Tree, mounts: &Mounts, loc: &Loc, budget: &Budget) -> Self {
-        let (link_base, links) = tree.nodes_of(loc, budget);
+        let LocNodes {
+            root: link_base,
+            parts: links,
+        } = tree.nodes_of(loc, budget);
         let mount_base = mounts.root_node(&loc.root);
         let mut at = mount_base;
         let mut nodes = Vec::with_capacity(loc.parts.len());

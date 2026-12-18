@@ -170,6 +170,12 @@ impl milo_guards_core::RuleName for Rule {
     }
 }
 
+/// Whether a wildcard in a path matches a leading dot: core's `hidden` flag.
+///
+/// It is on, the cautious reading: a bracket class may then pick a hidden
+/// file too.
+const WILDCARD_MATCHES_DOT: bool = true;
+
 /// The longest path judged, in bytes: what the longest systems' own path
 /// limit allows (`PATH_MAX`). A longer one is [`Rule::Unreadable`].
 pub const MAX_PATH_LEN: usize = 4096;
@@ -235,7 +241,7 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
     let class = glob::has_wildcard(body(path, flavour));
     let mut inside = false;
     for (at, reading) in readings.iter().enumerate() {
-        let place = resolver.place_hidden(*reading, flavour, true);
+        let place = resolver.place_hidden(*reading, flavour, WILDCARD_MATCHES_DOT);
         // A link the caller named may land on a share.
         share |= resolver.lands_on_share(*reading, flavour);
         // The plain spelling is the last reading. A share of a disk (`C$`)
@@ -342,7 +348,7 @@ fn add_code_folder_writes(
     // (`.vscode/tasks.json`, `.envrc`, `.github/workflows/ci.yml`): to
     // write one is to plant code. Reading one is everyday work.
     if let Some(words) = resolver
-        .startup(reading, flavour, true)
+        .startup(reading, flavour, WILDCARD_MATCHES_DOT)
         .filter(|_| access == Access::Write)
     {
         add(Rule::WriteSensitive, format!("writes to {words}"));

@@ -60,7 +60,7 @@ pub(super) fn climbing(text: &str, flavour: Flavour) -> Vec<String> {
         .filter(|(_, part)| {
             part.starts_with('.')
                 && glob::has_wildcard(part)
-                && glob::matches(part, "..", Flavour::Posix, false)
+                && glob::matches_dotglob(part, "..", Flavour::Posix, Dotglob::Off)
         })
         .map(|(at, _)| at)
         .take(MOST_CLIMBING)

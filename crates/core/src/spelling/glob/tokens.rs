@@ -283,9 +283,9 @@ pub(super) fn class(
         if chars.get(at) == Some(&'-') && chars.get(at + 1).is_some_and(|next| *next != ']') {
             // A range that ends on one is not read either.
             if !windows {
-                if let Some((_, _, end)) = element(chars, at + 1, brackets) {
+                if let Some(element) = element(chars, at + 1, brackets) {
                     members.any = true;
-                    at = end;
+                    at = element.end;
                     continue;
                 }
             }
@@ -313,7 +313,7 @@ impl Members {
     /// Read the POSIX element that starts at `here`, if one does, and give
     /// the place after it.
     fn element(&mut self, chars: &[char], here: usize, brackets: Brackets) -> Option<usize> {
-        let (kind, inner, end) = element(chars, here, brackets)?;
+        let BracketElement { kind, inner, end } = element(chars, here, brackets)?;
         let name: String = inner.iter().collect();
         match (kind, Named::from_name(&name)) {
             (':', Some(class)) => self.named.push(class),
@@ -340,16 +340,21 @@ impl Members {
     }
 }
 
-/// The POSIX bracket element that starts at `at`, if one does: `[:alpha:]`,
-/// `[=a=]` or `[.a.]`. Its kind (`:`, `=` or `.`), what it holds, and where
-/// it ends, just after its `]`. What it holds has no bracket in it, so `[:[:]`
-/// is no element and its `]` stays the class's own. Read as zsh reads it,
-/// only `[:a:]` is one.
-pub(super) fn element(
-    chars: &[char],
-    at: usize,
-    brackets: Brackets,
-) -> Option<(char, &[char], usize)> {
+/// A POSIX element inside a bracket: `[:alpha:]`, `[=a=]` or `[.a.]`.
+pub(super) struct BracketElement<'c> {
+    /// The kind: `:`, `=` or `.`.
+    pub(super) kind: char,
+    /// What it holds, between the two kind marks.
+    pub(super) inner: &'c [char],
+    /// Where it ends: just after its `]`.
+    pub(super) end: usize,
+}
+
+/// The POSIX bracket element that starts at `at`, if one does.
+///
+/// What it holds has no bracket in it, so `[:[:]` is no element and its `]`
+/// stays the class's own. Read as zsh reads it, only `[:a:]` is one.
+pub(super) fn element(chars: &[char], at: usize, brackets: Brackets) -> Option<BracketElement<'_>> {
     if chars.get(at) != Some(&'[') {
         return None;
     }
@@ -361,5 +366,9 @@ pub(super) fn element(
     let limit = (start + 16).min(chars.len().saturating_sub(1));
     let close = (start..limit).find(|&j| chars[j] == kind && chars[j + 1] == ']')?;
     let inner = &chars[start..close];
-    (!inner.iter().any(|c| matches!(c, '[' | ']'))).then_some((kind, inner, close + 2))
+    (!inner.iter().any(|c| matches!(c, '[' | ']'))).then_some(BracketElement {
+        kind,
+        inner,
+        end: close + 2,
+    })
 }

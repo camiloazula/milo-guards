@@ -1,6 +1,6 @@
 //! Which names of a repository's `.git` a pattern can match, and the short names Windows gives them.
 
-use super::matching::{can_match_cmd, matches, matches_by, matches_case};
+use super::matching::{can_match_cmd, matches_by, matches_case, matches_dotglob};
 use super::tokens::{tokens, Brackets, DosWildcards, Token};
 use super::{Case, Dotglob};
 use crate::Flavour;
@@ -123,7 +123,7 @@ pub(super) const GIT_SHORT_NAMES: [&str; 12] = [
 /// are tried: a pattern that matches a branch with some other name (`dev`) is
 /// not told.
 ///
-/// `flavour` is as for [`matches()`]; a name is matched with `hidden` on.
+/// `flavour` is as for [`matches()`](super::matches); a name is matched with `hidden` on.
 #[must_use]
 pub fn can_match_git_entry(pattern: &str, flavour: Flavour) -> bool {
     let names = git_names();
@@ -131,7 +131,7 @@ pub fn can_match_git_entry(pattern: &str, flavour: Flavour) -> bool {
         return !pattern.is_empty()
             && (names
                 .clone()
-                .any(|name| matches(pattern, name, flavour, true))
+                .any(|name| matches_dotglob(pattern, name, flavour, Dotglob::On))
                 || can_match_shape(
                     pattern,
                     flavour,
@@ -232,7 +232,7 @@ pub(super) fn hex_shapes(short: ShortNames) -> Vec<NameShape> {
 }
 
 /// Whether the (non-cmd) pattern can match a name of one of `shapes`. As in
-/// [`matches()`], a pattern on POSIX may be read by bash or by zsh (`[.x.]`
+/// [`matches()`](super::matches), a pattern on POSIX may be read by bash or by zsh (`[.x.]`
 /// and `[=x=]` differ), and can match when either reading does. Names
 /// compare without case on Windows, and with `fold`.
 pub(super) fn can_match_shape(

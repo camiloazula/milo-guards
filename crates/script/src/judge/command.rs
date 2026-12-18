@@ -3,7 +3,7 @@
 
 use super::directories::windows_joined;
 use super::{
-    Arg, Dir, Judge, Moved, Rule, POSIX_RESERVED, UNKNOWN_POSIX, UNKNOWN_WORD, UNPLACED_RUN,
+    Arg, Cwd, Dir, Judge, Moved, Rule, POSIX_RESERVED, UNKNOWN_POSIX, UNKNOWN_WORD, UNPLACED_RUN,
     UNSEEN_PROGRAM, UNSEEN_SCRIPT, UNWRITTEN,
 };
 
@@ -26,13 +26,13 @@ impl Judge {
                 // cmd has no word the shell guard reads as a folder only
                 // known when it runs, as a POSIX shell's `"$UNKNOWN"` is.
                 None => Moved::Unwritten,
-                Some(dir) => cmd_word(dir, false).map_or(Moved::Unwritten, |dir| {
+                Some(dir) => cmd_word(dir, WordAt::Argument).map_or(Moved::Unwritten, |dir| {
                     Moved::By(format!("cd /d {dir} && "))
                 }),
             }
         } else {
             Moved::By(match dir {
-                Some(dir) => format!("cd -- {} && ", posix_word(dir, false)),
+                Some(dir) => format!("cd -- {} && ", posix_word(dir, WordAt::Argument)),
                 None => format!("cd -- {UNKNOWN_POSIX} && "),
             })
         }
@@ -50,8 +50,8 @@ impl Judge {
 
     /// A command line a shell runs: the machine's shell, `sh` on a POSIX
     /// machine and `cmd` on Windows.
-    pub(super) fn script(&mut self, script: &Arg, unplaced: bool) {
-        if unplaced {
+    pub(super) fn script(&mut self, script: &Arg, cwd: Cwd) {
+        if cwd == Cwd::Dynamic {
             self.add_about(Rule::Unknown, UNPLACED_RUN, script);
         }
         let Arg::Known(text) = script else {
@@ -69,18 +69,18 @@ impl Judge {
             Moved::By(cd) if self.windows() => {
                 (!text.contains(['"', '\n', '\r'])).then(|| format!("{cd}cmd /c \"{text}\""))
             }
-            Moved::By(cd) => Some(format!("{cd}sh -c {}", posix_word(text, false))),
+            Moved::By(cd) => Some(format!("{cd}sh -c {}", posix_word(text, WordAt::Argument))),
         };
         self.run("runs a command in a shell", line, text.clone());
     }
 
     /// A program and its arguments, run without a shell.
-    pub(super) fn program(&mut self, words: &[Arg], unplaced: bool) {
+    pub(super) fn program(&mut self, words: &[Arg], cwd: Cwd) {
         let Some(program) = words.first() else {
             return;
         };
         let shown = words.iter().map(Arg::text).collect::<Vec<_>>().join(" ");
-        if unplaced {
+        if cwd == Cwd::Dynamic {
             self.add(Rule::Unknown, UNPLACED_RUN, Some(shown.clone()));
         }
         if program.known().is_none() {
@@ -122,9 +122,9 @@ impl Judge {
             .iter()
             .enumerate()
             .map(|(at, arg)| match arg {
-                Arg::Known(text) => posix_word(text, at == 0),
+                Arg::Known(text) => posix_word(text, WordAt::of(at)),
                 Arg::Below { folder, .. } => {
-                    format!("{}{UNKNOWN_POSIX}", posix_word(folder, false))
+                    format!("{}{UNKNOWN_POSIX}", posix_word(folder, WordAt::Argument))
                 }
                 Arg::Unknown(_) => UNKNOWN_POSIX.to_string(),
             })
@@ -135,6 +135,26 @@ impl Judge {
             Moved::Unwritten => None,
         };
         self.run("runs a program", line, shown);
+    }
+}
+
+/// Where a word stands in a command line: as the program, or after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum WordAt {
+    /// The first word, which names the program.
+    Program,
+    /// A word after the program.
+    Argument,
+}
+
+impl WordAt {
+    /// Where the word at position `at` of a command line stands.
+    fn of(at: usize) -> Self {
+        if at == 0 {
+            Self::Program
+        } else {
+            Self::Argument
+        }
     }
 }
 
@@ -155,9 +175,10 @@ pub(super) fn cmd_reads_as_its_own(name: &str) -> bool {
 /// a pattern. So the shell guard reads a `~`, a wildcard and a brace list in
 /// it as it reads them in the code. It is single-quoted otherwise. It is
 /// single-quoted too when it is a word the shell reads as its own (`{`,
-/// `if`). As the program (`first`), it is single-quoted when it holds a
-/// `=`, which makes it an assignment.
-pub(super) fn posix_word(text: &str, first: bool) -> String {
+/// `if`). As the program (`at` is [`WordAt::Program`]), it is
+/// single-quoted when it holds a `=`, which makes it an assignment.
+pub(super) fn posix_word(text: &str, at: WordAt) -> String {
+    let first = at == WordAt::Program;
     let plain = !text.is_empty()
         && !text.starts_with('#')
         && !POSIX_RESERVED.contains(&text)
@@ -190,7 +211,8 @@ pub(super) fn quoted(text: &str) -> String {
 /// - a control character;
 /// - a backslash at the end of a quoted word, which the program reads as
 ///   escaping the quote.
-pub(super) fn cmd_word(text: &str, first: bool) -> Option<String> {
+pub(super) fn cmd_word(text: &str, at: WordAt) -> Option<String> {
+    let first = at == WordAt::Program;
     if text.is_empty() {
         return Some("\"\"".to_string());
     }

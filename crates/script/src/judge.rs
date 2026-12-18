@@ -26,7 +26,7 @@ mod secrets;
 use self::acts::after;
 
 #[cfg(test)]
-use self::command::{cmd_word, posix_word};
+use self::command::{cmd_word, posix_word, WordAt};
 #[cfg(test)]
 use self::directories::without_streams;
 
@@ -165,7 +165,12 @@ pub(crate) fn judge_within(
         judge.add(Rule::Unknown, UNREAD, shown(code));
     }
     if !stopped {
-        judge.apply(language, code, 0, false, !parses);
+        let syntax = if parses {
+            Syntax::Parses
+        } else {
+            Syntax::Broken
+        };
+        judge.apply(language, code, 0, Cwd::Known, syntax);
         // Code the guard did not read whole is `unknown`, unless a finding
         // of its own already asks (a delete, a key, something it does not
         // read). A program is not such a finding: what the program does is
@@ -196,6 +201,37 @@ pub(crate) fn judge_within(
     };
     (outcome, judge.budget)
 }
+
+/// Whether the folder the code is in is known.
+///
+/// It is dynamic after a move to a folder known only at run time. A relative
+/// path counted from a dynamic folder is dynamic too. So is a program or a
+/// command run from there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Cwd {
+    /// The folder is known: where the code started, or a folder it moved to.
+    Known,
+    /// The folder is known only at run time.
+    Dynamic,
+}
+
+/// Whether the code being read parses.
+///
+/// The reader reports code that does not parse as its first act. That is
+/// already a finding, so it is not judged again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Syntax {
+    /// The code parses.
+    Parses,
+    /// The code does not parse.
+    Broken,
+}
+
+/// Whether a wildcard in the code's paths matches a leading dot.
+///
+/// This is the `hidden` flag core's resolver takes. The code's wildcards
+/// follow the POSIX rule, as a shell without `dotglob` does: they do not.
+const WILDCARD_MATCHES_DOT: bool = false;
 
 /// How a command line starts when the code runs it from where it is.
 enum Moved {
@@ -337,17 +373,9 @@ impl Judge {
     /// Read `code` in `language`, run `depth` levels deep, and judge what it
     /// does.
     ///
-    /// The flag `unplaced` is whether the code starts in a directory only
-    /// known when it runs. The flag `broken` is whether it does not parse,
-    /// which the reader says first, and which is already a finding.
-    fn apply(
-        &mut self,
-        language: Language,
-        code: &str,
-        depth: usize,
-        unplaced: bool,
-        broken: bool,
-    ) {
+    /// The value `cwd` says whether the folder the code starts in is known.
+    /// The value `syntax` says whether the code parses.
+    fn apply(&mut self, language: Language, code: &str, depth: usize, cwd: Cwd, syntax: Syntax) {
         if depth > MAX_DEPTH {
             self.add(
                 Rule::Unreadable,
@@ -376,7 +404,7 @@ impl Judge {
             self.add(Rule::Unreadable, TOO_DEEP, None);
         }
         let mut acts = reading.acts;
-        if broken && matches!(acts.first(), Some(Act::Unread(_))) {
+        if syntax == Syntax::Broken && matches!(acts.first(), Some(Act::Unread(_))) {
             acts.remove(0);
         }
         // Whether this code, at any depth, may hand a shell a list of words.
@@ -394,7 +422,7 @@ impl Judge {
             for act in acts {
                 self.written.clear();
                 self.act_bytes.set(0);
-                self.perform(act, depth, unplaced);
+                self.perform(act, depth, cwd);
             }
         } else {
             // The code can be in any of these places when it makes an act:
@@ -413,8 +441,8 @@ impl Judge {
                     for dir in place {
                         self.cd(dir);
                     }
-                    let unplaced = after(unplaced, place);
-                    self.perform(act.clone(), depth, unplaced);
+                    let cwd = after(cwd, place);
+                    self.perform(act.clone(), depth, cwd);
                     self.here = outer.clone();
                 }
             }
@@ -526,46 +554,46 @@ mod tests {
 
     #[test]
     fn a_word_is_quoted_where_a_posix_shell_would_split_expand_or_keep_it() {
-        for (text, first, spelled) in [
-            ("git", true, "git"),
-            ("--force", false, "--force"),
-            ("~/x", false, "~/x"),
-            ("*.log", false, "*.log"),
-            ("a b", false, "'a b'"),
-            ("it's", false, "'it'\\''s'"),
-            ("$HOME", false, "'$HOME'"),
-            ("#x", false, "'#x'"),
-            ("", false, "''"),
-            ("a;b", false, "'a;b'"),
-            ("{", true, "'{'"),
-            ("}", false, "'}'"),
-            ("if", true, "'if'"),
-            ("!", true, "'!'"),
-            ("A=1", true, "'A=1'"),
-            ("A=1", false, "A=1"),
+        for (text, at, spelled) in [
+            ("git", WordAt::Program, "git"),
+            ("--force", WordAt::Argument, "--force"),
+            ("~/x", WordAt::Argument, "~/x"),
+            ("*.log", WordAt::Argument, "*.log"),
+            ("a b", WordAt::Argument, "'a b'"),
+            ("it's", WordAt::Argument, "'it'\\''s'"),
+            ("$HOME", WordAt::Argument, "'$HOME'"),
+            ("#x", WordAt::Argument, "'#x'"),
+            ("", WordAt::Argument, "''"),
+            ("a;b", WordAt::Argument, "'a;b'"),
+            ("{", WordAt::Program, "'{'"),
+            ("}", WordAt::Argument, "'}'"),
+            ("if", WordAt::Program, "'if'"),
+            ("!", WordAt::Program, "'!'"),
+            ("A=1", WordAt::Program, "'A=1'"),
+            ("A=1", WordAt::Argument, "A=1"),
         ] {
-            assert_eq!(posix_word(text, first), spelled, "{text:?}");
+            assert_eq!(posix_word(text, at), spelled, "{text:?}");
         }
     }
 
     #[test]
     fn a_word_is_quoted_for_cmd_or_cannot_be_written() {
-        for (text, first, spelled) in [
-            ("rm", true, Some("rm")),
-            (r"C:\Users\me", false, Some(r"C:\Users\me")),
-            ("a b", false, Some("\"a b\"")),
-            ("a&b", false, Some("\"a&b\"")),
-            ("a,b", false, Some("\"a,b\"")),
-            ("if", true, Some("\"if\"")),
-            ("if", false, Some("if")),
-            ("@x", true, Some("\"@x\"")),
-            ("", false, Some("\"\"")),
-            ("%PATH%", false, None),
-            ("a\"b", false, None),
-            ("a b\\", false, None),
-            ("a\nb", false, None),
+        for (text, at, spelled) in [
+            ("rm", WordAt::Program, Some("rm")),
+            (r"C:\Users\me", WordAt::Argument, Some(r"C:\Users\me")),
+            ("a b", WordAt::Argument, Some("\"a b\"")),
+            ("a&b", WordAt::Argument, Some("\"a&b\"")),
+            ("a,b", WordAt::Argument, Some("\"a,b\"")),
+            ("if", WordAt::Program, Some("\"if\"")),
+            ("if", WordAt::Argument, Some("if")),
+            ("@x", WordAt::Program, Some("\"@x\"")),
+            ("", WordAt::Argument, Some("\"\"")),
+            ("%PATH%", WordAt::Argument, None),
+            ("a\"b", WordAt::Argument, None),
+            ("a b\\", WordAt::Argument, None),
+            ("a\nb", WordAt::Argument, None),
         ] {
-            assert_eq!(cmd_word(text, first).as_deref(), spelled, "{text:?}");
+            assert_eq!(cmd_word(text, at).as_deref(), spelled, "{text:?}");
         }
     }
 
@@ -604,8 +632,8 @@ mod tests {
             Language::Python,
             "import shutil; shutil.rmtree('/home/me')",
             MAX_DEPTH + 1,
-            false,
-            false,
+            Cwd::Known,
+            Syntax::Parses,
         );
         assert_eq!(judge.findings.len(), 1, "{:?}", judge.findings);
         assert_eq!(judge.findings[0].rule, Rule::Unreadable);
@@ -619,8 +647,8 @@ mod tests {
             Language::Python,
             "import shutil; shutil.rmtree('/home/me')",
             MAX_DEPTH,
-            false,
-            false,
+            Cwd::Known,
+            Syntax::Parses,
         );
         assert_eq!(judge.findings[0].rule, Rule::Delete);
     }
@@ -630,7 +658,7 @@ mod tests {
         let code = "import shutil; shutil.rmtree('/home/me')";
         let mut judge = Judge::new(&posix(), MAX_LEN);
         judge.nested = MAX_NESTED_READ - code.len();
-        judge.apply(Language::Python, code, 1, false, false);
+        judge.apply(Language::Python, code, 1, Cwd::Known, Syntax::Parses);
         assert_eq!(judge.findings.len(), 1, "{:?}", judge.findings);
         assert_eq!(
             judge.findings[0].reason,
@@ -639,11 +667,11 @@ mod tests {
         // Within it, it is read; the code at the top is not counted.
         let mut judge = Judge::new(&posix(), MAX_LEN);
         judge.nested = MAX_NESTED_READ - code.len() - 1;
-        judge.apply(Language::Python, code, 1, false, false);
+        judge.apply(Language::Python, code, 1, Cwd::Known, Syntax::Parses);
         assert_eq!(judge.findings[0].rule, Rule::Delete);
         let mut judge = Judge::new(&posix(), MAX_LEN);
         judge.nested = MAX_NESTED_READ;
-        judge.apply(Language::Python, code, 0, false, false);
+        judge.apply(Language::Python, code, 0, Cwd::Known, Syntax::Parses);
         assert_eq!(judge.findings[0].rule, Rule::Delete);
     }
 }

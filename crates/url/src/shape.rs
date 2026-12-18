@@ -12,12 +12,21 @@
 /// The reason of a spelling that two clients may read as two hosts.
 pub(crate) const ODD: &str = "is spelled in a way clients read differently";
 
+/// Whether the parser read a host as an IPv4 address.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HostKind {
+    /// An IPv4 address, which clients may spell in several forms.
+    Ipv4,
+    /// A name, an IPv6 address, or no host.
+    Other,
+}
+
 /// What is odd about how `text` is spelled.
 ///
 /// The `text` is an `http` or `https` URL, and `scheme` its scheme. It is
-/// `None` when it is the plain `scheme://host…`. The flag `ipv4` is whether
-/// the parser read the host as an IPv4 address.
-pub(crate) fn odd(text: &str, scheme: &str, ipv4: bool) -> Option<&'static str> {
+/// `None` when it is the plain `scheme://host…`. The value `kind` says
+/// whether the parser read the host as an IPv4 address.
+pub(crate) fn odd(text: &str, scheme: &str, kind: HostKind) -> Option<&'static str> {
     let Some(rest) = text.get(scheme.len() + 1..) else {
         return Some(ODD);
     };
@@ -40,23 +49,25 @@ pub(crate) fn odd(text: &str, scheme: &str, ipv4: bool) -> Option<&'static str> 
     }
     let authority = &after[..end];
     let host = authority.rsplit('@').next().unwrap_or(authority);
-    odd_host(host, ipv4)
+    odd_host(host, kind)
 }
 
 /// What is odd about how a host is written.
 ///
 /// The `host` is as written, with or without its port. It is `None` when
-/// every client reads it as the parser does. The flag `ipv4` is whether the
-/// parser read it as an IPv4 address. The URL guard reads the host of an
+/// every client reads it as the parser does. The value `kind` says whether
+/// the parser read it as an IPv4 address. The URL guard reads the host of an
 /// `http` or `https` URL with it. The function `judge_address` reads the
 /// address it is given with it. So the two never differ on one.
-pub(crate) fn odd_host(host: &str, ipv4: bool) -> Option<&'static str> {
+pub(crate) fn odd_host(host: &str, kind: HostKind) -> Option<&'static str> {
     // A percent-encoded host is read by the parser and left alone by a
     // client that treats the host as plain text.
     if host.contains('%') {
         return Some(ODD);
     }
-    if ipv4 && !plain_ipv4(host.rsplit_once(':').map_or(host, |(name, _port)| name)) {
+    if kind == HostKind::Ipv4
+        && !plain_ipv4(host.rsplit_once(':').map_or(host, |(name, _port)| name))
+    {
         return Some("spells an address in a form clients read differently");
     }
     None
@@ -182,7 +193,7 @@ mod tests {
             "http://93.184.216.34:80/",
             "http://[::1]/",
         ] {
-            assert_eq!(odd(text, "http", false), None, "{text}");
+            assert_eq!(odd(text, "http", HostKind::Other), None, "{text}");
         }
     }
 
@@ -198,9 +209,9 @@ mod tests {
             "http://example.com\\",
             "http://%65xample.com/",
         ] {
-            assert!(odd(text, "http", false).is_some(), "{text}");
+            assert!(odd(text, "http", HostKind::Other).is_some(), "{text}");
         }
-        assert!(odd("http://010.0.0.1/", "http", true).is_some());
-        assert!(odd("http:", "http", false).is_some());
+        assert!(odd("http://010.0.0.1/", "http", HostKind::Ipv4).is_some());
+        assert!(odd("http:", "http", HostKind::Other).is_some());
     }
 }

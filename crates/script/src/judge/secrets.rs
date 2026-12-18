@@ -1,8 +1,11 @@
 //! Whether a path the code reads is a key or a credential, or holds one: core's
 //! secrets, the ones the caller named, and what a link lands on.
 
-use super::directories::without_streams;
-use super::{Arg, Cow, Dir, Judge, Place, Sensitivity, Spelling, TopKind, A_DISK_AND_ITS_KEYS};
+use super::directories::{without_streams, PathUse};
+use super::{
+    Arg, Cow, Dir, Judge, Place, Sensitivity, Spelling, TopKind, A_DISK_AND_ITS_KEYS,
+    WILDCARD_MATCHES_DOT,
+};
 
 impl Judge {
     /// The words of the key or credential a read of `arg` reads. A path known
@@ -62,7 +65,7 @@ impl Judge {
         let home = (!climbs).then(|| self.secret_at(Spelling::Home(text), text));
         home.flatten().or_else(|| {
             self.resolver
-                .named_secret_in_unknown_folder(text, self.flavour, false)
+                .named_secret_in_unknown_folder(text, self.flavour, WILDCARD_MATCHES_DOT)
         })
     }
 
@@ -145,7 +148,7 @@ impl Judge {
             | Place::Registry => {}
         }
         self.resolver
-            .picks_secret(spelling, self.flavour, false)
+            .picks_secret(spelling, self.flavour, WILDCARD_MATCHES_DOT)
             .or_else(|| {
                 // What the kernel serves is not in the workspace, a temporary
                 // folder or the home directory.
@@ -170,9 +173,9 @@ impl Judge {
         if let Some(homes) = self.known(arg).and_then(|text| self.homes(&text)) {
             return homes
                 .iter()
-                .find_map(|home| holds(self.place_of(home, false)));
+                .find_map(|home| holds(self.place_of(home, PathUse::Item)));
         }
-        holds(self.place(arg, false)).or_else(|| {
+        holds(self.place(arg, PathUse::Item)).or_else(|| {
             // A folder that holds a link the caller named holds what the
             // link lands on, for a reader that follows the links it meets.
             let known = self.known(arg)?;

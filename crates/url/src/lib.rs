@@ -84,6 +84,7 @@ mod tables;
 use address::Written;
 use host::Verdict;
 pub use milo_guards_core::{Link, Links, Paths, Protected, ProtectedKind, Secret};
+use shape::HostKind;
 use tables::MAX_URL;
 use url::{Host, Url};
 
@@ -231,10 +232,10 @@ pub fn judge(url: &str, paths: &Paths) -> Assessment {
         findings.push(masked);
     }
     if scheme == "file" {
-        let (reason, path) = file::judge(&parsed, paths);
-        findings.push(finding(Rule::LocalFile, reason, Some(path)));
+        let read = file::judge(&parsed, paths);
+        findings.push(finding(Rule::LocalFile, read.reason, Some(read.path)));
     }
-    let ipv4 = judge_host(&parsed, &mut findings);
+    let host_kind = judge_host(&parsed, &mut findings);
     // A name the parser and an IDNA2003 client read differently is judged as
     // both, and is unreadable itself.
     if let Some(older) = shape::written_host(text).and_then(shape::idna2003) {
@@ -248,7 +249,7 @@ pub fn judge(url: &str, paths: &Paths) -> Assessment {
         ));
     }
     if matches!(scheme, "http" | "https") {
-        if let Some(why) = shape::odd(text, scheme, ipv4) {
+        if let Some(why) = shape::odd(text, scheme, host_kind) {
             findings.push(finding(Rule::Unreadable, why.to_string(), None));
         }
     }
@@ -398,8 +399,8 @@ pub fn judge_address(address: &str) -> Assessment {
         return unreadable("is not an address");
     };
     let mut findings = Vec::new();
-    let ipv4 = push_verdict(&host, &mut findings);
-    if let Some(why) = shape::odd_host(written, ipv4) {
+    let host_kind = push_verdict(&host, &mut findings);
+    if let Some(why) = shape::odd_host(written, host_kind) {
         findings.push(finding(Rule::Unreadable, why, None));
     }
     // A zone is read only on an address that is already a finding. On a
@@ -437,11 +438,12 @@ fn credentials(parsed: &Url) -> Option<Finding> {
     ))
 }
 
-/// Judge the host of `parsed`, pushing what it finds. Returns whether the
-/// host is an IPv4 address.
-fn judge_host(parsed: &Url, findings: &mut Vec<Finding>) -> bool {
+/// Judge the host of `parsed`, and return whether it is an IPv4 address.
+///
+/// It pushes what it finds to `findings`.
+fn judge_host(parsed: &Url, findings: &mut Vec<Finding>) -> HostKind {
     let Some(host) = parsed.host() else {
-        return false;
+        return HostKind::Other;
     };
     // A host of a scheme the parser does not know is kept as text; read it
     // the way a web host is read.
@@ -453,7 +455,7 @@ fn judge_host(parsed: &Url, findings: &mut Vec<Finding>) -> bool {
                     "has a host name that cannot be read",
                     None,
                 ));
-                return false;
+                return HostKind::Other;
             };
             host
         }
@@ -462,12 +464,14 @@ fn judge_host(parsed: &Url, findings: &mut Vec<Finding>) -> bool {
     push_verdict(&host, findings)
 }
 
-/// Judge `host`, pushing what it finds. Returns whether it is an IPv4 address.
-fn push_verdict(host: &Host<String>, findings: &mut Vec<Finding>) -> bool {
-    let (verdict, ipv4) = match host {
-        Host::Domain(name) => (host::name(name), false),
-        Host::Ipv4(address) => (host::v4(address.octets()), true),
-        Host::Ipv6(address) => (host::v6(address.segments()), false),
+/// Judge `host`, and return whether it is an IPv4 address.
+///
+/// It pushes what it finds to `findings`.
+fn push_verdict(host: &Host<String>, findings: &mut Vec<Finding>) -> HostKind {
+    let (verdict, kind) = match host {
+        Host::Domain(name) => (host::name(name), HostKind::Other),
+        Host::Ipv4(address) => (host::v4(address.octets()), HostKind::Ipv4),
+        Host::Ipv6(address) => (host::v6(address.segments()), HostKind::Other),
     };
     let target = Some(host.to_string());
     match verdict {
@@ -480,7 +484,7 @@ fn push_verdict(host: &Host<String>, findings: &mut Vec<Finding>) -> bool {
         )),
         Verdict::Unreadable(why) => findings.push(finding(Rule::Unreadable, why, None)),
     }
-    ipv4
+    kind
 }
 
 /// The README's example, compiled and run with the doctests so it cannot

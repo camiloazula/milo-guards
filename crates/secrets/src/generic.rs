@@ -198,11 +198,11 @@ fn read_value(written: &str, from: usize, enclosure: Option<Enclosure>) -> Optio
         _ => (None, 0),
     };
     if let Some(quote) = quote {
-        if let Some((length, after)) = read_quoted(rest.get(opening..)?, quote, opening == 2) {
+        if let Some(enclosed) = read_quoted(rest.get(opening..)?, quote, opening == 2) {
             return Some(Value {
                 start: from + opening,
-                end: from + opening + length,
-                after: from + opening + after,
+                end: from + opening + enclosed.length,
+                after: from + opening + enclosed.with_closer,
                 quoted: true,
             });
         }
@@ -213,11 +213,11 @@ fn read_value(written: &str, from: usize, enclosure: Option<Enclosure>) -> Optio
     // `Pwd={a;b}`, with `}}` for a brace of the value. `{{` and `{%` are the
     // marks of a template.
     if first == '{' && !rest.starts_with("{{") && !rest.starts_with("{%") {
-        if let Some((length, after)) = read_braced(rest.get(1..)?) {
+        if let Some(enclosed) = read_braced(rest.get(1..)?) {
             return Some(Value {
                 start: from + 1,
-                end: from + 1 + length,
-                after: from + 1 + after,
+                end: from + 1 + enclosed.length,
+                after: from + 1 + enclosed.with_closer,
                 quoted: true,
             });
         }
@@ -225,8 +225,16 @@ fn read_value(written: &str, from: usize, enclosure: Option<Enclosure>) -> Optio
     read_unquoted(written, from, enclosure)
 }
 
-/// The length of a value in braces and of it with the closing brace.
-fn read_braced(inner: &str) -> Option<(usize, usize)> {
+/// The lengths of a value in quotes or braces, in bytes.
+struct Enclosed {
+    /// The length of the value.
+    length: usize,
+    /// The length of the value with its closing quote or brace.
+    with_closer: usize,
+}
+
+/// The lengths of a value in braces, without and with the closing brace.
+fn read_braced(inner: &str) -> Option<Enclosed> {
     let mut chars = inner.char_indices().peekable();
     while let Some((at, c)) = chars.next() {
         match c {
@@ -234,16 +242,22 @@ fn read_braced(inner: &str) -> Option<(usize, usize)> {
             '}' if chars.peek().is_some_and(|(_, next)| *next == '}') => {
                 chars.next();
             }
-            '}' => return Some((at, at + 1)),
+            '}' => {
+                return Some(Enclosed {
+                    length: at,
+                    with_closer: at + 1,
+                })
+            }
             _ => {}
         }
     }
     None
 }
 
-/// The length of a value in quotes, and the length of it with its closing
-/// quote: `inner` is what follows the opening one.
-fn read_quoted(inner: &str, quote: char, escaped: bool) -> Option<(usize, usize)> {
+/// The lengths of a value in quotes, without and with its closing quote.
+///
+/// The text `inner` is what follows the opening quote.
+fn read_quoted(inner: &str, quote: char, escaped: bool) -> Option<Enclosed> {
     let mut chars = inner.char_indices().peekable();
     while let Some((at, c)) = chars.next() {
         match c {
@@ -251,7 +265,10 @@ fn read_quoted(inner: &str, quote: char, escaped: bool) -> Option<(usize, usize)
             // The closing `\"` of a string written `\"…\"` takes its
             // backslash with it; any other backslash escapes what follows.
             '\\' if escaped && chars.peek().is_some_and(|(_, next)| *next == quote) => {
-                return Some((at, at + 1 + quote.len_utf8()));
+                return Some(Enclosed {
+                    length: at,
+                    with_closer: at + 1 + quote.len_utf8(),
+                });
             }
             '\\' => {
                 chars.next();
@@ -262,7 +279,10 @@ fn read_quoted(inner: &str, quote: char, escaped: bool) -> Option<(usize, usize)
                     chars.next();
                     continue;
                 }
-                return Some((at, at + quote.len_utf8()));
+                return Some(Enclosed {
+                    length: at,
+                    with_closer: at + quote.len_utf8(),
+                });
             }
             _ => {}
         }
@@ -296,8 +316,8 @@ fn read_unquoted(written: &str, from: usize, enclosure: Option<Enclosure>) -> Op
         }
         let ends = match byte {
             b' ' | b'\t' | b'\r' | b'\n' => true,
-            b'&' => names_a_pair(bytes, length + 1, true),
-            b';' => names_a_pair(bytes, length + 1, false),
+            b'&' => names_a_pair(bytes, length + 1, Pairs::Query),
+            b';' => names_a_pair(bytes, length + 1, Pairs::ConnectionString),
             _ => at_closer,
         };
         if ends {
@@ -323,10 +343,21 @@ fn read_unquoted(written: &str, from: usize, enclosure: Option<Enclosure>) -> Op
     })
 }
 
-/// Whether what follows a `&` or a `;` is another pair of a query or of a
-/// connection string: a name, and `=` within a few characters. A name of a
-/// connection string may have spaces (`User Id=`); one of a query may not.
-fn names_a_pair(bytes: &[u8], from: usize, query: bool) -> bool {
+/// Which text a `name=value` pair is part of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Pairs {
+    /// A URL query, whose pairs a `&` separates.
+    Query,
+    /// A connection string, whose pairs a `;` separates.
+    ConnectionString,
+}
+
+/// Whether another pair follows a `&` or a `;`.
+///
+/// A pair is a name, and `=` within a few characters. A name of a connection
+/// string may have spaces (`User Id=`); one of a query may not.
+fn names_a_pair(bytes: &[u8], from: usize, pairs: Pairs) -> bool {
+    let query = pairs == Pairs::Query;
     for &byte in bytes.iter().skip(from).take(LOOKAHEAD) {
         match byte {
             b'=' => return true,

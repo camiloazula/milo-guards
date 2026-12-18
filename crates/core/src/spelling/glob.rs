@@ -99,6 +99,7 @@ pub use git::{
     can_match_git_entry, can_match_git_entry_ignoring_case, can_match_git_entry_powershell,
     can_match_git_folder, can_match_git_short_name,
 };
+pub(crate) use matching::matches_dotglob;
 pub use matching::{matches, matches_ignoring_case, matches_in_any_case};
 pub use reach::{path_can_reach_git_entry, path_reach_work, reaches_git};
 

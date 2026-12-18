@@ -200,6 +200,16 @@ pub fn matches(pattern: &str, name: &str, flavour: Flavour, hidden: bool) -> boo
     matches_case(pattern, name, flavour, hidden.into(), Case::Sensitive)
 }
 
+/// As [`matches()`], with the leading-dot rule given as a [`Dotglob`].
+pub(crate) fn matches_dotglob(
+    pattern: &str,
+    name: &str,
+    flavour: Flavour,
+    dotglob: Dotglob,
+) -> bool {
+    matches_case(pattern, name, flavour, dotglob, Case::Sensitive)
+}
+
 /// As [`matches()`], with names compared without case on POSIX too when
 /// `fold` (`find -iname`, `-ipath`).
 #[must_use]

@@ -3,8 +3,18 @@
 
 use super::{
     Arg, Cow, Dir, Flavour, Here, Judge, Place, Resolver, Spelling, CMD_SPECIAL, MAX_ACT_BYTES,
-    MAX_ELSEWHERE, MAX_JOINED,
+    MAX_ELSEWHERE, MAX_JOINED, WILDCARD_MATCHES_DOT,
 };
+
+/// How an act uses a path, which decides where the path lands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum PathUse {
+    /// The act writes into the file at the path.
+    WriteInto,
+    /// The act touches the path as an item: reads it, links to it, or
+    /// changes its mode.
+    Item,
+}
 
 impl Judge {
     pub(super) fn windows(&self) -> bool {
@@ -103,21 +113,19 @@ impl Judge {
         }
     }
 
-    pub(super) fn place_of(&self, text: &str, into: bool) -> Place {
-        let text = self.normal(text);
-        let Some(spelling) = self.spelling(&text) else {
-            return self.other_home(&text, |spelling| {
-                if into {
-                    self.resolver.place_into(spelling, self.flavour, false)
-                } else {
-                    self.resolver.place(spelling, self.flavour)
-                }
-            });
+    /// Where the path `text` lands, used as `path_use` says.
+    pub(super) fn place_of(&self, text: &str, path_use: PathUse) -> Place {
+        let place = |spelling: Spelling<'_>| match path_use {
+            PathUse::WriteInto => {
+                self.resolver
+                    .place_into(spelling, self.flavour, WILDCARD_MATCHES_DOT)
+            }
+            PathUse::Item => self.resolver.place(spelling, self.flavour),
         };
-        if into {
-            self.resolver.place_into(spelling, self.flavour, false)
-        } else {
-            self.resolver.place(spelling, self.flavour)
+        let text = self.normal(text);
+        match self.spelling(&text) {
+            Some(spelling) => place(spelling),
+            None => self.other_home(&text, place),
         }
     }
 
@@ -131,14 +139,16 @@ impl Judge {
             return Place::Unknown;
         };
         if text.ends_with(['/', '\\']) {
-            return self.place_of(&text, false);
+            return self.place_of(&text, PathUse::Item);
         }
         let text = self.normal(&text);
+        let place = |spelling: Spelling<'_>| {
+            self.resolver
+                .place_name(spelling, self.flavour, WILDCARD_MATCHES_DOT)
+        };
         match self.spelling(&text) {
-            Some(spelling) => self.resolver.place_name(spelling, self.flavour, false),
-            None => self.other_home(&text, |spelling| {
-                self.resolver.place_name(spelling, self.flavour, false)
-            }),
+            Some(spelling) => place(spelling),
+            None => self.other_home(&text, place),
         }
     }
 
@@ -156,10 +166,10 @@ impl Judge {
         Resolver::most_serious_beyond(homes.iter().map(|home| place(Spelling::Plain(home))))
     }
 
-    /// Where `arg` lands: written into (`into`), or touched as an item.
-    pub(super) fn place(&self, arg: &Arg, into: bool) -> Place {
+    /// Where `arg` lands, used as `path_use` says.
+    pub(super) fn place(&self, arg: &Arg, path_use: PathUse) -> Place {
         match self.known(arg) {
-            Some(text) => self.place_of(&text, into),
+            Some(text) => self.place_of(&text, path_use),
             None => Place::Unknown,
         }
     }

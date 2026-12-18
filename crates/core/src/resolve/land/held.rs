@@ -1,6 +1,6 @@
 //! What each folder holds through the links at or below it, and the questions asked of that.
 
-use super::walk::{find, landed_root};
+use super::walk::{find, landed_root, LocNodes};
 use super::{Held, Target, Tree, MOST_ROUNDS};
 use crate::resolve::mount::Budget;
 use crate::resolve::{Depth, Holding, Loc, Resolver};
@@ -222,10 +222,10 @@ impl Tree {
 
     /// Whether a link is at or below `loc` (already landed).
     pub(in crate::resolve) fn links_at_or_below(&self, loc: &Loc, budget: &Budget) -> bool {
-        let (base, nodes) = self.nodes_of(loc, budget);
-        match nodes.last() {
+        let LocNodes { root, parts } = self.nodes_of(loc, budget);
+        match parts.last() {
             Some(node) => node.is_some_and(|node| self.nodes[node as usize].links),
-            None => base.is_some_and(|node| self.nodes[node as usize].links),
+            None => root.is_some_and(|node| self.nodes[node as usize].links),
         }
     }
 }
