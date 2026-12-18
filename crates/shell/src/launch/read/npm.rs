@@ -466,20 +466,17 @@ fn setting_values(words: &[Arg], reader: Reader, wanted: &str) -> Vec<Arg> {
 /// it, as npm does, or as `npx` hands it when `reader` says. Keep the value of
 /// the setting `wanted` when the word gives it one.
 fn read_npm(text: &str, next: Option<&Arg>, reader: Reader, wanted: &str) -> Read {
-    let mut queue: VecDeque<String> = VecDeque::from([text.to_string()]);
-    let mut used = false;
-    let mut call = None;
-    let done = |used: bool, call| Read {
-        word: if used { Word::Value } else { Word::Flag },
-        call,
-    };
-    let operand = |call| Read {
-        word: Word::Operand,
-        call,
+    let mut read = NpmRead {
+        queue: VecDeque::from([text.to_string()]),
+        used: false,
+        call: None,
+        next,
+        wanted,
     };
     for _ in 0..max_steps(text) {
-        let Some(word) = queue.pop_front() else {
-            return done(used, call);
+        let Some(word) = read.queue.pop_front() else {
+            let word = if read.used { Word::Value } else { Word::Flag };
+            return read.of(word);
         };
         let (option, attached) = match word.split_once('=') {
             Some((option, value)) => (option.to_string(), Some(value.to_string())),
@@ -487,7 +484,7 @@ fn read_npm(text: &str, next: Option<&Arg>, reader: Reader, wanted: &str) -> Rea
         };
         // A word that is no option: a value nothing took.
         if option.len() < 2 || !option.starts_with('-') {
-            return operand(call);
+            return read.of(Word::Operand);
         }
         let mut name = option.trim_start_matches('-');
         if reader == Reader::Npx {
@@ -498,8 +495,8 @@ fn read_npm(text: &str, next: Option<&Arg>, reader: Reader, wanted: &str) -> Rea
                     // The word after it is the queue's next word, or else
                     // the line's next word, which is then used. A value
                     // after `=` is the word itself.
-                    if attached.is_none() && queue.pop_front().is_none() && next.is_some() {
-                        used = true;
+                    if attached.is_none() && read.queue.pop_front().is_none() && next.is_some() {
+                        read.used = true;
                     }
                     continue;
                 }
@@ -507,25 +504,56 @@ fn read_npm(text: &str, next: Option<&Arg>, reader: Reader, wanted: &str) -> Rea
         }
         // A value written after `=` stands where the next word would.
         if let Some(value) = &attached {
-            queue.push_front(value.clone());
+            read.queue.push_front(value.clone());
         }
         if let Some(words) = expand(name) {
             for word in words.iter().rev() {
-                queue.push_front((*word).to_string());
+                read.queue.push_front((*word).to_string());
             }
             continue;
         }
+        read.option(name, attached.is_some());
+    }
+    read.of(Word::Operand)
+}
+
+/// One word being read by [`read_npm`], with the words its options expand
+/// to.
+struct NpmRead<'n> {
+    /// The words still to read, from the word and what it expands to.
+    queue: VecDeque<String>,
+    /// Whether the line's next word was taken as a value.
+    used: bool,
+    /// The value of the setting `wanted`, once given.
+    call: Option<Arg>,
+    /// The line's word after the one read.
+    next: Option<&'n Arg>,
+    /// The setting whose value is kept.
+    wanted: &'n str,
+}
+
+impl NpmRead<'_> {
+    /// What was read, as the `word` it is.
+    fn of(self, word: Word) -> Read {
+        Read {
+            word,
+            call: self.call,
+        }
+    }
+
+    /// Read the option `name`, which takes the next word as its value when
+    /// it takes one. `attached` says that its value was written after `=`.
+    fn option(&mut self, name: &str, attached: bool) {
         let (name, negated) = without_negations(name);
         let key = setting(name);
         let value_kind = key.is_some_and(|key| NPM_VALUES.contains(&key));
-        let boolean =
-            negated || (key.is_some() && !value_kind) || (key.is_none() && attached.is_none());
-        let after = match queue.front() {
+        let boolean = negated || (key.is_some() && !value_kind) || (key.is_none() && !attached);
+        let after = match self.queue.front() {
             Some(front) => Some(front.clone()),
-            None if used => None,
-            None => next.map(|arg| arg.text().to_string()),
+            None if self.used => None,
+            None => self.next.map(|arg| arg.text().to_string()),
         };
-        let Some(after) = after else { continue };
+        let Some(after) = after else { return };
         let calls = key == Some("call") && !boolean;
         let takes = if boolean {
             after == "true"
@@ -533,22 +561,21 @@ fn read_npm(text: &str, next: Option<&Arg>, reader: Reader, wanted: &str) -> Rea
                 || key.is_some_and(|key| !negated && takes_word(key, &after))
         } else {
             // A value written after `=` is the value, whatever it looks like.
-            calls && attached.is_some() || !looks_like_option(&after)
+            calls && attached || !looks_like_option(&after)
         };
         if takes {
-            let value = queue.pop_front();
-            if key == Some(wanted) && !boolean {
-                call = Some(value.as_ref().map_or_else(
-                    || next.cloned().unwrap_or(Arg::Known(String::new())),
+            let value = self.queue.pop_front();
+            if key == Some(self.wanted) && !boolean {
+                self.call = Some(value.as_ref().map_or_else(
+                    || self.next.cloned().unwrap_or(Arg::Known(String::new())),
                     |value| Arg::Known(value.clone()),
                 ));
             }
             if value.is_none() {
-                used = true;
+                self.used = true;
             }
         }
     }
-    operand(call)
 }
 
 /// Who reads an option `npx` is given, for [`npx_option`].
