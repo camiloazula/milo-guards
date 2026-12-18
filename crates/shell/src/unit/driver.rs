@@ -40,38 +40,26 @@ pub(crate) fn split(command: &str, shell: Shell, purpose: Purpose) -> Split {
 ///
 /// The purpose says whether the line is also read for the effect stage, or
 /// keeps where each part of it is, for [`crate::locate`].
+///
+/// The line is read in up to three passes:
+/// - [`first_pass`] always;
+/// - [`again_for_psdrives`] when the line makes a PowerShell drive;
+/// - [`again_for_extended_options`] when a body may run with `extendedglob`
+///   or `autocd` on.
+///
+/// Each pass after the first starts from a fresh `Split`. Then the line's
+/// bodies, functions and folders are settled.
 pub(crate) fn split_on(command: &str, shell: Shell, host: Host, purpose: Purpose) -> Split {
-    let mut split = Split::default();
-    if purpose == Purpose::Locate {
-        split.placing = Ranges(Some(Box::new(Placing::new(command.len()))));
-    }
-    start(&mut split, false, host);
-    split.work.line_len = command.len();
-    split.cmd.extensions_off = crate::cmd::extensions_off(command);
-    split.effect_only.on = purpose == Purpose::Effect;
-    script(&mut split, command, shell, 0);
-    // How the grammar read the line in this first read: a read again starts
-    // a fresh `Split`, and this is what `testing::grammar` gives.
+    let mut split = first_pass(command, shell, host, purpose);
+    // How the grammar read the line in the first pass: a pass again starts a
+    // fresh `Split`, and this is what `testing::grammar` gives.
     #[cfg(feature = "__testing")]
     let first = split.grammar;
     if split.powershell.psdrive {
-        // A drive the line makes may be entered before the text that makes
-        // it (a function body, a loop), so read the line again knowing it.
-        start(&mut split, true, host);
-        split.work.line_len = command.len();
-        script(&mut split, command, shell, 0);
+        again_for_psdrives(&mut split, command, shell, host);
     }
-    // A function body or a loop may run after the line turns `extendedglob`
-    // or `autocd` on, wherever it is written: read the line again, reading
-    // their words with it on.
-    if (split.options.extended.ever || split.options.autocd.ever)
-        && !(split.bodies.in_body.is_empty()
-            && split.bodies.write_in_body.is_empty()
-            && split.bodies.read_in_body.is_empty())
-    {
-        start_again_extended(&mut split);
-        split.work.line_len = command.len();
-        script(&mut split, command, shell, 0);
+    if bodies_need_extended_options(&split) {
+        again_for_extended_options(&mut split, command, shell);
     }
     #[cfg(feature = "__testing")]
     {
@@ -84,6 +72,51 @@ pub(crate) fn split_on(command: &str, shell: Shell, host: Host, purpose: Purpose
     split.settle_pwd();
     split.settle_ruby_pwd();
     split
+}
+
+/// Read `command` once, as it runs on `host`, for `purpose`.
+fn first_pass(command: &str, shell: Shell, host: Host, purpose: Purpose) -> Split {
+    let mut split = Split::default();
+    if purpose == Purpose::Locate {
+        split.placing = Ranges(Some(Box::new(Placing::new(command.len()))));
+    }
+    start(&mut split, false, host);
+    split.work.line_len = command.len();
+    split.cmd.extensions_off = crate::cmd::extensions_off(command);
+    split.effect_only.on = purpose == Purpose::Effect;
+    script(&mut split, command, shell, 0);
+    split
+}
+
+/// Read `command` again, because it makes a PowerShell drive.
+///
+/// A drive the line makes may be entered before the text that makes it (a
+/// function body, a loop). So the line is read again knowing it.
+fn again_for_psdrives(split: &mut Split, command: &str, shell: Shell, host: Host) {
+    start(split, true, host);
+    split.work.line_len = command.len();
+    script(split, command, shell, 0);
+}
+
+/// Whether the line turns `extendedglob` or `autocd` on, and has a function
+/// body or a loop that may run after it does.
+fn bodies_need_extended_options(split: &Split) -> bool {
+    (split.options.extended.ever || split.options.autocd.ever)
+        && !(split.bodies.in_body.is_empty()
+            && split.bodies.write_in_body.is_empty()
+            && split.bodies.read_in_body.is_empty())
+}
+
+/// Read `command` again, because a body may run with `extendedglob` or
+/// `autocd` on.
+///
+/// A function body or a loop may run after the line turns either on,
+/// wherever it is written. So their words are read again with it on (see
+/// [`bodies_need_extended_options`]).
+fn again_for_extended_options(split: &mut Split, command: &str, shell: Shell) {
+    start_again_extended(split);
+    split.work.line_len = command.len();
+    script(split, command, shell, 0);
 }
 
 impl Split {

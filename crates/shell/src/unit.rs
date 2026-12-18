@@ -47,8 +47,8 @@ pub(crate) use limits::{Recovery, MAX_ALIAS_WORDS, MAX_DEPTH, MAX_LEN, MAX_TREE_
 #[cfg(feature = "__testing")]
 pub(crate) use limits::{LEXED_PIECE, MAX_LEXED, MAX_LEXED_BASE};
 pub(crate) use split::{
-    Added, Binding, Exit, Importing, Link, List, LoopStart, OpensBefore, Platform, ReadingShell,
-    RepeatBody, SavedLocation, Split, Variables,
+    Added, Began, Binding, Exit, Importing, Link, List, LoopStart, OpensBefore, Platform,
+    ReadingShell, RepeatBody, SavedLocation, Split, Variables,
 };
 pub(crate) use variables::{
     argument_variable, from_pwd, literal_settings_tilde, manager_home, manager_reads,

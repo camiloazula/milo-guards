@@ -16,7 +16,9 @@ use crate::launch::read::interpreters::{is_shell, trap_inherited, ShellFamily};
 use crate::launch::read::option_readers::runs_users_shell;
 use crate::launch::Launch;
 use crate::located::Source;
-use crate::unit::{Arg, Hidden, ReadingShell, Reads, Split, Unit};
+use crate::unit::{
+    Arg, Began, Hidden, ReadingShell, Reads, SavedLocation, Split, Stage, Unit, VariablesMark,
+};
 use crate::words::fish_words::Spelling;
 use crate::{unit, words::dotglob, words::extended_glob, words::fish_words, Rule, Shell};
 
@@ -276,6 +278,9 @@ pub(super) struct Launching<'a> {
 /// x='…'`. `elsewhere` says it runs it in a folder the line does not name (`git
 /// submodule foreach`).
 ///
+/// It reads the facts it needs off `unit`, adds `unit`, and then reads the
+/// script between [`enter_script`] and [`leave_script`].
+///
 /// This is a function of its own, so that what it holds is not on the stack of
 /// [`add_launched`]. That matters in the deepest walk of a nested line.
 #[inline(never)]
@@ -285,104 +290,181 @@ pub(super) fn add_script(
     launching: Launching<'_>,
     (script, source_of): (Arg, Source),
 ) {
+    let run = ScriptRun::of(&unit, launching);
     let Launching {
-        key,
-        shell,
-        elsewhere,
-        depth,
+        key, shell, depth, ..
     } = launching;
-    let starts = StartOptions::of(&unit, key, shell);
-    let stage = unit.stage;
-    // A shell handed a file or a pipe on its input hands it on
-    // to what its script runs (`cmd /c python < x.py`).
-    let hands_input = key != "trap" && fed(&unit);
-    let inherited = key == "trap" && trap_inherited(&unit.args);
-    let per_item = runs_per_item(&unit, key);
     let posix = unit.shell == Shell::Posix;
     let shell_at = split.output.units.len();
     split.push(unit);
-    let (script, source) = script_to_read(split, key, script, posix);
-    match script {
-        Arg::Known(text) => {
-            // A script in a process of its own sets its options for itself.
-            // But `eval` and `trap` run in this shell, or in a subshell when
-            // they are a stage of a pipeline, which can turn the option on but
-            // not off. A `GLOBIGNORE` in front of any is in its environment.
-            let outer = split.options.hidden_snapshot();
-            if starts.hidden || split.options.scoped_hidden() {
-                split.options.hide_for_script();
-            }
-            if starts.extended {
-                split.options.extend_glob();
-            }
-            // `autocd` too, which an `eval`, a `trap` or an
-            // alias turns on for the line, as each runs in
-            // this shell.
-            let outer_autocd = split.options.autocd.on;
-            if starts.autocd {
-                split.options.turn_autocd_on();
-            }
-            // A `trap`'s script runs later: when the line ends,
-            // or between its commands. It is a body, judged with
-            // the option on if the line ever turns it on, and
-            // nothing in it is certain to run before the line's
-            // next unit.
-            let later = (key == "trap").then(|| {
-                split.depth.branches += 1;
-                split.depth.bodies += 1;
-                split.begin_later()
-            });
-            // `eval` runs in this shell: a `cd` in it moves the rest
-            // of the line. In a pipeline only zsh's last stage
-            // does, but as for a `cd` the guard counts any stage.
-            // PowerShell's `Invoke-Expression` runs its string in
-            // the session, which has one location.
-            let here = key == "eval" || key == "invoke-expression";
-            split.depth.inherits_input += usize::from(hands_input);
-            split.depth.repeats += usize::from(per_item);
-            // `git submodule foreach` runs its command in a folder
-            // the line does not name; the rest of the line is
-            // where it was.
-            let outer_dir = elsewhere.then(|| split.dir_snapshot());
-            if elsewhere {
-                split.move_unknown("the folder it runs in");
-            }
-            let outer_shell = enter_shell(&mut split.reading_shell, key);
-            let mark = here.then(|| split.program_env.variables_mark());
-            if key == "alias" {
-                define_aliases(split, shell_at, shell, depth);
-            } else {
-                split.launch(shell_at, source_of);
-                unit::script_in(split, &text, shell, depth + 1, here);
-                split.placing.launch_done();
-            }
-            // What it set of the variables programs read stays set.
-            if let Some(mark) = mark {
-                split.program_env.carry_since(&mark);
-            }
-            split.reading_shell.restore(outer_shell);
-            if let Some(place) = outer_dir {
-                split.restore_dir(place);
-            }
-            split.depth.repeats -= usize::from(per_item);
-            split.depth.inherits_input -= usize::from(hands_input);
-            // What the script runs, it runs for the shell that started it.
-            split.output.nest(
-                shell_at..shell_at + 1,
-                shell_at + 1..split.output.units.len(),
-            );
-            if let Some(began) = later {
-                split.depth.branches -= 1;
-                split.depth.bodies -= 1;
-                if let Some(source) = &source {
-                    split.output.show_source(began, source);
-                }
-                split.end_later(began, inherited);
-            }
-            restore_script_options(split, key, outer, outer_autocd, stage.is_some());
-        }
-        other => unread_script(split, &other),
+    let (script, written) = script_to_read(split, key, script, posix);
+    let text = match script {
+        Arg::Known(text) => text,
+        other => return unread_script(split, &other),
+    };
+    let outer = enter_script(split, &run);
+    if key == "alias" {
+        define_aliases(split, shell_at, shell, depth);
+    } else {
+        split.launch(shell_at, source_of);
+        unit::script_in(split, &text, shell, depth + 1, run.here());
+        split.placing.launch_done();
     }
+    leave_script(split, &run, outer, shell_at, written.as_deref());
+}
+
+/// How a program runs the script it is given, read off its unit before the
+/// unit is added.
+struct ScriptRun<'a> {
+    /// The program, the script's shell, and where it runs the script.
+    launching: Launching<'a>,
+    /// The shell options it starts the script with.
+    starts: StartOptions,
+    /// A shell handed a file or a pipe on its input hands it on to what its
+    /// script runs (`cmd /c python < x.py`).
+    hands_input: bool,
+    /// A `trap` whose action a subshell may copy (see [`trap_inherited`]).
+    inherited: bool,
+    /// It runs the script once for each item it reads (see
+    /// [`runs_per_item`]).
+    per_item: bool,
+    /// Where it is in a pipeline, when it is in one.
+    stage: Option<Stage>,
+}
+
+impl<'a> ScriptRun<'a> {
+    /// How the program of `unit` runs its script, as `launching` says.
+    fn of(unit: &Unit, launching: Launching<'a>) -> Self {
+        let key = launching.key;
+        Self {
+            launching,
+            starts: StartOptions::of(unit, key, launching.shell),
+            hands_input: key != "trap" && fed(unit),
+            inherited: key == "trap" && trap_inherited(&unit.args),
+            per_item: runs_per_item(unit, key),
+            stage: unit.stage,
+        }
+    }
+
+    /// Whether it runs the script in this shell, so that a `cd` in it moves
+    /// the rest of the line.
+    ///
+    /// `eval` does. In a pipeline only zsh's last stage does, but as for a
+    /// `cd` the guard counts any stage. PowerShell's `Invoke-Expression` runs
+    /// its string in the session, which has one location.
+    fn here(&self) -> bool {
+        matches!(self.launching.key, "eval" | "invoke-expression")
+    }
+}
+
+/// What the line was before a script is read, to put back once it is read.
+struct BeforeScript {
+    /// Whether names that start with a dot matched.
+    hidden: Hidden,
+    /// Whether `autocd` was on.
+    autocd: bool,
+    /// Where the body of a `trap`'s action began.
+    later: Option<Began>,
+    /// The folder the line was in, when the script runs elsewhere.
+    dir: Option<SavedLocation>,
+    /// The shell the line was read as.
+    reading_shell: ReadingShell,
+    /// The variables programs read, when the script runs in this shell.
+    variables: Option<VariablesMark>,
+}
+
+/// Set the line up to read the script `run` runs, and give back what to put
+/// back once it is read.
+fn enter_script(split: &mut Split, run: &ScriptRun<'_>) -> BeforeScript {
+    // A script in a process of its own sets its options for itself. But
+    // `eval` and `trap` run in this shell, or in a subshell when they are a
+    // stage of a pipeline, which can turn the option on but not off. A
+    // `GLOBIGNORE` in front of any is in its environment.
+    let hidden = split.options.hidden_snapshot();
+    if run.starts.hidden || split.options.scoped_hidden() {
+        split.options.hide_for_script();
+    }
+    if run.starts.extended {
+        split.options.extend_glob();
+    }
+    // `autocd` too, which an `eval`, a `trap` or an alias turns on for the
+    // line, as each runs in this shell.
+    let autocd = split.options.autocd.on;
+    if run.starts.autocd {
+        split.options.turn_autocd_on();
+    }
+    // A `trap`'s script runs later: when the line ends, or between its
+    // commands. It is a body, judged with the option on if the line ever
+    // turns it on. Nothing in it is certain to run before the line's next
+    // unit.
+    let later = (run.launching.key == "trap").then(|| {
+        split.depth.branches += 1;
+        split.depth.bodies += 1;
+        split.begin_later()
+    });
+    split.depth.inherits_input += usize::from(run.hands_input);
+    split.depth.repeats += usize::from(run.per_item);
+    // `git submodule foreach` runs its command in a folder the line does not
+    // name. The rest of the line is where it was.
+    let dir = run.launching.elsewhere.then(|| split.dir_snapshot());
+    if run.launching.elsewhere {
+        split.move_unknown("the folder it runs in");
+    }
+    let reading_shell = enter_shell(&mut split.reading_shell, run.launching.key);
+    let variables = run.here().then(|| split.program_env.variables_mark());
+    BeforeScript {
+        hidden,
+        autocd,
+        later,
+        dir,
+        reading_shell,
+        variables,
+    }
+}
+
+/// Put back what [`enter_script`] changed, once the script `run` runs is
+/// read.
+///
+/// The script's units, from `shell_at + 1` on, nest under the shell at
+/// `shell_at`. A `trap`'s action may be read as other text than it was
+/// written as. Then `written` is the text it was written as.
+fn leave_script(
+    split: &mut Split,
+    run: &ScriptRun<'_>,
+    before: BeforeScript,
+    shell_at: usize,
+    written: Option<&str>,
+) {
+    // What it set of the variables programs read stays set.
+    if let Some(mark) = before.variables {
+        split.program_env.carry_since(&mark);
+    }
+    split.reading_shell.restore(before.reading_shell);
+    if let Some(place) = before.dir {
+        split.restore_dir(place);
+    }
+    split.depth.repeats -= usize::from(run.per_item);
+    split.depth.inherits_input -= usize::from(run.hands_input);
+    // What the script runs, it runs for the shell that started it.
+    split.output.nest(
+        shell_at..shell_at + 1,
+        shell_at + 1..split.output.units.len(),
+    );
+    if let Some(began) = before.later {
+        split.depth.branches -= 1;
+        split.depth.bodies -= 1;
+        if let Some(source) = written {
+            split.output.show_source(began, source);
+        }
+        split.end_later(began, run.inherited);
+    }
+    restore_script_options(
+        split,
+        run.launching.key,
+        before.hidden,
+        before.autocd,
+        run.stage.is_some(),
+    );
 }
 
 /// The shell options a shell started with them on turns on for its script.

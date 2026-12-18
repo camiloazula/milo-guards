@@ -29,6 +29,13 @@ step and the function to start reading at.
 `judge`, `effect`, `explain` and `locate` in `lib.rs` all start from the
 same `Reading`: one split and one set of findings.
 
+`split_on` reads the line in up to three passes:
+
+- `first_pass` always runs;
+- `again_for_psdrives` runs when the line makes a PowerShell drive;
+- `again_for_extended_options` runs when a body may run with `extendedglob`
+  or `autocd` on.
+
 The pre-parse limits run inside the split, not before it. The function `script_in` in
 `unit/driver.rs` calls `over_pre_parse_limit` on each script before it is
 parsed: the line itself, and every script nested in it.
@@ -343,9 +350,9 @@ names the rest of the crate reads; each is defined in `read/`.
 
 | File in `launch/add/` | What it does |
 | --- | --- |
-| `wrapper_loop.rs` | takes the wrappers off a unit, one at a time: `add_launched` |
+| `wrapper_loop.rs` | takes the wrappers off a unit, one at a time: `add_launched`, one arm for each kind of `Launch` |
 | `outcomes.rs` | adds what the last launch says: the program, a script, inline code, input |
-| `scripts.rs` | splits a script in its own grammar; reads `sh` scripts as bash and as dash |
+| `scripts.rs` | splits a script in its own grammar (`add_script`, between `enter_script` and `leave_script`); reads `sh` scripts as bash and as dash |
 | `alias.rs` | the aliases a line defines, and the uses of them |
 | `program_steps.rs` | steps for one program that need the split: `find -exec`, `ZIPOPT` |
 
