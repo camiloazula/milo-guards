@@ -134,6 +134,45 @@ impl Walker<'_> {
     /// The redirects are then unreadable (see the `file_redirect` arm of
     /// [`Self::node`]).
     pub(super) fn lost_words(&self, statement: Node<'_>) -> Option<Lost> {
+        let (redirects, mut nodes, dashes) = self.lost_parts(statement);
+        if redirects.is_empty() {
+            return None;
+        }
+        nodes.sort_by_key(Node::start_byte);
+        let qualified = nodes.iter().any(|word| self.qualified(*word));
+        let mut found: Vec<(Range<usize>, Arg)> = nodes
+            .iter()
+            .map(|word| (word.byte_range(), self.arg(*word)))
+            .chain(
+                dashes
+                    .into_iter()
+                    .map(|range| (range, Arg::Known("-".to_string()))),
+            )
+            .collect();
+        found.sort_by_key(|(range, _)| range.start);
+        let (ranges, words): (Vec<_>, Vec<_>) = found.into_iter().unzip();
+        let body = statement.child_by_field_name("body")?;
+        let command = if body.kind() == node_kinds::COMMAND {
+            body
+        } else {
+            last_simple(body)?
+        };
+        Some(Lost {
+            command: command.id(),
+            redirects,
+            words,
+            ranges,
+            qualified,
+        })
+    }
+
+    /// The redirects of `statement` that hold words the grammar took for
+    /// more files, with those words and the `-` words it dropped (see
+    /// [`Self::lost_words`]).
+    fn lost_parts<'n>(
+        &self,
+        statement: Node<'n>,
+    ) -> (Vec<usize>, Vec<Node<'n>>, Vec<Range<usize>>) {
         let mut redirects = Vec::new();
         let mut nodes = Vec::new();
         let mut dashes = Vec::new();
@@ -167,35 +206,7 @@ impl Walker<'_> {
                 dashes.extend(dropped);
             }
         }
-        if redirects.is_empty() {
-            return None;
-        }
-        nodes.sort_by_key(Node::start_byte);
-        let qualified = nodes.iter().any(|word| self.qualified(*word));
-        let mut found: Vec<(Range<usize>, Arg)> = nodes
-            .iter()
-            .map(|word| (word.byte_range(), self.arg(*word)))
-            .chain(
-                dashes
-                    .into_iter()
-                    .map(|range| (range, Arg::Known("-".to_string()))),
-            )
-            .collect();
-        found.sort_by_key(|(range, _)| range.start);
-        let (ranges, words): (Vec<_>, Vec<_>) = found.into_iter().unzip();
-        let body = statement.child_by_field_name("body")?;
-        let command = if body.kind() == node_kinds::COMMAND {
-            body
-        } else {
-            last_simple(body)?
-        };
-        Some(Lost {
-            command: command.id(),
-            redirects,
-            words,
-            ranges,
-            qualified,
-        })
+        (redirects, nodes, dashes)
     }
 
     /// The redirects of the input at `redirect`, with the ones the tree nests
@@ -345,40 +356,13 @@ impl Walker<'_> {
         if quoted {
             return;
         }
-        // The grammar ends a backtick substitution at the first backtick, one
-        // a backslash escapes too, so what it holds around an unquoted
-        // here-document is not what the shell reads.
-        let mut escaped = false;
-        let mut within = redirect.parent();
-        while let Some(parent) = within {
-            escaped |= parent.kind() == node_kinds::COMMAND_SUBSTITUTION
-                && unit::text(&parent, self.source).starts_with('`')
-                && unit::text(&parent, self.source).contains("\\`");
-            within = parent.parent();
-        }
+        let escaped = self.in_escaped_backticks(redirect);
         let text = unit::text(body, self.source);
         if !escaped && !text.contains('`') {
             return;
         }
-        let from = body.start_byte();
-        let mut cursor = body.walk();
-        let mut skip = Vec::new();
-        let mut inner = escaped;
-        for part in body.named_children(&mut cursor) {
-            // The body's plain text between expansions is a part of the tree
-            // too, but not one the grammar read: `backtick_codes` scans it.
-            if matches!(
-                part.kind(),
-                node_kinds::HEREDOC_CONTENT | node_kinds::HEREDOC_END
-            ) {
-                continue;
-            }
-            let range =
-                part.start_byte().saturating_sub(from)..part.end_byte().saturating_sub(from);
-            inner |= part.kind() != node_kinds::COMMAND_SUBSTITUTION
-                && unit::text(&part, self.source).contains('`');
-            skip.push(range);
-        }
+        let (skip, inner) = self.read_parts(*body);
+        let inner = inner || escaped;
         let codes = if inner {
             None
         } else {
@@ -395,6 +379,48 @@ impl Walker<'_> {
         for code in codes {
             unit::script(self.split, &code, Shell::Posix, self.depth + 1);
         }
+    }
+
+    /// Whether `redirect` sits in a backtick substitution that holds an
+    /// escaped backtick. The grammar ends a backtick substitution at the first
+    /// backtick, one a backslash escapes too, so what it holds around an
+    /// unquoted here-document is not what the shell reads.
+    fn in_escaped_backticks(&self, redirect: Node<'_>) -> bool {
+        let mut escaped = false;
+        let mut within = redirect.parent();
+        while let Some(parent) = within {
+            escaped |= parent.kind() == node_kinds::COMMAND_SUBSTITUTION
+                && unit::text(&parent, self.source).starts_with('`')
+                && unit::text(&parent, self.source).contains("\\`");
+            within = parent.parent();
+        }
+        escaped
+    }
+
+    /// The parts of a here-document's `body` the grammar read itself, as
+    /// ranges in the body, with whether any of them holds a backtick it did
+    /// not read as a substitution.
+    fn read_parts(&self, body: Node<'_>) -> (Vec<Range<usize>>, bool) {
+        let from = body.start_byte();
+        let mut cursor = body.walk();
+        let mut skip = Vec::new();
+        let mut inner = false;
+        for part in body.named_children(&mut cursor) {
+            // The body's plain text between expansions is a part of the tree
+            // too, but not one the grammar read: `backtick_codes` scans it.
+            if matches!(
+                part.kind(),
+                node_kinds::HEREDOC_CONTENT | node_kinds::HEREDOC_END
+            ) {
+                continue;
+            }
+            let range =
+                part.start_byte().saturating_sub(from)..part.end_byte().saturating_sub(from);
+            inner |= part.kind() != node_kinds::COMMAND_SUBSTITUTION
+                && unit::text(&part, self.source).contains('`');
+            skip.push(range);
+        }
+        (skip, inner)
     }
 
     /// A here-document's redirect.
@@ -565,63 +591,65 @@ impl Walker<'_> {
             node_kinds::HERESTRING_REDIRECT => {
                 Some(self.arg(node.named_children(&mut cursor).next()?))
             }
-            node_kinds::HEREDOC_REDIRECT => {
-                let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
-                let kind = |kind: &str| children.iter().find(|child| child.kind() == kind);
-                let body = kind(node_kinds::HEREDOC_BODY);
-                let opened = kind(node_kinds::HEREDOC_START).map(|start| start.end_position().row);
-                // A first line that starts with a backslash is read as
-                // arguments of the redirect, not as the start of the body.
-                // The body is what is on the lines after the one that opens
-                // it.
-                let mut arguments = node.walk();
-                let lost: Vec<Node<'_>> = node
-                    .children_by_field_name("argument", &mut arguments)
-                    .filter(|argument| {
-                        opened.is_some_and(|row| argument.start_position().row > row)
-                    })
-                    .collect();
-                let from = lost
-                    .iter()
-                    .map(Node::start_byte)
-                    .chain(body.map(Node::start_byte))
-                    .min();
-                let end = kind(node_kinds::HEREDOC_END)
-                    .map(Node::start_byte)
-                    .or_else(|| body.map(Node::end_byte));
-                let (Some(from), Some(end)) = (from, end) else {
-                    return Some(Arg::Known(String::new()));
-                };
-                // From the start of its line.
-                let from = self
-                    .source
-                    .get(..from)
-                    .and_then(|before| before.rfind('\n'))
-                    .map_or(0, |newline| newline + 1);
-                let raw = source_text::slice(self.source, from..end);
-                // The delimiter is quoted when any part of it is: `'EOF'`,
-                // `"EOF"`, `\EOF`.
-                let quoted = kind(node_kinds::HEREDOC_START).is_some_and(|start| {
-                    unit::text(start, self.source).contains(['\'', '"', '\\'])
-                });
-                let strips = node
-                    .children(&mut cursor)
-                    .find(|child| !child.is_named())
-                    .is_some_and(|operator| unit::text(&operator, self.source) == "<<-");
-                // Whether an expansion in the body runs a command, as the
-                // grammar reads it: a quoted delimiter expands nothing.
-                let delimiter = if quoted {
-                    Delimiter::Quoted
-                } else {
-                    Delimiter::Unquoted {
-                        runs: lost.iter().copied().chain(body.copied()).any(runs_command),
-                    }
-                };
-                let strips = if strips { Tabs::Stripped } else { Tabs::Kept };
-                Some(heredoc_fed(raw, strips, delimiter))
-            }
+            node_kinds::HEREDOC_REDIRECT => Some(self.heredoc_literal(node)),
             _ => None,
         }
+    }
+
+    /// The text the here-document of `node` feeds, as written (see
+    /// [`Self::fed_literal`]).
+    fn heredoc_literal(&self, node: Node<'_>) -> Arg {
+        let mut cursor = node.walk();
+        let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
+        let kind = |kind: &str| children.iter().find(|child| child.kind() == kind);
+        let body = kind(node_kinds::HEREDOC_BODY);
+        let opened = kind(node_kinds::HEREDOC_START).map(|start| start.end_position().row);
+        // A first line that starts with a backslash is read as
+        // arguments of the redirect, not as the start of the body.
+        // The body is what is on the lines after the one that opens
+        // it.
+        let mut arguments = node.walk();
+        let lost: Vec<Node<'_>> = node
+            .children_by_field_name("argument", &mut arguments)
+            .filter(|argument| opened.is_some_and(|row| argument.start_position().row > row))
+            .collect();
+        let from = lost
+            .iter()
+            .map(Node::start_byte)
+            .chain(body.map(Node::start_byte))
+            .min();
+        let end = kind(node_kinds::HEREDOC_END)
+            .map(Node::start_byte)
+            .or_else(|| body.map(Node::end_byte));
+        let (Some(from), Some(end)) = (from, end) else {
+            return Arg::Known(String::new());
+        };
+        // From the start of its line.
+        let from = self
+            .source
+            .get(..from)
+            .and_then(|before| before.rfind('\n'))
+            .map_or(0, |newline| newline + 1);
+        let raw = source_text::slice(self.source, from..end);
+        // The delimiter is quoted when any part of it is: `'EOF'`,
+        // `"EOF"`, `\EOF`.
+        let quoted = kind(node_kinds::HEREDOC_START)
+            .is_some_and(|start| unit::text(start, self.source).contains(['\'', '"', '\\']));
+        let strips = node
+            .children(&mut cursor)
+            .find(|child| !child.is_named())
+            .is_some_and(|operator| unit::text(&operator, self.source) == "<<-");
+        // Whether an expansion in the body runs a command, as the
+        // grammar reads it: a quoted delimiter expands nothing.
+        let delimiter = if quoted {
+            Delimiter::Quoted
+        } else {
+            Delimiter::Unquoted {
+                runs: lost.iter().copied().chain(body.copied()).any(runs_command),
+            }
+        };
+        let strips = if strips { Tabs::Stripped } else { Tabs::Kept };
+        heredoc_fed(raw, strips, delimiter)
     }
 
     /// A redirect that writes: `>`, `>>`, `&>`, `>|`, `<>`, and `>&` to a
