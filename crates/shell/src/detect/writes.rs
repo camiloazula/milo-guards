@@ -171,8 +171,8 @@ impl Checker<'_> {
         let WriteWords { verb, what } = words;
         self.judge_selinux_file(shell, scope.dir, target);
         match self.write_landing_of(shell, scope, target, access) {
-            place if place.harmless() => {}
-            Place::Workspace { exact: true } | Place::Temp { exact: true } => {}
+            Place::Inside | Place::Temp { .. } | Place::Null | Place::Session(_) => {}
+            Place::Workspace { exact: true } => {}
             Place::Disk => self.add_finding(Rule::WipeDisk, WRITES_OVER_DISK, Some(target)),
             Place::Registry => {
                 self.add_finding(Rule::SystemSettings, "changes the registry", Some(target));
@@ -190,7 +190,11 @@ impl Checker<'_> {
                 format!("{verb} {what} only known when it runs"),
                 Some(target),
             ),
-            place => self.add_finding(
+            place @ (Place::Workspace { exact: false }
+            | Place::Home { .. }
+            | Place::Top(_)
+            | Place::Sensitive(..)
+            | Place::Protected(_)) => self.add_finding(
                 Rule::Overwrite,
                 format!("{verb} {}", place.words()),
                 Some(target),

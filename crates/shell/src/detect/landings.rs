@@ -114,7 +114,18 @@ impl Checker<'_> {
     pub(super) fn judge_changes_in(&mut self, shell: Shell, scope: Scope<'_>, folder: &Arg) {
         let words = match self.landing_of(shell, scope, folder, Access::Item) {
             Place::Unknown => self.resolver.any_protected(),
-            _ => self.protected_words_in(shell, scope, folder),
+            Place::Inside
+            | Place::Temp { .. }
+            | Place::Null
+            | Place::Session(_)
+            | Place::Workspace { .. }
+            | Place::Home { .. }
+            | Place::Top(_)
+            | Place::Sensitive(..)
+            | Place::Protected(_)
+            | Place::Registry
+            | Place::Disk
+            | Place::Outside => self.protected_words_in(shell, scope, folder),
         };
         if let Some(words) = words {
             self.add_finding_once(Rule::Overwrite, format!("may change {words}"), folder);

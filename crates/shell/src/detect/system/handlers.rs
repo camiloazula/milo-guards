@@ -33,12 +33,20 @@ impl Checker<'_> {
                 }
             }
             match self.landing_of(unit.shell, unit.scope(), target, Access::Item) {
-                place if place.harmless() => {}
+                Place::Inside | Place::Temp { exact: false } | Place::Null | Place::Session(_) => {}
                 Place::Workspace { exact: true } => {}
                 Place::Registry => {
                     self.add_finding(Rule::SystemSettings, "changes the registry", Some(target));
                 }
-                place => self.add_finding(
+                place @ (Place::Temp { exact: true }
+                | Place::Workspace { exact: false }
+                | Place::Home { .. }
+                | Place::Top(_)
+                | Place::Sensitive(..)
+                | Place::Protected(_)
+                | Place::Disk
+                | Place::Outside
+                | Place::Unknown) => self.add_finding(
                     Rule::Permissions,
                     format!("{verb} {}", place.words()),
                     Some(target),

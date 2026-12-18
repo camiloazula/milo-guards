@@ -410,8 +410,14 @@ fn read_tokens(tokens: &[Token], scope: SqlContext) -> SqlFindings {
 mod tests {
     use super::*;
 
+    /// The `holes` argument for a text with no expansions in it.
+    const PLAIN: bool = false;
+
+    /// The `holes` argument for a text with expansions in it.
+    const WITH_EXPANSIONS: bool = true;
+
     fn destroys(text: &str) -> bool {
-        sql(text, Dialect::Postgres, false).destroys
+        sql(text, Dialect::Postgres, PLAIN).destroys
     }
 
     /// The dialect a client command is written in: dot commands are SQLite's.
@@ -491,7 +497,7 @@ mod tests {
             "",
             "   ",
         ] {
-            let reading = sql(text, Dialect::Postgres, false);
+            let reading = sql(text, Dialect::Postgres, PLAIN);
             assert!(!reading.destroys, "{text}");
             assert!(!reading.unreadable, "{text}");
         }
@@ -499,7 +505,7 @@ mod tests {
 
     #[test]
     fn quoting_and_comments_follow_the_dialect() {
-        let mysql = |text| sql(text, Dialect::MySql, false);
+        let mysql = |text| sql(text, Dialect::MySql, PLAIN);
         // A backslash escapes the quote in MySQL, so the string runs on.
         assert!(!mysql("SELECT 'it\\'s'").destroys);
         assert!(!mysql("SELECT 'a\\'; SELECT 1").destroys);
@@ -520,7 +526,7 @@ mod tests {
         assert!(mysql("SELECT 1 /*! ; DROP TABLE t */").destroys);
         assert!(!destroys("/*! DROP TABLE t */"));
         // CQL's `//`.
-        assert!(!sql("// DROP TABLE t\nSELECT 1", Dialect::Cql, false).destroys);
+        assert!(!sql("// DROP TABLE t\nSELECT 1", Dialect::Cql, PLAIN).destroys);
     }
 
     #[test]
@@ -537,13 +543,13 @@ mod tests {
             } else {
                 Dialect::Postgres
             };
-            assert!(sql(text, dialect, false).unreadable, "{text}");
+            assert!(sql(text, dialect, PLAIN).unreadable, "{text}");
         }
     }
 
     #[test]
     fn a_shell_expansion_is_a_hole() {
-        let read = |text| sql(text, Dialect::Postgres, true);
+        let read = |text| sql(text, Dialect::Postgres, WITH_EXPANSIONS);
         assert!(read("$Q").unreadable);
         assert!(read("${Q}").unreadable);
         assert!(read("$(cat q.sql)").unreadable);
@@ -555,7 +561,7 @@ mod tests {
         assert!(read("DROP TABLE $t").destroys);
         assert!(read("DELETE FROM $t").destroys);
         // Outside a double-quoted word, `$1` is a parameter and `$$` a string.
-        assert!(!sql("SELECT $1", Dialect::Postgres, false).unreadable);
+        assert!(!sql("SELECT $1", Dialect::Postgres, PLAIN).unreadable);
     }
 
     #[test]
@@ -569,10 +575,10 @@ mod tests {
             ".load ./x",
             "EXEC xp_cmdshell 'dir'",
         ] {
-            assert!(sql(text, client(text), false).program, "{text}");
+            assert!(sql(text, client(text), PLAIN).program, "{text}");
         }
         // A command line the text shows is the program, read on its own.
-        let line = |text: &str, dialect: Dialect| sql(text, dialect, false).acts.programs;
+        let line = |text: &str, dialect: Dialect| sql(text, dialect, PLAIN).acts.programs;
         let rm = vec![Program::Line("rm -rf x".to_string())];
         assert_eq!(line("\\! rm -rf x", Dialect::Postgres), rm);
         assert_eq!(
@@ -591,7 +597,7 @@ mod tests {
         assert!(line("SELECT 1 !! rm -rf x", Dialect::SqlServer).is_empty());
         assert_eq!(line("SELECT edit('x', 'rm -rf x')", Dialect::Sqlite), rm);
         let files = |text: &str, dialect: Dialect| -> Vec<String> {
-            sql(text, dialect, false)
+            sql(text, dialect, PLAIN)
                 .acts
                 .writes
                 .into_iter()
@@ -626,17 +632,17 @@ mod tests {
             assert!(files(text, dialect).is_empty(), "{text}");
         }
         for text in ["\\c prod", ".dump", ".read seed.sql", "COPY t FROM 'f.csv'"] {
-            assert!(!sql(text, client(text), false).program, "{text}");
+            assert!(!sql(text, client(text), PLAIN).program, "{text}");
         }
-        assert!(sql("ATTACH 'x.db' AS o", Dialect::Sqlite, false).moves);
-        assert!(sql(".open other.db", Dialect::Sqlite, false).moves);
+        assert!(sql("ATTACH 'x.db' AS o", Dialect::Sqlite, PLAIN).moves);
+        assert!(sql(".open other.db", Dialect::Sqlite, PLAIN).moves);
     }
 
     #[test]
     fn a_client_command_ends_at_its_line() {
         assert!(destroys("\\c prod\nDROP TABLE t;"));
         assert!(!destroys("\\c prod\nSELECT 1;"));
-        assert!(sql(".mode csv\nDROP TABLE t", Dialect::Sqlite, false).destroys);
+        assert!(sql(".mode csv\nDROP TABLE t", Dialect::Sqlite, PLAIN).destroys);
     }
 
     #[test]
@@ -666,7 +672,7 @@ mod tests {
             "db['dropAllUsers']()",
             "db.users['deleteMany']({})",
         ] {
-            assert!(mongo(text, false).destroys, "{text}");
+            assert!(mongo(text, PLAIN).destroys, "{text}");
         }
         for text in [
             "db.users.find()",
@@ -682,12 +688,12 @@ mod tests {
             "db.getMongo().bulkWrite([{namespace: 'a.b', name: 'deleteMany', filter: {a: 1}}])",
             "db.users['deleteMany']({a: 1})",
         ] {
-            let reading = mongo(text, false);
+            let reading = mongo(text, PLAIN);
             assert!(!reading.destroys && !reading.unreadable, "{text}");
         }
-        assert!(mongo("$JS", true).unreadable);
+        assert!(mongo("$JS", WITH_EXPANSIONS).unreadable);
         assert!(mongo("db.a.find('", false).unreadable);
-        assert!(!mongo("db.users.deleteMany({a: $a})", true).destroys);
+        assert!(!mongo("db.users.deleteMany({a: $a})", WITH_EXPANSIONS).destroys);
     }
 
     #[test]
@@ -701,8 +707,8 @@ mod tests {
         assert!(redis(&["shutdown", "now", "nosave"]).destroys);
         assert!(!redis(&["SHUTDOWN", "SAVE"]).destroys);
         assert!(!redis(&["FUNCTION", "LIST"]).destroys);
-        assert!(redis_lines("SET a 1\nFLUSHDB\n", false).destroys);
-        assert!(!redis_lines("SET a \"FLUSHALL\"\n", false).destroys);
-        assert!(redis_lines("$CMD", true).unreadable);
+        assert!(redis_lines("SET a 1\nFLUSHDB\n", PLAIN).destroys);
+        assert!(!redis_lines("SET a \"FLUSHALL\"\n", PLAIN).destroys);
+        assert!(redis_lines("$CMD", WITH_EXPANSIONS).unreadable);
     }
 }

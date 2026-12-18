@@ -515,11 +515,23 @@ impl Checker<'_> {
             Place::Sensitive(words, Sensitivity::Secret) => Some(words),
             Place::Home { .. } if home => Some(Cow::Borrowed(HOME)),
             Place::Top(TopKind::DiskRoot) if home => Some(Cow::Borrowed(HOME)),
-            _ => self.words_of_pattern(
-                unit,
-                arg,
-                (glob || matches!(place, Place::Protected(_))) && glob::has_wildcard(text),
-            ),
+            Place::Inside
+            | Place::Temp { .. }
+            | Place::Null
+            | Place::Session(_)
+            | Place::Workspace { .. }
+            | Place::Home { .. }
+            | Place::Top(_)
+            | Place::Sensitive(..)
+            | Place::Protected(_)
+            | Place::Registry
+            | Place::Disk
+            | Place::Outside
+            | Place::Unknown => {
+                let is_pattern =
+                    (glob || matches!(place, Place::Protected(_))) && glob::has_wildcard(text);
+                self.words_of_pattern(unit, arg, is_pattern)
+            }
         };
         words.map_or(PlaceWords::None, PlaceWords::Secret)
     }

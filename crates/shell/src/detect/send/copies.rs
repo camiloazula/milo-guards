@@ -499,7 +499,14 @@ pub(super) fn copied_by(unit: &Unit, key: &str) -> Option<Vec<Copied>> {
                 || has_flag(args, Some('R'), None)
                 || has_flag(args, Some('a'), Some("archive"));
             if let Some(destination) = destination.as_ref().and_then(Arg::known) {
-                copies.note_into_folder(sources, destination, whole, whole);
+                copies.note_into_folder(
+                    sources,
+                    destination,
+                    CopyReach {
+                        whole,
+                        workspace: whole,
+                    },
+                );
             }
         }
         "rsync" => copies.rsync_here(unit),
@@ -542,6 +549,15 @@ pub(super) struct Copied {
     pub(super) workspace: bool,
 }
 
+/// How much of the folders it is given a copy into a folder takes.
+#[derive(Clone, Copy)]
+struct CopyReach {
+    /// Whether it copies a whole folder.
+    whole: bool,
+    /// Whether that folder may hold the workspace.
+    workspace: bool,
+}
+
 /// The copies one command makes, gathered by [`copied_by`].
 ///
 /// It also holds the bytes of the paths they land at.
@@ -567,13 +583,8 @@ impl Copies {
     /// Note a copy of each of `sources` into `destination`.
     ///
     /// The copy is noted as the folder itself and under the source's name there.
-    fn note_into_folder(
-        &mut self,
-        sources: Vec<&Arg>,
-        destination: &str,
-        whole: bool,
-        workspace: bool,
-    ) {
+    fn note_into_folder(&mut self, sources: Vec<&Arg>, destination: &str, reach: CopyReach) {
+        let CopyReach { whole, workspace } = reach;
         let folder = destination.trim_end_matches('/');
         let mut seen = HashSet::new();
         for source in sources {
@@ -623,8 +634,10 @@ impl Copies {
                     self.note_into_folder(
                         sources,
                         destination,
-                        whole,
-                        whole && !leaves_out_dotenv(args),
+                        CopyReach {
+                            whole,
+                            workspace: whole && !leaves_out_dotenv(args),
+                        },
                     );
                 }
             }

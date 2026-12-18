@@ -483,7 +483,7 @@ fn peel_name(arg: &Arg, via: Via, shell: Shell, kind: Option<char>) -> Peeled {
         && matches!(via, Via::Plain | Via::Read)
         && matches!(arg, Arg::Template { .. })
     {
-        let keep = name_kept_before_variable(text, matches!(via, Via::Plain), shell);
+        let keep = name_kept_before_variable(text, via, shell);
         if let (Some(before), Some(value)) = (text.get(..keep), text.get(keep..)) {
             if !before.is_empty() {
                 peeled.prefix = before.to_string();
@@ -524,10 +524,11 @@ fn peel_name(arg: &Arg, via: Via, shell: Shell, kind: Option<char>) -> Peeled {
 ///
 /// This is for an operand with a name before the variable (`if=$d/…`,
 /// `f=@$d/…`, `f@$d/…`). The name stays, as the program reads the operand.
-/// For a program that reads a mark in it (see [`Via::Plain`], `marked`), all
-/// that is written before the part that holds the variable stays, its mark
-/// among it. A value of a curl option is read by its own marks.
-fn name_kept_before_variable(text: &str, marked: bool, shell: Shell) -> usize {
+/// For a program that reads a mark in it ([`Via::Plain`]), all that is
+/// written before the part that holds the variable stays, its mark among it.
+/// A value of a curl option is read by its own marks.
+fn name_kept_before_variable(text: &str, via: Via, shell: Shell) -> usize {
+    let marked = matches!(via, Via::Plain);
     let head = text
         .find(crate::arg::OPAQUE)
         .and_then(|variable| text.get(..variable))

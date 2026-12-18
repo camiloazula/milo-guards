@@ -116,8 +116,9 @@ pub(super) fn partial_folder(arg: &Arg, shell: Shell) -> Option<Arg> {
 ///
 /// Each list becomes the words it makes, which is what the program is given.
 /// So `cp ~/.ssh/id_rsa{,.bak} /tmp` has three operands, not two. It is
-/// `None` when no argument has a brace list.
-pub(super) fn spelled_args(unit: &Unit, split: &Split, literal: bool) -> Option<Vec<Arg>> {
+/// `None` when no argument has a brace list. `wild_links` says a link the
+/// caller names has a brace in its name, so a word is also the name it spells.
+pub(super) fn spelled_args(unit: &Unit, split: &Split, wild_links: bool) -> Option<Vec<Arg>> {
     let braced = |arg: &Arg| match arg {
         Arg::Known(text) => text.contains('{'),
         Arg::Unknown(source) => source.contains(['{', '\'']),
@@ -141,7 +142,7 @@ pub(super) fn spelled_args(unit: &Unit, split: &Split, literal: bool) -> Option<
                 // With a link named, a word with braces is also the name it
                 // spells: a link may be named so, and a quoted word is that
                 // name.
-                if literal && matches!(arg, Arg::Known(_)) && !list.contains(arg) {
+                if wild_links && matches!(arg, Arg::Known(_)) && !list.contains(arg) {
                     args.push(arg.clone());
                 }
                 args.extend(list);
