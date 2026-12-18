@@ -1,7 +1,8 @@
-//! `fuzz`: seeds a fuzz target from the case files, builds it with
-//! cargo-fuzz and runs it for a time, and says only whether it found an
-//! input that breaks a promise and where it kept it. `just fuzz` runs it;
-//! see `CONTRIBUTING.md`.
+//! `fuzz`: seeds a fuzz target from the case files, builds it with cargo-fuzz
+//! and runs it for a time.
+//!
+//! It says only whether it found an input that breaks a promise, and where it
+//! kept it. The `just fuzz` recipe runs it; see `docs/maintainers.md`.
 
 #![allow(
     clippy::disallowed_methods,

@@ -1,11 +1,12 @@
-//! The readings of a POSIX pattern whose parts can match `..`, held to a
-//! count: each such part is read as its names, `.` and `..`, three readings
-//! each, for at most so many parts, so a pattern of many such parts has a
-//! bounded number of readings. It reads the counts through core's
+//! The readings of a POSIX pattern whose parts can match `..`, held to a count.
+//!
+//! Each such part is read as its names, `.` and `..`, which is three readings
+//! each. Only so many parts are read this way. So a pattern of many such parts
+//! has a bounded number of readings. The test reads the counts through core's
 //! `__testing` feature.
 //!
-//! The bound is held to the number written here, so a bound that is
-//! removed, or made larger, fails.
+//! The bound is held to the number written here, so a bound that is removed, or
+//! made larger, fails.
 
 use milo_guards_core::testing::{link_work, posix, MOST_CLIMBING};
 use milo_guards_core::Flavour;

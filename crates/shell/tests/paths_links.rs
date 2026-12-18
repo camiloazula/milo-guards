@@ -1,10 +1,12 @@
-//! `effect_paths` keeps every `..` where the line wrote it. The system
-//! applies a `..` after it has followed the link before it, so
-//! `cat link/../etc/hosts` with `link -> /etc` reads `/etc/hosts`, while the
-//! same path with its `..` applied by spelling is `<cwd>/etc/hosts`. `effect`
-//! keeps judging by spelling, as before: those lines and their answers are in
-//! `tests/cases/paths_links.cases`. The plain lists (operands, patterns,
-//! walks) are in `paths/`.
+//! `effect_paths` keeps every `..` where the line wrote it.
+//!
+//! The system applies a `..` after it has followed the link before it. So
+//! `cat link/../etc/hosts` with `link -> /etc` reads `/etc/hosts`. The same
+//! path with its `..` applied by spelling is `<cwd>/etc/hosts`.
+//!
+//! `effect` keeps judging by spelling. Those lines and their answers are in
+//! `tests/cases/paths_links.cases`. The plain lists of operands, patterns and
+//! walks are in `paths/`.
 
 use crate::common;
 
@@ -16,10 +18,12 @@ use milo_guards_shell::{effect_paths, How, Paths, ReadPath, Shell};
 const ROOT: &str = "/home/me/work/repo";
 const WIN_ROOT: &str = r"C:\Users\me\dev\repo";
 
-/// A disk with a few links, played by a table (the guard does no I/O, and
-/// neither do its tests): where `path` really is, each link followed before
-/// the next part, so a `..` climbs from where the parts before it led. This
-/// is what a caller does on the real disk, and what the docs say.
+/// A disk with a few links, played by a table, since the guard does no I/O and
+/// neither do its tests.
+///
+/// It gives where `path` really is. Each link is followed before the next part,
+/// so a `..` climbs from where the parts before it led. This is what a caller
+/// does on the real disk, and what the docs say.
 fn resolve(path: &str) -> String {
     const LINKS: [(&str, &str); 3] = [
         ("/home/me/work/repo/link", "/etc"),
@@ -241,9 +245,10 @@ fn a_cd_applies_its_own_dotdot_but_not_the_one_a_program_opens() {
         Shell::Posix,
         &posix(),
         &[
-            // The shell folds the `..` of what it is given to `cd` itself
-            // (`cd link/..` is the folder `link` is in), so the folder it
-            // moves to is a place, and a read from there starts at it.
+            // The shell folds the `..` of what it is given to `cd` itself.
+            //
+            // So `cd link/..` is the folder `link` is in. The folder it moves
+            // to is a place, and a read from there starts at it.
             (
                 "cd link/.. && cat x",
                 vec![exact(ROOT), exact("/home/me/work/repo/x")],
@@ -424,9 +429,11 @@ fn an_absolute_operand_does_not_borrow_the_folder_a_cd_moved_to() {
 #[test]
 fn a_cd_target_with_a_part_after_a_dotdot_is_listed_both_ways() {
     // bash and zsh go to the path as written when the folded folder does not
-    // exist: with `link -> /etc` and no `etc` beside `link`, `cd link/../etc`
-    // lands in `/etc`, and a read from there opens `/etc/hosts`. The folded
-    // `<cwd>/etc` is where it goes when it exists, so both are listed.
+    // exist.
+    //
+    // With `link -> /etc` and no `etc` beside `link`, `cd link/../etc` lands in
+    // `/etc`. A read from there opens `/etc/hosts`. When the folded `<cwd>/etc`
+    // exists, the shell goes there. So both are listed.
     let paths = posix();
     let both = |folder: &str, kept: &str| {
         vec![
@@ -503,9 +510,11 @@ fn a_cd_target_with_a_part_after_a_dotdot_is_listed_both_ways() {
 #[test]
 fn a_cd_with_a_part_after_a_later_dotdot_is_listed_both_ways() {
     // bash, zsh and dash check the folder before every `..` that follows a
-    // part (`cd a/../nonexist/..` fails although the folded folder exists),
-    // and bash and zsh then go to the path as written: with `link -> /etc`
-    // and no `etc` beside `link`, `cd link/../etc/..` goes to `/`.
+    // part.
+    //
+    // So `cd a/../nonexist/..` fails, although the folded folder exists. bash
+    // and zsh then go to the path as written. With `link -> /etc` and no `etc`
+    // beside `link`, `cd link/../etc/..` goes to `/`.
     let paths = posix();
     let folded_and_kept = |kept: &str| {
         vec![

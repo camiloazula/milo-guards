@@ -6,10 +6,44 @@ use super::{lower_words, FREE_SPACE};
 use crate::detect::files::item_paths;
 use crate::detect::settings::firewall;
 use crate::detect::Checker;
+use crate::path::{Access, Place};
 use crate::powershell::{Params, SET_ACL};
 use crate::unit::{has_flag, has_switch, operands, plain, Arg, Unit};
-use crate::Rule;
+use crate::{Rule, Shell};
 impl Checker<'_> {
+    /// A change of owner or permissions, which `verb` names, to each of `targets`.
+    pub(super) fn permissions(&mut self, unit: &Unit, targets: &[&Arg], verb: &str) {
+        // `chown -RL` and `chmod -RL` follow the links they meet: a folder
+        // holds what the links below it land on. Without `-L` they change
+        // the links, not what they point to.
+        let follows = unit.shell == Shell::Posix
+            && crate::effect::flagged(&unit.args, 'L', &["dereference"])
+            && crate::effect::flagged(&unit.args, 'R', &["recursive"]);
+        for target in targets {
+            if follows {
+                if let Some(words) = self
+                    .resolver
+                    .linked(unit.dir.as_deref(), target, unit.shell)
+                {
+                    self.add(Rule::Permissions, format!("{verb} {words}"), Some(target));
+                    continue;
+                }
+            }
+            match self.place(unit.shell, unit.scope(), target, Access::Item) {
+                place if place.harmless() => {}
+                Place::Workspace { exact: true } => {}
+                Place::Registry => {
+                    self.add(Rule::SystemSettings, "changes the registry", Some(target));
+                }
+                place => self.add(
+                    Rule::Permissions,
+                    format!("{verb} {}", place.words()),
+                    Some(target),
+                ),
+            }
+        }
+    }
+
     /// A disk tool: format or repartition a disk, unless it only lists.
     pub(super) fn format_disk(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();

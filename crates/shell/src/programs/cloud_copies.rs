@@ -2,7 +2,7 @@
 //! the `file://` of `gsutil` and `gcloud storage`, and gcloud's release
 //! track.
 
-use crate::unit::Arg;
+use crate::arg::Arg;
 
 /// How many words gcloud's release track takes.
 ///

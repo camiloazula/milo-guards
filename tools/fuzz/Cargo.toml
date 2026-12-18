@@ -30,7 +30,7 @@ cargo-fuzz = true
 
 # The runner: it writes the seeds of a target from the case files, builds
 # the target with cargo-fuzz and runs it, and keeps what libFuzzer prints in
-# a log of its own (`just fuzz`, CONTRIBUTING.md).
+# a log of its own (`just fuzz`, docs/maintainers.md).
 [[bin]]
 name = "fuzz"
 path = "src/main.rs"

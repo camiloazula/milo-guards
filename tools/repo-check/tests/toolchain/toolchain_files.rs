@@ -45,8 +45,10 @@ pub(crate) fn holds_git(path: &Path) -> bool {
 }
 
 /// The folders, from the root, that a member or exclude `pattern` of the
-/// workspace names: the folder itself, or each real folder a trailing `/*`
-/// matches, but for one that holds another checkout.
+/// workspace names.
+///
+/// That is the folder itself, or each real folder a trailing `/*` matches. A
+/// folder that holds another checkout is left out.
 pub(crate) fn workspace_folders(root: &Path, pattern: &str) -> Result<Vec<String>, String> {
     if pattern.contains(['?', '[', '{']) || pattern.trim_end_matches("/*").contains('*') {
         return Err(format!(
@@ -80,14 +82,17 @@ pub(crate) fn workspace_folders(root: &Path, pattern: &str) -> Result<Vec<String
 
 #[test]
 fn the_toolchain_files_are_the_roots_and_the_fuzz_tools() -> Result<(), String> {
-    // rustup reads a toolchain file in the folder cargo runs in and in each
-    // folder above it: here, the root, each member or excluded folder of the
-    // workspace, and the folders between them and the root. No other folder
-    // is looked in, a symlink is not followed, and a folder that holds
-    // another checkout is not this repository's. The fuzz tool's names the
-    // nightly its targets are built with, by its date, and is held here on
-    // purpose: no member of the workspace is in its folder (`tools/repo-check`,
-    // a member, is beside it).
+    // rustup reads a toolchain file in the folder cargo runs in, and in each
+    // folder above it.
+    //
+    // Here those are the root, each member or excluded folder of the workspace,
+    // and the folders between them and the root. No other folder is looked in,
+    // and a symlink is not followed. A folder that holds another checkout is
+    // not this repository's.
+    //
+    // The fuzz tool's file names the nightly its targets are built with, by its
+    // date. It is held here on purpose. No member of the workspace is in its
+    // folder: `tools/repo-check`, a member, is beside it.
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let manifest = read("Cargo.toml")?;
     let patterns: Vec<String> = workspace_list(&manifest, "members")

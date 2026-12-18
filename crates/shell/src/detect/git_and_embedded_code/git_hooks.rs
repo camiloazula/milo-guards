@@ -2,7 +2,7 @@
 
 use milo_guards_core::reasons::UNREAD;
 
-use super::repository::remote_repository;
+use super::git_repository::remote_repository;
 use crate::detect::Checker;
 use crate::finding_message::Message;
 use crate::unit::{Arg, Unit};

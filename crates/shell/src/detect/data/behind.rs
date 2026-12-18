@@ -173,7 +173,7 @@ impl Checker<'_> {
         );
         for (index, unit) in split.output.units.iter().enumerate() {
             if let Some(key) = unit.key() {
-                inner.data(index, unit, &key);
+                inner.databases(index, unit, &key);
             }
         }
         self.found.extend(inner.found);

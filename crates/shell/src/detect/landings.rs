@@ -1,0 +1,163 @@
+//! Where a path lands, as the rules ask it.
+//!
+//! A path is read from the folder a `cd` moved to. It may be a place written
+//! into, or a folder that may hold a protected path.
+
+use std::borrow::Cow;
+
+use super::Checker;
+use crate::path::{self, Access, Place, Replaces};
+use crate::unit::{Arg, Importing, Scope};
+use crate::{Rule, Shell};
+
+/// Whether `place` is beyond the workspace: the home directory, a top-level
+/// or system folder, a folder holding the workspace, or anywhere else
+/// outside it. Not the workspace itself, nor a sensitive or protected path,
+/// which may sit inside it, nor a place only known when the line runs.
+pub(super) fn beyond_workspace(place: Place) -> bool {
+    matches!(
+        place,
+        Place::Outside | Place::Home { .. } | Place::Top(_) | Place::Workspace { exact: false }
+    )
+}
+
+impl Checker<'_> {
+    /// Whether inline Python that imports runs in a workspace folder: where
+    /// the folder the line had moved to is, or the working directory when it
+    /// had not. A code in a function body or a loop runs again after any
+    /// `cd` of the line, so the folder is not known when the line has one.
+    pub(super) fn imports_in_workspace(&self, code: &Importing) -> bool {
+        // A project a variable names in another case than a POSIX machine
+        // reads is none there.
+        if code.windows_only && code.shell == Shell::Posix && !self.resolver.windows_machine() {
+            return true;
+        }
+        // Code in a body that runs later is given the environment the whole
+        // line sets, not the one before it.
+        if code.runs.late && self.split.environment_set_later() {
+            return false;
+        }
+        if !code.folder {
+            return true;
+        }
+        let moved = Arg::Unknown("where the line moves to".to_string());
+        let dir = if code.runs.repeated && self.split.cds.ever_moves() {
+            Some(&moved)
+        } else {
+            code.dir.as_deref()
+        };
+        matches!(
+            self.resolver.place(
+                dir,
+                &Arg::Known(".".to_string()),
+                code.shell,
+                false,
+                Access::Item
+            ),
+            Place::Inside | Place::Workspace { exact: true }
+        )
+    }
+
+    /// Where `arg` lands, run from `dir` where a `cd` moved.
+    pub(super) fn place(&self, shell: Shell, scope: Scope<'_>, arg: &Arg, access: Access) -> Place {
+        self.resolver
+            .place(scope.dir, arg, shell, scope.hidden, access)
+    }
+
+    /// The caller's words for a protected path reachable from `folder`.
+    ///
+    /// The program picks the files it changes in `folder` itself: the files a
+    /// patch names, an archive holds, a recursive copy brings. The path is one
+    /// the folder is, is under or holds. This applies only where the folder's
+    /// own place is the agent's, the workspace or a temporary folder itself
+    /// included. A place that is already risky keeps its own words.
+    pub(super) fn protected_in(
+        &self,
+        shell: Shell,
+        scope: Scope<'_>,
+        folder: &Arg,
+    ) -> Option<Cow<'static, str>> {
+        match self.place(shell, scope, folder, Access::Item) {
+            Place::Protected(words) => Some(words),
+            Place::Inside
+            | Place::Temp { .. }
+            | Place::Null
+            | Place::Session(_)
+            | Place::Workspace { exact: true } => {
+                self.resolver
+                    .holds_protected(scope.dir, folder, shell, scope.hidden)
+            }
+            Place::Workspace { exact: false }
+            | Place::Home { .. }
+            | Place::Top(_)
+            | Place::Sensitive(..)
+            | Place::Registry
+            | Place::Disk
+            | Place::Outside
+            | Place::Unknown => None,
+        }
+    }
+
+    /// A program that changes files in `folder` the line does not name (a
+    /// patch, an archive). When the folder can hold a protected path, the
+    /// program may change it. A folder only known when it runs can hold any.
+    pub(super) fn changes_in(&mut self, shell: Shell, scope: Scope<'_>, folder: &Arg) {
+        let words = match self.place(shell, scope, folder, Access::Item) {
+            Place::Unknown => self.resolver.any_protected(),
+            _ => self.protected_in(shell, scope, folder),
+        };
+        if let Some(words) = words {
+            self.add_once(Rule::Overwrite, format!("may change {words}"), folder);
+        }
+    }
+
+    /// As [`place`](Self::place), for a path something is written into.
+    pub(super) fn place_into(
+        &self,
+        shell: Shell,
+        scope: Scope<'_>,
+        arg: &Arg,
+        access: Access,
+    ) -> Place {
+        self.resolver
+            .place_into(scope.dir, arg, shell, scope.hidden, access)
+    }
+
+    /// The words of the file a tool runs on its own, when a write to `arg` is
+    /// that file. The write runs from `dir`, where a `cd` moved. With `below`,
+    /// it is also a file that a recursive copy to `arg` can replace.
+    pub(super) fn startup(
+        &self,
+        shell: Shell,
+        scope: Scope<'_>,
+        arg: &Arg,
+        replaces: Replaces,
+    ) -> Option<Cow<'static, str>> {
+        self.resolver.startup(
+            &path::within(scope.dir, arg, shell),
+            shell,
+            scope.hidden,
+            replaces,
+        )
+    }
+
+    /// A folder made at `target`, judged as a write.
+    ///
+    /// An empty folder is no code, though. So one on the list of what a tool
+    /// runs on its own is not a finding (`mkdir -p .github/workflows`). What
+    /// is written into it is.
+    pub(super) fn make_folder(
+        &mut self,
+        shell: Shell,
+        scope: Scope<'_>,
+        target: &Arg,
+        access: Access,
+    ) {
+        if self
+            .startup(shell, scope, target, Replaces::Itself)
+            .is_none()
+        {
+            self.write_as(shell, scope, target, "creates", access);
+        }
+    }
+}

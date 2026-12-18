@@ -10,10 +10,11 @@ use crate::noise::{paths_for, Lcg, SHELLS};
 use crate::PIECES;
 use milo_guards_shell::{testing, Paths, Rule, Shell};
 
-/// The steps `locate` may take for each byte of text the grammars parse for
-/// a line, and beside them: the words it keeps, the pieces of its maps, the
-/// arguments it reads for where a script comes from (see
-/// `testing::ranges`).
+/// The steps `locate` may take for each byte of text the grammars parse for a
+/// line, and the counts beside them.
+///
+/// Those are the words it keeps, the pieces of its maps, and the arguments it
+/// reads for where a script comes from (see `testing::ranges`).
 pub(crate) const WORK_PER_BYTE: usize = 16;
 
 pub(crate) const WORK_BASE: usize = 4 * 1024;
@@ -36,11 +37,13 @@ pub(crate) fn placed_within(line: &str, shell: Shell, paths: &Paths) -> Option<S
 #[test]
 #[allow(clippy::too_many_lines, reason = "a list of lines, one each")]
 fn locate_works_within_a_bound_of_the_text_it_reads() {
-    // The lines held to their counts above and in `tests/timing/`, which
-    // read the most for their length: nested traps, wide ones, an alias
-    // used thousands of times, loops, a long chain of variables, nested
-    // outputs, redirects over many units, wrappers read to a count; and the
-    // random lines.
+    // The lines that read the most for their length, held to their counts above
+    // and in `tests/timing/`.
+    //
+    // They are nested traps, wide ones, an alias used thousands of times,
+    // loops, and a long chain of variables. They are also nested outputs,
+    // redirects over many units, wrappers read to a count, and the random
+    // lines.
     let size = 64 * 1024;
     let mut lines: Vec<(Shell, String)> = vec![
         (Shell::Posix, deep_traps()),

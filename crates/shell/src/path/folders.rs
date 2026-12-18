@@ -2,7 +2,7 @@
 //! runs, and the homes it may name.
 
 use super::{stack_home, stack_name, MOST_TAIL};
-use crate::unit::Arg;
+use crate::arg::Arg;
 use crate::Shell;
 
 /// The keys and credentials the system itself keeps, by their names from the
@@ -68,7 +68,7 @@ pub(super) fn below_unknown_folder_then(
     shell: Shell,
     windows: bool,
 ) -> Vec<String> {
-    use crate::posix::OPAQUE;
+    use crate::arg::OPAQUE;
     let posix = shell == Shell::Posix;
     let text = match arg {
         Arg::Template { text, .. } if posix => text.clone(),
@@ -164,7 +164,7 @@ pub(super) fn below_unknown_folder_then(
 /// word only. An unset variable of cmd stays as it is written. It is `None`
 /// for a word that starts as an option, and when no value is past the start.
 pub(crate) fn emptied(arg: &Arg, shell: Shell) -> Option<Arg> {
-    use crate::posix::OPAQUE;
+    use crate::arg::OPAQUE;
     let Arg::Template { text, source, runs } = arg else {
         return None;
     };
@@ -206,7 +206,7 @@ pub(super) const MOST_TEXT: usize = 4096;
 /// from a separator on. A part only known when it runs then stands for what
 /// was cut off, when that held one.
 pub(super) fn bounded(text: String, separators: &[char]) -> String {
-    use crate::posix::OPAQUE;
+    use crate::arg::OPAQUE;
     if text.len() <= MOST_TEXT {
         return text;
     }
@@ -223,7 +223,7 @@ pub(super) fn bounded(text: String, separators: &[char]) -> String {
 
 /// `text`, a word of cmd or PowerShell, with each variable in it
 /// (`%NAME%`, `$name`, `$env:NAME`, `${name}`, `$(…)`) standing as
-/// [`crate::posix::OPAQUE`].
+/// [`crate::arg::OPAQUE`].
 pub(crate) fn with_holes(text: &str, shell: Shell) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
@@ -240,7 +240,7 @@ pub(crate) fn with_holes(text: &str, shell: Shell) -> String {
                     name.push(next);
                 }
                 if closed {
-                    out.push_str(crate::posix::OPAQUE);
+                    out.push_str(crate::arg::OPAQUE);
                 } else {
                     out.push('%');
                     out.push_str(&name);
@@ -260,7 +260,7 @@ pub(crate) fn with_holes(text: &str, shell: Shell) -> String {
                             }
                         }
                     }
-                    out.push_str(crate::posix::OPAQUE);
+                    out.push_str(crate::arg::OPAQUE);
                 }
                 Some(next) if next.is_ascii_alphanumeric() || matches!(next, '_' | '?') => {
                     while chars
@@ -269,7 +269,7 @@ pub(crate) fn with_holes(text: &str, shell: Shell) -> String {
                     {
                         chars.next();
                     }
-                    out.push_str(crate::posix::OPAQUE);
+                    out.push_str(crate::arg::OPAQUE);
                 }
                 _ => out.push('$'),
             },

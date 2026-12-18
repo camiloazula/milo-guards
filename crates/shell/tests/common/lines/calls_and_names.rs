@@ -3,11 +3,13 @@
 use super::folders_and_patterns::after;
 use milo_guards_shell::Rule;
 
-/// Long inline Ruby, up to the reader's length limit (64 KiB), given to
-/// `ruby` as a here-document, the shapes of [`long_code`] and the shapes
-/// the grammar reads two ways. The Ruby reader walks every tree it parses
-/// whole, so none is too deep to read: each is read, or not read, and the
-/// answer is never safe for code the reader does not read.
+/// Long inline Ruby up to the reader's length limit (64 KiB), given to `ruby`
+/// as a here-document.
+///
+/// The shapes are those of [`long_code`], and the shapes the grammar reads two
+/// ways. The Ruby reader walks every tree it parses whole, so none is too deep
+/// to read. Each is read, or not read. The answer is never safe for code the
+/// reader does not read.
 pub fn long_ruby_code() -> Vec<String> {
     let calls = format!("{}{}", "f(".repeat(700), ")".repeat(700));
     let chains = format!("x = a{}\n", ".b".repeat(390)).repeat(3);
@@ -26,13 +28,15 @@ pub fn long_ruby_code() -> Vec<String> {
     .collect()
 }
 
-/// Many calls that start a program, each with four names among its words
-/// that are each set to one of two strings of 3.8 KB (built by doubling), as
-/// long as `size` (at most the reader's length limit, 64 KiB): 16 lists of
-/// 15 KB for each call, which the reader holds by the bytes of the lists of
-/// all its calls, and then a delete of the home directory,
-/// which the reading must still find. Given to Python and Node as a
-/// here-document and with `-c` and `-e`.
+/// Many calls that start a program, then a delete of the home directory, as
+/// long as `size`.
+///
+/// The size is at most the reader's length limit, 64 KiB. Each call has four
+/// names among its words. Each name is set to one of two strings of 3.8 KB,
+/// built by doubling. That makes 16 lists of 15 KB for each call. The reader
+/// holds them by the bytes of the lists of all its calls. The reading must
+/// still find the delete. The code is given to Python and Node as a
+/// here-document, and with `-c` and `-e`.
 pub fn long_program_calls(size: usize) -> Vec<String> {
     let size = size - 160;
     let seed = format!("/{}", "x".repeat(60));
@@ -60,13 +64,15 @@ pub fn long_program_calls(size: usize) -> Vec<String> {
     ]
 }
 
-/// Lines that run many calls with eight names of two short strings among
-/// their words (256 lists for each call, which spend the reader's budget of
-/// lists in some 16 calls), and then do what the answer must still find: a
-/// delete of the home directory, a read of a key and the send of one, in
-/// Node's code and Python's, alone, and as the second command of a line whose
-/// first command spent the budget (the reader's budget is the line's), each
-/// with the rule it must find.
+/// Lines that spend the reader's budget of lists, then do what the answer must
+/// still find.
+///
+/// Each runs many calls with eight names of two short strings among their
+/// words. That is 256 lists for each call, which spend the budget in some 16
+/// calls. Then comes a delete of the home directory, a read of a key, or the
+/// send of one. Each is in Node's code and Python's. Each stands alone, and as
+/// the second command of a line whose first command spent the budget. The
+/// reader's budget is the line's. Each comes with the rule it must find.
 pub fn two_way_calls_then() -> Vec<(String, Rule)> {
     let names = "a0, a1, a2, a3, a4, a5, a6, a7";
     let node_sets = (0..8)
@@ -134,13 +140,17 @@ pub fn two_way_calls_then() -> Vec<(String, Rule)> {
     lines
 }
 
-/// Lines whose inline code reads a key through a word that a bound of the
-/// reader makes one only known when the code runs, each with the rule it must
-/// find: a name of two strings, a key and
-/// `/tmp/x`, past the 256 argument lists of a call (`MAX_CHOICES`), past the
-/// paths read out of names (`MAX_EXPANDED`), and past the budget of lists,
-/// with a `cat` and a `curl -T`; and a known key path over 256 bytes
-/// past the budget of lists. In Node's code and Python's.
+/// Lines whose inline code reads a key through a word a bound makes only known
+/// when the code runs.
+///
+/// The word is a name of two strings, a key and `/tmp/x`. It goes past one of
+/// these bounds:
+/// - the 256 argument lists of a call (`MAX_CHOICES`);
+/// - the paths read out of names (`MAX_EXPANDED`);
+/// - the budget of lists, with a `cat` and a `curl -T`.
+///
+/// A last line has a known key path over 256 bytes, past the budget of lists.
+/// Each is in Node's code and Python's, with the rule it must find.
 pub fn collapsed_keys() -> Vec<(String, Rule)> {
     let names = "a0, a1, a2, a3, a4, a5, a6, a7";
     let node_sets = (0..8)
@@ -250,11 +260,13 @@ pub fn chain(
     text
 }
 
-/// Scripts whose names are each set to twice the one before, and the rule
-/// each must find. A name put back as its string, when the next name is set,
-/// doubled the string at every line: 30 lines took seconds and 36 ran out of
-/// memory. A string is cut at a length now, and the name that went over it
-/// is a path the guard does not read.
+/// Scripts whose names are each set to twice the one before, and the rule each
+/// must find.
+///
+/// A name put back as its string, when the next name is set, doubles the string
+/// at every line. Uncut, 30 lines take seconds and 36 run out of memory. So a
+/// string is cut at a length, and the name that goes over it is a path the
+/// guard does not read.
 pub fn doubled_names() -> Vec<(String, Rule)> {
     let base = "xy";
     let mut lines: Vec<(String, Rule)> = Vec::new();
@@ -322,9 +334,10 @@ pub fn doubled_names() -> Vec<(String, Rule)> {
     lines
 }
 
-/// Scripts that use one long string thousands of times in one expression,
-/// and the rule each must find: built a piece at a time, it is cut at the
-/// limit, not built.
+/// Scripts that use one long string thousands of times in one expression, and
+/// the rule each must find.
+///
+/// Built a piece at a time, the string is cut at the limit, not built.
 fn long_string_lines() -> Vec<(String, Rule)> {
     let mut lines: Vec<(String, Rule)> = Vec::new();
     let long = "y".repeat(3000);

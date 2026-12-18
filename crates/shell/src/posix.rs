@@ -121,12 +121,6 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
     walker.split.definitions.last_read = walker.last_command.clone();
 }
 
-/// What stands for an expansion in a template.
-///
-/// It is a variable the guard cannot name. So a script read from the
-/// template finds a value known only when it runs, where the expansion was.
-pub(crate) const OPAQUE: &str = "$__v";
-
 /// What stands for a program's input when it is a process substitution
 /// that downloads (`python3 < <(curl -s https://x)`): an interpreter that
 /// reads it as code runs what it downloads.

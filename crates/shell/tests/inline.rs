@@ -1,13 +1,14 @@
-//! Inline code: Python, JavaScript, Ruby and Perl given with `-c`, `-e`, `eval` or a
-//! here-document are read, and what they delete, write and run is judged
-//! like the same shell command: a finding names the path and why, a path is
-//! read as the shell reads it, code that starts code is read to a limit, and
-//! long code is read in linear time.
+//! Inline code: Python, JavaScript, Ruby and Perl given with `-c`, `-e`, `eval`
+//! or a here-document.
 //!
-//! The lines and their answers are in `tests/cases/inline.cases`; here are
-//! the path a finding names, the code nested past the limit, and long code
-//! whose parse the reader stops. The time long code takes is in
-//! `tests/timing/`.
+//! The code is read, and what it deletes, writes and runs is judged like the
+//! same shell command. A finding names the path and why. A path is read as the
+//! shell reads it. Code that starts code is read to a limit. Long code is read
+//! in linear time.
+//!
+//! The lines and their answers are in `tests/cases/inline.cases`. Here are the
+//! path a finding names, the code nested past the limit, and long code whose
+//! parse the reader stops. The time long code takes is in `tests/timing/`.
 
 use crate::common;
 
@@ -92,10 +93,10 @@ fn long_inline_code_is_read_unless_it_nests_too_deep() {
     for line in rows {
         assert!(line.len() <= 64 * 1024, "{}", line.len());
         // What nests too deeply to read is not safe, and the rest is read.
-        // The body of a quoted here-document is a literal to the shell, so
-        // the shell's count of open parentheses does not see it: the reader
-        // of the code does, and calls nested past what it reads are code it
-        // does not read.
+        //
+        // The body of a quoted here-document is a literal to the shell, so the
+        // shell's count of open parentheses does not see it. The reader of the
+        // code does. Calls nested past what it reads are code it does not read.
         let assessment = judge(&line, Shell::Posix, &posix());
         let deep = assessment
             .findings()
@@ -110,15 +111,24 @@ fn long_inline_code_is_read_unless_it_nests_too_deep() {
 
 #[test]
 fn code_whose_parse_the_reader_stops_is_unknown() {
-    // Code the reader does not read (it meets an error, or its reading is
-    // stopped, as the reader's `tests/parse_budget.rs` holds), up to the
-    // reader's length limit, given with `-c` or `-e`, on its input or in a
-    // here-document: a finding that the guard does not read it, never safe,
-    // and an effect that is unknown, never reads only. tree-sitter-javascript's
-    // recovery goes round the last few tokens of the first with no end, and
-    // wraps the error the second starts with again at each of its tokens;
-    // the third, Python, starts with an error and goes over comments after
-    // it; each is stopped where the recovery starts.
+    // Code the reader does not read, up to the reader's length limit, is never
+    // safe.
+    //
+    // The reader does not read code that meets an error, or whose reading is
+    // stopped, as its `tests/parse_budget.rs` holds. The code is given with
+    // `-c` or `-e`, on the input, or in a here-document. The answer is a
+    // finding that the guard does not read it. The effect is unknown, never
+    // reads-only.
+    //
+    // The three pieces of code are:
+    // - one where tree-sitter-javascript's recovery goes round the last few
+    //   tokens with no end;
+    // - one in JavaScript that starts with an error, which the same recovery
+    //   wraps again at each of its tokens;
+    // - one in Python that starts with an error and goes over comments after
+    //   it.
+    //
+    // Each is stopped where the recovery starts.
     let paths = posix();
     let round = "c(.c(''.(X%'''\"';c(=";
     // Each within the reader's length limit, 64 KiB.
@@ -164,13 +174,14 @@ fn code_whose_parse_the_reader_stops_is_unknown() {
 
 #[test]
 fn many_calls_with_names_of_two_long_strings_are_risky_and_the_delete_after_them_is_found() {
-    // Four names of two strings of 3.8 KB among the words of each of many
-    // calls that start a program, then a delete of the home directory: the
-    // reader holds the bytes of the lists of all its calls, so the calls past
-    // what the code may build are one list each, and the reading goes on to
-    // the delete, which is found as the path it is (the reader's
-    // `tests/argument_lists.rs` holds the count). Given with `-c`, `-e` or in
-    // a here-document.
+    // Many calls that start a program, each with four names of two 3.8 KB
+    // strings, then a delete of the home directory.
+    //
+    // The reader holds the bytes of the lists of all its calls. So the calls
+    // past what the code may build are one list each. The reading goes on to
+    // the delete, which is found as the path it is. The reader's
+    // `tests/argument_lists.rs` holds the count. The code is given with `-c`,
+    // `-e` or in a here-document.
     let paths = posix();
     for line in long_program_calls(64 * 1024) {
         let at = format!("{:?}", &line[..line.len().min(30)]);
@@ -195,13 +206,16 @@ fn many_calls_with_names_of_two_long_strings_are_risky_and_the_delete_after_them
 
 #[test]
 fn what_comes_after_calls_that_spend_the_budget_of_lists_is_still_found() {
+    // Calls that spend the budget of lists must not hide what the code does
+    // after them.
+    //
     // Calls with eight names of two strings among their words spend the
-    // reader's budget of lists in some 16 calls, and the line's, one for
-    // every command of it. What the code does after them, a delete of the
-    // home directory, the send of a key or a read of one, is found as it is
-    // without them, in the same command and in a later command of the line:
-    // the budget never stops the reading (before it did, and only `unknown`
-    // was left).
+    // reader's budget of lists in some 16 calls. They also spend the line's
+    // budget, one for every command of it. What the code does after them is
+    // found as it is without them. That is a delete of the home directory, the
+    // send of a key or a read of one. It holds in the same command and in a
+    // later command of the line. The budget never stops the reading, so the
+    // answer is never only `unknown`.
     let paths = posix();
     for (line, rule) in two_way_calls_then() {
         let at = format!("{:?}", &line[..line.len().min(60)]);
@@ -213,11 +227,14 @@ fn what_comes_after_calls_that_spend_the_budget_of_lists_is_still_found() {
 
 #[test]
 fn a_key_a_bound_makes_a_word_only_known_when_it_runs_is_still_read() {
-    // A name of two strings, a key and `/tmp/x`, among the words of a call
-    // past a bound of the reader (the lists of one call, the paths read out
-    // of names, the budget of lists), and a known key path too long to hold
-    // once that budget is spent: the word is one only known when the code
-    // runs, and the key it held is still a read of one, not `unknown` alone.
+    // A key held by a word that a bound of the reader makes only known when the
+    // code runs.
+    //
+    // The word is a name of two strings, a key and `/tmp/x`, among the words of
+    // a call. It goes past a bound: the lists of one call, the paths read out
+    // of names, or the budget of lists. A known key path too long to hold once
+    // that budget is spent is a row too. The word is then only known when the
+    // code runs. The key it held is still a read of one, not `unknown` alone.
     let paths = posix();
     for (line, rule) in collapsed_keys() {
         let at = format!("{:?}", &line[..line.len().min(60)]);
@@ -228,9 +245,10 @@ fn a_key_a_bound_makes_a_word_only_known_when_it_runs_is_still_read() {
 
 #[test]
 fn long_inline_ruby_is_never_safe_unless_it_is_read() {
-    // Ruby up to the reader's length limit, in the shapes of the code above
-    // and the ones the grammar reads two ways: every line gets an answer,
-    // and the unread ones are not safe.
+    // Ruby up to the reader's length limit, in the shapes above and the ones
+    // the grammar reads two ways.
+    //
+    // Every line gets an answer, and the unread ones are not safe.
     let paths = posix();
     for line in long_ruby_code() {
         assert!(line.len() <= 64 * 1024, "{}", line.len());
@@ -245,11 +263,13 @@ fn long_inline_ruby_is_never_safe_unless_it_is_read() {
 #[test]
 fn code_up_to_the_readers_limit_is_read_and_longer_code_is_not() {
     // The reader reads code of at most 64 KiB (`MAX_LEN`), the line's own
-    // limit: inline code of at most the reader's limit on a line is read, and
-    // safe where it is written whole and does nothing; longer code is not
-    // read, and a line past the line's own limit is not read at all (`is too
-    // long to read`), in each language, however the code is given, and never
-    // safe.
+    // limit.
+    //
+    // Inline code of at most the reader's limit on a line is read. It is safe
+    // where it is written whole and does nothing. Longer code is not read. A
+    // line past the line's own limit is not read at all
+    // (`is too long to read`). That holds in each language, however the code is
+    // given, and the answer is never safe.
     const MAX_LEN: usize = 64 * 1024;
     let paths = posix();
     let code = |interpreter: &str, filler: usize| match interpreter {
@@ -299,15 +319,19 @@ fn code_up_to_the_readers_limit_is_read_and_longer_code_is_not() {
 #[cfg(feature = "inline")]
 #[test]
 fn every_reading_of_a_line_s_code_draws_from_one_budget() {
-    // The reader reads the code of a line, and the code `eval` and `exec`
-    // run inside it, within one budget made for the line: code nested four
-    // deep costs what the line's length allows, not four times it. Each row
-    // is a shape the reader stops on (an error after which a lexer goes over
-    // the same comments again, the round), one it finds too deep to read (a
-    // chain of calls) and one it reads whole, nested in `eval` or `exec` from
-    // none to four deep, given as a here-document: its work is held to the
-    // budget of the line, written out (see the reader's
-    // `tests/parse_budget.rs`), and the answer is never safe.
+    // The reader reads the code of a line, and the code `eval` and `exec` run
+    // in it, within one budget.
+    //
+    // The budget is made for the line. So code nested four deep costs what the
+    // line's length allows, not four times it. Each row is one of three shapes:
+    // - one the reader stops on: an error after which a lexer goes over the
+    //   same comments again, the round;
+    // - one it finds too deep to read: a chain of calls;
+    // - one it reads whole.
+    //
+    // Each is nested in `eval` or `exec` from none to four deep, given as a
+    // here-document. Its work is held to the budget of the line, written out
+    // (see the reader's `tests/parse_budget.rs`). The answer is never safe.
     use milo_guards_shell::testing::lexed;
     let paths = posix();
     let rows: [(&str, &str, String); 5] = [
@@ -362,13 +386,14 @@ fn every_reading_of_a_line_s_code_draws_from_one_budget() {
 #[cfg(feature = "inline")]
 #[test]
 fn pieces_of_a_line_each_read_whole_are_held_together() {
-    // Python each piece of which tree-sitter reads two ways at once (versions
-    // merged at each token, built at the end way by way), given in piece
-    // after piece of one line: each piece has
-    // stars where Python allows none, and is refused before it is parsed;
-    // pieces that each meet an error are each
-    // stopped where the recovery starts. Every piece is code the guard does
-    // not read, and the line is held to its reports.
+    // Python that tree-sitter reads two ways at once, given in piece after
+    // piece of one line.
+    //
+    // The versions are merged at each token, and built at the end way by way.
+    // Each piece has stars where Python allows none, and is refused before it
+    // is parsed. Pieces that each meet an error are each stopped where the
+    // recovery starts. Every piece is code the guard does not read, and the
+    // line is held to its reports.
     use milo_guards_shell::testing::lexed;
     let paths = posix();
     let rows = [

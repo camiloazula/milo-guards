@@ -33,9 +33,10 @@ fn the_most_finds_in_finds_that_read_is_the_limit() {
 #[test]
 fn finds_in_finds_cost_what_the_line_is_long_not_what_it_multiplies_to() {
     // Each `find` runs its program once for each place it searches, and the
-    // program is a `find` that does the same: eight places and sixteen levels
-    // are eight to the sixteenth reads if every one is made. Past a budget
-    // the line is unreadable instead.
+    // program is a `find` doing the same.
+    //
+    // Eight places and sixteen levels make eight to the sixteenth reads if
+    // every one is made. Past a budget the line is unreadable instead.
     let wide = "find a a a a a a a a -exec ".repeat(16) + "rm -rf x \\;";
     // And as deep as the line is long: this overflowed the stack once.
     let deep = "find . -exec ".repeat(5_000) + "rm -rf x \\;";
@@ -51,9 +52,10 @@ fn finds_in_finds_cost_what_the_line_is_long_not_what_it_multiplies_to() {
 
 #[test]
 fn finds_in_finds_whose_arguments_weigh_a_lot_are_unreadable() {
-    // The work of `find -exec` is the bytes it builds, so a few arguments of
-    // many `{}` each, or one big one, run the budget out as surely as many
-    // arguments do. Their time is in `tests/timing/`.
+    // The work of `find -exec` is the bytes it builds.
+    //
+    // So a few arguments of many `{}` each, or one big one, run the budget out
+    // as surely as many arguments do. Their time is in `tests/timing/`.
     for (what, line) in &finds_in_finds_of_heavy_arguments() {
         assert!(line.len() <= 64 * 1024, "{what}: {}", line.len());
         assert!(unreadable(line, Shell::Posix), "{what}");
@@ -63,11 +65,12 @@ fn finds_in_finds_whose_arguments_weigh_a_lot_are_unreadable() {
 #[test]
 fn the_most_work_find_exec_may_do_is_counted_in_bytes_and_is_the_limit() {
     // `MAX_EXEC_WORK` in `find.rs`: every place `find` searches runs the
-    // program once, with the bytes of its arguments, `{}` replaced by the
-    // place. Here each of the places (`a`, searched whole, so handed on as
-    // the folder and what it holds, five bytes) costs the bytes of `echo`
-    // and five hundred `{}`, and the edge is where the budget (1 MiB) runs
-    // out.
+    // program once.
+    //
+    // Each run costs the bytes of its arguments, with `{}` replaced by the
+    // place. Here each place costs the bytes of `echo` and five hundred `{}`.
+    // The place is `a`, searched whole, so it is handed on as the folder and
+    // what it holds, five bytes. The edge is where the budget, 1 MiB, runs out.
     let why = "runs too many programs";
     let line = |places: usize| {
         format!(
@@ -113,10 +116,12 @@ fn the_most_jobs_sources_and_bytes_parallel_builds_that_read_are_the_limit() {
         )
     });
     assert_eq!(sources, 32);
-    // `MAX_LEN` in `unit/limits.rs`: the jobs' lines are one script, built only as
-    // far as the longest line. Three jobs and the one that takes every value
-    // are four lines of `echo`, the command and a value or three, each ended
-    // by a line break: 4n + 36 bytes.
+    // `MAX_LEN` in `unit/limits.rs`: the jobs' lines are one script, built only
+    // as far as the longest line.
+    //
+    // Three jobs, and the one that takes every value, are four lines. Each is
+    // `echo`, the command, and a value or three, ended by a line break. That is
+    // 4n + 36 bytes.
     let bytes = edge(40_000, |n| {
         !stopped_by(
             &format!("parallel echo {} ::: a b c", "x".repeat(n)),

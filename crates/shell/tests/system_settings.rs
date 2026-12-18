@@ -1,10 +1,12 @@
-//! The settings of the machine on macOS and Linux: security switches, the
-//! firewall, the services the system runs, Time Machine backups and
-//! machine-wide preferences are `system_settings`; reading a setting, a
-//! user's own services and an application's own preferences are not.
+//! The settings of the machine on macOS and Linux.
 //!
-//! The lines and their answers, one section per tool and then the reason a
-//! prompt can show, are in `tests/cases/system_settings.cases`.
+//! These are `system_settings`: security switches, the firewall, the services
+//! the system runs, Time Machine backups and machine-wide preferences. These
+//! are not: reading a setting, a user's own services, and an application's own
+//! preferences.
+//!
+//! The lines and their answers are in `tests/cases/system_settings.cases`.
+//! There is one section per tool, then the reason a prompt can show.
 
 use crate::common;
 

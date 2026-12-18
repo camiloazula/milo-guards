@@ -1,11 +1,13 @@
-//! A value the line gives a variable, spliced into a word beside a variable it
-//! does not give (`X="-T"; curl $X$Y/.ssh/id_rsa URL`), is read as the word it
-//! makes: the option, and the file it names. What a finding names as its
-//! target is the word as written, never the placeholder a variable stands as
-//! in the text the word is read from.
+//! A value spliced into a word beside a variable the line does not give is read
+//! as the word it makes.
+//!
+//! An example is `X="-T"; curl $X$Y/.ssh/id_rsa URL`, read as the option and
+//! the file it names. What a finding names as its target is the word as
+//! written. It is never the placeholder a variable stands as in the text the
+//! word is read from.
 //!
 //! The lines and their answers are in `tests/cases/send_secret.cases` and
-//! `tests/cases/read_secret.cases`; here are the targets.
+//! `tests/cases/read_secret.cases`. Here are the targets.
 
 use crate::common;
 
@@ -55,8 +57,10 @@ fn no_target_shows_the_placeholder_of_a_variable() {
     assert!(leaks.is_empty(), "{}", leaks.join("\n"));
 }
 
-/// The word a finding names is the one written: the file as the line spells it,
-/// or, where a value of the line was put into the word, the word itself.
+/// The word a finding names is the one written.
+///
+/// That is the file as the line spells it. Where a value of the line was put
+/// into the word, it is the word itself.
 #[test]
 fn a_target_is_the_word_as_written() {
     let target = |line: &str| {
@@ -100,10 +104,12 @@ fn a_target_is_the_word_as_written() {
     }
 }
 
-/// The words a value of the line makes where it is expanded are counted
-/// against the budget a command may read its values with, as the words of a
-/// word that holds a variable the line does not give too (`$X$Y`): the line
-/// is `unknown` past it, as one that sets too many values is.
+/// The words a value makes where it is expanded count against the budget a
+/// command reads its values with.
+///
+/// So do the words of a word that holds a variable the line does not give
+/// (`$X$Y`). Past the budget the line is `unknown`, as one that sets too many
+/// values is.
 const TOO_MANY: &str = "reads more values of variables than the guard reads";
 
 fn too_many(line: &str) -> bool {

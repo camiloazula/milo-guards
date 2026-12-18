@@ -1,7 +1,7 @@
 //! The git commands that write files in the work tree from data the line does not show: the
 //! files a patch, a commit or a branch move holds.
 
-use super::git::git_flag;
+use super::git_commands::git_flag;
 use crate::detect::Checker;
 use crate::launch::{git_global, Global};
 use crate::path::{pattern_folder, within};

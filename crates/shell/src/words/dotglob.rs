@@ -7,7 +7,14 @@
 //! the one unit that changes the option, or a shell started with it on;
 //! [`crate::unit::Split`] carries it to the units after.
 
-use crate::unit::{Arg, Flag};
+use crate::arg::Arg;
+
+/// One of the two options a [`Change`] turns on or off: bash's or zsh's.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Flag {
+    Bash,
+    Zsh,
+}
 
 /// What a unit does to the option.
 ///

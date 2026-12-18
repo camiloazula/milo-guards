@@ -43,6 +43,7 @@ lint:
 # which cargo counts as a change to the lockfile (`lint` already holds the
 # lockfile with `--locked`). Needs cargo-hack
 # (`cargo install --locked cargo-hack@0.6.37`).
+# Every crate built with each of its feature sets, without the dev-dependencies.
 features:
     cargo hack check --workspace --feature-powerset --no-dev-deps --exclude-features __testing
 
@@ -57,14 +58,16 @@ format:
 # Every crate packaged as crates.io will see it, and built from its package:
 # a manifest field a registry needs, a file the package lacks, or a path the
 # package resolves differently fails here, before a release.
+# Every crate packaged and built from its package, as crates.io builds it.
 package:
     cargo package --workspace --locked
 
-# Publish every crate to crates.io, in dependency order, at the version in
+# The crates go to crates.io in dependency order, at the version in
 # Cargo.toml. The release workflow runs it on a release tag with a token
 # crates.io hands that job, and with `--no-verify`, since `just package`
 # built every crate from its package in the job before; by hand it needs
 # `cargo login`.
+# Publish every crate to crates.io; the release workflow runs it.
 publish *flags:
     cargo publish --workspace --locked {{flags}}
 
@@ -156,7 +159,7 @@ doc-test:
     cargo test --doc --workspace --all-features --locked
 
 # A broken link or a bare URL in the documentation fails the build.
-# rustdoc on the whole workspace, warnings denied.
+# Rustdoc on the whole workspace, warnings denied.
 doc:
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps --locked
 
@@ -190,7 +193,7 @@ advisories:
 # while none does, and `minor` from the pull request whose change does (it
 # says so in CHANGELOG.md's Unreleased section) to the release, whose
 # commit empties it again, since its version then says the bump
-# (CONTRIBUTING.md, Releasing). It is not the bump the next release makes:
+# (docs/maintainers.md, Releasing). It is not the bump the next release makes:
 # an addition makes it a minor one too, and leaves this empty.
 # `tools/repo-check/tests/ci_jobs/` holds it to one of the two, and empty
 # when the Unreleased section is. That check is one-sided, and accepted so:
@@ -211,7 +214,7 @@ next_bump := ""
 # the last release's to Cargo.toml's (none between releases: a compatible
 # 0.1.x). What breaks no build passes here (an addition, a raise of
 # `rust-version`, a rule's wire name, what a guard answers) and is judged by
-# hand (CONTRIBUTING.md, Advisories, semver and mutation testing). A
+# hand (docs/maintainers.md, Advisories, semver and mutation testing). A
 # crate not yet on crates.io has no
 # release to be compared with: it is left out with `--exclude` until the
 # release that publishes it, and the pull request after that release
@@ -232,7 +235,7 @@ jobs := "4"
 # code reader 1,100 and 1,900, and the shell guard 18,000, each running its
 # whole suite, which is many hours: run it on what changed (`--file`,
 # `--in-diff`). So it is run by hand, one crate at a time, before a release
-# and when a guard's rules change (CONTRIBUTING.md, Advisories, semver and
+# and when a guard's rules change (docs/maintainers.md, Advisories, semver and
 # mutation testing). A missed
 # mutant becomes a case line, a written reason in `.cargo/mutants.toml`
 # (which holds the settings too), or a private report (SECURITY.md).
@@ -254,7 +257,7 @@ _member crate:
 # run under `sandbox-exec`, through cargo's runner, with the profile the tool
 # prints (`--sandbox-profile`): no network, no read under /Users but of this
 # checkout, no write but to the temporary folder and /dev. Elsewhere there is
-# no sandbox: only the layers of the tool's rooms (CONTRIBUTING.md).
+# no sandbox: only the layers of the tool's rooms (docs/maintainers.md).
 grammars_sandbox := if os() == "macos" { "--config \"target.'cfg(target_os = \\\"macos\\\")'.runner=['/usr/bin/sandbox-exec','-f','" + justfile_directory() + "/target/grammar-check/sandbox.sb']\"" } else { "" }
 grammars_sandboxed := if os() == "macos" { "1" } else { "" }
 
@@ -285,7 +288,7 @@ typos:
 # excludes: formatted, linted and tested first with the pinned Rust, then
 # the runner seeds `target` from the case files, builds it with cargo-fuzz
 # and the nightly `tools/fuzz/rust-toolchain.toml` names (both installed
-# once, CONTRIBUTING.md), and runs it for `seconds` under libFuzzer, each
+# once, docs/maintainers.md), and runs it for `seconds` under libFuzzer, each
 # input held to five seconds and 2 GB. It prints none of what libFuzzer
 # prints, which names an input it found: that goes to a log beside what it
 # found, in `target/fuzz/found/<target>`, a security report (SECURITY.md).

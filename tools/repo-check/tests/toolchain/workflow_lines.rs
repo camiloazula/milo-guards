@@ -2,9 +2,11 @@
 
 use crate::{CI, FUZZ, FUZZ_JOB, FUZZ_TOOLCHAIN, OLDEST_JOB};
 
-/// One key of a workflow: the keys above it, by indentation (the keys of an
-/// item of a list sit at the column after its `- `), its own, and its value
-/// without its comment and quotes.
+/// One key of a workflow: the keys above it, its own, and its value without its
+/// comment and quotes.
+///
+/// The keys above it are found by indentation. The keys of an item of a list
+/// sit at the column after its `- `.
 #[derive(Debug)]
 pub(crate) struct Key {
     pub(super) above: Vec<String>,
@@ -19,10 +21,12 @@ pub(crate) enum Line {
     Blank,
     /// A key written bare (`run:`), where it sits.
     Key(Key),
-    /// Anything else, which no key reads: a line of a block (`run: |`), a
-    /// value continued from the line above, and a line whose key is not
-    /// bare (a quoted key, a flow mapping, a plain list item). `label` when
-    /// it goes on a `name:`, a step's or a job's label.
+    /// Anything else, which no key reads.
+    ///
+    /// That is a line of a block (`run: |`), a value continued from the line
+    /// above, and a line whose key is not bare. Such keys are a quoted key, a
+    /// flow mapping, and a plain list item. `label` is set when the line goes
+    /// on a `name:`, a step's or a job's label.
     Text { text: String, label: bool },
 }
 
@@ -54,10 +58,12 @@ pub(crate) fn uncommented(line: &str) -> &str {
     line
 }
 
-/// Every line of `workflow`, read as `ci_jobs.rs` reads a job: a key starts
-/// at its own column, after any `- `; a key with a value on its line makes
-/// every deeper line below it text (a block after `|` or `>`, a plain value
-/// continued otherwise); a line whose key is not bare is text.
+/// Every line of `workflow`, read as `ci_jobs.rs` reads a job.
+///
+/// A key starts at its own column, after any `- `. A key with a value on its
+/// line makes every deeper line below it text. That is a block after `|` or
+/// `>`, and a plain value continued otherwise. A line whose key is not bare is
+/// text.
 pub(crate) fn lines(workflow: &str) -> Vec<(&str, Line)> {
     let mut found = Vec::new();
     let mut stack: Vec<(usize, String)> = Vec::new();
@@ -268,11 +274,13 @@ fn env_toolchains<'a>(
     Ok((global, overrides))
 }
 
-/// Whether `workflow`, the file `file`, names the pinned Rust everywhere but
-/// in the oldest-rust job of ci.yml, which names the oldest supported one,
-/// and beside it in the fuzz job of fuzz.yml, which installs the fuzzing
-/// nightly too, and nothing else picks a toolchain; or the first place it
-/// does not.
+/// Whether `workflow`, the file `file`, names the right Rust everywhere, or the
+/// first place it does not.
+///
+/// It must name the pinned Rust everywhere but in two jobs. The oldest-rust job
+/// of ci.yml names the oldest supported one. The fuzz job of fuzz.yml installs
+/// the fuzzing nightly too, beside the pinned one. Nothing else may pick a
+/// toolchain.
 pub(crate) fn check_workflow(
     file: &str,
     workflow: &str,

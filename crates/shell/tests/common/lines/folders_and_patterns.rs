@@ -15,9 +15,11 @@ pub fn distinct_folders(count: usize) -> String {
 /// A line of a shape, and how it is made for a size.
 pub type Shape = (&'static str, fn(usize) -> String);
 
-/// `find` expressions that delete `.git/HEAD` below the folder searched, of
-/// about a size: their name and path patterns are asked of every name
-/// `.git` holds, and a path pattern again for each folder.
+/// `find` expressions of about a size that delete `.git/HEAD` below the folder
+/// searched.
+///
+/// Their name and path patterns are asked of every name `.git` holds. A path
+/// pattern is asked again for each folder.
 pub const FIND_EXPRESSIONS: [Shape; 11] = [
     ("names joined by -o", |size| {
         format!("find . {}-delete", filled("-name HEAD -o ", size, 20))
@@ -92,12 +94,13 @@ pub fn after(head: &str, unit: &str, size: usize) -> String {
     format!("{head}{}", unit.repeat(count))
 }
 
-/// PowerShell lines that set a command's name many times, then use it: the
-/// head that sets it, the use repeated after it ([`after`]), and whether the
-/// line is risky. Every command may run any of the targets the line sets its
-/// name to, so the readings are bounded, and past the bound the line is
-/// unreadable; targets of the name's own key add no reading, so they never
-/// run the bound out, and a line of them is not held risky.
+/// PowerShell lines that set a command's name many times, then use it.
+///
+/// Each row is the head that sets it, the use repeated after it ([`after`]),
+/// and whether the line is risky. Every command may run any of the targets the
+/// line sets its name to. So the readings are bounded, and past the bound the
+/// line is unreadable. Targets of the name's own key add no reading. So they
+/// never run the bound out, and a line of them is not held risky.
 pub fn names_set_many_times() -> [(String, &'static str, bool); 4] {
     let mut many = String::new();
     for at in 0..100 {
@@ -117,9 +120,12 @@ pub fn names_set_many_times() -> [(String, &'static str, bool); 4] {
 }
 
 /// A copy into a long pattern of `part` folders (`a*/`, `**/`) inside the
-/// workspace, of about `size` bytes, ending in `last`: each part may be where
-/// a place a tool runs on its own (`.vscode/tasks.json`) starts, which once
-/// took time in the square of the parts for every place on the list.
+/// workspace.
+///
+/// It is about `size` bytes and ends in `last`. Each part may be where a place
+/// a tool runs on its own starts, such as `.vscode/tasks.json`. Checked
+/// naively, that takes time in the square of the parts for every place on the
+/// list.
 pub fn long_pattern_copy(size: usize, part: &str, last: &str) -> String {
     let head = "cp x src/";
     format!(
@@ -128,25 +134,39 @@ pub fn long_pattern_copy(size: usize, part: &str, last: &str) -> String {
     )
 }
 
-/// What a here-document body (and the words of a line) are made of in the
-/// shapes of [`operator_run`]: runs of the operator characters of a pipeline,
-/// escaped and not, that the bash grammar reads as a pipeline of thousands of
-/// stages ending in an error. `\||` is a pipe that is escaped and one that is
-/// not; `\;a|` and `\&a|` have a `;` or an `&` that ends nothing; `a|` is the
-/// plain pipeline, which a body of text hides from the count and a line that
-/// starts with the delimiter does not.
+/// What a here-document body, and the words of a line, are made of in the
+/// shapes of [`operator_run`].
+///
+/// They are runs of the operator characters of a pipeline, escaped and not. The
+/// bash grammar reads them as a pipeline of thousands of stages ending in an
+/// error. The runs are:
+/// - `\||`: a pipe that is escaped and one that is not;
+/// - `\;a|` and `\&a|`: a `;` or an `&` that ends nothing;
+/// - `a|`: the plain pipeline, which a body of text hides from the count, and a
+///   line that starts with the delimiter does not.
 pub const OPERATOR_RUNS: [&str; 5] = ["\\||", "\\|\\||", "\\;a|", "\\&a|", "a|"];
 
-/// What holds the run in each shape of [`operator_run`], the head and the
-/// tail around it: a here-document with a quoted delimiter, an unquoted one,
-/// `<<-`, one read by an interpreter, and plain words, where there is no
-/// here-document at all; then the here-documents whose body the grammar ends
-/// at a line that starts with the delimiter after the blanks the grammar
-/// skips at the start of every line (`MILOEOF` and the run, a blank, a `\r`, a
-/// `;`, after a space, tabs or spaces, in the second of two here-documents,
-/// and in a substitution in a string) and reads the rest
-/// of that line, and what follows, as code, where the shell reads a body that
-/// goes on to the line that is the delimiter.
+/// What holds the run in each shape of [`operator_run`]: the head and the tail
+/// around it.
+///
+/// The first holders are:
+/// - a here-document with a quoted delimiter;
+/// - one with an unquoted delimiter;
+/// - one with `<<-`;
+/// - one read by an interpreter;
+/// - plain words, with no here-document at all.
+///
+/// Then come here-documents whose body the grammar ends early. The grammar ends
+/// it at a line that starts with the delimiter, after the blanks it skips at
+/// the start of every line. It reads the rest of that line, and what follows,
+/// as code. The shell reads the body on to the line that is the delimiter. The
+/// line starts with:
+/// - `MILOEOF` and the run;
+/// - `MILOEOF` and a blank, a `\r` or a `;`;
+/// - a space, tabs or spaces before `MILOEOF`.
+///
+/// That line also appears in the second of two here-documents, and in a
+/// substitution in a string.
 pub const OPERATOR_HOLDERS: [(&str, &str); 19] = [
     ("cat <<'MILOEOF'\n", "\nMILOEOF"),
     ("cat <<MILOEOF\n", "\nMILOEOF"),
@@ -169,10 +189,13 @@ pub const OPERATOR_HOLDERS: [(&str, &str); 19] = [
     ("echo \"$(cat <<'MILOEOF'\nMILOEOF ", "\nMILOEOF\n)\""),
 ];
 
-/// `unit` repeated between the head and the tail of `holder` to fill `size`
-/// bytes (a shape of [`OPERATOR_RUNS`] in one of [`OPERATOR_HOLDERS`]): the
-/// memory the grammar took for such a line grew with the square of its
-/// length, 4 GB at 64 KiB, with the program that reads the body of no matter.
+/// The text `unit` repeated between the head and the tail of `holder` to fill
+/// `size` bytes.
+///
+/// That is a shape of [`OPERATOR_RUNS`] in one of [`OPERATOR_HOLDERS`].
+/// Uncounted, the memory the grammar takes for such a line grows with the
+/// square of its length: 4 GB at 64 KiB. The program that reads the body does
+/// not matter.
 pub fn operator_run(holder: (&str, &str), unit: &str, size: usize) -> String {
     let (head, tail) = holder;
     format!(
@@ -182,18 +205,21 @@ pub fn operator_run(holder: (&str, &str), unit: &str, size: usize) -> String {
 }
 
 /// Whether the grammar reads the run of [`operator_run`] in `holder` as code,
-/// so the count of pipes stops it: not where it is the body of a
-/// here-document that starts with it and `unit` does not start with a
-/// backslash (`a|` repeated is text there, a literal to the shell and the
-/// count).
+/// so the count of pipes stops it.
+///
+/// It does not where the run is the body of a here-document that starts with
+/// it, and `unit` does not start with a backslash. There, `a|` repeated is
+/// text, a literal to the shell and to the count.
 pub fn operator_run_is_code(holder: (&str, &str), unit: &str) -> bool {
     unit.starts_with('\\') || !holder.0.ends_with('\n')
 }
 
-/// The rows of a LaTeX body, in each of the shapes (`head`, `row`, `tail`)
-/// of [`latex_rows`]: the rows end in `\\` and a line break, and hold the
-/// pipes of an absolute value (`|x|`, `\|x\|`), which a pipeline of the
-/// grammar's reading would count if the line break joined the lines.
+/// The rows of a LaTeX body, in each of the shapes (`head`, `row`, `tail`) of
+/// [`latex_rows`].
+///
+/// The rows end in `\\` and a line break. They hold the pipes of an absolute
+/// value, `|x|` and `\|x\|`. A pipeline of the grammar's reading would count
+/// those if the line break joined the lines.
 pub const LATEX_ROWS: [(&str, &str, &str); 3] = [
     (
         "cat <<'EOF' > a.tex\n\\section{A}\n",
@@ -224,10 +250,13 @@ pub fn latex_rows(sample: (&str, &str, &str), size: usize) -> String {
 pub const ESCAPED_REDIRECTS: [&str; 3] = ["\\|&", "\\>&", "\\<&"];
 
 /// The lines of a trap that sets variables Ruby loads code through, with
-/// commands after it, that were read in the square of their length: its name
-/// and the line of about `size` bytes, a trap before each command, a trap with
-/// three variables before each `rake`, and a hundred traps nested in loops
-/// with `rake` in the innermost.
+/// commands after it.
+///
+/// Read naively, these take time in the square of their length. Each row is a
+/// name and a line of about `size` bytes. The rows are:
+/// - a trap before each command;
+/// - a trap with three variables before each `rake`;
+/// - a hundred traps nested in loops, with `rake` in the innermost.
 pub fn loader_trap_runs(size: usize) -> [(&'static str, String); 3] {
     let nested_head = "trap 'export RUBYOPT=-r/x' DEBUG; for i in 1; do ".repeat(100);
     let nested_tail = "done; ".repeat(100);
@@ -254,20 +283,27 @@ pub fn loader_trap_runs(size: usize) -> [(&'static str, String); 3] {
     ]
 }
 
-/// The patterns of `rspec -P` of about `size` bytes that were read in more
-/// time and memory than the line is long, when each brace group was copied
-/// into every one of its alternatives and the nested ones were rescanned, or
-/// when a path that expands to nothing was dropped without being counted:
-/// its name and the line. One value of `size` bytes is only known by its
-/// length, so the first four are one long value (a group of as many empty
-/// alternatives as a line holds before a long tail, the same after a name and
-/// before a tail of folders, braces opened and closed one inside another, and
-/// groups of one alternative one after another), and the last three repeat a
-/// value short enough to be expanded (empty alternatives in groups inside
-/// groups, empty alternatives in groups, and a run of 3000 bytes before six
-/// groups of two alternatives and fifty-seven of one, which each step of the
-/// expansion walks) as many times as the line holds.
-/// Each is only known when it runs.
+/// The patterns of `rspec -P` of about `size` bytes, each with its name, and
+/// each only known when it runs.
+///
+/// Read naively, they take more time and memory than the line is long. That
+/// happens when each brace group is copied into every one of its alternatives
+/// and nested ones are rescanned. It also happens when a path that expands to
+/// nothing is dropped without being counted.
+///
+/// A value of `size` bytes is only known by its length. So the first four rows
+/// are one long value:
+/// - a group of as many empty alternatives as a line holds, before a long tail;
+/// - the same, after a name and before a tail of folders;
+/// - braces opened and closed one inside another;
+/// - groups of one alternative, one after another.
+///
+/// The last three rows repeat a value short enough to be expanded, as many
+/// times as the line holds:
+/// - empty alternatives in groups inside groups;
+/// - empty alternatives in groups;
+/// - a run of 3000 bytes, then six groups of two alternatives and fifty-seven
+///   of one, which each step of the expansion walks.
 pub fn rspec_pattern_shapes(size: usize) -> [(&'static str, String); 7] {
     let half = |head: &str, tail: &str| (size - head.len() - tail.len() - 8) / 2;
     let (head, tail) = ("rspec -P '{", "'");

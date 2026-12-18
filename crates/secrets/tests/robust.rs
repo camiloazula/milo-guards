@@ -1,8 +1,10 @@
-//! Whatever the text, reading it ends, never panics, and answers with spans
-//! that are on character boundaries, in order and apart, a hostile text of a
-//! megabyte among them. That such a text is read in time linear in its
-//! length, because the table is built of regular expressions that never
-//! backtrack and the hand loops do not rescan, is in `timing.rs`.
+//! Whatever the text, reading it ends, never panics, and gives spans on
+//! character boundaries, in order and apart.
+//!
+//! A hostile text of a megabyte is among them. Such a text is read in time
+//! linear in its length, which `timing.rs` checks. That holds because the
+//! table's regular expressions never backtrack and the hand loops do not
+//! rescan.
 
 mod common;
 

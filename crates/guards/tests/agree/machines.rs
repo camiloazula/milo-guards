@@ -43,10 +43,11 @@ pub(crate) fn names_more(paths: &Paths) -> bool {
         || paths.windows_home.is_some()
 }
 
-/// The same on each machine a case file declares that names a secret, a
-/// link, a drive mount or a Windows home: what the caller names changes what
-/// a read is, and the two guards still give one answer for every path of
-/// that file.
+/// The same, on each machine a case file declares with something named.
+///
+/// That is a secret, a link, a drive mount or a Windows home. What the caller
+/// names changes what a read is. The two guards must still give one answer for
+/// every path of that file.
 #[test]
 fn the_shell_and_the_file_guard_agree_on_the_machines_the_cases_declare() {
     let (mut wrong, mut judged, mut flagged) = (Vec::new(), 0_usize, 0_usize);
@@ -82,10 +83,12 @@ fn the_shell_and_the_file_guard_agree_on_the_machines_the_cases_declare() {
     );
 }
 
-/// The machines a case names by default, each with secrets named: a file in
-/// the workspace, a folder beside the home directory's keys and a file in a
-/// temporary folder, so every spelling of the file guard's own cases is held
-/// to one answer where a named secret may change it.
+/// The machines a case names by default, each with secrets named.
+///
+/// The secrets are a file in the workspace, a folder beside the home
+/// directory's keys, and a file in a temporary folder. So every spelling of the
+/// file guard's own cases is held to one answer where a named secret may change
+/// it.
 pub(crate) fn named_machines() -> Vec<Paths> {
     let machines = machines();
     let named = |name: &str, workspace: &str, home: &str, temp: &str, separator: char| {
@@ -213,10 +216,11 @@ pub(crate) fn mounted_machines() -> Vec<Paths> {
 }
 
 /// Every spelling of the file guard's `posix.cases` and `windows.cases`, on
-/// each machine with its drive mounts named, and each spelling of a path
-/// under the home directory written through the mounted drive
-/// (`/mnt/c/Users/me/...` for `/home/me/...`): the two guards give one
-/// answer for each, and the spellings through the mount do read keys.
+/// each machine with its drive mounts named.
+///
+/// Each spelling of a path under the home directory is also written through the
+/// mounted drive: `/mnt/c/Users/me/...` for `/home/me/...`. The two guards must
+/// give one answer for each. The spellings through the mount must read keys.
 #[test]
 fn the_shell_and_the_file_guard_agree_on_every_spelling_through_mounts() {
     let mut spellings: BTreeSet<String> = BTreeSet::new();
@@ -280,9 +284,11 @@ fn the_shell_and_the_file_guard_agree_on_every_spelling_through_mounts() {
     );
 }
 
-/// The machines a case names by default, each with a link from the
-/// workspace to the home directory's SSH folder, and the POSIX one on WSL:
-/// the drives under `/mnt` and the Windows home named.
+/// The machines a case names by default, each with a link to the home
+/// directory's SSH folder.
+///
+/// The link is from the workspace. On the POSIX machine, which is WSL, the
+/// drives under `/mnt` and the Windows home are named too.
 pub(crate) fn linked_machines() -> Vec<Paths> {
     let machines = machines();
     vec![
@@ -304,11 +310,13 @@ pub(crate) fn linked_machines() -> Vec<Paths> {
 }
 
 /// Every spelling of the file guard's `posix.cases` and `windows.cases`, on
-/// each machine with links named, and each spelling of a key under the home
-/// directory written through those links (`keys/...` for `~/.ssh/...`,
-/// `up/...` for `~/...`) and, on WSL, through the mounted drive
-/// (`/mnt/c/Users/me/...` for `/home/me/...`): the two guards give one
-/// answer for each, and the spellings through a link or a mount do read keys.
+/// each machine with links named.
+///
+/// Each spelling of a key under the home directory is also written through
+/// those links: `keys/...` for `~/.ssh/...`, and `up/...` for `~/...`. On WSL
+/// it is written through the mounted drive too: `/mnt/c/Users/me/...` for
+/// `/home/me/...`. The two guards must give one answer for each. The spellings
+/// through a link or a mount must read keys.
 #[test]
 fn the_shell_and_the_file_guard_agree_on_every_spelling_through_links_and_mounts() {
     let mut spellings: BTreeSet<String> = BTreeSet::new();

@@ -1,12 +1,19 @@
-//! The counts the reader's scan makes on the bytes of code alone, held
-//! against the grammar's own reading of the same code: for small code made
-//! at random from every piece that ever misled a reading of the text
-//! (comments, strings, escapes, regular expressions, odd spaces, line ends,
-//! byte-order marks, hashbangs, format strings' fields, spreads), the depth
-//! of the brackets, the stars after an operator and the `await`s before a
-//! `/` counted on the bytes are never fewer than the tree tree-sitter builds
-//! holds. A count that a reading could make less than the grammar's is a
-//! count a crafted head could blind; this finds such a reading.
+//! The counts the reader's scan makes on the bytes alone, held against the
+//! grammar's own reading.
+//!
+//! The test makes small code at random from every piece that has misled a
+//! reading of the text. The pieces are comments, strings, escapes, regular
+//! expressions, odd spaces, line ends, byte-order marks, hashbangs, format
+//! strings' fields and spreads.
+//!
+//! On the bytes, the scan counts three things:
+//! - the depth of the brackets;
+//! - the stars after an operator;
+//! - the `await`s before a `/`.
+//!
+//! None of these counts may be lower than what tree-sitter's tree holds. A
+//! count lower than the grammar's is one a crafted head could blind. This test
+//! finds such a reading.
 
 use milo_guards_code::testing;
 use milo_guards_code::Language::{self, JavaScript, Perl, Python, Ruby};
@@ -163,10 +170,12 @@ const JAVASCRIPT: [&str; 79] = [
     "\u{3000}",
 ];
 
-/// The pieces Perl code is made of: the brackets, the quotes and quote-like
-/// operators with their delimiters, heredocs, pod, `__END__` and the sigils
-/// that open a block or a subscript, which the grammar's scanner reads by
-/// what comes before them.
+/// The pieces Perl code is made of.
+///
+/// They are the brackets, the quotes and quote-like operators with their
+/// delimiters, heredocs, pod and `__END__`. They are also the sigils that open
+/// a block or a subscript, which the grammar's scanner reads by what comes
+/// before them.
 #[cfg(feature = "perl")]
 const PERL: [&str; 52] = [
     "(",
@@ -231,9 +240,10 @@ fn made(random: &mut Lcg, alphabet: &[&str], pieces: usize) -> String {
 }
 
 /// The leaves of the tree of `text` in `language`, in order, up to the
-/// first error the grammar met (the reader stops its parse there): their
-/// kind, their text, whether they are an extra (a comment), and where they
-/// start and end.
+/// grammar's first error.
+///
+/// The reader stops its parse at that error too. Each leaf has its kind, its
+/// text, whether it is an extra (a comment), and where it starts and ends.
 fn leaves(language: Language, text: &str) -> Vec<(String, String, bool, usize, usize)> {
     let grammar: tree_sitter::Language = match language {
         Python => tree_sitter_python::LANGUAGE.into(),
@@ -249,10 +259,11 @@ fn leaves(language: Language, text: &str) -> Vec<(String, String, bool, usize, u
     if parser.set_language(&grammar).is_err() {
         return Vec::new();
     }
-    // Some small code costs tree-sitter's recovery from its errors seconds
-    // (`(/ />await[await[='';`, which the reader stops at its first error):
-    // past ten thousand reports of progress the parse is given up, and the
-    // code holds nothing the grammar read.
+    // Some small code costs tree-sitter's recovery from its errors seconds.
+    //
+    // An example is `(/ />await[await[='';`, which the reader stops at its
+    // first error. Past ten thousand reports of progress the parse is given up,
+    // and the code holds nothing the grammar read.
     let mut reports = 0;
     let mut progress = |_: &tree_sitter::ParseState| {
         reports += 1;
@@ -360,12 +371,13 @@ fn truth(language: Language, text: &str) -> (usize, usize) {
                         | "await"
                 )
             };
-            // A run of stars the grammar splits into two tokens (`(**a`,
-            // read as a star inside a star, and `a***b`, a `**` and a star
-            // with nothing between) is no star after an operator: it costs
-            // nothing (8 KB of `(**a` reads in 2 ms, 8 KB of `a***b` in
-            // 2 ms), where the same two with a space between cost the star
-            // that follows an operator.
+            // A run of stars the grammar splits into two tokens is no star
+            // after an operator.
+            //
+            // The two shapes are `(**a`, read as a star inside a star, and
+            // `a***b`, a `**` then a star with nothing between. They cost
+            // nothing: 8 KB of either reads in 2 ms. The same two with a space
+            // between cost the star that follows an operator.
             code.windows(2)
                 .filter(|pair| {
                     let split = matches!(pair[0].0.as_str(), "*" | "**") && pair[0].4 == pair[1].3;
@@ -440,10 +452,12 @@ fn holds(language: Language, code: &str) -> bool {
 
 #[test]
 fn heads_that_hide_a_deep_nesting_from_the_scan_still_count_it() {
-    // A string the scan once ended at a line feed after a carriage return,
-    // and the format spec of a format string with a quote in it, hid what
-    // came after them, which the grammar reads nested 500 deep: pieces of
-    // code that hold a closer in a template, and as many closers at the end.
+    // Two pieces that must not hide what comes after them from the scan.
+    //
+    // They are a string ended at a line feed after a carriage return, and a
+    // format string's spec with a quote in it. What follows them is read by the
+    // grammar nested 500 deep. It is pieces of code that hold a closer in a
+    // template, and as many closers at the end.
     for (open, close) in [("[`]`", "]"), ("(`)`", ")"), ("{`}`\n", "}")] {
         for head in [
             "x='a\\\r\n`'\n",

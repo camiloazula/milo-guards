@@ -1,13 +1,17 @@
-//! Paths the caller protects, in every shell. A protected path is its own
-//! whatever the line does to it: a delete, a write or a permission change of
-//! it is a finding, a read is not. It wins over the workspace it is in, a
-//! folder that holds one cannot go whole, a copy, move or link into its
-//! folder by its name replaces it, names compare without case, and only a
-//! protected folder has something below its name.
+//! Paths the caller protects, in every shell.
 //!
-//! The lines and their answers, and the sets of protected paths they are
-//! judged with, are in `tests/cases/protected.cases`; here is a finding that
-//! is not the first of its rule.
+//! A protected path is its own, whatever the line does to it. A delete, a write
+//! or a permission change of it is a finding. A read is not. The tests also
+//! cover:
+//! - it wins over the workspace it is in;
+//! - a folder that holds one cannot go whole;
+//! - a copy, move or link into its folder by its name replaces it;
+//! - names compare without case;
+//! - only a protected folder has something below its name.
+//!
+//! The lines and their answers, and the sets of protected paths they are judged
+//! with, are in `tests/cases/protected.cases`. Here is a finding that is not
+//! the first of its rule.
 
 use crate::common;
 

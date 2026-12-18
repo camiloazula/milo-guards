@@ -76,7 +76,7 @@ pub(super) fn candidates(arg: &Arg, shell: Shell, split: &Split) -> Vec<Arg> {
         Arg::Known(text) if text.contains('{') => words(text).unwrap_or_else(|| vec![arg.clone()]),
         Arg::Template { text, .. } => {
             let known = text
-                .find(crate::posix::OPAQUE)
+                .find(crate::arg::OPAQUE)
                 .map_or(text.as_str(), |at| &text[..at]);
             if known.ends_with('/') {
                 vec![Arg::Known(known.to_string())]
@@ -102,7 +102,7 @@ pub(super) fn partial_folder(arg: &Arg, shell: Shell) -> Option<Arg> {
     if shell != Shell::Posix {
         return None;
     }
-    let known = text.find(crate::posix::OPAQUE).map(|at| &text[..at])?;
+    let known = text.find(crate::arg::OPAQUE).map(|at| &text[..at])?;
     if known.ends_with('/') {
         return None;
     }

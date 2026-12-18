@@ -156,7 +156,7 @@ pub(crate) fn curl_variable_files(args: &[Arg]) -> Vec<Arg> {
             // template it is, its target the word as written.
             match (expanded_variable_file(text, template)?, &value) {
                 (Arg::Unknown(file), Arg::Template { source, .. }) => {
-                    let written = crate::effect::operands::as_written(&file, text, source);
+                    let written = crate::words::expansions::as_written(&file, text, source);
                     Some(Arg::Template {
                         text: file,
                         source: written.into(),
@@ -285,7 +285,7 @@ fn attached_short(text: &str) -> Option<(&str, &str)> {
 /// starts with the word's first expansion. In `-f$d/…` they are `-f` and
 /// `$__v/…`. Only a dash and ASCII letters may come before the expansion.
 fn letters_before_variable(text: &str) -> Option<(&str, &str)> {
-    let at = text.find(crate::posix::OPAQUE)?;
+    let at = text.find(crate::arg::OPAQUE)?;
     let (option, value) = text.split_at(at);
     let letters = option.strip_prefix('-')?;
     letters
@@ -296,7 +296,7 @@ fn letters_before_variable(text: &str) -> Option<(&str, &str)> {
 
 /// What a word of a program is written as, up to its first expansion: the text
 /// before the part that holds the variable. An expansion of PowerShell or cmd
-/// stands there as [`crate::posix::OPAQUE`].
+/// stands there as [`crate::arg::OPAQUE`].
 fn written_head(text: &str, shell: Shell) -> &str {
     let held;
     let seen = if shell == Shell::Posix {
@@ -306,7 +306,7 @@ fn written_head(text: &str, shell: Shell) -> &str {
         held.as_str()
     };
     // What is before the first expansion is the same text in both.
-    seen.find(crate::posix::OPAQUE)
+    seen.find(crate::arg::OPAQUE)
         .and_then(|variable| text.get(..variable))
         .unwrap_or_default()
 }
@@ -314,7 +314,7 @@ fn written_head(text: &str, shell: Shell) -> &str {
 /// A word only known when it runs that a program reads a file field from (see
 /// [`mark_end`]). It is the text of its mark and the text after it, unquoted
 /// (see [`Via::Plain`]). Only a word of PowerShell or cmd is one. A POSIX
-/// word's text keeps its variables as written, not as [`crate::posix::OPAQUE`],
+/// word's text keeps its variables as written, not as [`crate::arg::OPAQUE`],
 /// and names none before the first.
 fn unknown_mark(arg: &Arg, via: Via, shell: Shell) -> Option<(&str, &str)> {
     let Arg::Unknown(source) = arg else {
@@ -494,7 +494,7 @@ fn peel_name(arg: &Arg, via: Via, shell: Shell, kind: Option<char>) -> Peeled {
 /// among it. A value of a curl option is read by its own marks.
 fn name_kept_before_variable(text: &str, marked: bool, shell: Shell) -> usize {
     let head = text
-        .find(crate::posix::OPAQUE)
+        .find(crate::arg::OPAQUE)
         .and_then(|variable| text.get(..variable))
         .unwrap_or_default();
     let named = head

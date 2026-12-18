@@ -2,13 +2,15 @@
 //!
 //! What can be compared is what the shell can say without running anything:
 //!
-//! - bash, in no-exec mode, says only whether it accepts the line (and its
-//!   first error). So a POSIX line is compared by that alone.
+//! - bash, in no-exec mode, says only whether it accepts the line, and its
+//!   first error. So a POSIX line is compared by that alone.
 //! - PowerShell's parser gives its whole tree. A line both accept is also
-//!   compared by its commands: every command of the line's own script (not
-//!   one inside a script block, which runs only when called) must be a
-//!   program the guard read at the line's own depth, by its name, and its
-//!   words must be the guard's, where both know them.
+//!   compared by its commands.
+//!
+//! Every command of the line's own script must be a program the guard read at
+//! the line's own depth, by its name. A command inside a script block runs only
+//! when called, so it is left out. The command's words must be the guard's,
+//! where both know them.
 
 use milo_guards_shell::testing::Grammar;
 

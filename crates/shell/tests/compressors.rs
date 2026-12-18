@@ -1,11 +1,13 @@
-//! Compressors: `gzip x` writes `x.gz` and deletes `x`, so a compressor run
-//! on a file deletes it, judged as `rm` judges its operands, and writes the
-//! file it makes, judged as any write; `-c` and `-k` keep the file, and
-//! `zstd`, `lz4`, `lzop` and `brotli` keep it unless told not to. The same
-//! lines inside the workspace stay safe.
+//! Compressors: a compressor run on a file deletes it and writes the file it
+//! makes.
 //!
-//! The lines and their answers are in `tests/cases/compressors.cases`; the
-//! time of many files and options is in `tests/timing/`.
+//! For example, `gzip x` writes `x.gz` and deletes `x`. The delete is judged as
+//! `rm` judges its operands, and the file it makes as any write. The options
+//! `-c` and `-k` keep the file. The tools `zstd`, `lz4`, `lzop` and `brotli`
+//! keep it unless told not to. The same lines inside the workspace stay safe.
+//!
+//! The lines and their answers are in `tests/cases/compressors.cases`. The time
+//! of many files and options is in `tests/timing/`.
 
 use crate::common;
 

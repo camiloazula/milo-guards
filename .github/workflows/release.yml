@@ -103,7 +103,7 @@ jobs:
           set -euo pipefail
           notes="docs/releases/${TAG#v}.md"
           if [ ! -s "$notes" ]; then
-            echo "::error::$TAG has no release notes: write $notes (CONTRIBUTING.md, Releasing)"
+            echo "::error::$TAG has no release notes: write $notes (docs/maintainers.md, Releasing)"
             exit 1
           fi
 

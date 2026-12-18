@@ -24,8 +24,8 @@
 
 use std::collections::HashSet;
 
-use crate::posix::OPAQUE;
-use crate::unit::Arg;
+use crate::arg::Arg;
+use crate::arg::OPAQUE;
 
 /// What stands for a shell expansion in a script that holds some. The text it
 /// expands to is not known, so only a place where any text may stand takes it.

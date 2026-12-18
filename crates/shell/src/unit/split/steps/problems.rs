@@ -95,7 +95,7 @@ impl Split {
             // uses many times is copied, and read for its words, in full for
             // each use.
             let bytes = unit.args.iter().fold(0_usize, |count, arg| {
-                count.saturating_add(crate::effect::operands::most_bytes(arg, group, readings))
+                count.saturating_add(crate::variable_values::most_bytes(arg, group, readings))
             });
             self.work.valued_bytes = self.work.valued_bytes.saturating_add(bytes);
             if self.work.valued_bytes > MOST_VALUED_BYTES {
@@ -104,7 +104,7 @@ impl Split {
             }
             let posix = unit.shell == Shell::Posix;
             let words = unit.args.iter().fold(1_usize, |count, arg| {
-                count.saturating_add(crate::effect::operands::most_words(arg, group, posix))
+                count.saturating_add(crate::variable_values::most_words(arg, group, posix))
             });
             self.work.valued_words = self
                 .work
@@ -116,7 +116,7 @@ impl Split {
             }
             let enclosing: Vec<&Binding> = group.iter().collect();
             copies
-                .extend(crate::effect::operands::substituted(unit, &enclosing).unwrap_or_default());
+                .extend(crate::variable_values::substituted(unit, &enclosing).unwrap_or_default());
         }
         self.work.valued_readings += copies.len();
         if self.work.valued_readings > MOST_VALUED {

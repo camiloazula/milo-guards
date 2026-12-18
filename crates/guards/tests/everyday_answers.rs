@@ -1,26 +1,33 @@
-//! The answers the shell guard gives a few thousand everyday commands, held
-//! to their record. `tests/cases/everyday.cases` holds the lines that must
-//! stay safe; this holds what the guard answers today for the much larger
-//! set of `tests/cases/everyday_answers.templates`, safe or not, so a change
-//! to the guard that moves an everyday answer shows in a diff of
-//! `tests/cases/everyday_answers.cases`, the record, and fails here until
-//! that record is rewritten on purpose (CONTRIBUTING.md).
+//! The answers the shell guard gives a few thousand everyday commands, held to
+//! their record.
 //!
-//! The templates are what agents run all day in a POSIX shell, in
-//! PowerShell and in cmd, by task. Each expands, with fixed lists of
-//! fillers and no randomness, into the lines of the set; the record is
-//! every one of them with the answer it gets, in the shell guard's case
-//! format, written by [`record`] and never by hand.
+//! `tests/cases/everyday.cases` holds the lines that must stay safe. This test
+//! holds what the guard answers today for the much larger set of
+//! `tests/cases/everyday_answers.templates`, safe or not. A change to the guard
+//! that moves an everyday answer shows in a diff of the record,
+//! `tests/cases/everyday_answers.cases`. It fails here until that record is
+//! rewritten on purpose (CONTRIBUTING.md).
 //!
-//! [`everyday_answers_are_as_recorded`] judges the set, prints the report
-//! (the lines of each shell, the share that is safe, the lines each rule is
-//! found on, each group, and every line whose answer is not the recorded
-//! one, with both answers) and fails when the record is not what [`record`]
-//! would write. `just everyday` runs it and shows the report; `just
-//! everyday-record` rewrites the record. The record is a case file, and
-//! [`everyday_answers_agree_with_effect_and_explain`] checks it as the
-//! shell guard's runner checks every case file. `just verify` runs both (in
-//! `coverage`), and the cost of the set to it is held by a count of lines,
+//! The templates are what agents run all day in a POSIX shell, in PowerShell
+//! and in cmd, by task. Each expands into the lines of the set, with fixed
+//! lists of fillers and no randomness. The record is every line with the answer
+//! it gets, in the shell guard's case format. It is written by [`record`] and
+//! never by hand.
+//!
+//! [`everyday_answers_are_as_recorded`] judges the set and prints the report.
+//! It fails when the record is not what [`record`] would write. The report
+//! shows:
+//! - the lines of each shell;
+//! - the share that is safe;
+//! - the lines each rule is found on;
+//! - each group;
+//! - every line whose answer is not the recorded one, with both answers.
+//!
+//! The `just everyday` recipe runs it and shows the report. The
+//! `just everyday-record` recipe rewrites the record. The record is a case
+//! file, and [`everyday_answers_agree_with_effect_and_explain`] checks it as
+//! the shell guard's runner checks every case file. The `just verify` recipe
+//! runs both (in `coverage`). Their cost to it is held by a count of lines,
 //! [`MOST_LINES`], not by the clock.
 
 #![cfg(feature = "shell")]
@@ -41,10 +48,11 @@ const TEMPLATES: &str = "everyday_answers.templates";
 /// The record's name: `tests/cases/everyday_answers.cases`.
 const RECORD: &str = "everyday_answers";
 
-/// The most lines the templates may make. The test judges every one of them
-/// in every build of the gate, so its cost is held by this count, not by the
-/// clock: raise it with a reason, as a set that grows past it costs the gate
-/// more.
+/// The most lines the templates may make.
+///
+/// The test judges every one of them in every build of the gate, so this count
+/// holds its cost, not the clock. Raise it only with a reason: a set that grows
+/// past it costs the gate more.
 const MOST_LINES: usize = 4_000;
 
 /// The most lines one template may make, so that no one template weighs on
@@ -377,9 +385,10 @@ fn judged(made: Vec<Made>) -> Vec<Judged> {
         .collect()
 }
 
-/// The record of `judged`, as [`record`] writes it: a header, then each line
-/// as a case, in the order the templates make them, under a comment that
-/// names its group whenever the group changes.
+/// The record of `judged`, as [`record`] writes it.
+///
+/// It is a header, then each line as a case, in the order the templates make
+/// them. A comment names the group whenever the group changes.
 fn written(judged: &[Judged]) -> String {
     let mut out = String::from(concat!(
         "# The answers the shell guard gives the everyday commands that\n",
@@ -458,9 +467,11 @@ fn rules_of(answer: &Expect) -> Vec<Rule> {
     rules
 }
 
-/// The report: the lines of each shell, the share that is safe, the lines
-/// each rule is found on, each group, and every line whose answer is not the
-/// recorded one (`recorded`), with both answers.
+/// The report of the set.
+///
+/// It shows the lines of each shell, the share that is safe, the lines each
+/// rule is found on, and each group. It also shows every line whose answer is
+/// not the recorded one (`recorded`), with both answers.
 fn report(judged: &[Judged], recorded: &HashMap<(Shell, String), Expect>) -> (String, usize) {
     let mut out = String::new();
     let total = judged.len();
@@ -693,11 +704,12 @@ fn record() {
     assert!(wrote.is_ok(), "cannot write the record: {wrote:?}");
 }
 
-/// The record is a case file, and is checked as every case file is, by the
-/// shell guard's runner: each case gets the answer it holds, and goes
-/// through the agreement checks (its `effect`, `explain` and `effect_paths`
-/// agree with `judge`, and what each finding says is one plain
-/// sentence).
+/// The record is a case file, and the shell guard's runner checks it as it
+/// checks every case file.
+///
+/// Each case gets the answer it holds and goes through the agreement checks.
+/// Its `effect`, `explain` and `effect_paths` agree with `judge`. What each
+/// finding says is one plain sentence.
 #[test]
 fn everyday_answers_agree_with_effect_and_explain() {
     cases::check(RECORD);

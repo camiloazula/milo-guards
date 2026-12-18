@@ -1,15 +1,18 @@
-//! Which names a Windows wildcard matches. Windows has no hidden dot names,
-//! so `*git` matches `.git`, `*.*` is every entry, and a wildcard part is
-//! trimmed of its trailing dots and spaces like a last part; a pattern can
-//! match `.git` by its 8.3 short name. A listing piped into a delete is
-//! judged as the delete of its pattern: a filtered or attribute-selected
-//! PowerShell listing reaches `.git` when it lists hidden entries and its
-//! filter can match a name there (the file system's short names and DOS
-//! wildcards included), and cmd's `del /s` from the workspace reaches the
-//! files of `.git` its pattern can match, by cmd's own wildcard rules.
+//! Which names a Windows wildcard matches.
 //!
-//! The lines and their answers are in `tests/cases/windows_wildcards.cases`;
-//! here are the lines made for each listing and filter, and a long filter.
+//! Windows has no hidden dot names, so `*git` matches `.git`, and `*.*` is
+//! every entry. A wildcard part is trimmed of its trailing dots and spaces,
+//! like a last part. A pattern can match `.git` by its 8.3 short name.
+//!
+//! A listing piped into a delete is judged as the delete of its pattern. A
+//! filtered or attribute-selected PowerShell listing reaches `.git` when it
+//! lists hidden entries and its filter can match a name there. The file
+//! system's short names and DOS wildcards count. cmd's `del /s` from the
+//! workspace reaches the files of `.git` its pattern can match, by cmd's own
+//! wildcard rules.
+//!
+//! The lines and their answers are in `tests/cases/windows_wildcards.cases`.
+//! Here are the lines made for each listing and filter, and a long filter.
 
 use crate::common;
 

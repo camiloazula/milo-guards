@@ -1,26 +1,33 @@
 //! Naming what only the disk can say never makes an answer less serious.
 //!
-//! A caller that names links (`Paths::with_links`), drive mounts
-//! (`Paths::with_drive_mounts`) or a Windows home (`Paths::with_windows_home`)
-//! tells the guards where a path lands; it never takes a finding away. Every
-//! finding an input gets with nothing named, it still gets with links
-//! named; and every finding it gets with mounts named, it still gets with
-//! links named beside them. In every guard: each rule of the file guard's
-//! reads and writes, of the shell guard's lines and of the script guard's
-//! code; the shell's effect is never less cautious; and a `file:` URL whose
-//! reason names a sensitive or protected place, not only a key, still names
-//! one.
+//! A caller may name links (`Paths::with_links`), drive mounts
+//! (`Paths::with_drive_mounts`) or a Windows home (`Paths::with_windows_home`).
+//! That tells the guards where a path lands. It never takes a finding away.
+//!
+//! Every finding an input gets with nothing named, it still gets with links
+//! named. Every finding it gets with mounts named, it still gets with links
+//! named beside them. This holds in every guard:
+//! - each rule of the file guard's reads and writes, of the shell guard's lines
+//!   and of the script guard's code;
+//! - the shell's effect is never less cautious;
+//! - a `file:` URL whose reason names a sensitive or protected place, not only
+//!   a key, still names one.
 //!
 //! The inputs are every case of each guard's case files, on the machine the
-//! case names when it is a sample one, and a deterministic generated set of
-//! paths built from the names the hostile links and mounts below use, each
-//! read, written, deleted and sent. The machines name links a caller may get
-//! wrong or that an attacker may plant: a key's folder linked into the
-//! workspace, the workspace linked from beside the home directory, the
-//! repository's history and a startup folder linked out of it, links that
-//! loop, one with an empty target, one the caller could not read, one named
-//! with a bracket, one at a mount's folder; and mounts that make the most of
-//! a path a drive, with a Windows home.
+//! case names when it is a sample one. They also include a fixed generated set
+//! of paths, built from the names the hostile links and mounts below use. Each
+//! path is read, written, deleted and sent.
+//!
+//! The machines name links a caller may get wrong or an attacker may plant:
+//! - a key's folder linked into the workspace;
+//! - the workspace linked from beside the home directory;
+//! - the repository's history and a startup folder linked out of it;
+//! - links that loop;
+//! - one link with an empty target, one the caller could not read, one named
+//!   with a bracket, and one at a mount's folder.
+//!
+//! They also name mounts that make the most of a path a drive, with a Windows
+//! home.
 
 #![cfg(all(
     feature = "shell",
@@ -187,10 +194,12 @@ fn kind_of(record: &format::Record, windows_kinds: &[&str]) -> Option<(String, b
     Some((kind, windows))
 }
 
-/// Whether a `file:` URL's reason names a place by what it is, not only
-/// where it is: any words but those of a place that is no more than its
-/// position (in, beyond or holding the workspace or the home directory, a
-/// top-level or system folder, a disk's root, a temporary folder).
+/// Whether a `file:` URL's reason names a place by what it is, not only where
+/// it is.
+///
+/// That is any words but those of a place that is only its position. Such
+/// places are in, beyond or holding the workspace or the home directory, a
+/// top-level or system folder, a disk's root, or a temporary folder.
 fn telling(reason: &str) -> bool {
     use milo_guards_core::{Place, TopKind};
     let plain = [
@@ -225,8 +234,10 @@ fn rules<R: RuleName>(assessment: &Assessment<R>) -> BTreeSet<String> {
 }
 
 /// The shell's answer for `line`: each rule it finds, and how cautious its
-/// effect is, as one word for each step up to it, so that a less cautious
-/// effect is a word lost.
+/// effect is.
+///
+/// The effect is one word for each step up to it, so a less cautious effect is
+/// a word lost.
 fn shell_answer(line: &str, shell: Shell, paths: &Paths) -> BTreeSet<String> {
     let mut answer = rules(&shell::judge(line, shell, paths));
     let rank = match shell::effect(line, shell, paths) {
@@ -240,10 +251,12 @@ fn shell_answer(line: &str, shell: Shell, paths: &Paths) -> BTreeSet<String> {
 }
 
 /// Where `locate` disagrees with `judge` for `line`, on each of the four
-/// machines: nothing named, the links, the mounts, and both. The readings
-/// of a line judged on the paths as spelled and with the mounts alone too
-/// give the same findings, in the same order, and each keeps a range inside
-/// the line, on its characters.
+/// machines.
+///
+/// The machines have nothing named, the links, the mounts, or both. The line is
+/// also judged on the paths as spelled, and with the mounts alone. Those
+/// readings must give the same findings, in the same order. Each finding keeps
+/// a range inside the line, on its characters.
 fn located_apart(what: &str, line: &str, shell: Shell, on_windows: bool) -> Option<String> {
     machines(on_windows).iter().find_map(|paths| {
         let located = shell::locate(line, shell, paths);
@@ -257,10 +270,13 @@ fn located_apart(what: &str, line: &str, shell: Shell, on_windows: bool) -> Opti
     })
 }
 
-/// One input, judged on each of the four machines: `None` when every word
-/// of the answer with nothing named is in the answers with the links and
-/// with the mounts named, and every word of the answer with the mounts named
-/// is in the answer with the links named beside them; else what was lost.
+/// One input, judged on each of the four machines, with what was lost, if
+/// anything.
+///
+/// It is `None` when two things hold. Every word of the answer with nothing
+/// named is in the answers with the links named and with the mounts named.
+/// Every word of the answer with the mounts named is in the answer with the
+/// links named beside them.
 fn compare(
     what: &str,
     judge: &dyn Fn(&Paths) -> BTreeSet<String>,

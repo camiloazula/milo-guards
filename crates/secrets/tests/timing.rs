@@ -1,9 +1,11 @@
-//! A hostile text of a megabyte is read inside a bound and in time linear
-//! in its length, because the table is built of regular expressions that
-//! never backtrack and the hand loops do not rescan. Every test of the guard
-//! that reads the clock is here, and `just timing` runs this binary alone in
-//! an optimized build; what the guard answers for these texts is checked in
-//! `robust.rs`, in every build.
+//! A hostile text of a megabyte is read inside a bound, in time linear in its
+//! length.
+//!
+//! That holds because the table's regular expressions never backtrack and the
+//! hand loops do not rescan. Every test of the guard that reads the clock is
+//! here. The `just timing` recipe runs this binary alone in an optimized build.
+//! What the guard answers for these texts is checked in `robust.rs`, in every
+//! build.
 //!
 //! The time is measured here: the crate keeps no clock.
 
@@ -50,10 +52,11 @@ fn a_megabyte_of_one_character_and_of_nested_quotes_is_read_in_a_bound() {
     }
 }
 
-/// Whether `took` is under `bound`, saying on standard output how near it
-/// came, as `timing: 41.0% <the row>`: `just timing` shows what each test
-/// that passes printed (`--show-output`), so the timing job's log holds
-/// every row's time on the runner (CONTRIBUTING.md).
+/// Whether `took` is under `bound`, saying on standard output how near it came.
+///
+/// The line reads `timing: 41.0% <the row>`. The `just timing` recipe shows
+/// what each passing test printed (`--show-output`). So the timing job's log
+/// holds every row's time on the runner (docs/maintainers.md).
 #[allow(
     clippy::disallowed_macros,
     reason = "a timing test prints each row's time, for the timing job's log"
@@ -115,9 +118,11 @@ fn reading_takes_time_in_proportion_to_the_text() {
 )]
 fn a_long_line_of_hits_costs_the_same_per_hit_as_a_short_one() {
     // Every hit on one line asks where the line begins, and where an escape
-    // ends: a read that looks back over the line for each (`rfind('\n')`,
-    // say) takes four times the text sixteen times as long.
-    // The sizes are large enough that the difference is not noise.
+    // ends.
+    //
+    // A read that looks back over the line for each, such as `rfind('\n')`,
+    // takes four times the text sixteen times as long. The sizes are large
+    // enough that the difference is not noise.
     for name in [
         "spans of escaped names",
         "spans of escaped values",

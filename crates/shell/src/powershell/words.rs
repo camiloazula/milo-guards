@@ -427,7 +427,7 @@ pub(super) fn attached_path(source: &str, split: &Split) -> Option<Arg> {
     let (_, rest) = value.split_once(['\\', '/'])?;
     let rest = unescape(rest.trim_start_matches(['\\', '/']));
     Some(Arg::Template {
-        text: format!("{option}={}/{rest}", crate::posix::OPAQUE),
+        text: format!("{option}={}/{rest}", crate::arg::OPAQUE),
         source: source.into(),
         runs: false,
     })

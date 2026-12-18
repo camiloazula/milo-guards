@@ -1,9 +1,11 @@
-//! The lines compared: every POSIX and PowerShell line of the case files,
-//! and a set generated from their words.
+//! The lines compared: every POSIX and PowerShell line of the case files, and a
+//! set generated from their words.
 //!
 //! The case files are read with [`crate::cases`], so a line is the line its
-//! case holds, escapes decoded. cmd's lines are left out: `cmd.exe` has no
-//! way to parse a line without running it.
+//! case holds, escapes decoded.
+//!
+//! cmd's lines are left out: `cmd.exe` has no way to parse a line without
+//! running it.
 
 #![allow(
     clippy::disallowed_methods,
@@ -46,9 +48,11 @@ impl Line {
     }
 }
 
-/// Every POSIX and PowerShell line of the case files in `folders` (their
-/// `*.cases`, by name), each once, in order of family and text; the case
-/// files that are refused, each line named, when any is.
+/// Every POSIX and PowerShell line of the case files in `folders`, each once,
+/// in order of family and text.
+///
+/// The case files are their `*.cases`, by name. It also gives the case files
+/// that are refused, each line named, when any is.
 pub fn from_cases(root: &Path, folders: &[&Path]) -> Result<Vec<Line>, Vec<String>> {
     let mut found: BTreeMap<(Family, String), Vec<String>> = BTreeMap::new();
     let mut refused = Vec::new();
@@ -108,17 +112,19 @@ const MOST_WORDS: usize = 6;
 /// A word longer than this is not taken: the set is of short lines.
 const LONGEST_WORD: usize = 32;
 
-/// `count` lines of each family, made from the words of `lines` (split at
-/// white space, each word once) joined by spaces and by the operators that
-/// end or join a command, from a fixed seed: the same lines on every run and
-/// every machine for the same case files. None is one of `lines`, and each
-/// is made once.
+/// The text `count` lines of each family, made from the words of `lines`, from
+/// a fixed seed.
 ///
-/// Each generated line takes the words that rank first for it, by a hash of
-/// the line's number and the word, not by the word's place in a list: a word
-/// added to the case files or taken out changes only the few lines it ranks
-/// first for, not the whole set, so the known list does not churn with every
-/// new case.
+/// The words are split at white space, each word once. They are joined by
+/// spaces, and by the operators that end or join a command. The seed is fixed,
+/// so the same case files give the same lines on every run and every machine.
+/// None is one of `lines`, and each is made once.
+///
+/// Each generated line takes the words that rank first for it. The rank is a
+/// hash of the line's number and the word, not the word's place in a list. So a
+/// word added to or taken out of the case files changes only the few lines it
+/// ranks first for. The whole set does not change, so the known list does not
+/// churn with every new case.
 #[must_use]
 pub fn generated(lines: &[Line], count: usize) -> Vec<Line> {
     let mut out = Vec::new();

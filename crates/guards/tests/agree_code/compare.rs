@@ -89,9 +89,11 @@ pub(crate) enum Compared {
 }
 
 /// The script guard's findings as a caller combines them with the shell
-/// guard's: each `run_program` replaced by what the shell guard finds in its
-/// target, and each mapped finding by its shell spelling. With them, what the
-/// shell guard said of each target.
+/// guard's.
+///
+/// Each `run_program` is replaced by what the shell guard finds in its target.
+/// Each mapped finding is replaced by its shell spelling. With them comes what
+/// the shell guard said of each target.
 fn combine(
     script: &script::Assessment,
     shell_of_targets: Shell,
@@ -156,8 +158,10 @@ pub(crate) fn compare(case: &Code) -> Compared {
     let ours = settled(combined);
     let theirs = settled(said(shell.findings()));
     // A difference by design is one where the script guard says more, never
-    // less: without those findings, the two say the same, or the shell guard
-    // says only that it does not read the code whole.
+    // less.
+    //
+    // Without those findings, the two say the same. Or the shell guard says
+    // only that it does not read the code whole.
     let only_unread = theirs.iter().all(|said| said.1 == UNREAD_FULLY);
     if windows && ours != theirs && only_unread && !ours.is_empty() && !script.is_safe() {
         return Compared::ByDesign(vec![WINDOWS_PATHS]);
@@ -231,14 +235,17 @@ fn take_by_design(
     designed
 }
 
-/// The script guard's answer for code that starts a program on a Windows
-/// machine, combined with cmd's reading of each target, against the shell
-/// guard's for the whole code: both risky, and every finding of the shell
-/// guard about a file act is one of the combined answer's, or is excused by
-/// a program the script guard cannot write as a line (one finding for each
-/// such program), or is one of [`WINDOWS_MAPPED`], where the shell guard's
-/// inline reading, which judges the program as a POSIX unit, says what cmd
-/// does not do.
+/// Code that starts a program on a Windows machine, judged both ways.
+///
+/// The script guard's answer is combined with cmd's reading of each target. It
+/// is held against the shell guard's answer for the whole code. Both must be
+/// risky. Each finding of the shell guard about a file act must be one of
+/// these:
+/// - one of the combined answer's findings;
+/// - excused by a program the script guard cannot write as a line, one finding
+///   for each such program;
+/// - one of [`WINDOWS_MAPPED`], where the shell guard's inline reading judges
+///   the program as a POSIX unit and says what cmd does not do.
 pub(crate) fn windows_programs(
     case: &Code,
     script: &Assessment<script::Rule>,
@@ -247,13 +254,16 @@ pub(crate) fn windows_programs(
     programs: &[String],
 ) -> Compared {
     // A program with no target is one whose file acts the combined answer
-    // cannot hold, since no line of it is read. The shell guard's findings
-    // are not tied to the program that made them (a reason names a place,
-    // not a program), so they are held by count: each program with no target
-    // excuses one finding about a file act of the shell guard's that the
-    // combined answer lacks, and no more. The file acts of the programs that
-    // have a target, and of the code's own acts, are compared one for one:
-    // they are in the combined answer, or they use up an excuse.
+    // cannot hold, since no line of it is read.
+    //
+    // The shell guard's findings are not tied to the program that made them: a
+    // reason names a place, not a program. So they are held by count. Each
+    // program with no target excuses one file-act finding of the shell guard
+    // that the combined answer lacks, and no more.
+    //
+    // The file acts of the programs that have a target, and of the code's own
+    // acts, are compared one for one. Each is in the combined answer, or uses
+    // up an excuse.
     let mut excuses = script
         .findings()
         .iter()

@@ -9,8 +9,9 @@
 
 use std::borrow::Cow;
 
-use super::operands::{dashed, inert};
+use super::operands::inert;
 use super::Kind;
+use crate::arg::dashed;
 use crate::unit::Arg;
 
 /// The options a subcommand knows as reading ones.
@@ -421,7 +422,7 @@ pub(super) fn read<'a>(subcommand: &str, args: &'a [Arg]) -> Option<GitArgsEffec
         let (head, tail) = match arg {
             Arg::Known(text) => (text.as_str(), false),
             Arg::Template { text, .. } => (
-                &text[..text.find(crate::posix::OPAQUE).unwrap_or(text.len())],
+                &text[..text.find(crate::arg::OPAQUE).unwrap_or(text.len())],
                 true,
             ),
             Arg::Unknown(_) | Arg::Input | Arg::Null => {

@@ -1,7 +1,7 @@
 //! What the walk knows of cmd: the drive it is on and whether command
 //! extensions are on.
 
-use crate::unit::args::is_switch;
+use crate::arg::is_switch;
 use crate::unit::cd_target::cmd_drive_switch;
 use crate::unit::{Arg, Unit};
 

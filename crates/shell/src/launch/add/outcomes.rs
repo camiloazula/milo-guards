@@ -472,6 +472,8 @@ pub(super) fn run_commands(
 pub(super) fn note_wrapper(split: &mut Split, key: &str, unit: &Unit, start: usize) {
     if split.effect_only.on {
         let own = unit.args.get(..start).unwrap_or_default();
-        split.effect_only.wrapped(crate::effect::wrapper(key, own));
+        split
+            .effect_only
+            .wrapped(crate::programs::option_effects::wrapper(key, own));
     }
 }

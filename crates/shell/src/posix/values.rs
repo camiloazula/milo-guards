@@ -11,7 +11,8 @@
 
 use tree_sitter::Node;
 
-use super::{Walker, OPAQUE};
+use super::Walker;
+use crate::arg::OPAQUE;
 use crate::posix::node_kinds;
 use crate::shell_startup;
 use crate::unit::{self, Arg};

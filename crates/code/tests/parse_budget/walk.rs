@@ -23,14 +23,19 @@ pub(super) fn comments_in_a_block(before: usize, width: usize, lines: usize) -> 
 
 #[test]
 pub(super) fn a_run_of_comment_lines_in_a_block_is_read_up_to_the_bytes_handed() {
+    // Runs of comment lines in a block, up to the longest one read.
+    //
     // tree-sitter-python's scanner reads the rest of a run of comment lines
-    // in a block again at each line of it: a run of `n` lines is handed some
-    // `4·n²` bytes. At the start of the code, read without the log, a run of
-    // 2,109 short lines is read; after code longer than the reports without
-    // the log, read with it, each byte handed counts twelve times, and a run
-    // is read up to some 600 short lines, 270 of 40 characters and 190 of
-    // 78; past them it is stopped by the bytes handed. Each row gives the
-    // longest run read, which the next line stops, as measured.
+    // again at each line of it. So a run of `n` lines is handed some `4·n²`
+    // bytes.
+    //
+    // At the start of the code, read without the log, a run of 2,109 short
+    // lines is read. After code longer than the reports without the log, it is
+    // read with the log. There each byte handed counts twelve times. A run is
+    // then read up to some 600 short lines, 270 of 40 characters, or 190 of 78.
+    // Past them it is stopped by the bytes handed.
+    //
+    // Each row gives the longest run read, as measured. The next line stops it.
     let rows: [(usize, usize, usize); 7] = [
         (0, 8, 2_109),
         (0, 40, 979),
@@ -65,13 +70,14 @@ pub(super) const CHAIN_UNITS: usize = 12;
 
 #[test]
 pub(super) fn the_reader_s_own_work_is_held_to_its_units() {
-    // A chain of calls or of members that names the same thing again from
-    // each link, past the depth the walk reads: each link once cost the walk
-    // the depth again (some thousands of units for each link at the length
-    // limit, and a second). The names are kept once worked out, and code
-    // found too deep is not read further, so the work grows with the
-    // chain: a few units for each byte, far below the units the budget
-    // allows, and the code is too deep to read, never read as safe.
+    // A chain of calls or members that names the same thing again from each
+    // link, past the depth the walk reads.
+    //
+    // If each link cost the walk the depth again, that would be some thousands
+    // of units for each link at the length limit, and a second. The names are
+    // kept once worked out, and code found too deep is not read further. So the
+    // work grows with the chain: a few units for each byte, far below the units
+    // the budget allows. The code is too deep to read, never read as safe.
     let rows: [(Language, &str, &str, &str); 8] = [
         (JavaScript, "x", "()", ""),
         (JavaScript, "x", "``", ""),
@@ -100,10 +106,12 @@ pub(super) fn the_reader_s_own_work_is_held_to_its_units() {
 
 #[test]
 pub(super) fn a_chain_below_the_depth_the_walk_reads_is_read_in_work_that_grows_with_it() {
-    // The same chains, as many links in a statement as the walk's depth
-    // lets a name be worked out from (each link a level or two), repeated
-    // to the length limit: each statement's names are worked out once, so
-    // the work is a few units for each byte however the links divide.
+    // The same chains, repeated to the length limit, as many links in a
+    // statement as a name may be worked out from.
+    //
+    // The walk's depth sets that number, and each link is a level or two. Each
+    // statement's names are worked out once. So the work is a few units for
+    // each byte, however the links divide.
     for links in [20, 100, 190, 199] {
         for (language, head, link, tail) in [
             (JavaScript, "x = a", ".b(a,a,a,a,a,a,a,a,a,a)", ";\n"),
@@ -142,9 +150,10 @@ pub(super) fn the_units_of_the_walk_stop_a_reading_when_they_run_out() {
 
 #[test]
 pub(super) fn every_reading_within_one_budget_draws_from_it() {
-    // A caller that reads several pieces of one line through one budget:
-    // once a reading is stopped, every one after it is too, before it
-    // starts, so reading again, or the code inside code, adds no work.
+    // A caller that reads several pieces of one line through one budget.
+    //
+    // Once a reading is stopped, every one after it is too, before it starts.
+    // So reading again, or reading the code inside code, adds no work.
     let budget = Budget::new(1024);
     assert!(!budget.is_spent());
     let _ = budget.read(JavaScript, &fit("", "- await [a,a]", "", 8 * 1024));
@@ -181,12 +190,14 @@ pub(super) fn every_reading_within_one_budget_draws_from_it() {
 
 #[test]
 pub(super) fn a_long_name_read_through_member_chains_is_held_by_the_bytes_of_its_names() {
-    // A name set to 0.45 of the code, then member chains of 300 links on it
-    // on each line: each link worked out is the name copied again, past the
-    // names the reading keeps. The bytes of each name worked out are units
-    // of the walk, so the work is held to the budget at every size: read in
-    // full where the copies are few (16 KiB), stopped where they are many
-    // (64 KiB), and never worked out again without count.
+    // A name set to 0.45 of the code, then member chains of 300 links on it on
+    // each line.
+    //
+    // Each link worked out is the name copied again, past the names the reading
+    // keeps. The bytes of each name worked out are units of the walk, so the
+    // work is held to the budget at every size. The code is read in full where
+    // the copies are few (16 KiB) and stopped where they are many (64 KiB).
+    // Names are never worked out again without count.
     for size in [4, 16, 32, 64] {
         for (what, language, code) in common::shapes::costly(size * 1024) {
             if !what.starts_with("a long name read through member chains") {
@@ -208,12 +219,14 @@ pub(super) fn a_long_name_read_through_member_chains_is_held_by_the_bytes_of_its
 
 #[test]
 pub(super) fn a_name_worked_out_costs_a_unit_of_the_walk_for_each_256_bytes() {
-    // The member `aaa…a.b` of a call is a name of `len` bytes that is not a
-    // plain identifier, and each reading works it out twice. Past a name of
-    // 3 bytes (the cost without the bytes) the walk is charged one unit for
-    // each `WALK_NAME_BYTES` of it, each time: none below 256 bytes, one at
-    // 256 and 511, two at 512, so a bound made larger, smaller, or taken
-    // away, or a name of exactly the bound counted free, changes the count.
+    // The member `aaa…a.b` of a call is a name of `len` bytes, not a plain
+    // identifier, worked out twice by each reading.
+    //
+    // Past a name of 3 bytes, the cost without the bytes, the walk is charged
+    // one unit for each `WALK_NAME_BYTES` of it, each time. That is none below
+    // 256 bytes, one at 256 and 511, and two at 512. So the count changes if
+    // the bound is made larger, smaller, or taken away. It also changes if a
+    // name of exactly the bound is counted free.
     for language in [JavaScript, Python] {
         let walked = |len: usize| {
             let code = format!("{}.b()", "a".repeat(len - 2));
@@ -241,9 +254,11 @@ pub(super) fn a_name_worked_out_costs_a_unit_of_the_walk_for_each_256_bytes() {
     }
 }
 
-/// A budget made for `len` bytes whose units of the walk earlier readings
-/// spent but a few thousand: not spent, and a question whose own walk is
-/// longer runs out of them inside.
+/// A budget made for `len` bytes, of whose walk units earlier readings spent
+/// all but a few thousand.
+///
+/// It is not spent. A question whose own walk is longer runs out of units
+/// inside.
 pub(super) fn nearly_spent(len: usize) -> Budget {
     let budget = Budget::new(len);
     let units = len * WALK_BYTES + WALK_BASE;
@@ -256,10 +271,13 @@ pub(super) fn nearly_spent(len: usize) -> Budget {
 
 #[test]
 pub(super) fn a_question_whose_walk_runs_out_answers_the_cautious_way() {
-    // Within a budget left short by an earlier reading, a question whose own
-    // walk runs out of units part of the way gives the answer of code not
-    // read: not understood, may give input, may hand a shell a list; though
-    // what it would have found is at the end, past where the walk stopped.
+    // A question whose walk runs out of units part of the way gives the answer
+    // of code not read.
+    //
+    // This is within a budget an earlier reading left short. The answer is not
+    // understood, may give input, and may hand a shell a list. That holds
+    // though what the walk would have found is at the end, past where it
+    // stopped.
     let js = format!(
         "{}require('fs').rmSync('/home/me/x'); spawnSync('a', ['b'], opts); p.stdin.write(x)",
         "f(a, b);\n".repeat(600)
@@ -318,10 +336,11 @@ pub(super) fn a_question_whose_walk_runs_out_answers_the_cautious_way() {
 
 #[test]
 pub(super) fn literal_code_whose_parse_is_stopped_is_not_read() {
-    // The code `exec` and `eval` run is parsed within the same budget: a
-    // stopped parse there is code not read, never code that does not parse
-    // (which raises before it runs a thing), and the walk of the code
-    // around it goes on, so what is beside it is found.
+    // The code `exec` and `eval` run is parsed within the same budget.
+    //
+    // A stopped parse there is code not read. It is never code that does not
+    // parse, which raises before it runs a thing. The walk of the code around
+    // it goes on, so what is beside it is found.
     let stopped = fit("", "- await [a,a]", "", 8 * 1024);
     let code = format!("const m = require('fs');\neval({stopped:?});\nm.rmSync('/home/me');\n");
     let (reading, work) = testing::read(JavaScript, &code);
@@ -387,10 +406,12 @@ pub(super) fn code_nested_as_deep_as_the_walk_reads_is_not_stopped() {
 
 #[test]
 pub(super) fn a_chain_of_assignments_is_read_in_work_that_grows_with_it() {
-    // `x = a = a = …`: the chain is followed to its end once for the chain,
-    // not again from each assignment, and the names of its links are kept:
-    // the work is a few units for each byte, and past the depth the walk
-    // reads the code is too deep, never read as safe.
+    // A chain `x = a = a = …` is followed to its end once, not again from each
+    // assignment.
+    //
+    // The names of its links are kept. So the work is a few units for each
+    // byte. Past the depth the walk reads, the code is too deep, never read as
+    // safe.
     for (kb, deep) in [(1, false), (4, true), (64, true)] {
         let code = fit("x", " = a", "", kb * 1024);
         let at = format!("{kb} KB of assignments");
@@ -404,11 +425,12 @@ pub(super) fn a_chain_of_assignments_is_read_in_work_that_grows_with_it() {
 
 #[test]
 pub(super) fn a_name_read_many_times_is_kept_within_the_bytes_names_may_take() {
-    // `x = aaaa…` binds `x` to a name of half the code, and each read of `x`
-    // is that name again: kept for each of the thousands of reads, the
-    // names took the square of the code (546 MB at the length limit). Past
-    // the bytes names may take they are worked out again where they are
-    // asked, and held no more.
+    // The line `x = aaaa…` binds `x` to a name of half the code, and each read
+    // of `x` is that name again.
+    //
+    // Kept for each of the thousands of reads, the names would take the square
+    // of the code: 546 MB at the length limit. So past the bytes names may
+    // take, they are worked out again where they are asked, and held no more.
     for (language, read) in [(Python, "x\n"), (JavaScript, "x;"), (JavaScript, "x=1;x;")] {
         let mut kept = 0;
         for kb in [8, 16, 32, 64] {
@@ -429,9 +451,11 @@ pub(super) fn a_name_read_many_times_is_kept_within_the_bytes_names_may_take() {
 
 #[test]
 pub(super) fn the_other_questions_of_stopped_code_are_held_to_the_budget() {
-    // `parses`, `gives_input` and `gives_shell_a_list` make the same parse:
-    // the code is not said to parse, may give input and hand a shell a
-    // list, and each is held to the budget.
+    // The functions `parses`, `gives_input` and `gives_shell_a_list` make the
+    // same parse.
+    //
+    // The code is not said to parse, and may give input and hand a shell a
+    // list. Each is held to the budget.
     for kb in [4, 32] {
         let code = fit("", "- await [a,a]", "", kb * 1024 * 2);
         let at = format!("{kb} KB");
@@ -448,10 +472,11 @@ pub(super) fn the_other_questions_of_stopped_code_are_held_to_the_budget() {
 
 #[test]
 pub(super) fn the_same_code_asked_again_is_parsed_once() {
-    // Each question asked of the same code within one budget is answered
-    // from what its first parse gave: the reports, and the bytes handed,
-    // are those of one parse, for the last four pieces asked about, in
-    // their own language.
+    // Each question asked of the same code within one budget is answered from
+    // its first parse.
+    //
+    // The reports, and the bytes handed, are those of one parse. That holds for
+    // the last four pieces asked about, each in its own language.
     let pieces: Vec<(Language, String)> = (0..4)
         .map(|piece| {
             if piece % 2 == 0 {

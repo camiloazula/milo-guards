@@ -11,7 +11,7 @@ use crate::{Rule, Shell};
 impl Checker<'_> {
     /// Disks, permissions, stopping the system and its settings.
     #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
-    pub(super) fn system(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn disks_permissions_and_power(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         match key {

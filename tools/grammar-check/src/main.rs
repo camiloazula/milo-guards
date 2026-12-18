@@ -1,7 +1,9 @@
-//! `grammar-check`: prints how the shell guard's grammars and the real shells
-//! read every POSIX and PowerShell line of the case files and a generated
-//! set, and fails on a difference not on the known list. `just grammars`
-//! runs it; see `CONTRIBUTING.md`.
+//! `grammar-check`: prints how the guard's grammars and the real shells read
+//! each line, and fails on an unknown difference.
+//!
+//! The lines are every POSIX and PowerShell line of the case files, and a
+//! generated set. A difference fails when it is not on the known list. The
+//! `just grammars` recipe runs it; see `CONTRIBUTING.md`.
 
 #![allow(
     clippy::disallowed_methods,

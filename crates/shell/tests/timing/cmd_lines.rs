@@ -54,11 +54,13 @@ fn cmd_lines_with_the_vbs_marker_are_read_in_linear_time() {
     }
 }
 
-/// Holds the time `took` of a line to at most `most` times the time `plain`
-/// of the same line without what is being checked, and `extra` besides, for
-/// a machine's timer: a slow or busy machine slows both alike, so its speed
-/// cancels out, and a fixed bound would measure it. Says what is wrong if
-/// not. It prints the share of the bound the line took (`report`).
+/// Holds the time `took` of a line to at most `most` times `plain`, plus
+/// `extra` for a machine's timer.
+///
+/// `plain` is the time of the same line without what is being checked. A slow
+/// or busy machine slows both alike, so its speed cancels out. A fixed bound
+/// would measure the machine instead. It says what is wrong if the bound is not
+/// met. It prints the share of the bound the line took (`report`).
 pub(crate) fn no_slower_than(
     what: &str,
     took: Duration,
@@ -87,18 +89,23 @@ pub(crate) fn no_slower_than(
 )]
 fn cmd_texts_read_again_before_a_line_read_two_ways_are_read_in_time() {
     let _serial = serial();
-    // `^%CD:~0,0%"` is read both ways, with command extensions on and off. A
-    // text the guard reads again inside the line (a `call`, a `rem.` or a
-    // label a caret and a line break join to the next line) was read both
-    // ways again, and each such text in it again: each level doubled the
-    // time, up to a budget of work it stopped at, 40 to 130 ms for lines of
-    // 100 to 600 bytes, which a line without the texts takes a tenth of a
-    // millisecond or less. The line is read both ways once, whole, and each
-    // text inside it as the line is read, so the time grows with the depth,
-    // and each line takes at most thirty times as long, and 5 ms for the
-    // timer, as the line of the same length that reads each unit as a plain
-    // command or line (the caret a space, `call` an `echo`): about seven times
-    // at the most here, where the doubling read took over a hundred times.
+    // A text the guard reads again inside the line is read the way the line is
+    // read, not both ways again.
+    //
+    // The text `^%CD:~0,0%"` is read both ways, with command extensions on and
+    // off. Such texts are a `call`, and a `rem.` or a label that a caret and a
+    // line break join to the next line.
+    //
+    // Read both ways again at each level, each level doubles the time, up to a
+    // budget of work. That takes 40 to 130 ms for lines of 100 to 600 bytes. A
+    // line without the texts takes a tenth of a millisecond or less.
+    //
+    // So the line is read both ways once, whole, and each text inside it as the
+    // line is read. The time grows with the depth. Each line must take at most
+    // thirty times as long as a plain line of the same length, plus 5 ms for
+    // the timer. The plain line reads each unit as a plain command or line: the
+    // caret a space, `call` an `echo`. Here the most is about seven times,
+    // against over a hundred times for the doubling read.
     let paths = paths_for(Shell::Cmd);
     let plain = |line: &str| line.replace("^\n", " \n").replace("call ", "echo ");
     let mut wrong = Vec::new();
@@ -125,17 +132,21 @@ fn cmd_texts_read_again_before_a_line_read_two_ways_are_read_in_time() {
 )]
 fn chains_of_cmd_lines_a_caret_and_line_break_join_are_read_in_time() {
     let _serial = serial();
-    // Each line of a chain of labels, comments and `rem` lines that a caret
-    // and a line break join was read again with all the lines after it, up
-    // to the budget of text read again: 40 ms for 2 KB, and about as much
-    // for 60 KB, so the time of two lengths of it shows nothing, as it grew
-    // no faster than a chain that is read once. The lines that hold only a
-    // label, a comment or a `rem` are passed over, and the chain is read
-    // once: it takes about four times as long for a line four times as long
-    // (`assert_linear`), and at 2 KB, where the budget is the most of the
-    // time, less than the chain of the same length whose lines no caret
-    // joins, which is a statement for each: at most twice as long, and 0.2 ms
-    // for the timer, not the ten or more times as long it took.
+    // A chain of labels, comments and `rem` lines that a caret and a line break
+    // join is read once.
+    //
+    // Read naively, each line of the chain is read again with all the lines
+    // after it, up to the budget of text read again. That takes 40 ms for 2 KB,
+    // and about as much for 60 KB. So two lengths of it show nothing, as it
+    // grows no faster than a chain read once.
+    //
+    // The lines that hold only a label, a comment or a `rem` are passed over,
+    // and the chain is read once. It takes about four times as long for a line
+    // four times as long (`assert_linear`). At 2 KB, where the budget is the
+    // most of the time, it is held against a chain of the same length that no
+    // caret joins. That chain is a statement for each line. The joined chain
+    // must take at most twice as long, plus 0.2 ms for the timer. Read naively,
+    // it takes ten or more times as long.
     let paths = paths_for(Shell::Cmd);
     let mut wrong = Vec::new();
     for (what, line) in CMD_CHAINS {
@@ -169,9 +180,10 @@ fn chains_of_cmd_lines_a_caret_and_line_break_join_are_read_in_time() {
 )]
 fn shells_and_interpreters_a_cmd_line_starts_are_read_in_linear_time() {
     let _serial = serial();
-    // Each program's arguments are split again as the C runtime splits
-    // them, and each script a shell is handed read in the POSIX grammar; a
-    // shell handed an input hands it on to its script.
+    // Each program's arguments are split again as the C runtime splits them.
+    //
+    // Each script a shell is handed is read in the POSIX grammar. A shell
+    // handed an input hands it on to its script.
     let paths = windows();
     for part in [
         "bash -c \"echo \\\"a\\\"; rm -rf x\" & ",

@@ -1,9 +1,15 @@
-//! Shares: a share of the caller's own (`Resolver::on_foreign_disk_share`),
-//! an administrative share (`\\host\C$`) being read as the disk it may be
-//! unless the caller's working directory, home directory, a workspace
-//! folder, a protected path or a secret it names is on it, any one of them
-//! alone; and a path a link the caller named takes to a share
-//! (`Resolver::lands_on_share`).
+//! Shares: the caller's own, administrative ones, and those a link takes a path
+//! to.
+//!
+//! The tests cover:
+//! - a share of the caller's own (`Resolver::on_foreign_disk_share`);
+//! - an administrative share (`\\host\C$`), read as the disk it may be;
+//! - a path a link the caller named takes to a share
+//!   (`Resolver::lands_on_share`).
+//!
+//! An administrative share is read as a disk unless something the caller names
+//! is on it. That is its working directory, home directory, a workspace folder,
+//! a protected path or a secret. Any one of them alone is enough.
 
 use milo_guards_core::{Flavour, Link, Paths, Protected, Resolver, Secret, Spelling};
 

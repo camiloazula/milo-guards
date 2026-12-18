@@ -13,8 +13,8 @@
 
 use std::borrow::Cow;
 
+use crate::arg::{long_named, written_option, Arg};
 use crate::programs::downloaders::curl_long_names;
-use crate::unit::{long_named, written_option, Arg};
 
 /// The long options of GNU `cp`.
 const CP: &[&str] = &[
@@ -550,7 +550,7 @@ pub(crate) fn whole(key: &str, args: &[Arg]) -> Option<Vec<Arg>> {
                 // text.
                 let source = lengthened_source(source, name, &full[name.len()..]).or_else(|| {
                     let value = value?;
-                    let written = crate::effect::operands::as_written(value, &text, source);
+                    let written = crate::words::expansions::as_written(value, &text, source);
                     (written != source.as_ref()).then(|| format!("--{full}={written}"))
                 });
                 return match source {

@@ -381,9 +381,10 @@ fn code_nested_very_deeply_ends() {
 
 #[test]
 fn code_longer_than_the_limit_is_unread_and_never_understood() {
-    // The longest code the reader reads is `MAX_LEN` (64 KiB): a byte more,
-    // whatever it is, is an `unread` act alone and not understood, never a
-    // reading of the part that is harmless.
+    // The longest code the reader reads is `MAX_LEN` (64 KiB).
+    //
+    // A byte more, whatever it is, is an `unread` act alone and not understood.
+    // It is never a reading of the harmless part.
     for language in [Python, JavaScript, Ruby, Perl] {
         let line = if language == Perl {
             "my $x = 1;\n"
@@ -593,9 +594,11 @@ fn code_the_reader_does_not_walk_whole_is_not_understood() {
             }
         }
         // Some of the deepest shapes within the length limit are past the
-        // reader's walk, so the check is not empty (the Ruby reader walks
-        // every tree it parses whole, and deep code is never understood);
-        // one it walks whole still finds the write after it.
+        // reader's walk, so the check is not empty.
+        //
+        // The Ruby reader walks every tree it parses whole, and deep code is
+        // never understood. A shape it walks whole still finds the write after
+        // it.
         let deepest = deep_then_write(language, 420);
         assert!(
             language == Ruby || deepest.iter().any(|code| read(language, code).deep),
@@ -642,11 +645,13 @@ fn perl_with_a_write_deep_down_is_not_understood_and_finds_it_or_is_unread() {
 }
 
 /// Single characters and short pieces of punctuation, which the pieces above
-/// never give alone: a quote by itself, a `.`, a `%`. The noise above joins
-/// whole tokens (strings with both their quotes, keywords, calls), so it
-/// never made the shape that keeps tree-sitter-javascript's recovery from
-/// an error going round with no end (`c(.c(''.(X%'''"';c(=`: lone quotes
-/// beside a member and an operator, and a call left open after them).
+/// never give alone.
+///
+/// Examples are a quote by itself, a `.` and a `%`. The noise above joins whole
+/// tokens: strings with both their quotes, keywords and calls. So it never made
+/// the shape that sends tree-sitter-javascript's error recovery round with no
+/// end. That shape is `c(.c(''.(X%'''"';c(=`: lone quotes beside a member and
+/// an operator, then a call left open.
 const PUNCTUATION: [&str; 36] = [
     "(", ")", "[", "]", "{", "}", ".", ",", ";", ":", "=", "%", "'", "\"", "`", "\\", "#", "@",
     "+", "-", "*", "/", "<", ">", "&", "|", "!", "?", "\n", " ", "X", "c", "1", "${", "\n    ",
@@ -684,10 +689,16 @@ fn mutated(random: &mut Lcg, code: &str) -> String {
     chars.into_iter().collect()
 }
 
-/// Read and ask of `code`: the work its parses do is within the budget, a
-/// count, so no noise can hang the test; code whose parse is stopped is not
-/// read and not understood; and the reading is the same twice. Whether the
-/// parse was stopped, and whether one of its parses met an error.
+/// Read and ask of `code`, and check the readings.
+///
+/// The checks are:
+/// - the work its parses do is within the budget, a count, so no noise can hang
+///   the test;
+/// - code whose parse is stopped is not read and not understood;
+/// - the reading is the same twice.
+///
+/// It returns whether the parse was stopped, and whether one of its parses met
+/// an error.
 fn within_budget(language: Language, code: &str) -> (bool, bool) {
     let (reading, read_work) = testing::read(language, code);
     let (understood, asked) = testing::understand(language, code);

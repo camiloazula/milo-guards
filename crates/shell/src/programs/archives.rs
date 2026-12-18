@@ -9,7 +9,7 @@
 pub(crate) mod tar;
 pub(crate) mod zip;
 
-use crate::unit::Arg;
+use crate::arg::Arg;
 use crate::Shell;
 use milo_guards_core::spelling::glob;
 use milo_guards_core::Flavour;

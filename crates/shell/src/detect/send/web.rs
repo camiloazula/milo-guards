@@ -148,7 +148,7 @@ fn unknown_curl_files(kind: char, value: &Arg, word: bool) -> Vec<Upload> {
                 } else {
                     // As the word was written, not as the guard reads it.
                     Arg::Unknown(parameter.clone().unwrap_or_else(|| {
-                        crate::effect::operands::as_written(name, text, value.text())
+                        crate::words::expansions::as_written(name, text, value.text())
                     }))
                 },
                 word: file.word,

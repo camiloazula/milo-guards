@@ -1,19 +1,22 @@
 //! What every guard promises, checked on the code itself.
 //!
-//! A guard reads what an agent is about to do and answers; it does not do
-//! anything itself. So no guard's source (nor its `build.rs`) may touch the
-//! file system, the environment, processes, the network, threads, the
-//! clock, the terminal or the operating system's own APIs, and no guard may
-//! build on another guard: each stands on the shared core and its own
-//! parsers.
+//! A guard reads what an agent is about to do and answers. It does not do
+//! anything itself. So no guard's source, nor its `build.rs`, may touch any of
+//! these:
+//! - the file system, the environment, or processes;
+//! - the network, threads, or the clock;
+//! - the terminal, or the operating system's own APIs.
+//!
+//! No guard may build on another guard: each stands on the shared core and its
+//! own parsers.
 //!
 //! This is a text scan, a backstop for the `disallowed-*` lists in
 //! `clippy.toml`, which refuse the same calls by what they resolve to.
 //!
-//! A tool of the repository (`tools/`) may start processes, so it is held to
-//! the other side of the line: a package of its own that the workspace
-//! excludes, never published, built on by no crate, with the workspace's
-//! lints and the versions of the workspace's lockfile.
+//! A tool of the repository (`tools/`) may start processes. So it is held to
+//! the other side of the line. It is a package of its own that the workspace
+//! excludes, and it is never published. No crate builds on it. It has the
+//! workspace's lints and the versions of the workspace's lockfile.
 
 #![allow(
     clippy::disallowed_methods,
@@ -68,9 +71,11 @@ fn sources(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
     Ok(())
 }
 
-/// The code a crate ships: every `.rs` file under its `src`, and its
-/// `build.rs` if it has one, which runs at build time and so is as much a
-/// part of the guard as its source.
+/// The code a crate ships: every `.rs` file under its `src`, and its `build.rs`
+/// if it has one.
+///
+/// A `build.rs` runs at build time, so it is as much a part of the guard as its
+/// source.
 fn crate_sources(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut found = Vec::new();
     sources(&dir.join("src"), &mut found)?;

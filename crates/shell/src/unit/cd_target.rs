@@ -5,10 +5,10 @@ use std::borrow::Cow;
 use std::ops::Range;
 use std::rc::Rc;
 
-use super::args::{operands, plain};
 use super::limits::{MAX_DIR_LEN, MAX_DIR_PARTS, MAX_ELSEWHERE};
-use super::option_spec::has_flag;
 use super::{Arg, Unit};
+use crate::arg::has_flag;
+use crate::arg::{operands, plain};
 use crate::Shell;
 
 /// Whether a name may hold code or stand for other names as the working directory.

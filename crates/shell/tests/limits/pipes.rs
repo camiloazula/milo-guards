@@ -7,11 +7,13 @@ use milo_guards_shell::{judge, Rule, Shell};
 
 #[test]
 fn the_most_ands_and_pipes_in_cmd_that_read_is_the_limit() {
-    // `MAX_CMD_SEPARATORS` in `pre_parse_limits.rs`: cmd's grammar nests a chain a
-    // level for each `&` or `|` and takes time that grows with the square of
-    // them, so each is counted before parsing (`&&` and `||` once, which
-    // `pre_parse_limits.rs` tests). Escaped, where they separate nothing, the count
-    // alone is measured; in a string they are text and not counted.
+    // `MAX_CMD_SEPARATORS` in `pre_parse_limits.rs`: each `&` or `|` in cmd is
+    // counted before parsing.
+    //
+    // cmd's grammar nests a chain a level for each, and takes time that grows
+    // with the square of them. `&&` and `||` count once, which
+    // `pre_parse_limits.rs` tests. Escaped, where they separate nothing, the
+    // count alone is measured. In a string they are text and not counted.
     let why = "too many commands";
     for separator in ["& ", "| "] {
         let found = edge(1_000, |n| {
@@ -76,9 +78,11 @@ fn the_most_pipes_in_a_posix_line_that_read_is_the_limit() {
     // PowerShell does not count it.
     let quoted = format!("echo \"{}\"", "a| ".repeat(2_000));
     assert!(!stopped_by(&quoted, Shell::PowerShell, why));
-    // The count is a pipeline's, not the line's: a script of many short
-    // pipelines reads, and so does a commit message or a pull request's body
-    // that holds a long table, in a quoted here-document in a substitution.
+    // The count is a pipeline's, not the line's.
+    //
+    // So a script of many short pipelines reads. So does a commit message or a
+    // pull request's body that holds a long table, in a quoted here-document in
+    // a substitution.
     let table = format!(
         "## Summary\n\n| File | Change | Why |\n|---|---|---|\n{}",
         "| src/a.rs | read once | speed |\n".repeat(500)
@@ -111,14 +115,17 @@ fn the_most_pipes_in_a_posix_line_that_read_is_the_limit() {
 
 #[test]
 fn the_most_pipes_a_posix_line_holds_in_all_is_the_limit() {
-    // `MAX_LINE_PIPES` in `pre_parse_limits.rs`: the pipes of every pipeline of the
-    // line and of the scripts it runs add up to 4,096 at most, each pipeline
-    // short (`MAX_PIPES` is the limit of one). A pipeline ended by `;`, `&`
-    // and a line break counts on. A `|` that a backslash escapes is a word
-    // to the grammar and adds nothing to the line (to its pipeline it does),
-    // nor does the body of a here-document past the lines the grammar reads
-    // as code: a table or a log written through `cat <<'EOF'` is full of
-    // them.
+    // `MAX_LINE_PIPES` in `pre_parse_limits.rs`: the pipes of the whole line
+    // add up to 4,096 at most.
+    //
+    // That counts every pipeline of the line and of the scripts it runs, each
+    // pipeline short. `MAX_PIPES` is the limit of one pipeline. A pipeline
+    // ended by `;`, `&` and a line break counts on.
+    //
+    // A `|` that a backslash escapes is a word to the grammar. It adds nothing
+    // to the line, though it does to its pipeline. Nor does the body of a
+    // here-document past the lines the grammar reads as code add anything. A
+    // table or a log written through `cat <<'EOF'` is full of them.
     let why = "too many commands";
     for (unit, per) in [
         ("a|a;", 1),
@@ -134,9 +141,10 @@ fn the_most_pipes_a_posix_line_holds_in_all_is_the_limit() {
         });
         assert_eq!(found, 4_096 / per, "{unit:?}");
     }
-    // A script the line runs adds its pipes to the line's, and one that holds
-    // a pipeline of its own is counted once however long the line is that
-    // holds it.
+    // A script the line runs adds its pipes to the line's.
+    //
+    // One that holds a pipeline of its own is counted once, however long the
+    // line that holds it is.
     let nested = |line: String| line.len() <= 64 * 1024 && !stopped_by(&line, Shell::Posix, why);
     let found = edge(20_000, |n| nested("bash -c 'a|a|a'; ".repeat(n)));
     assert_eq!(found, 2_048);
@@ -148,9 +156,12 @@ fn the_most_pipes_a_posix_line_holds_in_all_is_the_limit() {
         ))
     });
     assert_eq!(found, 2_048);
-    // The same words, with no pipe, and the pipes of a string, a comment and
-    // a literal here-document, are not counted, nor are a list (`||`) and
-    // PowerShell's pipes, which are its own to count.
+    // Words with no pipe, and pipes the line's count leaves to others, are not
+    // counted.
+    //
+    // That covers the same words with no pipe, and the pipes of a string, a
+    // comment and a literal here-document. A list (`||`) is not counted. Nor
+    // are PowerShell's pipes, which are its own to count.
     for line in [
         "a||a;".repeat(10_000),
         "a&&a;".repeat(10_000),
@@ -160,8 +171,10 @@ fn the_most_pipes_a_posix_line_holds_in_all_is_the_limit() {
         format!("cat <<'EOF'\n{}EOF", "a|a\n".repeat(5_000)),
         "a \\| a;".repeat(10_000),
         // A body that starts with a backslash is counted as code for its
-        // pipelines, but the grammar reads as code only the lines that start
-        // with one: after them it is text.
+        // pipelines.
+        //
+        // But the grammar reads as code only the lines that start with a
+        // backslash. After them the body is text.
         format!(
             "cat <<'EOF' > a.tex\n\\section{{A}}\n{}EOF",
             "$|x| + |y|$ \\\\\n".repeat(4_000)
@@ -176,9 +189,11 @@ fn the_most_pipes_a_posix_line_holds_in_all_is_the_limit() {
         assert!(!stopped_by(&line, Shell::Posix, why), "{}", &line[..20]);
     }
     assert!(!stopped_by(&"a|a;".repeat(10_000), Shell::PowerShell, why));
-    // The lines of a body that start with a backslash are code to the
-    // grammar, which took seconds over thousands of them (each a pipeline of
-    // its own), so they are counted; so is a body that may go on past them.
+    // The lines of a body that start with a backslash are code to the grammar,
+    // so they are counted.
+    //
+    // Each is a pipeline of its own, and thousands of them take the grammar
+    // seconds. A body that may go on past them is counted too.
     for line in [
         format!("cat <<'EOF'\n{}EOF", "\\a|b|c\n".repeat(5_000)),
         format!("cat <<'EOF'\n\\a \"\n{}EOF", "x|y|z\n".repeat(5_000)),
@@ -192,10 +207,13 @@ fn the_most_pipes_a_posix_line_holds_in_all_is_the_limit() {
 
 #[test]
 fn literal_text_is_not_counted_before_parsing() {
-    // Text the shell reads as a literal holds no command, so the counts
-    // before parsing skip it (`pre_parse_limits.rs`): a single-quoted string, and the
-    // body of a here-document whose delimiter is quoted, or a plain name with
-    // nothing in the body that runs. These lines are safe.
+    // Text the shell reads as a literal holds no command, so the counts before
+    // parsing skip it.
+    //
+    // The counts are in `pre_parse_limits.rs`. Such text is a single-quoted
+    // string, or the body of a here-document whose delimiter is quoted. It is
+    // also a body with a plain-name delimiter and nothing in the body that
+    // runs. These lines are safe.
     let macro_lines = |line: &str| {
         format!(
             "cat > x.h <<'EOF'\n#define X \\\n{}  0\nEOF",
@@ -228,9 +246,11 @@ fn literal_text_is_not_counted_before_parsing() {
     assert_eq!(rules, [Rule::Delete]);
     let after = format!("echo '('; echo {}", "(".repeat(500));
     assert!(stopped_by(&after, Shell::Posix, "too deeply"));
-    // The same text where the shell may run it is counted: a here-document
-    // whose body substitutes, or joins lines, or whose delimiter cannot be
-    // followed; a quote left open; a string the walk cannot follow past.
+    // The same text where the shell may run it is counted.
+    //
+    // That is a here-document whose body substitutes or joins lines, or whose
+    // delimiter cannot be followed. It is also a quote left open, and a string
+    // the walk cannot follow past.
     for line in [
         format!("cat <<EOF\n$(a)\n{}EOF", "(\n".repeat(500)),
         format!("cat <<EOF\n\\\n{}EOF", "(\n".repeat(500)),

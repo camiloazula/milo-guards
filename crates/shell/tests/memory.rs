@@ -1,47 +1,52 @@
-//! The costliest shapes at the length limit, read within 256 MB of peak
-//! memory. The workspace forbids `unsafe`, so no counting allocator is
-//! written here; the peak is the process's own high-water mark of resident
-//! memory, which the kernel keeps for everything it holds, tree-sitter's
-//! allocations too: `VmHWM` of `/proc/self/status`, where the system has one
-//! (Linux, where CI runs `just timing`). Where it has none the test says so
-//! and passes: the counts that stop these lines before the grammar reads
-//! them are checked in every build (`pre_parse_limits.rs`'s own tests, and
-//! `here_documents.rs`, which holds what the guard answers for each line
-//! here).
+//! The costliest shapes at the length limit, read within 256 MB of peak memory.
 //!
-//! `VmHWM` is the peak of the whole process, so before each shape the test
-//! writes `5` to `/proc/self/clear_refs`, which resets it to the memory held
-//! then: each row is the peak of its own shape. Where that write is refused,
-//! each row is an upper bound (the peak of every shape so far).
+//! The workspace forbids `unsafe`, so the test writes no counting allocator. It
+//! reads the process's own high-water mark of resident memory instead. The
+//! kernel keeps that mark for everything the process holds, tree-sitter's
+//! allocations too.
 //!
-//! A folder past what the guard follows, kept after a `cd`, was copied into
-//! every command after it: a `cd` to 32 KB and 8,100 commands took 286 MB at
-//! the length limit, 100 times what the line costs without the folder, and
-//! each such line a caller may be handed takes memory with the square of its
-//! length. The folder is shared by the commands now and the line takes about
-//! 17 MB; `src/unit/tests.rs` counts the copies in every build.
-//! `explain` still wrote the folder into each command's explanation, and
-//! its tree printed it for each: 420 MB, and 687 MB with the tree's 269 MB of
-//! text. The commands share one text of the folder now, the tree writes it
-//! once, and both take about 19 MB.
+//! The mark is `VmHWM` in `/proc/self/status`, where the system has one, as on
+//! Linux, where CI runs `just timing`. Where the system has none, the test says
+//! so and passes. The counts that stop these lines before the grammar reads
+//! them are checked in every build anyway:
+//! - by the own tests of `pre_parse_limits.rs`;
+//! - by `here_documents.rs`, which holds what the guard answers for each line
+//!   here.
 //!
-//! Inline code of thousands of `chdir`s took 200 MB (Python and Node; Ruby
-//! 64 MB, which is at the bound below, so that row does not tell the old read
-//! from the new) at 16 KiB, the reader's length limit then (it is 64 KiB now):
-//! the places the code may be in were built, each run of `chdir`s from the
-//! first holding a copy of its targets, before they were counted against the
-//! twelve there may be, so the memory grew with the square of the `chdir`s. They are counted first
-//! now and the line takes about 13 MB; `src/inline_code/apply.rs`'s own test
-//! counts what is built in every build.
+//! `VmHWM` is the peak of the whole process. So before each shape, the test
+//! writes `5` to `/proc/self/clear_refs`, which resets the mark to the memory
+//! held then. Each row is then the peak of its own shape. Where that write is
+//! refused, each row is an upper bound: the peak of every shape so far.
 //!
-//! A here-document whose body was `\||` repeated, or any of the other shapes
-//! of `common::lines::OPERATOR_RUNS` (the same pipeline of thousands of
-//! stages, ending in an error, in a body the grammar reads as code, or after
-//! a line that starts with the delimiter, after blanks or not, where it ends
-//! the body and reads the rest of the line as code), took 270 MB at 16 KiB and 4 GB at
-//! 64 KiB (9 GB for `a|` after `MILOEOF `): the grammar's recovery from the
-//! error took memory with the square of the stages. They are counted before
-//! the parse now and take a few megabytes.
+//! Each test below guards against one way the memory could grow with the square
+//! of the line.
+//!
+//! A long folder kept after a `cd` must be held once, shared by the commands
+//! after it. With a `cd` to 32 KB and 8,100 commands, a copy in each command
+//! takes 286 MB. That is 100 times the line without the folder. Shared, the
+//! line takes about 17 MB. `src/unit/tests.rs` counts the copies in every
+//! build.
+//!
+//! `explain` must also write the folder once, and so must the tree it prints. A
+//! copy for each command takes 420 MB, and 687 MB with the tree's 269 MB of
+//! text. Shared, both take about 19 MB.
+//!
+//! Inline code of thousands of `chdir`s must be counted before the places the
+//! code may be in are built. At most twelve places are kept. Built first, each
+//! run of `chdir`s from the first holds a copy of its targets. At 16 KiB that
+//! takes 200 MB for Python and Node, and 64 MB for Ruby. Counted first, the
+//! line takes about 13 MB. Ruby's 64 MB is at the bound below, so that row
+//! cannot tell the two apart. The own test of `src/inline_code/apply.rs` counts
+//! what is built in every build.
+//!
+//! A here-document body that is `\||` repeated must be counted before the
+//! parse. So must each other shape of `common::lines::OPERATOR_RUNS`. Each is
+//! the same pipeline of thousands of stages, ending in an error. It sits in a
+//! body the grammar reads as code, or after a line that starts with the
+//! delimiter. Such a line ends the body, with blanks before the delimiter or
+//! not, and the rest of it is read as code. Uncounted, the grammar's recovery
+//! from the error takes 270 MB at 16 KiB and 4 GB at 64 KiB. For `a|` after
+//! `MILOEOF ` it takes 9 GB. Counted, these lines take a few megabytes.
 
 #![allow(
     clippy::disallowed_methods,
@@ -68,9 +73,11 @@ fn peak_kb(status: &str) -> Option<usize> {
         .and_then(|number| number.trim().parse().ok())
 }
 
-/// The peak, in kilobytes, of the memory the process holds while a thread of
-/// 1 MiB (as a caller's may be) reads `line`, or `before` where the system
-/// does not say.
+/// The peak, in kilobytes, of the memory the process holds while `line` is
+/// read.
+///
+/// The reading runs on a thread of 1 MiB, as a caller's may. Where the system
+/// does not say the peak, the answer is `before`.
 fn peak_reading(line: String, paths: &Paths, before: usize) -> usize {
     peak_of(line, paths, before, |line, paths| {
         let _ = judge(line, Shell::Posix, paths);
@@ -153,17 +160,18 @@ fn the_costliest_shapes_at_the_length_limit_stay_within_256_mb() {
             assert!(peak <= MOST_KB, "{at}: peak {peak} kB");
         }
     }
-    // The traps that set the variables Ruby loads code through, which gave
-    // each command after them the values of each trap: 4 GB at 64 KiB.
+    // The traps that set the variables Ruby loads code through. Each command
+    // after them must not get the values of each trap, which takes 4 GB at 64
+    // KiB.
     for (what, line) in common::lines::loader_trap_runs(64 * 1024) {
         let at = format!("{what}, {} bytes", line.len());
         let peak = peak_reading(line, &paths, before);
         println!("memory: {peak} kB of {MOST_KB} kB: {at}");
         assert!(peak <= MOST_KB, "{at}: peak {peak} kB");
     }
-    // The patterns of rspec whose braces were copied into each of their
-    // alternatives: 890 MB at 64 KiB, and the values whose empty alternatives
-    // were not counted.
+    // The patterns of rspec, whose braces must not be copied into each of their
+    // alternatives: that takes 890 MB at 64 KiB. The rows also hold values with
+    // empty alternatives, which must be counted.
     for (what, line) in common::lines::rspec_pattern_shapes(64 * 1024) {
         let at = format!("{what}, {} bytes", line.len());
         let peak = peak_reading(line, &paths, before);
@@ -173,7 +181,9 @@ fn the_costliest_shapes_at_the_length_limit_stay_within_256_mb() {
 }
 
 /// The most memory, in kilobytes, a line with a long folder after a `cd` may
-/// bring the process to: 17 MB measured, 286 MB when every command held a copy.
+/// take.
+///
+/// It measures 17 MB. A copy of the folder in every command would take 286 MB.
 const MOST_KB_FOLDER: usize = 64 * 1000;
 
 #[test]
@@ -232,8 +242,8 @@ fn a_long_folder_kept_after_a_cd_is_held_once_not_for_every_command() {
                 / f64::from(u32::try_from(MOST_KB_FOLDER).unwrap_or(u32::MAX))
         );
         assert!(peak <= MOST_KB_FOLDER, "{at}: peak {peak} kB");
-        // `explain`, and the tree it prints, hold the folder once too: they
-        // took 420 MB and 687 MB (269 MB of text) when each unit held a copy.
+        // `explain`, and the tree it prints, must hold the folder once too. A
+        // copy for each unit takes 420 MB, and 687 MB with 269 MB of text.
         let peak = peak_of(line, &paths, before, |line, paths| {
             let _ = explain(line, Shell::Posix, paths).to_string();
         });
@@ -247,9 +257,10 @@ fn a_long_folder_kept_after_a_cd_is_held_once_not_for_every_command() {
 }
 
 /// The most memory, in kilobytes, a line of code that is only `chdir`s may
-/// bring the process to: 13 MB measured, 200 MB when the places were built
-/// before they were counted (Ruby's row, 64 MB then, is no tighter than the
-/// bound).
+/// take.
+///
+/// It measures 13 MB. Building the places before counting them takes 200 MB.
+/// Ruby's row took 64 MB that way, which this bound does not catch.
 const MOST_KB_CHDIRS: usize = 64 * 1000;
 
 #[test]

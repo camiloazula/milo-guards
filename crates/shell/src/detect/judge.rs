@@ -194,7 +194,7 @@ impl<'a> Judging<'a> {
         let mut said: HashSet<Finding> = self.checker.found.iter().cloned().collect();
         for (at, unit) in split.output.units.iter().enumerate() {
             let before = self.checker.found.len();
-            self.checker.unit(at, unit, true);
+            self.checker.judge_unit_with_views(at, unit, true);
             self.judge_other_folders(at, unit, before);
             self.checker.loose(at, before);
             // What a reading with the words a brace list makes finds that the
@@ -232,7 +232,8 @@ impl<'a> Judging<'a> {
             .into_iter()
             .partition(|dir| valued && unit.elsewhere.contains(dir));
         for dir in moved {
-            self.checker.unit(at, &unit.in_folder(dir), false);
+            self.checker
+                .judge_unit_with_views(at, &unit.in_folder(dir), false);
         }
         self.checker.moved_off(before, own);
         // A loop or a function body may run it again from another folder, one
@@ -240,7 +241,8 @@ impl<'a> Judging<'a> {
         // said as it is.
         for dir in quiet.into_iter().chain(unit.again()) {
             let mine = self.checker.found.len();
-            self.checker.unit(at, &unit.in_folder(dir), false);
+            self.checker
+                .judge_unit_with_views(at, &unit.in_folder(dir), false);
             self.checker.once(before, mine);
         }
     }

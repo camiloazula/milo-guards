@@ -11,8 +11,8 @@ step and the function to start reading at.
 
 | Step | Where | Start at |
 | --- | --- | --- |
-| Refuse a line too tangled to parse | `pre_parse_limits.rs` | `over_pre_parse_limit` |
 | Split the line into units | `unit/driver.rs` | `split_on` |
+| Refuse a script too tangled to parse | `pre_parse_limits.rs` | `over_pre_parse_limit` |
 | Parse and walk a POSIX line | `posix/` | `posix::split` |
 | Parse and walk a PowerShell line | `powershell/` | `powershell::split` |
 | Parse and walk a cmd line | `cmd/` | `cmd::split` |
@@ -29,12 +29,17 @@ step and the function to start reading at.
 `judge`, `effect`, `explain` and `locate` in `lib.rs` all start from the
 same `Reading`: one split and one set of findings.
 
+The pre-parse limits run inside the split, not before it. The function `script_in` in
+`unit/driver.rs` calls `over_pre_parse_limit` on each script before it is
+parsed: the line itself, and every script nested in it.
+
 ## The modules
 
 One line for each `mod` in `lib.rs`.
 
 | Module | What it holds |
 | --- | --- |
+| `arg` | `Arg`, the word type every module shares, and the readers of an argument list |
 | `cmd` | The walk of a cmd line, with tree-sitter-batch |
 | `detect` | The rules: one file or folder per kind of risk |
 | `effect` | The `effect` answer: does the line only read, and where |
@@ -55,13 +60,36 @@ One line for each `mod` in `lib.rs`.
 | `variable_values` | What a POSIX line sets its variables to |
 | `words` | Helpers that read one word as a shell does: braces, globs, trimming |
 
-## The split never imports the rules
+## The layers
 
-The split stage reads a line into units before any rule runs. So no file
-outside `detect/`, `effect/`, `located/`, `explain.rs` and `lib.rs` names
-`crate::detect`. What both stages need to know of a program is in
-`programs/`, and both import it from there. A test in
-`tools/repo-check/tests/code_map.rs` keeps this true.
+The modules sit in four layers. The modules of a row name only what the row
+allows: a whole module (`arg`), or one item of a module (`unit::Unit`). A
+test in `tools/repo-check/tests/code_map.rs` reads this table. It holds
+every file of the crate to it, comments included.
+
+| Layer | Modules | May name |
+| --- | --- | --- |
+| The word | `arg` | no other module |
+| The leaves | `words`, `path`, `programs` | `arg`, `words`, `path` and `programs`; and three items: `unit::Unit`, `unit::Split` and `powershell::Params` |
+| The split | `unit`, `posix`, `powershell`, `cmd`, `launch`, `inline_code`, `variable_values`, `shell_startup`, `git_bash`, `pre_parse_limits`, `finding_message`, `testing` | any module but `detect` and `effect` |
+| The answers | `detect`, `effect`, `located`, `explain` | any module |
+
+- **The word.** `arg` holds `Arg`, what a program receives as one argument,
+  and `OPAQUE`, what stands for an expansion in a template. It also holds
+  the readers of an argument list: its flags, options and operands.
+- **The leaves.** Each reads one word, one path or one program. A leaf may
+  take a `Unit`, the walk's `Split` or a cmdlet's `Params` as an argument.
+  It calls nothing in the walks.
+- **The split.** It reads a line into units before any rule runs, so it
+  never names the rules (`detect`) or the `effect` answer. What both stages
+  need is lower down. For example, `programs/option_effects.rs` says what a
+  wrapper's options do, and `words/expansions.rs` finds the expansions in a
+  word. The values a loop gives a unit are in `variable_values/substitution.rs`.
+- **The answers.** They read the split's units. `located` is one, but the
+  split names it too: the walk keeps the ranges `locate` asks for.
+
+`unit` names `Arg` and its readers again. So a module above the leaves
+imports them with the rest of `unit`.
 
 ## `programs/`: what the guard knows of a program
 
@@ -78,6 +106,7 @@ says what they start, run or write. It judges nothing: the rules in
 | `programs/editors.rs` | `EDITORS`; how `ex`, `vim` and their kin read their command line |
 | `programs/gnu_long_options.rs` | GNU long options, and the starts of them that GNU accepts |
 | `programs/item_cmdlets.rs` | which arguments of a PowerShell cmdlet name its items |
+| `programs/option_effects.rs` | `Kind`: whether a program's options make it read or change; what a wrapper's own options do |
 | `programs/sed_script.rs` | what a `sed` script runs, writes and reads |
 | `programs/written_files.rs` | `written_by`: the files a program names as the ones it writes |
 | `programs/zip_env_options.rs` | the options `zip` reads from `ZIPOPT` and `ZIP` |
@@ -95,6 +124,7 @@ shell does. None walks a line or judges a command.
 | --- | --- |
 | `words/brace_expansion.rs` | the words a POSIX shell makes of `{a,b}` and `{1..3}` |
 | `words/dotglob.rs` | the options that let a wildcard match a leading dot |
+| `words/expansions.rs` | the expansions in a word as written (`$x`, `${x:-y}`), and a part of a word as it was written |
 | `words/extended_glob.rs` | zsh's `extendedglob` and how a word reads under it |
 | `words/fish_words.rs` | fish's words, spelled as the POSIX grammar reads them |
 | `words/host_char_classes.rs` | the characters a grammar reads by the host's C library |
@@ -111,7 +141,7 @@ name in quotes (`"rsync"`).
 | --- | --- | --- |
 | `curl` | `programs/downloaders.rs`, `programs/downloaders/saves.rs`, `programs/downloaders/tables.rs` | `detect/send/web.rs` (what it sends), `detect/secrets/fetchers.rs` (keys it reads), `detect/files/outputs.rs` (files its settings name) |
 | `wget` | the same as `curl` | the same as `curl` |
-| `git` | `launch/read/git.rs` (its own options, `submodule foreach`) | `detect/code.rs` and `detect/code/` (config, hooks, work tree); `effect/programs.rs` |
+| `git` | `launch/read/git.rs` (its own options, `submodule foreach`) | `detect/git_and_embedded_code.rs` and `detect/git_and_embedded_code/` (`git_config.rs`, `git_hooks.rs`, `git_work_tree.rs`); `effect/programs.rs` |
 | `tar` | `programs/archives/tar.rs`; the commands it runs, added in `launch/read/programs.rs` | `detect/archives.rs` (unpacks and writes), `detect/send/archives.rs` (packing a secret) |
 | `rm` | its operands, in `detect/files.rs` (`deleting`) | `detect/removes.rs` (`delete`, `delete_link`) |
 | `ssh` | `launch/read/named_commands/ssh.rs` (the remote command, the files its settings name) | `detect/containers_and_ssh.rs` (`ssh_configuration`), `detect/send/tables.rs` (`scp`, `sftp`) |
@@ -125,42 +155,121 @@ name in quotes (`"rsync"`).
 `detect::judge::findings` runs the rules. Its steps are methods of
 `Checker` in `detect/judge.rs`: `note_writes`, `trace` (in `detect/send.rs`),
 `judge_units`, `judge_reads`, `judge_writes`, `add_unread` and `finish`.
-`judge_units` calls `judge_unit` (`detect.rs`) for each unit. That calls one
-method per kind of rule, each in its own file:
+`judge_units` calls `judge_unit_with_views` (`detect.rs`) for each unit. It
+calls `judge_unit` once for the unit, or once for each way a Windows host
+reads it. `judge_unit` calls one method per kind of rule, each in its own
+file:
 
 | Method | File | What it judges |
 | --- | --- | --- |
 | `powershell_program_secret` | `detect/secrets.rs` | a file PowerShell runs or dot-sources as the program |
-| `elevated` | `detect.rs` | `sudo` and the other programs that run as root |
-| `reads` | `detect.rs` | a shell that runs what it reads from its input |
+| `elevated` | `detect/elevation.rs` | `sudo` and the other programs that run as root |
+| `runs_its_input` | `detect/runs_its_input.rs` | a shell that runs what it reads from its input |
 | `secrets` | `detect/secrets.rs` | the keys and credentials a program opens |
 | `ruby_loaders` | `detect/loads.rs` | the variables Ruby and Perl load code through |
 | `write_then_run` | `detect/runs.rs` | a script the line writes, then runs |
 | `program_then_run` | `detect/runs.rs` | a script run by its path |
 | `startup_then_run` | `detect/runs.rs` | a shell that runs a startup file (`BASH_ENV`) |
-| `files` | `detect/files.rs` | deleting, moving, copying, archiving and writing files |
-| `send` | `detect/send.rs` | sending a secret to another machine |
-| `data` | `detect/data.rs` | database clients and the tools that drop data |
+| `file_ops` | `detect/files.rs` | deleting, moving, copying, archiving and writing files |
+| `secrets_sent` | `detect/send.rs` | sending a secret to another machine |
+| `databases` | `detect/data.rs` | database clients and the tools that drop data |
 | `resources` | `detect/resources.rs` | containers, clusters, stacks and cloud resources |
 | `mounts` | `detect/containers_and_ssh.rs` | a container that mounts a path of this machine |
 | `builds` | `detect/containers_and_ssh/build.rs` | what an image build is sent |
 | `container_copy` | `detect/containers_and_ssh/copy.rs` | a copy into or out of a container |
 | `ssh_configuration` | `detect/containers_and_ssh.rs` | the files `ssh -F` and its kin read and write |
-| `system` | `detect/system.rs` | disks, permissions, shutting down |
-| `settings` | `detect/settings.rs` | services, the firewall and the system's settings |
-| `code` | `detect/code.rs` | git's commands and config, awk, expect, `AppleScript` |
+| `disks_permissions_and_power` | `detect/system.rs` | disks, permissions, shutting down, and Windows' settings |
+| `macos_and_linux_settings` | `detect/settings.rs` | services, the firewall and the system's settings on macOS and Linux |
+| `git_and_embedded_code` | `detect/git_and_embedded_code.rs` | git's commands and config, awk, expect, `AppleScript` |
 
-`files` dispatches again, by program, to methods in `detect/files.rs`,
+`file_ops` dispatches again, by program, to methods in `detect/files.rs`,
 `detect/files/`, `detect/removes.rs`, `detect/writes.rs`,
 `detect/archives.rs` and `detect/editors.rs`. A finding is added by
 `Checker::add` in `detect/note_finding.rs`.
+
+`detect.rs` holds `Checker`, its constructor, `judge_unit` and the list of
+rule files. The helpers the rules share are in files of their own:
+
+- `detect/landings.rs`: where a path lands, as the rules ask it;
+- `detect/pipeline_input.rs`: what a pipeline stage is handed;
+- `detect/written_patterns.rs`: the files the line writes, by name or by
+  pattern;
+- `detect/shell_starts.rs`: which programs start a shell, and so run
+  `BASH_ENV`.
+
+## `Checker`'s methods by file
+
+`Checker` has one `impl` block in each file below. The table names every
+method of each block, so a method can be found without a search. A test in
+`tools/repo-check/tests/code_map.rs` keeps it true: it fails on a method
+missing here or named here and not there.
+
+| File | Methods |
+| --- | --- |
+| `detect.rs` | `judge_unit`, `judge_unit_with_views`, `new`, `unit_as_read` |
+| `detect/archives.rs` | `archive`, `pack_and_remove` |
+| `detect/compressors.rs` | `compress`, `compressing`, `windows_compress`, `written_beside` |
+| `detect/containers_and_ssh.rs` | `beyond_workspace`, `device_reach`, `folders`, `mounts`, `ssh_configuration` |
+| `detect/containers_and_ssh/build.rs` | `builds` |
+| `detect/containers_and_ssh/copy.rs` | `container_copy` |
+| `detect/data.rs` | `asked`, `client_given`, `client_writes`, `databases`, `fed`, `judge`, `judge_acts`, `program_writes`, `reads_program`, `run_program`, `template`, `templates` |
+| `detect/data/behind.rs` | `behind`, `compose_exec`, `container_exec`, `engine_exec`, `judge_behind`, `kube_exec`, `ssh` |
+| `detect/data/embedded.rs` | `embedded_client`, `is_own_database` |
+| `detect/data/feed.rs` | `callers`, `execs`, `file_fed`, `line_input`, `outer`, `passed_on`, `stage_readings`, `stage_said`, `stage_texts`, `stage_unseen`, `upstream` |
+| `detect/data/tools.rs` | `line_scans_keys`, `mysqladmin`, `redis`, `scans_keys` |
+| `detect/editors.rs` | `editor` |
+| `detect/elevation.rs` | `elevated` |
+| `detect/files.rs` | `archiving`, `deleting`, `file_ops`, `moving_and_copying`, `writing_content`, `writing_elsewhere`, `written_in_home` |
+| `detect/files/cmd_commands.rs` | `search_deletes` |
+| `detect/files/handlers.rs` | `cmd_copy`, `cmd_delete`, `copy_files`, `dd_writes`, `download_files`, `export_files`, `find_deletes`, `item_content`, `link_files`, `make_files`, `move_files`, `named_outputs`, `other_downloads`, `remote_copies`, `remove_item`, `rename_item`, `robocopy`, `rsync`, `secure_delete`, `sed_edits`, `set_item_property`, `split_files`, `write_content` |
+| `detect/files/items.rs` | `copy_item`, `copy_item_unsure`, `file_method`, `moved_items` |
+| `detect/files/outputs.rs` | `git_default`, `git_value_ours`, `is_working_folder`, `settings_from_variable` |
+| `detect/files/renames.rs` | `links_to`, `rename`, `rename_files`, `renamed_to` |
+| `detect/files/sed.rs` | `sed_script_args` |
+| `detect/git_and_embedded_code.rs` | `git_and_embedded_code`, `nircmd` |
+| `detect/git_and_embedded_code/awk.rs` | `awk`, `read_awk_programs`, `report_libraries` |
+| `detect/git_and_embedded_code/git_commands.rs` | `git`, `git_global_config`, `git_subcommand` |
+| `detect/git_and_embedded_code/git_config.rs` | `clone_config`, `git_config_files`, `git_config_includes`, `template_hooks`, `unread_config` |
+| `detect/git_and_embedded_code/git_hooks.rs` | `husky`, `installs_hooks`, `pre_commit` |
+| `detect/git_and_embedded_code/git_repository.rs` | `beside_workspace`, `git_exec_path`, `git_place_ours`, `git_repository` |
+| `detect/git_and_embedded_code/git_work_tree.rs` | `git_work_tree` |
+| `detect/judge.rs` | `absorb`, `inherit_from`, `note_writes` |
+| `detect/landings.rs` | `changes_in`, `imports_in_workspace`, `make_folder`, `place`, `place_into`, `protected_in`, `startup` |
+| `detect/listings.rs` | `handed_by_get_item`, `handed_files`, `items`, `list_items`, `listed_items`, `listed_paths` |
+| `detect/loads.rs` | `has_templates`, `in_manager_home`, `location_template`, `option_loads`, `ruby_loader_value`, `ruby_loaders`, `runs_loads` |
+| `detect/note_finding.rs` | `add`, `add_from`, `add_whole`, `flagged`, `hedge`, `ident_of`, `judging`, `loose`, `moved_off`, `moved_off_from`, `once`, `same_ident` |
+| `detect/patches.rs` | `patch` |
+| `detect/pipeline_input.rs` | `expand`, `source_stage` |
+| `detect/processes/unix.rs` | `killall`, `killall_options`, `pkill`, `stop_all`, `stop_named` |
+| `detect/processes/windows.rs` | `judge_before`, `judge_listing`, `pipeline`, `stop_id`, `stop_process`, `taskkill`, `tskill`, `wmi_method`, `wmic_process` |
+| `detect/removes.rs` | `delete`, `delete_found`, `delete_link`, `delete_matching`, `delete_one`, `delete_picked`, `move_away`, `move_from`, `move_link` |
+| `detect/resources.rs` | `resources` |
+| `detect/runs.rs` | `add_run_written`, `extension_then_run`, `list_separator`, `loads_from`, `names_written`, `program_then_run`, `rake_loads`, `ruby_folders`, `ruby_tool_loads`, `run_files`, `run_scripts`, `runs_descriptor`, `runs_outside`, `runs_outside_from`, `runs_written`, `runs_written_from`, `startup_then_run`, `tool_option_loads`, `write_then_run` |
+| `detect/runs_its_input.rs` | `runs_its_input` |
+| `detect/secrets.rs` | `handed`, `opened_by`, `powershell_program_secret`, `read_named`, `redirected_read`, `secret_in`, `secret_in_candidates`, `secret_in_homes`, `secrets` |
+| `detect/secrets/homes.rs` | `home_places`, `homed`, `homed_unit`, `partly_homed` |
+| `detect/send.rs` | `call`, `say_flow_limits`, `secrets_sent`, `send_emptied`, `send_input`, `send_uploads`, `sent`, `trace` |
+| `detect/send/copies.rs` | `copy`, `found_secret`, `found_workspace`, `input_sources`, `listed_secret`, `lists_dotfiles`, `printed_before`, `send_copied_sources`, `sftp_batch` |
+| `detect/send/secrets.rs` | `archived`, `as_written`, `emptied`, `named_by_caller`, `named_names`, `named_send`, `secret`, `secret_of`, `secret_place`, `secret_read`, `words_by_links`, `words_of_pattern`, `words_of_place`, `words_written`, `workspace` |
+| `detect/send/trace.rs` | `calls`, `can_send`, `copied`, `copies`, `follow_calls`, `held`, `note_copy`, `read_here_texts`, `read_redirects`, `read_units`, `secret_writes`, `trace_with` |
+| `detect/settings.rs` | `macos_and_linux_settings` |
+| `detect/settings/daemons.rs` | `chkconfig`, `disable_service`, `init_script`, `launchctl`, `launchctl_defaults`, `launchctl_stops`, `rc_service`, `rc_update`, `service`, `service_action`, `service_folder`, `shell_runs_init_script`, `stop_service`, `sv`, `systemctl`, `update_rc` |
+| `detect/settings/filters.rs` | `accepts_by_default`, `firewall_cmd`, `iptables`, `nft`, `pfctl`, `socketfilterfw`, `ufw` |
+| `detect/settings/firewall.rs` | `input_texts`, `loads`, `nft_loads`, `restore_loads` |
+| `detect/settings/macos.rs` | `defaults`, `hostname`, `pmset`, `set_commands`, `set_options`, `tmutil` |
+| `detect/settings/security.rs` | `apparmor_parser`, `auditctl`, `bootctl`, `csrutil`, `efibootmgr`, `grub_editenv`, `grubby`, `nvram`, `selinux_file`, `selinux_landing`, `semanage`, `semodule`, `setenforce`, `spctl`, `sysctl` |
+| `detect/settings/services.rs` | `brew_services`, `dinitctl`, `insserv`, `rcctl`, `s6_rc`, `s6_svc`, `sysrc` |
+| `detect/system.rs` | `chmod`, `disks_permissions_and_power`, `diskutil`, `kill` |
+| `detect/system/handlers.rs` | `bcdedit`, `cipher`, `crontab`, `format_disk`, `icacls`, `init_runlevel`, `local_group_member`, `net_command`, `netsh`, `permissions`, `recovery_tools`, `registry`, `sc`, `schtasks`, `set_acl`, `shutdown`, `systemctl_power` |
+| `detect/writes.rs` | `add_once`, `copy_into`, `copy_to`, `copy_to_each`, `write`, `write_as`, `write_folder`, `write_to` |
+| `detect/written_patterns.rs` | `add_pattern`, `pattern_written`, `written`, `written_anywhere` |
 
 ## The groups of `Split`
 
 `Split` (`unit/split.rs`) is the walk's state. Each field is a group of
 what belongs together. A method that needs one group is on that group's
 type, so a call says which state it touches: `split.options.hide()`,
-`split.locations.places()`. `Split`'s own methods are the steps that join
+`split.locations.places()`. The type `Split` has its own methods for the steps that join
 groups: `push`, `problem`, `write_at`, `begin_body` and more.
 
 `unit/split.rs` holds the struct and a table of the groups: what each
@@ -222,7 +331,7 @@ is two layers. The edge between them is that no file in `launch/read/` names
 
 - `launch/read/` is pure. Each file reads one program or one family of
   programs, and answers with a `Launch`: what the program does with its
-  arguments. `read/families.rs` holds `launch`, which picks the reader by the
+  arguments. The file `read/families.rs` holds `launch`, which picks the reader by the
   program's name from its `FAMILIES` table. A reader imports from `read/`
   and from the rest of the crate, never from `add/`.
 - `launch/add/` is the driver. It takes `&mut Split` and applies a `Launch`.
@@ -275,7 +384,7 @@ shows a run and how to read it.
   A new `Rule` variant touches more; see [A new rule](#a-new-rule).
 - **A wrapper** (a program that runs another): `launch/read/wrappers/`, and
   its program name in `launch/read/families.rs`.
-- **The options of a program**: an `OptionSpec` (`unit/option_spec.rs`); for
+- **The options of a program**: an `OptionSpec` (`arg/option_spec.rs`); for
   GNU long options, `programs/gnu_long_options.rs`.
 - **What both stages need to know of a program** (a list of names, how it
   reads its arguments): a file of its family in `programs/`.
@@ -299,12 +408,12 @@ you at steps 2 to 4. A variant missing from `ALL` fails `names.rs`.
 5. **The check.** Write a `Checker` method in a file under `detect/`, and
    call it from `judge_unit` in `detect.rs`.
 6. **Its cases.** Add safe and risky lines to a case file in
-   `crates/shell/tests/cases/`: its own `<rule>.cases`, with the test file
-   `crates/shell/tests/<rule>.rs` beside it and a `mod` line in
+   `crates/shell/tests/cases/`, its own `<rule>.cases`. Put the test file
+   `crates/shell/tests/<rule>.rs` beside it, and a `mod` line in
    `crates/shell/tests/suite.rs`
    ([the test files](tests.md#which-file-holds-a-rules-cases)).
 7. **The docs.** Add its wire name to the shell row of the rules table in `README.md`
-   ("The rules a finding can carry") and a row to the table in
+   ("The rules a finding can carry"). Add a row to the table in
    [rules.md](rules.md). If it has a page of its own, link it from
    [the shell guard's design](../shell.md).
 8. **The release.** Add a line under Unreleased in `CHANGELOG.md`, marked

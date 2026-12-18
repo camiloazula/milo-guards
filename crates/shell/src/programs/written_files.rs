@@ -7,10 +7,11 @@
 
 use std::collections::HashSet;
 
+use crate::arg::{may_split, operands, unknown_start, Arg};
 use crate::powershell::Params;
 use crate::programs::downloaders::{certutil_writes, downloads_to, saved_to};
 use crate::programs::item_cmdlets::{named_lists, positionals};
-use crate::unit::{may_split, operands, unknown_start, Arg, Unit};
+use crate::unit::Unit;
 use crate::Shell;
 
 /// A destination given by `-t`, which is a folder: spelled with a trailing

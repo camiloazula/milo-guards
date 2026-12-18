@@ -17,7 +17,7 @@
 //! `autocd` runs a command that is one word naming a folder as a `cd` to
 //! it. It is read on and off the same way (see [`AUTO_CD`]).
 
-use crate::unit::Arg;
+use crate::arg::Arg;
 
 /// A zsh option, read wherever the line may turn it on or off.
 ///

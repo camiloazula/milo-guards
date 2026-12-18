@@ -1,14 +1,19 @@
-//! Stopping processes in a POSIX shell. A process stopped by a plain name
-//! that is not the system's is safe; a name, a pattern, an option or a service
-//! the system needs, every process of a user, a group or the caller's own
-//! group (`kill 0`, a negative id), and a fork bomb are `stop_system`. An id,
-//! a name, a listing or a substitution the guard cannot read for sure may be
-//! any process and is `stop_unknown`; signal 0 sends nothing, but only in its
-//! one plain shape.
+//! Stopping processes in a POSIX shell.
 //!
-//! The lines and their answers are in `tests/cases/stop_processes.cases`;
-//! here is the place of `stop_unknown` among the rules. The time long
-//! patterns and the fork bomb scan take is in `tests/timing/`.
+//! A process stopped by a plain name that is not the system's is safe. These
+//! are `stop_system`:
+//! - a name, a pattern, an option or a service the system needs;
+//! - every process of a user, a group, or the caller's own group (`kill 0`, a
+//!   negative id);
+//! - a fork bomb.
+//!
+//! An id, a name, a listing or a substitution the guard cannot read for sure
+//! may be any process. It is `stop_unknown`. Signal 0 sends nothing, but only
+//! in its one plain shape.
+//!
+//! The lines and their answers are in `tests/cases/stop_processes.cases`. Here
+//! is the place of `stop_unknown` among the rules. The time long patterns and
+//! the fork bomb scan take is in `tests/timing/`.
 
 use crate::common;
 

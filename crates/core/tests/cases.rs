@@ -1,10 +1,18 @@
-//! The format of the case files every guard's tests read: what a line holds,
-//! that a text holds any command line exactly, and every line it refuses,
-//! named by its file and line. Then the runner of the path model's own case
-//! files in `tests/cases`: what a case says, every case it refuses and every
-//! wrong answer it names by file and line, that each case file is checked by
-//! the test file of its name, and that no case repeats another across files.
-//! `dump` prints every case, one to a line:
+//! The format of the case files every guard's tests read, and the runner of the
+//! path model's own.
+//!
+//! For the format, it checks what a line holds, and that a text holds any
+//! command line exactly. It also names every line the format refuses by its
+//! file and line.
+//!
+//! For the case files in `tests/cases`, it checks:
+//! - what a case says;
+//! - that every case it refuses and every wrong answer is named by file and
+//!   line;
+//! - that each case file is checked by the test file of its name;
+//! - that no case repeats another across files.
+//!
+//! The `dump` test prints every case, one to a line:
 //!
 //! ```text
 //! cargo test -p milo-guards-core --all-features --test cases -- --ignored --nocapture dump

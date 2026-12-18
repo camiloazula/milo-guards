@@ -2,12 +2,13 @@
 
 use milo_guards_core::{Flavour, Place, Spelling};
 
+use super::Scope;
 use super::{
     brace_list, device, device_in_any_folder, flavour, in_temp, marked_folder, session, start,
     user_homes, within, Access, Hold, LocateMode, PlacedKey, ShellResolver, Start, FOUND,
     LONGEST_PLACED, MOST_PLACED, REGISTRY, WHOLE,
 };
-use crate::unit::{Arg, Scope};
+use crate::arg::Arg;
 use crate::Shell;
 
 impl ShellResolver {

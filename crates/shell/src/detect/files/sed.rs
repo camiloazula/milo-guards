@@ -24,7 +24,7 @@ impl Checker<'_> {
                             source,
                             runs: false,
                         }) => Arg::Template {
-                            text: text.replace("${}", crate::posix::OPAQUE),
+                            text: text.replace("${}", crate::arg::OPAQUE),
                             source,
                             runs: false,
                         },

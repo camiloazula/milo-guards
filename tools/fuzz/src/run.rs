@@ -1,14 +1,17 @@
-//! Seeding a target and running it: the one place this tool writes files
-//! and starts a process, cargo-fuzz, which builds the target and runs it
-//! under `libFuzzer`.
+//! Seeding a target and running it: the one place this tool writes files and
+//! starts a process.
 //!
-//! A run keeps what `libFuzzer` prints in a log of its own and prints none
-//! of it: when it finds an input that breaks a promise, it prints the input
-//! (as bytes and as text) and the panic, which names it. What it found is a
-//! security report (SECURITY.md), so the run says only that it found
-//! something and where it kept it, with the log beside it; `--private`
-//! prints the log too, for a run on a machine of your own. What the build
-//! prints is shown as it goes: it holds no input.
+//! That process is cargo-fuzz, which builds the target and runs it under
+//! `libFuzzer`.
+//!
+//! A run keeps what `libFuzzer` prints in a log of its own, and prints none of
+//! it. When it finds an input that breaks a promise, `libFuzzer` prints the
+//! input, as bytes and as text, and the panic, which names it. What it found is
+//! a security report (SECURITY.md). So the run says only that it found
+//! something, and where it kept it, with the log beside it. The `--private`
+//! flag prints the log too, for a run on a machine of your own.
+//!
+//! What the build prints is shown as it goes: it holds no input.
 
 #![allow(
     clippy::disallowed_methods,
@@ -28,14 +31,16 @@ pub use std::process::ExitCode;
 use crate::promises::Target;
 use crate::seeds;
 
-/// What `libFuzzer` is told for every run: no input may take more than
-/// five seconds or two gigabytes, and its final counts are printed (to the
-/// log), so the run can say how far it went.
+/// What `libFuzzer` is told for every run.
+///
+/// No input may take more than five seconds or two gigabytes. Its final counts
+/// are printed to the log, so the run can say how far it went.
 pub const LIMITS: [&str; 3] = ["-rss_limit_mb=2048", "-timeout=5", "-print_final_stats=1"];
 
-/// What `libFuzzer` is told for a run that keeps going past what it finds:
-/// one job forked at a time, which a crash, a hang or a run out of memory
-/// does not stop, so a run of its time keeps every input it found.
+/// What `libFuzzer` is told for a run that keeps going past what it finds.
+///
+/// One job is forked at a time, which a crash, a hang or a run out of memory
+/// does not stop. So a run of its time keeps every input it found.
 pub const KEEP_GOING: [&str; 4] = [
     "-fork=1",
     "-ignore_crashes=1",
@@ -132,8 +137,10 @@ pub fn write_seeds(target: Target, folder: &Path) -> Result<usize, String> {
 }
 
 /// `cargo fuzz` with the nightly, run in this package, with nothing of the
-/// cargo that runs this tool: the nightly is named, never picked by where
-/// it runs from or by what started it.
+/// cargo that runs this tool.
+///
+/// The nightly is named, never picked by where it runs from or by what started
+/// it.
 fn cargo_fuzz(nightly: &str) -> Command {
     let mut command = Command::new("cargo");
     command

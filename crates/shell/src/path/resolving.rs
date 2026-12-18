@@ -8,7 +8,7 @@ use super::{
     brace_list, device, flavour, in_temp, is_device, start, within, Dots, Linked, ShellResolver,
     Start,
 };
-use crate::unit::Arg;
+use crate::arg::Arg;
 use crate::Shell;
 
 impl ShellResolver {

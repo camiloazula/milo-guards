@@ -1,25 +1,30 @@
 //! Every relative link in a Markdown file of the repository resolves.
 //!
-//! A link names a file or folder that exists, and a `#fragment` names a
-//! heading of the Markdown file it points at, spelled as GitHub spells the
-//! anchor of a heading: lower case, punctuation dropped but `-` and `_`,
-//! each space a `-`, a repeated heading numbered `-1`, `-2`. A link to
-//! `http`, `https` or `mailto` is not read: this test opens no connection.
-//! `CHANGELOG.md` and `docs/releases/` are read like every other page.
+//! A link names a file or folder that exists. A `#fragment` names a heading of
+//! the Markdown file it points at. It is spelled as GitHub spells the anchor of
+//! a heading:
+//! - lower case;
+//! - punctuation dropped, but `-` and `_`;
+//! - each space a `-`;
+//! - a repeated heading numbered `-1`, `-2`.
 //!
-//! A repository path written in backticks exists too. It is a code span with
-//! a `/` whose first folder is one at the repository's root, such as
-//! `crates/shell/src/lib.rs` or `tools/repo-check/tests/`. Rules that keep
-//! the check precise:
+//! A link to `http`, `https` or `mailto` is not read: this test opens no
+//! connection. `CHANGELOG.md` and `docs/releases/` are read like every other
+//! page.
 //!
-//! - A span with white space, a glob or a placeholder character
-//!   (`* ? < > { } [ ] $ |`, a quote, a backslash or `...`) is not a path.
-//! - A trailing line number (`detect.rs:698`, `lib.rs:1-56`), a `#fragment`
-//!   and a `::item` are dropped before the path is looked up.
-//! - `CHANGELOG.md` and `docs/releases/` are history: they name paths as
-//!   they were, so their spans are not checked.
-//! - [`NOT_THIS_REPOSITORY`] lists the spans that name a path in a
-//!   caller's project, or a placeholder.
+//! A repository path written in backticks exists too. It is a code span with a
+//! `/` whose first folder is one at the repository's root. Examples are
+//! `crates/shell/src/lib.rs` and `tools/repo-check/tests/`. Rules that keep the
+//! check precise:
+//!
+//! - A span with white space, a glob or a placeholder character is not a path.
+//!   Such characters are `* ? < > { } [ ] $ |`, a quote, a backslash and `...`.
+//! - A trailing line number (`detect.rs:698`, `lib.rs:1-56`), a `#fragment` and
+//!   a `::item` are dropped before the path is looked up.
+//! - `CHANGELOG.md` and `docs/releases/` are history: they name paths as they
+//!   were, so their spans are not checked.
+//! - [`NOT_THIS_REPOSITORY`] lists the spans that name a path in a caller's
+//!   project, or a placeholder.
 
 #![allow(
     clippy::disallowed_methods,

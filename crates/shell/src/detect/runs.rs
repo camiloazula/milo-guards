@@ -615,7 +615,7 @@ impl Checker<'_> {
             return;
         };
         if is_stdin(text) {
-            self.reads(unit, reads);
+            self.runs_its_input(unit, reads);
         } else if path::descriptor(text, unit.shell).is_some() {
             self.add(Rule::Unknown, UNSEEN_SCRIPT, Some(file));
         } else {
@@ -869,7 +869,7 @@ impl Checker<'_> {
             // `BASH_ENV=/dev/stdin` is the shell's input run as a script, as
             // `bash /dev/stdin` is.
             if entry.file.known().is_some_and(is_stdin) {
-                self.reads(unit, Reads::Shell);
+                self.runs_its_input(unit, Reads::Shell);
                 continue;
             }
             // `BASH_ENV=/dev/fd/3 bash -c true 3< x` runs the file the line

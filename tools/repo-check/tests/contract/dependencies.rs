@@ -52,10 +52,12 @@ pub(crate) fn inline_is_true(table: &str, key: &str) -> bool {
     inline_value(table, key).is_some_and(|rest| rest.starts_with("true"))
 }
 
-/// The dependencies a manifest declares, in `[dependencies]`,
-/// `[dev-dependencies]`, `[build-dependencies]`, `[workspace.dependencies]`
-/// and their `target` forms, whether written as `name = "1"`,
-/// `name = { … }`, `name.workspace = true` or a table of their own.
+/// The dependencies a manifest declares.
+///
+/// They are read from `[dependencies]`, `[dev-dependencies]`,
+/// `[build-dependencies]`, `[workspace.dependencies]` and their `target` forms.
+/// Each may be written as `name = "1"`, `name = { … }`,
+/// `name.workspace = true`, or a table of its own.
 pub(crate) fn dependencies(manifest: &str) -> Vec<Dependency> {
     let mut found: Vec<Dependency> = Vec::new();
     let mut in_deps = false;
@@ -132,10 +134,12 @@ pub(crate) fn folder_of(path: &str) -> Option<&str> {
         .find(|part| !part.is_empty() && *part != ".")
 }
 
-/// The crates that read code of another language for a guard (`code`), not
-/// guards: they say what the code does, never whether that is risky. A guard
-/// may build on one, as it does on its other parsers; a reader builds on the
-/// core and its own parsers like a guard does, and on no guard and no other
+/// The crates that read code of another language for a guard (`code`): readers,
+/// not guards.
+///
+/// A reader says what the code does, never whether that is risky. A guard may
+/// build on one, as it does on its other parsers. A reader builds on the core
+/// and its own parsers, like a guard does. It builds on no guard and no other
 /// reader.
 pub(crate) const READERS: [&str; 1] = ["code"];
 
@@ -154,10 +158,11 @@ pub(crate) fn is_guard_package(package: &str) -> bool {
         || package == "milo-guards"
 }
 
-/// Why `dep`, declared by crate `owner`, is another guard or the front door
-/// (or, for a reader, another reader): by its key, by the crate it renames,
-/// or by the folder it points to. `workspace` holds the root manifest's
-/// `[workspace.dependencies]`.
+/// Why `dep`, declared by crate `owner`, is another guard or the front door, or
+/// for a reader, another reader.
+///
+/// It is found by its key, by the crate it renames, or by the folder it points
+/// to. `workspace` holds the root manifest's `[workspace.dependencies]`.
 pub(crate) fn other_guard(
     dep: &Dependency,
     owner: &str,
@@ -165,8 +170,9 @@ pub(crate) fn other_guard(
     workspace: &HashMap<&str, &Dependency>,
 ) -> Option<String> {
     // A path to the manifest's own folder is the crate itself, turning on a
-    // feature of its own for its tests: cargo refuses a path that holds
-    // another crate than the one named.
+    // feature of its own for its tests.
+    //
+    // Cargo refuses a path that holds another crate than the one named.
     if !dep.workspace && dep.path.as_deref().map(|path| path.trim_end_matches('/')) == Some(".") {
         return None;
     }

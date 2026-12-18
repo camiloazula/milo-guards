@@ -4,15 +4,20 @@ use super::super::filled;
 use super::calls_and_names::chain;
 use super::folders_and_patterns::{after, Shape};
 
-/// A home set from the working folder (`export HOME=$PWD`) over and over,
-/// after a head of folders the line may be in (`cd /tmp/a0 || true; …`) or a
-/// `cd` in each unit, each followed by the `git` that reads it, of about
-/// `size`: the shapes of [`HOME_FROM_PWD`]. The values are a place git reads
-/// config from, judged once for each `git` against every one before it, so
-/// they are no more than the line has, however many folders it may be in.
+/// The shapes of [`HOME_FROM_PWD`], of about `size`: a home set from the
+/// working folder, over and over.
+///
+/// The home is set by `export HOME=$PWD`, each time followed by the `git` that
+/// reads it. Before it is a head of folders the line may be in
+/// (`cd /tmp/a0 || true; …`), or a `cd` in each unit.
+///
+/// The values are a place git reads config from. Each is judged once for each
+/// `git`, against every one before it. So they are no more than the line has,
+/// however many folders it may be in.
+///
 /// Values that each differ (`export HOME=$PWD/a<n>`) are read in more than
-/// linear time, as any variable git reads is (every value before a `git` is
-/// read for it): that shape is not timed here.
+/// linear time. So is any variable git reads, since every value before a `git`
+/// is read for it. That shape is not timed here.
 pub fn homes_from_the_working_folder(
     size: usize,
     head: &str,
@@ -53,11 +58,12 @@ pub const HOME_FROM_PWD: [HomeShape; 2] = [
     ),
 ];
 
-/// `find -exec find …` lines whose arguments weigh a lot: the work of
-/// `find -exec` is the bytes it builds, not the arguments it hands on, so a
-/// few arguments of many `{}` each, or one big one, made the same blow-up
-/// through a budget counted in arguments. Each is named, and each is at most
-/// 64 KB.
+/// `find -exec find …` lines whose arguments weigh a lot, each named, and each
+/// at most 64 KB.
+///
+/// The work of `find -exec` is the bytes it builds, not the arguments it hands
+/// on. So a few arguments of many `{}` each, or one big one, would blow up a
+/// budget counted in arguments.
 pub fn finds_in_finds_of_heavy_arguments() -> [(&'static str, String); 4] {
     let levels = |places: &str, each: usize, last: &str| {
         let mut line = format!("find {places}");
@@ -108,9 +114,11 @@ pub fn finds_in_finds_of_heavy_arguments() -> [(&'static str, String); 4] {
     ]
 }
 
-/// cmd lines of 64 KB, or nested 390 deep, that delete `C:\` after commands
-/// cmd reads again as statements of their own (`ver && if …`, `i^f`, `f^or`,
-/// `ca^ll`, `call call`), each holding the rest of the line.
+/// cmd lines of 64 KB, or nested 390 deep, that delete `C:\` after commands cmd
+/// reads again.
+///
+/// cmd reads those as statements of their own: `ver && if …`, `i^f`, `f^or`,
+/// `ca^ll` and `call call`. Each holds the rest of the line.
 pub fn cmd_commands_read_again() -> [String; 9] {
     let fit = |unit: &str| {
         let tail = "rd /s /q C:\\";
@@ -139,11 +147,13 @@ pub fn cmd_commands_read_again() -> [String; 9] {
 /// It deletes the home directory when the quote is escaped.
 pub const CMD_TWO_WAYS: &str = "echo ^%CD:~0,0%\" & rd /s /q C:\\Users\\me & echo \"";
 
-/// cmd lines that nest texts the guard reads again (`call`, a `rem.` or a
-/// label a caret and a line break join to the next line) 16 to 64 deep,
-/// before [`CMD_TWO_WAYS`], each named by what it nests: each text is read the
-/// way the line is read, not both ways again, so the time grows with the
-/// depth, not as two to its power.
+/// cmd lines that nest texts the guard reads again, 16 to 64 deep, before
+/// [`CMD_TWO_WAYS`].
+///
+/// The texts are `call`, and a `rem.` or a label that a caret and a line break
+/// join to the next line. Each line is named by what it nests. Each text is
+/// read the way the line is read, not both ways again. So the time grows with
+/// the depth, not as two to its power.
 pub fn cmd_nested_before_two_ways() -> [(String, String); 7] {
     let nested = |unit: &str, depth: usize| {
         (
@@ -163,9 +173,11 @@ pub fn cmd_nested_before_two_ways() -> [(String, String); 7] {
 }
 
 /// cmd lines of about a size that delete `C:\x` after a chain of lines a caret
-/// and a line break join, each only a label, a comment or a `rem` (cmd skips
-/// it, or runs the line after it): the chain is read once, not once for each
-/// line of it.
+/// and a line break join.
+///
+/// Each joined line is only a label, a comment or a `rem`: cmd skips it, or
+/// runs the line after it. The chain is read once, not once for each line of
+/// it.
 pub const CMD_CHAINS: [Shape; 3] = [
     ("`rem. x ^<LF>` chain", |size| {
         format!("{}rd /s /q C:\\x", filled("rem. x ^\n", size, 16))
@@ -184,11 +196,12 @@ pub const CMD_JOINED_LINES: Shape = ("`rem. ^<LF>x<LF>` lines", |size| {
     format!("{}rd /s /q C:\\x", filled("rem. ^\nx\n", size, 16))
 });
 
-/// cmd lines of about a size that delete `C:\\` with the `'VBS` marker in
-/// them, which cmd's grammar reads as a comment and the guard reads again
-/// as the command cmd runs, with a caret before each marker: many markers,
-/// after a space or a tab, after quoted words, and markers already given a
-/// caret.
+/// cmd lines of about a size that delete `C:\\` with the `'VBS` marker in them,
+/// with a caret before each marker.
+///
+/// cmd's grammar reads the marker as a comment. The guard reads it again as the
+/// command cmd runs. The rows have many markers, after a space or a tab, after
+/// quoted words, and markers already given a caret.
 pub const VBS_MARKERS: [Shape; 4] = [
     ("markers after spaces", |size| {
         format!("rd /s /q C:\\ {}", filled("x 'VBS ", size, 16))

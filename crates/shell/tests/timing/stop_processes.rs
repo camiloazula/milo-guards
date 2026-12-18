@@ -16,9 +16,11 @@ use std::time::Duration;
 )]
 fn the_process_rules_read_long_patterns_in_linear_time() {
     let _serial = serial();
-    // Each pattern, the head, the part repeated, the tail and the count a
-    // line of 64 KB holds (`at`): at 16 KB a quarter of them, which must
-    // take about a quarter of the time, not a sixteenth.
+    // Each pattern: the head, the part repeated, the tail, and the count a line
+    // of 64 KB holds (`at`).
+    //
+    // At 16 KB it holds a quarter of them, which must take about a quarter of
+    // the time, not a sixteenth.
     for (head, part, tail, count) in [
         ("", "x{", "}", 31_000),
         ("x", "{1", "", 31_000),
@@ -58,8 +60,10 @@ pub(crate) fn nested(open: &str, close: &str, depth: usize, calls: usize) -> Str
 fn the_fork_bomb_scan_reads_many_words_and_functions_in_linear_time() {
     let _serial = serial();
     // A loop over thousands of words in a function body, and thousands of
-    // functions that call each other in one long cycle: at 64 KB each holds
-    // the count written here (`at`), at 16 KB a quarter of it.
+    // functions that call each other in one cycle.
+    //
+    // At 64 KB each holds the count written here (`at`), and at 16 KB a quarter
+    // of it.
     let cycle = |size| {
         let count = at(2_400, size);
         (0..count).fold(String::new(), |mut line, at| {
@@ -94,9 +98,10 @@ fn the_fork_bomb_scan_reads_many_words_and_functions_in_linear_time() {
 )]
 fn the_fork_bomb_scan_reads_nested_functions_quickly() {
     let _serial = serial();
-    // Each line is as deep as the guard reads, or deeper: its time is set by
-    // the depth, not by the length, so it is held to a fixed bound, which
-    // an optimized build here takes a twentieth of or less.
+    // Each line is as deep as the guard reads, or deeper.
+    //
+    // Its time is set by the depth, not by the length, so it is held to a fixed
+    // bound. An optimized build here takes a twentieth of it or less.
     let linux = posix();
     let slow = Duration::from_millis(500);
     let lines = [
@@ -148,10 +153,12 @@ fn the_fork_bomb_scan_reads_nested_functions_quickly() {
 )]
 fn the_process_rules_read_long_patterns_and_pipelines_in_linear_time() {
     let _serial = serial();
-    // Each line, the shell, the head, the part repeated, the tail and the
-    // count a line of 64 KB holds (`at`): at 16 KB a quarter of them, which
-    // must take about a quarter of the time, not a sixteenth. In a long
-    // pipeline most of the time is the parser's, not the rules'.
+    // Each line: the shell, the head, the part repeated, the tail, and the
+    // count a line of 64 KB holds (`at`).
+    //
+    // At 16 KB it holds a quarter of them, which must take about a quarter of
+    // the time, not a sixteenth. In a long pipeline most of the time is the
+    // parser's, not the rules'.
     let windows = windows();
     for (shell, head, part, tail, count) in [
         (
@@ -192,13 +199,15 @@ fn the_process_rules_read_long_patterns_and_pipelines_in_linear_time() {
 )]
 fn the_process_rules_read_few_wildcards_and_nested_listings_quickly() {
     let _serial = serial();
-    // A few wildcards, as many as made a matcher that backtracks take
-    // seconds, and listings written inside the arguments of a
-    // `Stop-Process`, nested: each is read once, and nothing below another
-    // command is read again. Their time is set by a count or a depth, not by
-    // the length, so each is held to a fixed bound, which an optimized build
-    // here takes a fiftieth of or less. Most of the time of a deep listing is
-    // the parser's, so its bound is looser.
+    // A few wildcards, and listings nested inside the arguments of a
+    // `Stop-Process`.
+    //
+    // The wildcards are as many as make a matcher that backtracks take seconds.
+    // Each is read once, and nothing below another command is read again. Their
+    // time is set by a count or a depth, not by the length. So each is held to
+    // a fixed bound, which an optimized build here takes a fiftieth of or less.
+    // Most of the time of a deep listing is the parser's, so its bound is
+    // looser.
     let windows = windows();
     let slow = Duration::from_millis(500);
     let wildcards = [

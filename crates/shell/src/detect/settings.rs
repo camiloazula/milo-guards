@@ -40,7 +40,7 @@ impl Checker<'_> {
     /// that changes what their words do. Their own
     /// reading judges their words one by one, an unknown one included.
     #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
-    pub(super) fn settings(&mut self, at: usize, unit: &Unit, key: &str) {
+    pub(super) fn macos_and_linux_settings(&mut self, at: usize, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         // pwsh on Linux and macOS runs a path under `/etc/init.d` as the
         // init script it is; cmd never does.

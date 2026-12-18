@@ -17,9 +17,11 @@ use std::time::Duration;
 )]
 fn find_expressions_are_read_in_linear_time() {
     let _serial = serial();
-    // A `find` expression is read for `.git` and its entries below each
-    // folder searched: its name and path patterns are asked of every name
-    // `.git` holds, and a path pattern again for each folder.
+    // A `find` expression is read for `.git` and its entries below each folder
+    // searched.
+    //
+    // Its name and path patterns are asked of every name `.git` holds. A path
+    // pattern is asked again for each folder.
     let paths = posix();
     for (what, line) in FIND_EXPRESSIONS {
         assert_linear(what, Shell::Posix, &paths, line);
@@ -210,11 +212,14 @@ pub(crate) fn nested_codes(program: &str, fan: usize, depth: usize) -> String {
 )]
 fn codes_of_a_shell_nested_in_codes_cost_no_more_than_tcsh_reads() {
     let _serial = serial();
-    // tcsh reads each code once; fish reads them as one script and each on
-    // its own besides, which nested costs twice as much at each level, so a
-    // line that gives fish more than 16 commands in all, nested ones too, is
-    // not read (`MAX_FISH_CODES`). A 46 KB line of three levels of fourteen
-    // took five times as long as tcsh's, and four levels of six, seven.
+    // tcsh reads each code once, and fish reads them as one script and each on
+    // its own besides.
+    //
+    // Nested, fish's reading costs twice as much at each level. So a line that
+    // gives fish more than 16 commands in all, nested ones too, is not read
+    // (`MAX_FISH_CODES`). Without that count, a 46 KB line of three levels of
+    // fourteen takes five times as long as tcsh's. Four levels of six take
+    // seven times as long.
     let paths = posix();
     for (fan, depth) in [(14, 3), (6, 4), (2, 3), (4, 2)] {
         let (fish, tcsh) = (
@@ -231,8 +236,8 @@ fn codes_of_a_shell_nested_in_codes_cost_no_more_than_tcsh_reads() {
             "{fan} codes in {depth} levels: fish {fish:?}, tcsh {tcsh:?}"
         );
     }
-    // One `-C` code that fills the line is read once, as a `-c` one is: it
-    // was read three times, joined, alone and as a command the line names.
+    // One `-C` code that fills the line is read once, as a `-c` one is. It must
+    // not be read three times: joined, alone, and as a command the line names.
     let big = format!("'echo {}'", "a; ".repeat(60_000 / 3));
     let (init, command) = (
         took(&format!("fish -C {big}"), Shell::Posix, &paths),
@@ -273,10 +278,12 @@ fn codes_of_a_shell_nested_in_codes_cost_no_more_than_tcsh_reads() {
 )]
 fn lines_over_named_secrets_are_read_in_linear_time() {
     let _serial = serial();
-    // With a secret named in the workspace no plain name there is skipped
-    // unread: each is looked up among the named paths, and each pattern
-    // matched against them, from the line's folder and from one a `cd` the
-    // guard cannot follow moved to.
+    // With a secret named in the workspace, no plain name there is skipped
+    // unread.
+    //
+    // Each is looked up among the named paths, and each pattern is matched
+    // against them. That happens from the line's folder, and from one that a
+    // `cd` the guard cannot follow moved to.
     let paths = posix().with_secrets((0..51).map(|at| {
         Secret::file(
             format!("/home/me/work/repo/deploy{at}/token.json"),
@@ -310,8 +317,10 @@ fn lines_over_named_secrets_are_read_in_linear_time() {
 fn find_name_tests_over_protected_files_are_read_in_linear_time() {
     let _serial = serial();
     // A `find -delete` walks its expression again for the name of each
-    // protected file below the folder it searches: once for each unit, and
-    // each name test of a long chain for each name.
+    // protected file below the folder it searches.
+    //
+    // That happens once for each unit, and for each name test of a long chain,
+    // for each name.
     let paths = posix().with_protected((0..51).map(|at| {
         Protected::file(
             format!("/home/me/work/repo/.agent/rules{at}.md"),
@@ -341,21 +350,26 @@ fn find_name_tests_over_protected_files_are_read_in_linear_time() {
 )]
 fn lines_of_many_short_pipelines_stay_within_a_quarter_of_a_second() {
     let _serial = serial();
-    // Lines of pipelines that each stay under the count of one pipeline
-    // (`MAX_PIPES` in `pre_parse_limits.rs`) and add up to more than a line is read
-    // for (`MAX_LINE_PIPES`) took just over a quarter of a second at the
-    // length limit (0.29 and 0.27 s: the grammar takes about twice as long
-    // over a stage as over a command), and so did the same in a script the
-    // line runs (`bash -c '…'`). They are stopped before the parse and take
-    // a millisecond; the bound is the bar of a quarter of a second. The rows
-    // just under the count take most of the bar, as any line of 32,000
-    // commands does, so they are held to how their time grows instead, in
-    // the table of
-    // `shapes_that_stalled_a_grammar_or_a_rule_are_read_in_linear_time`,
-    // with PowerShell's pipelines, which are not counted: its grammar takes
-    // no longer over a pipeline that ends in an error than over one that
-    // ends well (`echo a|` repeated takes 0.08 to 0.14 s). `a;)` repeated,
-    // which PowerShell's recoveries stop, is held to the bar.
+    // Lines of pipelines that each stay under the count of one pipeline, but
+    // add up to more than a line is read for.
+    //
+    // The counts are `MAX_PIPES` and `MAX_LINE_PIPES` in `pre_parse_limits.rs`.
+    // Unstopped, such a line takes just over a quarter of a second at the
+    // length limit: 0.29 and 0.27 s. The grammar takes about twice as long over
+    // a stage as over a command. So does the same in a script the line runs
+    // (`bash -c '…'`). They are stopped before the parse and take a
+    // millisecond. The bound is the bar of a quarter of a second.
+    //
+    // The rows just under the count take most of the bar, as any line of 32,000
+    // commands does. So they are held to how their time grows instead, in the
+    // table of
+    // `shapes_that_stalled_a_grammar_or_a_rule_are_read_in_linear_time`.
+    //
+    // PowerShell's pipelines are held there too, since they are not counted.
+    // Its grammar takes no longer over a pipeline that ends in an error than
+    // over one that ends well. For example, `echo a|` repeated takes 0.08 to
+    // 0.14 s. The line `a;)` repeated, which PowerShell's recoveries stop, is
+    // held to the bar.
     const BAR: Duration = Duration::from_millis(250);
     let long = |part: String, head: &str, shell: Shell| (shell, fit(&part, head, "", 64 * 1024));
     let rows = [
@@ -392,10 +406,11 @@ fn lines_of_many_short_pipelines_stay_within_a_quarter_of_a_second() {
 )]
 fn find_path_tests_over_many_folders_are_read_in_time() {
     let _serial = serial();
-    // Each of these short lines asks a path pattern of every name `.git`
-    // holds, for each folder searched and each way it spells `.git`: they
-    // took seconds before the work was counted. They take milliseconds; the
-    // bound leaves room for a slower machine.
+    // Each of these short lines asks a path pattern of every name `.git` holds.
+    //
+    // It asks it for each folder searched and each way it spells `.git`.
+    // Uncounted, that work takes seconds. Counted, they take milliseconds, and
+    // the bound leaves room for a slower machine.
     const LIMIT: Duration = Duration::from_millis(250);
     let paths = posix();
     let live = |pairs: usize| "*?".repeat(pairs);

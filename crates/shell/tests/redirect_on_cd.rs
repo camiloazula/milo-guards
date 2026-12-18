@@ -1,12 +1,13 @@
-//! A redirect on a `cd`, `chdir`, `pushd`, `Set-Location` or cmd `cd` is
-//! opened before the command runs, so its file is placed from the folder the
-//! command starts in, not from the folder it goes to. `cd sub <
-//! ../../.ssh/id_rsa` opens the same key `cat ../../.ssh/id_rsa` does, and
-//! `cd ../.. < f` reads `f` where the line is, not two folders up.
+//! A redirect on a `cd` is opened before the command runs, so it is placed from
+//! the folder it starts in.
 //!
-//! The lines and their answers are in `tests/cases/redirect_on_cd.cases`;
-//! here are the paths a read lists and a long line of many redirects, whose
-//! time is in `tests/timing/`.
+//! That holds for `cd`, `chdir`, `pushd`, `Set-Location` and cmd's `cd`. So
+//! `cd sub < ../../.ssh/id_rsa` opens the same key `cat ../../.ssh/id_rsa`
+//! does. And `cd ../.. < f` reads `f` where the line is, not two folders up.
+//!
+//! The lines and their answers are in `tests/cases/redirect_on_cd.cases`. Here
+//! are the paths a read lists, and a long line of many redirects, whose time is
+//! in `tests/timing/`.
 
 use crate::common;
 

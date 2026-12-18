@@ -1,23 +1,29 @@
-//! The shell guard's judging of a line's inline code at the bounds of the code reader's scan before a parse fit a
-//! thread of a small stack. tree-sitter's parser goes back through its
-//! stack by recursion as it merges the ways it reads code, and the reader
-//! walks the tree it builds by recursion too: within the bounds of the scan,
-//! a reading needs less than 0.7 MiB (the most measured, 0.64 MiB: Python
-//! nested 399 deep, `-c` of a line inside seven shells in shells of 11
-//! `if`s each), against the 2 MiB a thread Rust or tokio starts is given.
-//! `just timing` runs this in an optimized build too, where the thread has
-//! 1 MiB.
+//! The shell guard's judging of inline code at the bounds of the reader's scan
+//! fits a small stack.
 //!
-//! The same holds of the walk of the line itself, which a script the line
-//! starts (`sh -c '…'`, `eval`, `trap`, a command a variable sets, `iex`,
-//! `cmd /c`) walks again on top of the frames of the line around it: the
-//! levels of both count against one budget, and the most measured over every
-//! nesting construct at the edge of what reads (each held at its edge, and
-//! the ones that read at every count listed in `FLAT`), scripts in scripts to
-//! eight levels, each inside 397 levels and inside as many as the budget
-//! leaves each of up to eight, and code under shells is 0.64 MiB (657 KiB) in
-//! an optimized build and 1.73 MiB (1,770 KiB) in a debug one (a line of
-//! eight shells of 397 subshells each took 6.5 and 9.2 MiB before).
+//! tree-sitter's parser goes back through its stack by recursion as it merges
+//! the ways it reads code. The reader walks the tree it builds by recursion
+//! too. Within the bounds of the scan, a reading needs less than 0.7 MiB. A
+//! thread that Rust or tokio starts gets 2 MiB. The most measured is 0.64 MiB:
+//! Python nested 399 deep, `-c` of a line inside seven shells in shells of 11
+//! `if`s each. The `just timing` recipe runs this in an optimized build too,
+//! where the thread has 1 MiB.
+//!
+//! The same holds of the walk of the line itself. A script the line starts
+//! walks again on top of the frames of the line around it. Such scripts are
+//! `sh -c '…'`, `eval`, `trap`, a command a variable sets, `iex` and `cmd /c`.
+//! The levels of both count against one budget.
+//!
+//! The most measured is 0.64 MiB (657 KiB) in an optimized build, and 1.73 MiB
+//! (1,770 KiB) in a debug one. That is over:
+//! - every nesting construct at the edge of what reads, each held at its edge,
+//!   with the ones that read at every count listed in `FLAT`;
+//! - scripts in scripts to eight levels, each inside 397 levels;
+//! - up to eight scripts, each inside as many levels as the budget leaves it;
+//! - code under shells.
+//!
+//! Without the shared budget, a line of eight shells of 397 subshells each
+//! takes 6.5 MiB in an optimized build and 9.2 MiB in a debug one.
 
 #[path = "../common/mod.rs"]
 mod common;
@@ -29,9 +35,11 @@ mod at_the_bounds;
 mod nested;
 mod tables;
 
-/// The code reader's own bounds (`milo_guards_code::MAX_TREE_DEPTH` and
-/// `MAX_LEN`, 64 KiB, the line's own limit too), written out so that this builds
-/// without the reader too; the code here is held 64 bytes within the limit,
+/// The code reader's own bounds, written out so that this builds without the
+/// reader too.
+///
+/// They are `milo_guards_code::MAX_TREE_DEPTH` and `MAX_LEN`, 64 KiB, which is
+/// the line's own limit too. The code here is held 64 bytes within the limit,
 /// for the words of the line around it.
 const MAX_TREE_DEPTH: usize = 400;
 const MAX_LEN: usize = 64 * 1024 - 64;
@@ -40,10 +48,11 @@ const MAX_LEN: usize = 64 * 1024 - 64;
 /// brace lists below are held to it, and not to the shorter code of the reader.
 const MAX_LINE: usize = 64 * 1024;
 
-/// The most stack a reading may take: a thread of 1 MiB in an optimized
-/// build, as a caller runs it; 2 MiB in a debug build, whose frames are
-/// larger (the most measured there 1.73 MiB), and 4 MiB in the instrumented
-/// one of `just coverage`.
+/// The most stack a reading may take.
+///
+/// That is a thread of 1 MiB in an optimized build, as a caller runs it. A
+/// debug build, whose frames are larger, gets 2 MiB: the most measured there is
+/// 1.73 MiB. The instrumented build of `just coverage` gets 4 MiB.
 const STACK: usize = if cfg!(coverage) {
     4 << 20
 } else if cfg!(debug_assertions) {

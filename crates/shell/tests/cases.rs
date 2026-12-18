@@ -1,7 +1,13 @@
-//! The runner of the case files in `tests/cases`: what a case says, every
-//! case it refuses and every wrong answer it names by file and line, that
-//! each case file is checked by the test file of its name, and that no case
-//! repeats another across files. `dump` prints every case, one to a line:
+//! The runner of the case files in `tests/cases`.
+//!
+//! It checks:
+//! - what a case says;
+//! - that every case it refuses and every wrong answer is named by file and
+//!   line;
+//! - that each case file is checked by the test file of its name;
+//! - that no case repeats another across files.
+//!
+//! The `dump` test prints every case, one to a line:
 //!
 //! ```text
 //! cargo test -p milo-guards-shell --all-features --test cases -- --ignored --nocapture dump
@@ -200,6 +206,11 @@ fn a_paths_declaration_names_the_paths_a_case_is_judged_on() {
             Protected::file("/home/me/work/repo/x.yaml", "the agent's rules"),
         ]
     );
+    // The dump names the paths, not their whole `Debug`.
+    let dumped = cases::dumped(&cases[1]);
+    assert!(dumped.contains("\tCmd\ttwo\tsafe\t\"dir\""), "{dumped}");
+    let unnamed = read("posix safe | ls\n");
+    assert_eq!(unnamed[0].machine, "posix");
 }
 
 #[test]

@@ -8,10 +8,11 @@ use milo_guards_shell::Shell;
 
 pub use milo_guards_testkit::lcg::Lcg;
 
-/// More syntax than `PIECES`: quotes and substitutions left open, here-
-/// documents with no end, here-strings, control and Unicode edge characters,
-/// PowerShell and cmd metacharacters, the keywords that open a block, and
-/// a few plain words.
+/// More syntax than `PIECES`.
+///
+/// That is quotes and substitutions left open, here-documents with no end, and
+/// here-strings. It is also control and Unicode edge characters, PowerShell and
+/// cmd metacharacters, the keywords that open a block, and a few plain words.
 pub const WIDE_PIECES: [&str; 76] = [
     // Left open.
     "'",
@@ -122,9 +123,10 @@ pub fn lossy(line: &str, random: &mut Lcg) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-/// The wide noise `robust/` judges and `timing/` times: 4,500 lines of
-/// up to 32 of [`WIDE_PIECES`], joined with or without spaces, a third of
-/// them cut or with stray bytes joined on ([`lossy`]).
+/// The wide noise `robust/` judges and `timing/` times.
+///
+/// It is 4,500 lines of up to 32 of [`WIDE_PIECES`], joined with or without
+/// spaces. A third of them are cut, or have stray bytes joined on ([`lossy`]).
 pub fn wide_lines() -> Vec<String> {
     let mut random = Lcg(0x5eed);
     (0..4_500)

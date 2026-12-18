@@ -151,9 +151,11 @@ fn each_entry_says_how_it_is_read() {
     lists(Shell::Posix, &posix(), rows);
 }
 
-/// The rest of a pattern is what is written after its fixed folder, as
-/// written, so the caller expands the same pattern: a leading dot is part of
-/// it when the pattern starts at the working directory.
+/// The rest of a pattern is what is written after its fixed folder, as written,
+/// so the caller expands the same pattern.
+///
+/// A leading dot is part of it when the pattern starts at the working
+/// directory.
 #[test]
 fn a_leading_dot_stays_in_the_rest_of_a_pattern() {
     let src = "/home/me/work/repo/src";
@@ -318,9 +320,11 @@ const WALKS: &[(&str, bool)] = &[
     ("diff -r --no-dereference a b", true),
 ];
 
-/// A walker stays out of links only when every flag it is given is one its
-/// own list says does not change that: any other flag, an abbreviation
-/// included, and any reader that is not listed, follows them.
+/// A walker stays out of links only when its own list says every flag it is
+/// given keeps it out.
+///
+/// Any other flag, an abbreviation included, makes it follow them. So does any
+/// reader that is not listed.
 #[test]
 fn a_walk_stays_out_of_links_only_with_flags_known_not_to_follow_them() {
     let wrong: Vec<String> = WALKS
@@ -466,9 +470,10 @@ const LINK_WALK_FILES: [&str; 8] = [
     "/home/me/work/repo/link/id_rsa",
 ];
 
-/// Where `path` really is: each link on the way is followed, a `..`
-/// climbs from where the parts before it led, and the names below one
-/// that does not exist are put back.
+/// Where `path` really is.
+///
+/// Each link on the way is followed. A `..` climbs from where the parts before
+/// it led. The names below one that does not exist are put back.
 fn link_walk_resolve(path: &str) -> String {
     let mut at = String::new();
     for name in path.split('/').filter(|name| !name.is_empty()) {
@@ -512,12 +517,15 @@ fn link_walk_expand(folder: &str, rest: &str) -> Vec<String> {
     found
 }
 
-/// The caller's side of the contract, with the disk played by a table of
-/// links and files (the guard itself does no I/O, and neither do its tests): a
-/// link in the workspace that points out of it reads as `Workspace` by
-/// spelling, and checking each entry as the docs say finds where it really
-/// goes. Every way of reading is covered: exact, a pattern the shell expands
-/// across a link, a walk that follows links, and names a lister hands on.
+/// The caller's side of the contract, with the disk played by a table of links
+/// and files.
+///
+/// The guard itself does no I/O, and neither do its tests. A link in the
+/// workspace that points out of it reads as `Workspace` by spelling. Checking
+/// each entry as the docs say finds where it really goes.
+///
+/// Every way of reading is covered: exact, a pattern the shell expands across a
+/// link, a walk that follows links, and names a lister hands on.
 #[test]
 fn a_link_that_leaves_the_workspace_is_found_by_checking_each_entry() {
     let inside = |real: &str| real == ROOT || real.starts_with(&format!("{ROOT}/"));
@@ -545,10 +553,12 @@ fn a_link_that_leaves_the_workspace_is_found_by_checking_each_entry() {
                 }
             })
     };
-    // Judged by spelling, all of them stay in the workspace (their cases are
-    // in `tests/cases/paths.cases`, and `cat *.rs`, `git ls-files | xargs
-    // cat` and `grep -R x src` in `effect.cases` and `reach.cases`); on the
-    // disk, each reads what a link points at.
+    // Judged by spelling, all of them stay in the workspace. On the disk, each
+    // reads what a link points at.
+    //
+    // Their cases are in `tests/cases/paths.cases`. The lines `cat *.rs`,
+    // `git ls-files | xargs cat` and `grep -R x src` are in `effect.cases` and
+    // `reach.cases`.
     for line in [
         "cat link/id_rsa",
         "ls link",

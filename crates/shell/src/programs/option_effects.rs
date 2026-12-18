@@ -1,15 +1,24 @@
-//! How a wrapper program (`env`, `nice`, `sudo`) and a program with options
-//! is judged by what it runs.
+//! Whether a program's options make it read or change: a [`Kind`].
+//!
+//! It reads the options of a wrapper program (`env`, `nice`, `sudo`) and of
+//! a program with options that write. The split records what a wrapper's
+//! options do, and the `effect` answer reads the rest.
 
-use super::operands::dashed;
+use crate::arg::{dashed, has_flag, Arg};
 
-use super::Kind;
-use crate::unit::{has_flag, Arg};
+/// What one unit or one line does, before a line that only reads is given its
+/// reach: the answer the tables give.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
+    Reads,
+    Changes,
+    Unknown,
+}
 
 /// What the options of a wrapper do.
 ///
 /// The arguments `own` are the ones before the program it runs. A wrapper is
-/// let through by [`WRAPPERS`] only when every option it is given is one of
+/// let through by `effect`'s `WRAPPERS` only when every option it is given is one of
 /// these. An option the guard does not know could do anything: `sudo -e`
 /// edits a file, and `env -P` changes where programs are found. Even a
 /// known one may write: `time -o FILE` writes a file.
@@ -205,7 +214,7 @@ pub(super) fn abbreviated(args: &[Arg], reads: &[&str], writes: &[&str]) -> Kind
 }
 
 /// Both the long options by prefix and the short ones for a program.
-pub(super) fn gnu(args: &[Arg], shorts: &[char], reads: &[&str], writes: &[&str]) -> Kind {
+pub(crate) fn gnu(args: &[Arg], shorts: &[char], reads: &[&str], writes: &[&str]) -> Kind {
     let short = shorts
         .iter()
         .any(|&letter| has_flag(args, Some(letter), None));
@@ -221,7 +230,7 @@ pub(super) fn gnu(args: &[Arg], shorts: &[char], reads: &[&str], writes: &[&str]
 
 /// Programs that change the machine whatever their flags: the files, the
 /// processes, the system.
-pub(super) const WRITERS: [&str; 29] = [
+pub(crate) const WRITERS: [&str; 29] = [
     "rm", "rmdir", "unlink", "shred", "mkdir", "touch", "mv", "cp", "ln", "install", "chmod",
     "chown", "chgrp", "tee", "dd", "truncate", "mkfifo", "mktemp", "patch", "kill", "pkill",
     "killall", "shutdown", "reboot", "rimraf", "del", "del-cli", "premove", "rmrf",
@@ -229,7 +238,7 @@ pub(super) const WRITERS: [&str; 29] = [
 
 /// Package managers and build tools: they write whatever subcommand they
 /// are given.
-pub(super) const TOOLS: [&str; 33] = [
+pub(crate) const TOOLS: [&str; 33] = [
     "cargo", "rustc", "rustup", "npm", "npx", "yarn", "pnpm", "bun", "pip", "pip3", "pipx", "uv",
     "poetry", "gem", "bundle", "go", "make", "cmake", "ninja", "gradle", "mvn", "brew", "apt",
     "apt-get", "dpkg", "dnf", "yum", "pacman", "winget", "choco", "scoop", "msbuild", "dotnet",
@@ -246,8 +255,8 @@ pub(super) fn given(args: &[Arg], flags: &[Flag]) -> bool {
 
 /// A reader some of whose flags write or run something. An argument known
 /// only when it runs is judged with the places the program opens (see
-/// [`operands`]), where it is not a value or a pattern.
-pub(super) fn guarded(args: &[Arg], writes: &[Flag], runs: &[Flag]) -> Kind {
+/// `effect`'s `operands`), where it is not a value or a pattern.
+pub(crate) fn guarded(args: &[Arg], writes: &[Flag], runs: &[Flag]) -> Kind {
     if given(args, writes) {
         Kind::Changes
     } else if given(args, runs) {

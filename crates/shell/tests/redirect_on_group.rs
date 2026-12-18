@@ -1,19 +1,22 @@
-//! A redirect on a group, a branch, a loop or a function call is opened before
-//! its body runs, so from the folder the line is in then, not from the one a
-//! `cd` in the body leaves it in. `{ cd sub; cat; } < ../../.ssh/id_rsa` opens
-//! the same key `cat ../../.ssh/id_rsa` does, and `{ cd ../..; ls; } > x`
+//! A redirect on a group, branch, loop or function call is opened before its
+//! body runs.
+//!
+//! So it is placed from the folder the line is in then, not from the one a `cd`
+//! in the body leaves it in. So `{ cd sub; cat; } < ../../.ssh/id_rsa` opens
+//! the same key `cat ../../.ssh/id_rsa` does. And `{ cd ../..; ls; } > x`
 //! writes `x` where the line is, not two folders up.
 //!
-//! A `cd` in the body that may not have run (in a branch, after `&&` or
-//! `||`, in a loop body) leaves the line in a folder that is not certain, so
-//! a later run of the file the redirect wrote may be from the folder the file
-//! is in. `{ cd sub; echo x; } > x.sh; bash x.sh` runs `sub/x.sh`, which is
-//! not written; `if false; then cd sub; else echo x; fi > x.sh; bash x.sh`
-//! may run the `x.sh` it wrote.
+//! A `cd` in the body may not have run: in a branch, after `&&` or `||`, or in
+//! a loop body. Then the line is in a folder that is not certain. So a later
+//! run of the file the redirect wrote may be from the folder the file is in.
+//! For example, `{ cd sub; echo x; } > x.sh; bash x.sh` runs `sub/x.sh`, which
+//! is not written. But
+//! `if false; then cd sub; else echo x; fi > x.sh; bash x.sh` may run the
+//! `x.sh` it wrote.
 //!
-//! The lines and their answers are in `tests/cases/redirect_on_group.cases`;
-//! here are the paths a group lists and the lines made of many definitions
-//! and calls. The time those take is in `tests/timing/`.
+//! The lines and their answers are in `tests/cases/redirect_on_group.cases`.
+//! Here are the paths a group lists, and the lines made of many definitions and
+//! calls. The time those take is in `tests/timing/`.
 
 use crate::common;
 
@@ -79,9 +82,11 @@ fn the_paths_of_a_group_are_placed_from_where_it_starts() {
 
 #[test]
 fn a_line_that_defines_many_functions_that_move_the_line_is_unknown_once() {
-    // Past the most functions that move the line a line may define (a name
-    // defined again counts again), the redirects on its calls are unknown,
-    // once, and not placed from where each function was defined.
+    // Past the most functions a line may define that move the line, the
+    // redirects on their calls are unknown.
+    //
+    // A name defined again counts again. The redirects are unknown once, not
+    // placed from where each function was defined.
     let distinct = repeated(300, |i| format!("f{i}() {{ cd /; }}; "));
     let same = repeated(300, |_| "f() { cd /; }; ".to_string());
     let cases = repeated(150, |_| "f() { cd /; }; F() { cd /; }; ".to_string());

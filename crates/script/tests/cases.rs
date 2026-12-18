@@ -1,7 +1,13 @@
-//! The runner of the case files in `tests/cases`: what a case says, every
-//! case it refuses and every wrong answer it names by file and line, that
-//! each case file is checked by the test file of its name, and that no case
-//! repeats another across files. `dump` prints every case, one to a line:
+//! The runner of the case files in `tests/cases`.
+//!
+//! It checks:
+//! - what a case says;
+//! - that every case it refuses and every wrong answer is named by file and
+//!   line;
+//! - that each case file is checked by the test file of its name;
+//! - that no case repeats another across files.
+//!
+//! The `dump` test prints every case, one to a line:
 //!
 //! ```text
 //! cargo test -p milo-guards-script --all-features --test cases -- --ignored --nocapture dump
@@ -294,10 +300,11 @@ fn no_case_repeats_another_across_files() {
     assert!(repeats.is_empty(), "{}", repeats.join("\n"));
 }
 
-/// Every rule is found by some case, in each language, so no rule goes
-/// untested: but `run_downloaded` in Python, whose reader finds no code
-/// downloaded (a module is a file, and a download it runs is code it does
-/// not read).
+/// Every rule is found by some case in each language, so no rule goes untested.
+///
+/// The one exception is `run_downloaded` in Python. Its reader finds no code
+/// downloaded: a module is a file, and a download it runs is code it does not
+/// read.
 #[test]
 fn every_rule_has_cases_in_each_language() {
     let all: Vec<Case> = format::names()

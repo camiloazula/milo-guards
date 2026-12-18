@@ -21,7 +21,7 @@ pub(super) fn named_in_unknown_folder(arg: &Arg) -> Option<Arg> {
     if path::on_admin_share(text) {
         return Some(Arg::Known(text.clone()));
     }
-    let folder = format!("{}/", crate::posix::OPAQUE);
+    let folder = format!("{}/", crate::arg::OPAQUE);
     if !text.contains(&folder) {
         return None;
     }
@@ -36,7 +36,7 @@ pub(super) fn named_in_unknown_folder(arg: &Arg) -> Option<Arg> {
         return None;
     }
     let name = text.replace(&folder, "");
-    if name.contains(crate::posix::OPAQUE) {
+    if name.contains(crate::arg::OPAQUE) {
         return None;
     }
     // A `..` after a folder only known when it runs may leave it for any other.
@@ -63,7 +63,7 @@ pub(super) fn named_in_unknown_folder(arg: &Arg) -> Option<Arg> {
 }
 
 /// `unit` with its words read by the name they end in, for the rules that
-/// follow a secret (`secret_read`, `send`, `secrets`): `curl -T "$PWD/.env"`
+/// follow a secret (`secret_read`, `secrets_sent`, `secrets`): `curl -T "$PWD/.env"`
 /// sends `.env` from wherever `$PWD` is. The words of any other rule stay as
 /// the line wrote them, only known when it runs.
 pub(super) fn named(unit: &Unit) -> Cow<'_, Unit> {

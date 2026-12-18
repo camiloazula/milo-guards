@@ -16,8 +16,10 @@ fn ruby_given_many_libraries_load_paths_and_folders_is_read_in_linear_time() {
     let _serial = serial();
     let (shell, paths) = (Shell::Posix, posix());
     // Each `-r` is looked up in each `-I` folder, and each `-C` moves from the
-    // one before: the lookups and the moves are counted, and past a count the
-    // line is read once, so the time grows with the line and no faster.
+    // one before.
+    //
+    // The lookups and the moves are counted. Past a count the line is read
+    // once, so the time grows with the line and no faster.
     let half = |size: usize, first: &str, second: &str, tail: &str| {
         let each = (size - tail.len() - 8) / 2;
         format!(
@@ -388,8 +390,10 @@ fn tail(size: usize, head: &str) -> String {
 fn traps_that_set_the_variables_ruby_loads_code_through_are_read_in_linear_time() {
     let _serial = serial();
     // The values a `DEBUG` trap gives are in the environment of each command
-    // after it: the commands are given the distinct values, capped, once
-    // each, however many traps there are and however deep they are nested.
+    // after it.
+    //
+    // The commands are given the distinct values, capped, once each. That holds
+    // however many traps there are, and however deep they are nested.
     let (shell, paths) = (Shell::Posix, posix());
     for at in 0..3 {
         let what = common::lines::loader_trap_runs(64 * 1024)[at].0;
@@ -406,11 +410,12 @@ fn traps_that_set_the_variables_ruby_loads_code_through_are_read_in_linear_time(
 )]
 fn rspec_patterns_of_many_braces_or_alternatives_are_read_in_linear_time() {
     let _serial = serial();
-    // A value of rspec's patterns is bounded before its braces are expanded:
-    // one of any of these shapes is only known when it runs, however long. It
-    // took up to 940 ms at the length limit, and 890 MB, when each group's
-    // alternatives were copied before they were counted; a value of empty
-    // alternatives, repeated, took minutes when they were not counted at all.
+    // A value of rspec's patterns is bounded before its braces are expanded.
+    //
+    // A value of any of these shapes is only known when it runs, however long.
+    // If each group's alternatives were copied before they were counted, it
+    // would take up to 940 ms at the length limit, and 890 MB. A value of empty
+    // alternatives, repeated, takes minutes when they are not counted at all.
     let (shell, paths) = (Shell::Posix, posix());
     for at in 0..common::lines::rspec_pattern_shapes(64 * 1024).len() {
         let what = common::lines::rspec_pattern_shapes(64 * 1024)[at].0;
@@ -427,17 +432,20 @@ fn rspec_patterns_of_many_braces_or_alternatives_are_read_in_linear_time() {
 )]
 fn a_pattern_in_the_options_of_rspec_is_read_once_for_the_commands_after_it() {
     let _serial = serial();
-    // The options a line sets are in the environment of every command after
-    // it, but a pattern in them is expanded once for the line, and a value
-    // that expands to more than a few paths is only known when it runs: one
-    // of 64 paths of 400 bytes (a safe one, and one with groups of a single
-    // alternative besides) took 1.8 s and 4.7 s at the length limit when each
-    // command expanded it again and judged each path, against 0.2 s for a
-    // value of no pattern. The line grows with its commands, which the time
-    // follows, so it is held to a fixed bound, with room for a machine
-    // several times slower, at 16 KB and up to the length limit. A list of
-    // paths at its commas, outside any group, counts as the same number of
-    // paths: four of 64 took 1.4 s when it counted none.
+    // A pattern in the options a line sets is expanded once for the line.
+    //
+    // Those options are in the environment of every command after it. A value
+    // that expands to more than a few paths is only known when it runs. Take a
+    // value of 64 paths of 400 bytes. Expanded again by each command, with each
+    // path judged, it takes 1.8 s at the length limit. With groups of a single
+    // alternative besides, it takes 4.7 s. A value with no pattern takes 0.2 s.
+    //
+    // The line grows with its commands, which the time follows. So it is held
+    // to a fixed bound, with room for a machine several times slower, at 16 KB
+    // and up to the length limit.
+    //
+    // A list of paths at its commas, outside any group, counts as that number
+    // of paths. Counted as none, four lists of 64 take 1.4 s.
     let (shell, paths) = (Shell::Posix, posix());
     let long = "d".repeat(400);
     let groups = |count: usize| "{a,b}".repeat(count);

@@ -62,13 +62,15 @@ pub const EXTENDED_GLOB: [(&str, &str); 2] = [
     ("while x; do ", "setopt extendedglob; done"),
 ];
 
-/// A wrapper given its folder or its options many times: the shell, the
-/// head, the part repeated and the tail, and the paths. `env -S` reads its
-/// string again as env's own arguments, each time as a wrapper of its own,
-/// so a string of `-S` takes off one at a time until the wrappers a line may
-/// have run out. The other shapes repeat an option the guard reads once
-/// each, or a wrapper given its folder that starts the next. The last
-/// shapes, `pwsh` and `start`, are read only to a count of wrappers.
+/// A wrapper given its folder or its options many times.
+///
+/// Each row is the shell, the head, the part repeated, the tail, and the paths.
+/// The wrapper `env -S` reads its string again as env's own arguments, each
+/// time as a wrapper of its own. So a string of `-S` takes one off at a time
+/// until the wrappers a line may have run out. The other shapes repeat an
+/// option the guard reads once each, or a wrapper given its folder that starts
+/// the next. The last shapes, `pwsh` and `start`, are read only to a count of
+/// wrappers.
 pub fn wrapper_shapes() -> Vec<(Shell, (&'static str, &'static str, &'static str), Paths)> {
     let posix_shapes = [
         ("env ", "-S ", "'rm -rf ~'"),
@@ -175,10 +177,12 @@ pub fn numbered(size: usize, make: impl Fn(usize) -> String) -> String {
     text
 }
 
-/// Long inline code, up to the reader's length limit (64 KiB), and the chain
-/// of members in it, if any. Reading inline code asked the tree for each
-/// name's parent, which walks it from the root, and built a dotted name
-/// again from each member of it: a long chain of members took a minute.
+/// Long inline code, up to the reader's length limit (64 KiB), and the chain of
+/// members in it, if any.
+///
+/// The reading must not ask the tree for each name's parent, which walks it
+/// from the root. It must not build a dotted name again from each member
+/// either. Done that way, a long chain of members takes a minute.
 pub fn long_code() -> (Vec<String>, String) {
     let chain = ".b".repeat(1_000);
     let calls = format!("{}{}", "f(".repeat(700), ")".repeat(700));
@@ -206,13 +210,15 @@ pub fn long_code() -> (Vec<String>, String) {
     (rows, chain)
 }
 
-/// Code that is only `chdir`s, the head, the unit and the tail of each: a
-/// name short for the call, so each is a few bytes and the code at the
-/// reader's length limit (64 KiB) holds some 10,000 of them. The code judged
-/// each act from every place the `chdir`s lead to, and built them all before
-/// it counted them (the start, each target and each run of targets from the
-/// first), which took memory with the square of the `chdir`s: 200 MB at
-/// 16 KiB for Python and Node, and 64 MB for Ruby, whose unit is longer.
+/// Code that is only `chdir`s, with the head, the unit and the tail of each.
+///
+/// A short name stands for the call, so each is a few bytes. The code at the
+/// reader's length limit (64 KiB) holds some 10,000 of them. Each act is
+/// judged from every place the `chdir`s lead to. The code must not
+/// build every place the `chdir`s lead to before it counts them. Those are the
+/// start, each target, and each run of targets from the first. Built first,
+/// they take memory with the square of the `chdir`s. That is 200 MB at 16 KiB
+/// for Python and Node, and 64 MB for Ruby, whose unit is longer.
 pub const CHDIR_SHAPES: [(&str, &str, &str, &str); 4] = [
     (
         "python3 -c, one name for chdir",

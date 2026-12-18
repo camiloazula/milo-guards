@@ -1,28 +1,34 @@
-//! The file guard's case files: what the words of a case mean here, and the
-//! runner that checks every case of a file. The format is in
-//! CONTRIBUTING.md; the reading of it is shared with the other guards (see
-//! [`format`]).
+//! The file guard's case files: what the words of a case mean, and the runner.
+//!
+//! The runner checks every case of a file. The format is in CONTRIBUTING.md.
+//! The reading of it is shared with the other guards (see [`format`]).
 //!
 //! A case is `ACCESS[@PATHS] ANSWER... | PATH`:
-//!
-//! - `ACCESS` is `read` or `write`;
+//! - `ACCESS` is `read` or `write`.
 //! - `PATHS` names the machine the path is judged on: `posix`, `macos`,
 //!   `windows`, or a `paths` declaration earlier in the file. Without it, the
-//!   path is judged on `posix`;
-//! - the answer is `safe`, or fields: `finds=RULES` (every rule is found;
-//!   `a/b` is either), `rules=RULES` (exactly these, in order), `first=RULE`
-//!   (the first finding), `lacks=RULES` (none of them), and `reason="..."`
-//!   (the reason of the first finding of `first`, or of the one rule of
-//!   `finds`). Rules are their wire names, comma separated.
+//!   path is judged on `posix`.
+//! - The answer is `safe`, or fields. Rules are their wire names, comma
+//!   separated.
 //!
-//! Every case is also held to what every answer keeps: each finding names
-//! the path as written, or none past `MAX_PATH_LEN`.
+//! The fields are:
+//! - `finds=RULES`: every rule is found, and `a/b` is either;
+//! - `rules=RULES`: exactly these, in order;
+//! - `first=RULE`: the first finding;
+//! - `lacks=RULES`: none of them;
+//! - `reason="..."`: the reason of the first finding of `first`, or of the one
+//!   rule of `finds`.
 //!
-//! A declaration is `paths NAME FIELDS`: `base=MACHINE`, or `cwd=` and
-//! `home=`; `workspace=` (one for each folder, after the base's);
-//! `folder=` or `file=` (a protected path) and `secret_folder=` or
-//! `secret_file=` (a secret the caller names), each followed by its `words=`
-//! (read by [`format::declaration`]).
+//! Every case is also held to what every answer keeps. Each finding names the
+//! path as written, or none past `MAX_PATH_LEN`.
+//!
+//! A declaration is `paths NAME FIELDS`, read by [`format::declaration`]. Its
+//! fields are:
+//! - `base=MACHINE`, or `cwd=` and `home=`;
+//! - `workspace=`, one for each folder, after the base's;
+//! - `folder=` or `file=`, a protected path, followed by its `words=`;
+//! - `secret_folder=` or `secret_file=`, a secret the caller names, followed by
+//!   its `words=`.
 
 #![allow(
     clippy::disallowed_methods,
@@ -48,6 +54,9 @@ pub struct Case {
     /// Where it is: `tests/cases/NAME.cases:LINE`.
     pub at: String,
     pub access: Access,
+    /// The name of the paths it is judged on: `posix`, `macos`, `windows` or
+    /// the name of a `paths` line, as the dump prints it.
+    pub machine: String,
     pub paths: Paths,
     pub expect: Expect,
     /// The path judged, decoded.
@@ -111,9 +120,10 @@ impl Expect {
     }
 }
 
-/// Every case of the file named `name`, checked: a file that is not there,
-/// a line that is refused and a case that is wrong fail the test, each named
-/// by its file and line.
+/// Every case of the file named `name`, checked.
+///
+/// A missing file, a refused line and a wrong case each fail the test, named by
+/// file and line.
 pub fn check(name: &str) {
     runner::check_cases(name, cases, wrong);
 }
@@ -143,10 +153,10 @@ pub fn key(case: &Case) -> (Access, String, String, Expect) {
 /// the path as Rust writes a string, tab separated.
 pub fn dumped(case: &Case) -> String {
     format!(
-        "{}\t{:?}\t{:?}\t{}\t{:?}",
+        "{}\t{:?}\t{}\t{}\t{:?}",
         case.at,
         case.access,
-        case.paths,
+        case.machine,
         case.expect.spelled(),
         case.path
     )
@@ -161,6 +171,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
         paths,
         expect,
         path,
+        ..
     } = case;
     let assessment = judge(*access, path, paths);
     let findings = assessment.findings();
@@ -237,9 +248,10 @@ fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
         "PATH",
         machines,
         |record, path, machines| {
-            case(&record.words, machines).map(|(access, paths, expect)| Case {
+            case(&record.words, machines).map(|(access, (machine, paths), expect)| Case {
                 at: record.at.clone(),
                 access,
+                machine,
                 paths,
                 expect,
                 path: path.to_string(),
@@ -249,11 +261,11 @@ fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
     )
 }
 
-/// The access, paths and answer of a case's words.
+/// The access, paths (with their name) and answer of a case's words.
 fn case(
     words: &[Word],
     machines: &HashMap<String, Paths>,
-) -> Result<(Access, Paths, Expect), Vec<String>> {
+) -> Result<(Access, (String, Paths), Expect), Vec<String>> {
     let Some(Word::Bare(head)) = words.first() else {
         return Err(vec!["a case starts with its access".to_string()]);
     };
@@ -271,7 +283,7 @@ fn case(
         .ok_or_else(|| vec![format!("no paths named `{machine}`")])?
         .clone();
     let expect = runner::answer_of(&words[1..], answer, whole)?;
-    Ok((access, paths, expect))
+    Ok((access, (machine.to_string(), paths), expect))
 }
 
 /// `expect` with the word `name` (and its `value`) added.

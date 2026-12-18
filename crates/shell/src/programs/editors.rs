@@ -6,7 +6,8 @@
 //!
 //! What those commands write is judged in `detect/editors.rs`.
 
-use crate::unit::{may_split, unknown_start, Arg, Unit};
+use crate::arg::{may_split, unknown_start, Arg};
+use crate::unit::Unit;
 use std::ops::ControlFlow;
 
 /// The editors read here, by key: vim under each name it is installed as,

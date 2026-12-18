@@ -69,9 +69,11 @@ pub(crate) fn paths_of_the_cases() -> Result<BTreeSet<String>, String> {
 }
 
 /// Whether `read_secret` is among the file guard's findings for a read of
-/// `path`; `None` when the path is not one literal path the shell could be
-/// given (a wildcard, a variable, `~user`: the file guard calls it
-/// unreadable).
+/// `path`.
+///
+/// It is `None` when the path is not one literal path the shell could be given,
+/// such as a wildcard, a variable or `~user`. The file guard calls those
+/// unreadable.
 pub(crate) fn file_says(path: &str, paths: &Paths) -> Option<bool> {
     let assessment = file::judge(Access::Read, path, paths);
     let found: Vec<_> = assessment.findings().iter().map(|f| f.rule).collect();
@@ -88,21 +90,25 @@ pub(crate) fn shell_says(line: &str, shell: Shell, paths: &Paths) -> bool {
         .any(|finding| finding.rule == shell::Rule::ReadSecret)
 }
 
-/// The lines that read `path` in `shell`, in every form that names it whole:
-/// quoted as the shell reads it as written, as a `<` redirect's source (cmd
-/// and POSIX), and, where the path starts at the home directory, spelled with
-/// the variable that names it (`$HOME`, `%USERPROFILE%`). A path a form cannot
-/// carry is left out of that form, never out of the others:
+/// The lines that read `path` in `shell`, in every form that names it whole.
 ///
+/// The forms are:
+/// - quoted, so the shell reads it as written;
+/// - as the source of a `<` redirect, in cmd and POSIX;
+/// - where the path starts at the home directory, spelled with the variable
+///   that names it (`$HOME`, `%USERPROFILE%`).
+///
+/// A path a form cannot carry is left out of that form, never out of the
+/// others:
 /// - cmd cannot carry `"`: no Windows name has one, so there is nothing to
-///   judge;
+///   judge.
 /// - cmd cannot carry `%`: it expands `%name%` even in quotes, so the word is a
-///   variable and not this file;
+///   variable and not this file.
 /// - cmd cannot carry `^`: the guard reads a caret as cmd's escape, which cmd
-///   does not do inside quotes (a known gap, kept visible by the skip);
-/// - a word spelled with `$HOME` cannot carry `$`, a backtick, `"` or `\`
-///   (POSIX), which are not plain text in it, nor, bare in PowerShell, a space
-///   or one of `;|&(){},'"<>@#`, which end the word.
+///   does not do inside quotes. This is a known gap, kept visible by the skip.
+/// - A word spelled with `$HOME` cannot carry `$`, a backtick, `"` or `\` in
+///   POSIX, which are not plain text in it. Bare in PowerShell, it cannot carry
+///   a space or one of `;|&(){},'"<>@#`, which end the word.
 pub(crate) fn lines(path: &str, shell: Shell, home: &str) -> Vec<String> {
     let mut lines = Vec::new();
     // The path with the home directory spelled as a variable, when it starts
@@ -245,9 +251,11 @@ pub(crate) fn shells_of(paths: &Paths) -> &'static [Shell] {
     }
 }
 
-/// Whether the shell and the file guard agree on reading `path` on `paths`,
-/// in every line that names it: each line they do not agree on, and how many
-/// were judged and secrets.
+/// Whether the shell and the file guard agree on reading `path` on `paths`, in
+/// every line that names it.
+///
+/// It returns each line they do not agree on, how many lines were judged, and
+/// how many were secrets.
 pub(crate) fn disagree(path: &str, paths: &Paths, shells: &[Shell]) -> (Vec<String>, usize, usize) {
     let (mut wrong, mut judged, mut flagged) = (Vec::new(), 0_usize, 0_usize);
     let Some(expected) = file_says(path, paths) else {

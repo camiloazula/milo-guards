@@ -4,7 +4,7 @@
 use milo_guards_core::spelling::glob;
 
 use super::{drive_of, found_below, found_in, is_letter, qualifier, start, whole_of, Start};
-use crate::unit::Arg;
+use crate::arg::Arg;
 use crate::Shell;
 
 /// `path` as seen from `dir`, where an earlier `cd` moved: a relative path

@@ -1,13 +1,16 @@
-//! The work of placing a path through the drive mounts the caller names,
-//! held to a count, not to the clock: one resolver has one budget of
-//! counted work for every walk it makes through a mount, and past it a path
-//! is only known when it runs, never a place. Each part of a path costs one
-//! lookup in the tree of the mounts' folders, whatever the number of
-//! mounts. A count is the same on every machine, so this runs in every
-//! build. It reads the counts through core's `__testing` feature.
+//! The work of placing a path through the drive mounts the caller names, held
+//! to a count, not to the clock.
 //!
-//! The bound is held to the number written here, so a bound that is
-//! removed, or made ten times larger, fails.
+//! One resolver has one budget of counted work for every walk it makes through
+//! a mount. Past it, a path is only known when it runs, never a place. Each
+//! part of a path costs one lookup in the tree of the mounts' folders, whatever
+//! the number of mounts.
+//!
+//! A count is the same on every machine, so this runs in every build. It reads
+//! the counts through core's `__testing` feature.
+//!
+//! The bound is held to the number written here, so a bound that is removed, or
+//! made ten times larger, fails.
 
 use std::borrow::Cow;
 

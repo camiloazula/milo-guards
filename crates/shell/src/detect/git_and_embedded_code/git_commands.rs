@@ -1,6 +1,6 @@
 //! git's commands that throw work away: a forced push, a clean, a reset and a checkout.
 
-use super::config::{
+use super::git_config::{
     config_executes, config_set, environment_config, harmless_setting, Environment,
 };
 use crate::detect::hedged;

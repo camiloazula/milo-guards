@@ -1,7 +1,9 @@
 //! The limits the shell guard keeps, found by searching for the edge of each
-//! and held there. Each search reads a great many long lines, so these live
-//! in a binary of their own: cargo runs test binaries one after another, so
-//! nothing here loads the machine while another binary's tests run.
+//! and held there.
+//!
+//! Each search reads a great many long lines, so these live in a binary of
+//! their own. Cargo runs test binaries one after another. So nothing here loads
+//! the machine while another binary's tests run.
 
 #[path = "../common/mod.rs"]
 mod common;
@@ -19,8 +21,10 @@ mod plain_lines;
 mod wrappers_and_finds;
 
 /// The largest `n` in `1..limit` that `reads` accepts, found by halving the
-/// range, and checked from both sides: `reads` takes `1` and not `limit`,
-/// and takes the edge but not one past it.
+/// range.
+///
+/// It is checked from both sides: `reads` takes `1` and not `limit`, and takes
+/// the edge but not one past it.
 fn edge(limit: usize, reads: impl Fn(usize) -> bool) -> usize {
     assert!(reads(1), "even 1 is not read");
     assert!(!reads(limit), "{limit} is read: the limit is further off");
@@ -49,9 +53,11 @@ fn unreadable(line: &str, shell: Shell) -> bool {
         .any(|finding| finding.rule == Rule::Unreadable)
 }
 
-/// Whether `line` is unreadable for the reason `why` names (a part of the
-/// reason the finding gives): a limit is pinned by its own reason, so the
-/// line need not read once the limit is not in the way.
+/// Whether `line` is unreadable for the reason `why` names, a part of the
+/// reason the finding gives.
+///
+/// A limit is pinned by its own reason. So the line need not read once the
+/// limit is not in the way.
 fn stopped_by(line: &str, shell: Shell, why: &str) -> bool {
     judge(line, shell, &paths_for(shell))
         .findings()

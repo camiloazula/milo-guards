@@ -8,9 +8,10 @@ fn a_program_the_code_starts_is_run_program_with_its_command_line() {
     common::cases::check("run_program");
 }
 
-/// A program run from a directory only known when the code runs is run from
-/// a word only known when it runs: the second finding, which a case line
-/// cannot name.
+/// A program run from a directory only known when the code runs is run from a
+/// word only known then.
+///
+/// That is the second finding, which a case line cannot name.
 #[test]
 fn a_program_run_from_a_directory_only_known_when_it_runs_moves_to_an_unknown_word() {
     use milo_guards_script::{judge, Language, Rule};

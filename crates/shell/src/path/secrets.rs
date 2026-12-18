@@ -12,7 +12,7 @@ use super::{
     share_on_unknown_server, start, within, without_streams, Clear, Hold, ShellResolver, Start,
     SYSTEM_SECRETS,
 };
-use crate::unit::Arg;
+use crate::arg::Arg;
 use crate::Shell;
 
 impl ShellResolver {

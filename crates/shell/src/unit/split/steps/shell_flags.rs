@@ -3,8 +3,8 @@
 
 use crate::unit::cd_target::ZSH_BUILTINS;
 use crate::unit::split::Split;
-use crate::unit::walk_types::Flag;
 use crate::unit::Unit;
+use crate::words::dotglob::Flag;
 use crate::Shell;
 
 impl Split {

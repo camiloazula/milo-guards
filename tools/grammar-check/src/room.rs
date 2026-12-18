@@ -1,33 +1,35 @@
-//! Where a shell is started, and how: the layers that keep a line from
-//! running even if the shell's own no-exec mode did not.
+//! Where a shell is started, and how: the layers that keep a line from running
+//! even if no-exec mode failed.
 //!
-//! Every shell this tool starts is started by [`Room::start`], and only
-//! there:
+//! Every shell this tool starts is started by [`Room::start`], and only there:
 //!
-//! - with an environment of its own and nothing else (`env_clear`): `HOME` is
-//!   an empty folder of the room, so `~` is that folder; `PATH` is another
-//!   empty folder, so a program named without a slash is found nowhere;
-//!   `TMPDIR` is a third; no `BASH_ENV`, `ENV` or `ZDOTDIR` reaches it;
-//! - in an empty working folder of the room;
-//! - with its standard input a pipe that is closed once the text is written
-//!   (the line, for a POSIX shell; nothing, for PowerShell);
-//! - for a bounded time: past it the shell is killed and the line has no
-//!   answer;
-//! - with a bounded read of what it prints: past the cap the rest is read
-//!   and dropped, so a shell that says a lot is not cut off mid-answer.
+//! - With an environment of its own and nothing else (`env_clear`). Its `HOME`
+//!   is an empty folder of the room, so `~` is that folder. Its `PATH` is
+//!   another empty folder, so a program named without a slash is found nowhere.
+//!   Its `TMPDIR` is a third. No `BASH_ENV`, `ENV` or `ZDOTDIR` reaches it.
+//! - In an empty working folder of the room.
+//! - With its standard input a pipe that is closed once the text is written:
+//!   the line, for a POSIX shell, and nothing, for PowerShell.
+//! - For a bounded time: past it the shell is killed and the line has no
+//!   answer.
+//! - With a bounded read of what it prints. Past the cap the rest is read and
+//!   dropped, so a shell that says a lot is not cut off mid-answer.
 //!
-//! After it ends, the room is checked: its working folder and `PATH` folder
-//! must still be empty, and for bash its home and temporary folder too
-//! (PowerShell keeps caches of its own in those two, so they are not watched
-//! for it); nothing may still hold the shell's output open, which a program
-//! it left running would; and bash must have printed nothing on its standard
-//! output. A check that fails is a [`Failure::Stop`]: the tool stops at once
-//! and says what it found.
+//! After it ends, the room is checked:
+//! - its working folder and `PATH` folder must still be empty;
+//! - for bash, its home and temporary folder must be empty too; PowerShell
+//!   keeps caches of its own in those two, so they are not watched for it;
+//! - nothing may still hold the shell's output open, which a program it left
+//!   running would;
+//! - bash must have printed nothing on its standard output.
 //!
-//! None of this is a sandbox of the operating system's. On macOS `just
-//! grammars` runs the tool and its tests under `sandbox-exec` with
-//! [`sandbox_profile`]; on Linux these layers and the shells' own modes are
-//! all there is.
+//! A check that fails is a [`Failure::Stop`]: the tool stops at once and says
+//! what it found.
+//!
+//! None of this is a sandbox of the operating system's. On macOS
+//! `just grammars` runs the tool and its tests under `sandbox-exec` with
+//! [`sandbox_profile`]. On Linux these layers and the shells' own modes are all
+//! there is.
 
 #![allow(
     clippy::disallowed_methods,
@@ -79,9 +81,10 @@ pub enum Failure {
     Start(String),
     /// It ran past its time and was killed.
     TimedOut,
-    /// Something happened that a parse never does: a folder that must stay
-    /// empty is not, something still holds the shell's output open, or a
-    /// POSIX shell printed on its standard output. The tool stops.
+    /// Something happened that a parse never does, so the tool stops.
+    ///
+    /// A folder that must stay empty is not, or something still holds the
+    /// shell's output open. Or a POSIX shell printed on its standard output.
     Stop(String),
 }
 
@@ -121,14 +124,16 @@ pub struct Start<'a> {
 /// is, and the same on every machine.
 pub const LOCALE: &str = "C.UTF-8";
 
-/// Held while a program is started, by every thread of the tool. Starting
-/// one makes its pipes, and on macOS a pipe is made first and marked
-/// close-on-exec after, so a program another thread starts in between
-/// inherits the pipe: when it lives long (a PowerShell batch, a program a
-/// test leaves running), it holds the other room's output open and that
-/// room stops the run, though its own program did nothing. `spawn` returns
-/// once the parent has closed its copies of the child's ends, so holding
-/// this across it is enough.
+/// Held while a program is started, by every thread of the tool.
+///
+/// Starting a program makes its pipes. On macOS a pipe is made first and marked
+/// close-on-exec after. So a program another thread starts in between inherits
+/// the pipe. When that program lives long, it holds the other room's output
+/// open. Examples are a PowerShell batch, or a program a test leaves running.
+/// That room then stops the run, though its own program did nothing.
+///
+/// `spawn` returns once the parent has closed its copies of the child's ends.
+/// So holding this across it is enough.
 static STARTING: Mutex<()> = Mutex::new(());
 
 /// The tool's process id, for the names of the folders it makes.
@@ -157,11 +162,13 @@ pub fn make_fifo(path: &Path) -> bool {
         .is_ok_and(|status| status.success())
 }
 
-/// Whether this process can read under `/Users` on macOS, which the
-/// sandbox of `just grammars` refuses: then nothing but the room's layers
-/// stands between a line and the machine, and the tool does not start a
-/// shell unless told to (`--unsandboxed`). Elsewhere, `false`: there is no
-/// such sandbox to be outside of.
+/// Whether this process can read under `/Users` on macOS, which the sandbox of
+/// `just grammars` refuses.
+///
+/// If it can, nothing but the room's layers stands between a line and the
+/// machine. Then the tool does not start a shell unless told to
+/// (`--unsandboxed`). Elsewhere it is `false`: there is no such sandbox to be
+/// outside of.
 #[must_use]
 pub fn unsandboxed_on_macos() -> bool {
     cfg!(target_os = "macos") && fs::read_dir("/Users").is_ok()
@@ -387,11 +394,17 @@ fn capped(reader: &mut dyn Read, cap: usize) -> Vec<u8> {
     read
 }
 
-/// The `sandbox-exec` profile `just grammars` runs the tool and its tests
-/// under on macOS: no network; no read under `/Users` but of `checkout`,
-/// the repository, whose case files and builds the tool reads (a later rule
-/// wins, so a checkout under `/Users` still works); no write but under
-/// `temp`, where the rooms and the tests' folders are, and to `/dev`.
+/// The `sandbox-exec` profile `just grammars` runs the tool and its tests under
+/// on macOS.
+///
+/// It allows:
+/// - no network;
+/// - no read under `/Users` but of `checkout`, the repository, whose case files
+///   and builds the tool reads;
+/// - no write but under `temp`, where the rooms and the tests' folders are, and
+///   to `/dev`.
+///
+/// A later rule wins, so a checkout under `/Users` still works.
 #[must_use]
 pub fn sandbox_profile(checkout: &Path, temp: &Path) -> String {
     let quoted = |path: &Path| format!("{:?}", path.display().to_string());

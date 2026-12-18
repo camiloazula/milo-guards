@@ -471,8 +471,10 @@ pub(crate) const EDGES: &[(&str, usize)] = &[
 ];
 
 /// The most levels each shell of a line of [`shared_budget`] may have for the
-/// whole to read, as `(name, scripts, levels)`, pinned as [`EDGES`] are: one
-/// more level is too deep (or past the length limit).
+/// whole to read.
+///
+/// Each row is `(name, scripts, levels)`, pinned as [`EDGES`] are. One more
+/// level is too deep, or past the length limit.
 pub(crate) const BUDGETS: &[(&str, usize, usize)] = &[
     ("subshells", 1, 198),
     ("subshells", 2, 131),

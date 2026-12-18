@@ -141,9 +141,11 @@ pub(crate) fn declared(
     Ok((declared.name, paths))
 }
 
-/// The code of a POSIX word quoted whole: `'…'` with no quote in it, or
-/// `"…"` with nothing a shell expands in it (a backslash escapes `$`, a
-/// backtick, `"`, a backslash and a line break, and is itself elsewhere).
+/// The code of a POSIX word quoted whole.
+///
+/// That is `'…'` with no quote in it, or `"…"` with nothing a shell expands in
+/// it. In `"…"`, a backslash escapes `$`, a backtick, `"`, a backslash and a
+/// line break, and is itself elsewhere.
 pub(crate) fn unquoted(word: &str) -> Option<String> {
     if let Some(inner) = word.strip_prefix('\'').and_then(|w| w.strip_suffix('\'')) {
         return (!inner.contains('\'')).then(|| inner.to_string());
@@ -169,8 +171,10 @@ pub(crate) fn unquoted(word: &str) -> Option<String> {
 }
 
 /// Every piece of code the shell guard's inline case files write whole on a
-/// POSIX line of its own: on the paths the case names, and on every sample
-/// machine when it names one of them.
+/// POSIX line of its own.
+///
+/// Each is judged on the paths the case names. When it names a sample machine,
+/// it is judged on every sample machine.
 pub(crate) fn shell_cases() -> Result<Vec<Code>, String> {
     let mut found = Vec::new();
     for (shown, path) in case_files("shell", "inline")? {
@@ -224,9 +228,10 @@ pub(crate) fn shell_cases() -> Result<Vec<Code>, String> {
 
 /// Acts on files after one or two moves, and after three to eight.
 fn moved_cases(found: &mut Vec<Code>) {
-    // Each act on files, after one or two moves, so that a path that is
-    // harmless from where the code moved to is risky from where it started,
-    // and the other way.
+    // Each act on files, after one or two moves.
+    //
+    // So a path harmless from where the code moved to is risky from where it
+    // started, and the other way round.
     let targets = ["/home/me", "/tmp", "sub", "..", "/home/me/.ssh", "~"];
     let python_acts = [
         "import shutil\nshutil.rmtree('.')",

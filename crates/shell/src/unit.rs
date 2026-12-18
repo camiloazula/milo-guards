@@ -1,19 +1,18 @@
 //! A command line split into units, one per program it runs, whichever
-//! grammar split it; and the helpers that read a unit's arguments.
+//! grammar split it, and the walk that makes them.
 
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::located::{LinePart, Worded};
+pub(crate) use crate::path::Scope;
 use crate::shell_startup::Startup;
 use crate::Shell;
 
 mod arg_marks;
-mod args;
 mod cd_target;
 mod driver;
 mod limits;
-mod option_spec;
 mod split;
 mod unit_facts;
 mod variables;
@@ -22,11 +21,14 @@ mod walk_types;
 pub(crate) use arg_marks::ArgMarks;
 pub(crate) use unit_facts::{Acts, Form, ReadAs, Standing};
 
-pub(crate) use args::{
-    could_be, flagged, has_switch, is_switch, long_named, may_be_option, may_split, operands,
-    operands_clustered, operands_split, option_start, plain, starts_as_option, switch_names,
-    switch_value, unknown_attached, unknown_joined, unknown_start, unread_option, written_after,
-    written_option, Flagged,
+// The word type and its readers live in `arg`, the crate's bottom layer.
+// They are named here too, so the stages above `unit` can import them with
+// the rest of it.
+pub(crate) use crate::arg::{
+    after_options, could_be, flagged, has_flag, has_switch, is_switch, long_named, may_be_option,
+    may_split, operands, operands_clustered, operands_split, option_start, option_values, plain,
+    starts_as_option, switch_names, switch_value, unknown_attached, unknown_joined, unknown_start,
+    unread_option, written_after, written_option, Arg, Flagged, OptionArgs, OptionSpec, Value,
 };
 pub(crate) use cd_target::{moves_to, Dir};
 use cd_target::{others, same_folder, Folders};
@@ -43,9 +45,6 @@ pub(crate) use limits::MAX_LEVELS_ABOVE_CODE;
 pub(crate) use limits::{Recovery, MAX_ALIAS_WORDS, MAX_DEPTH, MAX_LEN, MAX_TREE_DEPTH};
 #[cfg(feature = "__testing")]
 pub(crate) use limits::{LEXED_PIECE, MAX_LEXED, MAX_LEXED_BASE};
-pub(crate) use option_spec::{
-    after_options, has_flag, option_values, OptionArgs, OptionSpec, Value,
-};
 pub(crate) use split::{
     Added, Binding, Exit, Importing, Link, List, OpensBefore, Platform, ReadingShell, RepeatBody,
     SavedLocation, Split, Variables,
@@ -59,67 +58,8 @@ pub(crate) use variables::{
 };
 use walk_types::referenced_in;
 pub(crate) use walk_types::{
-    referenced, AliasCommands, Defining, Flag, Hidden, Nested, OpensFrom, RedirectForm,
+    referenced, AliasCommands, Defining, Hidden, Nested, OpensFrom, RedirectForm,
 };
-
-/// One argument as the program receives it.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) enum Arg {
-    /// Its value is in the text: `target`, `~/x`, `"a b"`.
-    Known(String),
-    /// Only known when it runs (`$VAR`, `$(…)`, `%X%`): its source text.
-    Unknown(String),
-    /// A string known except for the expansions in it, which stand as they
-    /// are written: `"rm -rf $d"` is the text `rm -rf $d` and `"$x"` is
-    /// `$x`. Not a value, but its text can be read as a script, whose own
-    /// grammar then finds what it expands.
-    Template {
-        /// The text, with each expansion as written.
-        text: String,
-        /// The argument as written, quotes and all.
-        ///
-        /// It is a boxed `str`, not a `String`, so that with `runs` an `Arg`
-        /// stays the size of two strings. The walk of a deeply nested line holds
-        /// many on the stack. A bigger one overflows it before the depth limit.
-        source: Box<str>,
-        /// Whether an expansion in it runs a command (`$(…)`, a backtick):
-        /// it prints what it likes, where a variable stands for a value.
-        runs: bool,
-    },
-    /// What the previous stage of its pipeline hands it: `xargs`, a
-    /// cmdlet's pipeline input, `$_`.
-    Input,
-    /// PowerShell's `$null`, the null value: handed to a file parameter it is
-    /// the null device, or no value at all. Its own form, since no quoted
-    /// literal (`'$null'`, a file named that) is it; in cmd it is a file name,
-    /// and in a POSIX shell the variable `null`.
-    Null,
-}
-
-impl Arg {
-    pub(crate) fn known(&self) -> Option<&str> {
-        match self {
-            Self::Known(text) => Some(text),
-            Self::Unknown(_) | Self::Template { .. } | Self::Input | Self::Null => None,
-        }
-    }
-
-    /// Whether the value is only known when it runs, however much of its
-    /// text is readable.
-    pub(crate) fn is_unknown(&self) -> bool {
-        matches!(self, Self::Unknown(_) | Self::Template { .. })
-    }
-
-    /// The value, or the source text of what is only known when it runs.
-    pub(crate) fn text(&self) -> &str {
-        match self {
-            Self::Known(text) | Self::Unknown(text) => text,
-            Self::Template { source, .. } => source,
-            Self::Input => "<input>",
-            Self::Null => "$null",
-        }
-    }
-}
 
 /// Where a unit sits in a pipeline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -297,14 +237,6 @@ impl Between {
             Self::Narrows
         }
     }
-}
-
-/// Where and how a unit's paths are read: the folder an earlier `cd` moved
-/// to, and whether its wildcards match hidden names.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Scope<'a> {
-    pub(crate) dir: Option<&'a Arg>,
-    pub(crate) hidden: bool,
 }
 
 impl Unit {

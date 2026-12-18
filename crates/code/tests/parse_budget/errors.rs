@@ -47,14 +47,20 @@ pub(super) fn the_log_is_read_as_tree_sitter_writes_it() {
 
 #[test]
 pub(super) fn code_with_an_error_is_not_read_through_it() {
-    // Every shape the grammars' recovery from an error made costly, or
-    // endless, is stopped by the one rule, where the parser starts to
-    // recover: tree-sitter-javascript's recovery that goes round the same
-    // tokens with no end (alone, after code, in a function),
-    // recoveries that wrap an error never closed, versions merged after an
-    // error, a short prefix the parser never recovers from before valid
-    // code, and a lexer that goes over comments again after an error. Each
-    // is an `Unread` alone at every size, after the reports that led to it.
+    // Every shape the grammars' error recovery makes costly, or endless, is
+    // stopped by the one rule.
+    //
+    // The rule stops the parse where the parser starts to recover. The shapes
+    // are:
+    // - tree-sitter-javascript's recovery that goes round the same tokens with
+    //   no end, alone, after code, and in a function;
+    // - recoveries that wrap an error never closed;
+    // - versions merged after an error;
+    // - a short prefix the parser never recovers from, before valid code;
+    // - a lexer that goes over comments again after an error.
+    //
+    // Each is an `Unread` alone at every size, after the reports that led to
+    // it.
     let js_prefix = "/* ' */a=.c(e t...{{:o+a;,||#,0x]/";
     let py_prefix = "[...if*+(p*{a,a\n# \n~if 1if p%n e None\neval with*";
     let rows: [(Language, &str, &str, &str); 18] = [
@@ -93,10 +99,11 @@ pub(super) fn code_with_an_error_is_not_read_through_it() {
             }
         }
     }
-    // The round with a long name at its end: each round lexes the name
-    // again, so at the largest sizes the run without the log is handed its
-    // bytes before the parse reaches the log that sees the error. Either way
-    // the code is not read.
+    // The round with a long name at its end.
+    //
+    // Each round lexes the name again. So at the largest sizes, the run without
+    // the log is handed the name's bytes before the parse reaches the log that
+    // sees the error. Either way the code is not read.
     for kb in SIZES {
         let code = fit("c(.c(''.(X%'''\"';", "c", "(=", kb * 1024);
         let at = format!("a long name, {kb} KB");
@@ -130,17 +137,23 @@ pub(super) fn refused(code: &str, at: &str) {
 
 #[test]
 pub(super) fn python_with_stars_where_python_allows_none_is_not_parsed() {
-    // Python read two ways at once that never part: tree-sitter merges the
-    // two at each token, and at an error, or the end of the code, builds
-    // each way through them as a tree of its own, in one step no report
-    // sees, in time and memory that grow with the square of the code. Every such shape found
-    // holds a star where Python allows none, after an operator (`+*a`,
-    // `-*a`, `/*a`, `%*a`, `@*a`, `if +*a`), which Python refuses: such code
-    // is not parsed, alone, in a list, a call's arguments or a function's
-    // body, in lines of four at the top level, after `if`, with a call, a
-    // subscript or a pair in each unit, at any
-    // size and after 60 KB of other code. Inside `exec` it is code that
-    // raises before it runs: the code act it is.
+    // Python read two ways at once that never part.
+    //
+    // tree-sitter merges the two ways at each token. At an error, or the end of
+    // the code, it builds each way through them as a tree of its own. It does
+    // so in one step no report sees, in time and memory that grow with the
+    // square of the code.
+    //
+    // Every such shape found holds a star where Python allows none, after an
+    // operator: `+*a`, `-*a`, `/*a`, `%*a`, `@*a` or `if +*a`. Python refuses
+    // such code, so it is not parsed. That holds for each of these:
+    // - alone, in a list, in a call's arguments, or in a function's body;
+    // - in lines of four at the top level, or after `if`;
+    // - with a call, a subscript or a pair in each unit;
+    // - at any size, and after 60 KB of other code.
+    //
+    // Inside `exec` it is code that raises before it runs, which is the code
+    // act it is.
     let rows: [(&str, &str, &str); 24] = [
         ("", "+*a", ""),
         ("", "-*a", ""),
@@ -178,10 +191,11 @@ pub(super) fn python_with_stars_where_python_allows_none_is_not_parsed() {
         }
         let shape = fit(head, unit, tail, 4 * 1024);
         refused(&format!("{before}{shape}"), &format!("{unit:?} after code"));
-        // Inside `exec`, a shape of four stars is the code act it is, code
-        // that raises before it runs; past the stars counted on the bytes
-        // alone, which see into the string, the code around it is not read
-        // either.
+        // Inside `exec`, a shape of four stars is the code act it is: code that
+        // raises before it runs.
+        //
+        // The stars are also counted on the bytes alone, which see into the
+        // string. Past that count, the code around it is not read either.
         let small = fit(head, unit, tail, head.len() + tail.len() + 8 * unit.len());
         let (reading, work) = testing::read(Python, &format!("exec({small:?})\n"));
         assert!(!shown(&reading.acts).contains("unread"), "{unit:?} in exec");
@@ -194,12 +208,15 @@ pub(super) fn python_with_stars_where_python_allows_none_is_not_parsed() {
 
 #[test]
 pub(super) fn stars_are_counted_only_where_python_allows_none() {
-    // A starred expression stands after an opening bracket, a comma, a
-    // colon, an assignment, plain or augmented, `in`, `for`, `return`,
-    // `yield`, `lambda`, `import` or `except`, or in a string or a comment:
-    // none is counted. A string ends where Python ends it: in a raw string a
-    // backslash keeps the quote after it, and a format string's field may
-    // hold strings of its own.
+    // Places where a starred expression is allowed, which are not counted.
+    //
+    // A starred expression stands after an opening bracket, a comma, a colon,
+    // or an assignment, plain or augmented. It also stands after `in`, `for`,
+    // `return`, `yield`, `lambda`, `import` or `except`. Stars in a string or a
+    // comment are not counted either.
+    //
+    // A string ends where Python ends it. In a raw string, a backslash keeps
+    // the quote after it. A format string's field may hold strings of its own.
     let stars = |code: &str| testing::scan(Python, code).1;
     for code in [
         "[*a]",
@@ -265,10 +282,14 @@ pub(super) fn a_few_stars_where_python_allows_none_refuse_the_code() {
 
 #[test]
 pub(super) fn real_python_with_stars_in_its_strings_is_read() {
-    // Real code whose strings hold what looks like a star after an
-    // operator: raw strings that end in an escaped quote (as pygments'
-    // lexers write their patterns), a format string's field that holds a
-    // string, and a field that holds the string's own quote (Python 3.12).
+    // Real code whose strings hold what looks like a star after an operator.
+    //
+    // The rows are:
+    // - raw strings that end in an escaped quote, as pygments' lexers write
+    //   their patterns;
+    // - a format string's field that holds a string;
+    // - a field that holds the string's own quote (Python 3.12).
+    //
     // Each is read, and the delete after it found.
     let pattern = r"    (r'([a-z_][a-zA-Z0-9_\']*=?|<<|>>|==|<=|<|>=|>|\+|-|~|\*|/|%|^|&&|&|\||\[\]=?)', Name.Function),";
     let rows = [
