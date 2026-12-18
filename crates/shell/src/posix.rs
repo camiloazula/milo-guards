@@ -99,8 +99,10 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
     walker.split.note_last_read(walker.last_command.clone());
 }
 
-/// The tree of `text`, a line with its backslash-newlines joined, read
-/// `depth` shells deep. `near` and `open` are as [`Joined`] says.
+/// The tree of `text`, read `depth` shells deep.
+///
+/// The `text` is a line with its backslash-newlines joined. The `near` and
+/// `open` arguments are as [`Joined`] says.
 fn parse_joined(
     split: &mut Split,
     text: &str,
@@ -134,9 +136,11 @@ fn parse_joined(
     Some(tree)
 }
 
-/// What stands for a program's input when it is a process substitution
-/// that downloads (`python3 < <(curl -s https://x)`): an interpreter that
-/// reads it as code runs what it downloads.
+/// What stands for a program's input when a downloading process substitution
+/// gives it.
+///
+/// An example is `python3 < <(curl -s https://x)`. An interpreter that reads
+/// such input as code runs what it downloads.
 pub(crate) const DOWNLOADED_INPUT: &str = "<downloaded input>";
 
 struct Walker<'a> {
@@ -148,11 +152,14 @@ struct Walker<'a> {
     split: &'a mut Split,
     /// The redirects of the statement being walked, for its body command.
     redirected: Option<Redirected>,
-    /// The words the grammar took for more files of the redirects of the
-    /// statement being walked, for the command they are arguments of.
+    /// The words the grammar took for more redirect files of the walked
+    /// statement.
+    ///
+    /// They belong to the command they are arguments of.
     lost: Option<Lost>,
-    /// The units of the command walked last (not what its arguments run):
-    /// read right after a statement's body, it is the body's last command.
+    /// The units of the command walked last, not what its arguments run.
+    ///
+    /// Read right after a statement's body, it is the body's last command.
     last_command: Range<usize>,
     /// The lists whose last command a redirect on a statement is opened
     /// before.
@@ -160,31 +167,39 @@ struct Walker<'a> {
     /// They are the node ids of the lists along the last command of its body.
     /// The walk notes where the line is just before that last command.
     tail_of: Vec<usize>,
-    /// Where the line is, and how many `cd`s were read, just before the last
-    /// command of the list in `tail_of` that was walked last.
+    /// Where the line is, and how many `cd`s were read, before a list's last
+    /// command.
+    ///
+    /// The list is the one in `tail_of` that was walked last.
     tail: Option<Tail>,
-    /// The list the grammar holds as the first stage of a pipeline when a
-    /// redirect is on its last command.
+    /// The list the grammar holds as a pipeline's first stage.
+    ///
+    /// The grammar does so when a redirect is on the list's last command.
     ///
     /// The grammar reads `a && b 2>&1 | c` as `(a && b 2>&1) | c`. The shell
     /// reads `a && (b 2>&1 | c)`. The list is kept by its node id, with the
     /// stage the pipeline itself is in. Only its last command is in the
     /// pipeline, and the ones before it run where the pipeline does.
     unstaged: Option<(usize, Option<Stage>)>,
-    /// The values each node of the tree gives variables, by node id, for the
-    /// walk to read where the node runs (see [`values`]).
+    /// The values each node of the tree gives variables, by node id.
+    ///
+    /// The walk reads them where the node runs (see [`values`]).
     sets: std::collections::HashMap<usize, Vec<(String, crate::variable_values::VariableValue)>>,
     /// The functions the line defines, as the tree is read before the walk.
     functions: std::collections::HashSet<String>,
-    /// The assignments in `(( ))` of each chain read whole, by node id, with
-    /// whether the chain gives `GLOBIGNORE` a value (see
+    /// The assignments in `(( ))` of each chain read whole, by node id.
+    ///
+    /// Each comes with whether the chain gives `GLOBIGNORE` a value (see
     /// [`Walker::assigns_in_chain`]).
     chained: std::collections::HashMap<usize, bool>,
-    /// Whether each list read down the left side of a chain holds a negated
-    /// command, by node id (see [`Walker::negates`]).
+    /// Whether each list down a chain's left side holds a negated command.
+    ///
+    /// It is kept by node id (see [`Walker::negates`]).
     negations: std::collections::HashMap<usize, bool>,
     /// Whether each expression passed on the way up from an operand is in
-    /// arithmetic, by node id (see [`Walker::in_arithmetic`]).
+    /// arithmetic.
+    ///
+    /// It is kept by node id (see [`Walker::in_arithmetic`]).
     arithmetic: std::collections::HashMap<usize, bool>,
     /// The chain of `&&`, `||` and `|` being walked.
     ///
@@ -199,14 +214,20 @@ struct Walker<'a> {
     /// are kept by that node's id. What it holds is in no chain of the
     /// line's.
     contexts: Vec<(usize, Option<usize>)>,
-    /// Whether a zsh `repeat N` with nothing after its count was read last:
-    /// the next statement is its body (see [`Walker::repeat_body`]).
+    /// Whether a zsh `repeat N` with nothing after its count was read last.
+    ///
+    /// Then the next statement is its body (see [`Walker::repeat_body`]).
     awaiting: bool,
-    /// The word kept for the file of each redirect read, by the node id of
-    /// its destination, when the line is read for its ranges.
+    /// The word kept for the file of each redirect read.
+    ///
+    /// It is kept by the node id of the redirect's destination, when the line
+    /// is read for its ranges.
     files: std::collections::HashMap<usize, usize>,
-    /// The folders the shell opens the file of each redirect on a descriptor
-    /// by number from (`3< f`), by the node id of the redirect.
+    /// The folders the shell opens each numbered-descriptor redirect's file
+    /// from.
+    ///
+    /// A numbered descriptor is like `3< f`. They are kept by the node id of
+    /// the redirect.
     opened: std::collections::HashMap<usize, Vec<unit::Dir>>,
     /// The lone `-` words the grammar dropped before each redirect, by node
     /// id.
@@ -214,12 +235,15 @@ struct Walker<'a> {
     /// It is `None` for one with other text in front of it (see
     /// [`dropped_dashes`]). They are found once, before the walk.
     gaps: std::collections::HashMap<usize, Option<Vec<Range<usize>>>>,
-    /// The body of the redirected statement last entered, by node id, and the
-    /// ranges of its redirects.
+    /// The body of the redirected statement last entered, and its redirects'
+    /// ranges.
+    ///
+    /// The body is kept by node id.
     statement_redirects: Option<(usize, Vec<Range<usize>>)>,
-    /// Which of the counters (`$RANDOM` and the like) the line names only
-    /// where it reads them, worked out once, when the first is asked about
-    /// (see [`Walker::only_read`]).
+    /// Which counters the line names only where it reads them.
+    ///
+    /// A counter is `$RANDOM` and the like. This is worked out once, when the
+    /// first is asked about (see [`Walker::only_read`]).
     counters: std::cell::OnceCell<[bool; values::COUNTERS.len()]>,
 }
 
@@ -262,7 +286,7 @@ impl<'a> Walker<'a> {
 /// Whether a statement runs in this shell or in the background.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Job {
-    /// It runs in this shell, so a change it makes reaches the rest of the line.
+    /// It runs in this shell, so its changes reach the rest of the line.
     Foreground,
     /// It is followed by `&`. It runs in a subshell, so a change it makes is
     /// not certain to reach the rest of the line.
@@ -333,8 +357,10 @@ fn comment_after_escaped_blank(root: Node<'_>, text: &str) -> bool {
     }
 }
 
-/// How many bare `{` of `text` are not closed by a bare `}` (negative: more
-/// `}` than `{`), the quotes and escapes read as the shell reads them.
+/// How many bare `{` of `text` are not closed by a bare `}`.
+///
+/// The count is negative when there are more `}` than `{`. The quotes and
+/// escapes are read as the shell reads them.
 fn bare_balance(text: &str) -> i64 {
     if !text.contains(['{', '}']) {
         return 0;
@@ -373,8 +399,9 @@ fn gap_has_escaped_blank(gap: &str) -> bool {
 }
 
 impl Walker<'_> {
-    /// Keep the word at `range`, read as `arg`, for the ranges of the
-    /// line's findings (see [`crate::located`]).
+    /// Keep the word at `range`, read as `arg`, for the ranges of findings.
+    ///
+    /// The ranges are those of the line's findings (see [`crate::located`]).
     fn spot(&mut self, range: Range<usize>, arg: &Arg, span: WordSpan) -> Option<usize> {
         if self.split.is_locating() {
             let end = range.end;
@@ -390,8 +417,9 @@ impl Walker<'_> {
         }
     }
 
-    /// Whether `node` is, or ends with, a word that had a `(D)` glob
-    /// qualifier: its wildcards can match a leading dot.
+    /// Whether `node` is, or ends with, a word with a `(D)` glob qualifier.
+    ///
+    /// Such a word's wildcards can match a leading dot.
     fn qualified(&self, node: Node<'_>) -> bool {
         self.marks
             .iter()
@@ -431,9 +459,11 @@ impl Walker<'_> {
         self.leave(node, job);
     }
 
-    /// Before the walk reads `node`, at `level`: `false` when it is not to
-    /// read it, being too deep, or read here whole. Kept out of `node`, which
-    /// the walk recurses through, and whose frame is the deepest nesting's.
+    /// Check `node` at `level` before the walk reads it.
+    ///
+    /// The answer is `false` when the walk is not to read it, being too deep,
+    /// or read here whole. This is kept out of `node`, which the walk recurses
+    /// through, and whose frame is the deepest nesting's.
     #[inline(never)]
     fn enter(&mut self, node: Node<'_>, level: usize, job: Job) -> bool {
         if self.split.too_deep_at(level) {
@@ -584,9 +614,10 @@ impl Walker<'_> {
         }
     }
 
-    /// A redirected statement, with its redirects and the words they took
-    /// at hand for its body (kept out of `node`, which the walk recurses
-    /// through).
+    /// A redirected statement, with its redirects and the words they took.
+    ///
+    /// Those words are at hand for its body. This is kept out of `node`, which
+    /// the walk recurses through.
     fn statement(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let outer = self.redirected.take();
         let outer_lost = self.lost.take();
@@ -607,9 +638,10 @@ impl Walker<'_> {
         self.lost = outer_lost;
     }
 
-    /// Note a function definition before its body is read: its name, where
-    /// the line is, and how many `cd`s were read (kept out of `node`, which
-    /// the walk recurses through).
+    /// Note a function definition before its body is read.
+    ///
+    /// The note holds its name, where the line is, and how many `cd`s were
+    /// read. This is kept out of `node`, which the walk recurses through.
     fn function_start(&mut self, node: Node<'_>) -> Option<Box<Defining>> {
         let name = node
             .child_by_field_name("name")
@@ -622,9 +654,10 @@ impl Walker<'_> {
         Some(Box::new(self.split.defining(name, opens)))
     }
 
-    /// A call to a function whose body moves the line, or whose definition
-    /// is redirected, opens its redirects from the folder the call is made
-    /// in.
+    /// A call to some functions opens its redirects from the folder of the
+    /// call.
+    ///
+    /// Such a function's body moves the line, or its definition is redirected.
     ///
     /// The walk works out that folder from where the definition began.
     fn function_end(&mut self, start: Option<Box<Defining>>) {
@@ -789,9 +822,11 @@ impl Walker<'_> {
     }
 }
 
-/// The switch a word `//name` (no other separator) is to a Windows program
-/// that Git Bash or MSYS2 starts: `/name`. `None` for any other word, a
-/// share (`//server/share`) among them.
+/// The switch a word `//name` is to a Windows program Git Bash starts.
+///
+/// The word has no other separator, and the switch is `/name`. MSYS2 does the
+/// same as Git Bash. The answer is `None` for any other word, a share
+/// (`//server/share`) among them.
 pub(crate) fn msys_switch(text: &str) -> Option<String> {
     let name = text.strip_prefix("//")?;
     if name.contains(['/', '\\']) {
@@ -805,9 +840,10 @@ pub(crate) fn msys_switch(text: &str) -> Option<String> {
     .then(|| format!("/{name}"))
 }
 
-/// The path a word `//C:/x` or `//./C:/x` is, on a Windows machine: Git Bash
-/// and MSYS2 open and hand it on as the drive's `C:/x`. `None` for any other
-/// word.
+/// The path a word `//C:/x` or `//./C:/x` is, on a Windows machine.
+///
+/// Git Bash and MSYS2 open it and hand it on as the drive's `C:/x`. The answer
+/// is `None` for any other word.
 fn msys_drive(text: &str) -> Option<String> {
     let path = text
         .strip_prefix("//")

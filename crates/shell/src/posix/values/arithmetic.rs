@@ -26,8 +26,8 @@ impl Walker<'_> {
 
     /// The variables an arithmetic expression at `node` reads, and whether it reads a command.
     ///
-    /// The output of a command (`$(( $(cat f) ))`) is only known when it runs.
-    /// The parts read so:
+    /// The output of a command (`$(( $(cat f) ))`) is dynamic. The parts read
+    /// so:
     /// - a subscript reads its array, and its index is read where the walk
     ///   reaches it;
     /// - a nested `$((…))` is read where the walk reaches it;
@@ -131,8 +131,9 @@ impl Walker<'_> {
         }
     }
 
-    /// `(( … ))`, which the grammar holds as a compound statement as it does
-    /// `{ …; }`.
+    /// Whether `node` is `(( … ))`.
+    ///
+    /// The grammar holds it as a compound statement, as it does `{ …; }`.
     pub(crate) fn is_arithmetic_command(&self, node: Node<'_>) -> bool {
         node.child(0)
             .is_some_and(|open| !open.is_named() && unit::text(&open, self.source) == "((")
@@ -153,8 +154,10 @@ impl Walker<'_> {
         }
     }
 
-    /// An array's subscript, outside arithmetic or in it: the index is an
-    /// expression (`${a[i]}`, `a[i]=1`), unless it is `@` or `*`.
+    /// Read an array's subscript, outside arithmetic or in it.
+    ///
+    /// The index is an expression (`${a[i]}`, `a[i]=1`), unless it is `@` or
+    /// `*`.
     pub(crate) fn subscript(&mut self, node: Node<'_>) {
         let Some(index) = node.child_by_field_name("index") else {
             return;
@@ -164,8 +167,10 @@ impl Walker<'_> {
         }
     }
 
-    /// `[[ a -eq b ]]` and the other arithmetic tests read both sides as
-    /// expressions. `[ … ]` and `test` read numbers only.
+    /// Read `[[ a -eq b ]]` and the other arithmetic tests.
+    ///
+    /// They read both sides as expressions. The forms `[ … ]` and `test` read
+    /// numbers only.
     pub(crate) fn arithmetic_tests(&mut self, node: Node<'_>) {
         if !unit::text(&node, self.source).starts_with("[[") {
             return;

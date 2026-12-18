@@ -1,5 +1,4 @@
-//! Whether the grammar left an operator, or an input it refused, in the
-//! text of a node.
+//! Whether the grammar left an operator, or refused input, in a node's text.
 
 use std::ops::Range;
 
@@ -8,8 +7,9 @@ use tree_sitter::Node;
 use crate::powershell::node_kinds;
 use crate::unit;
 
-/// The text of the first node under `root` that holds a `<` PowerShell reads
-/// as an operator.
+/// The text of the first node under `root` that holds an operator `<`.
+///
+/// PowerShell reads that `<` as an operator.
 ///
 /// Such a `<` is outside a string, a comment, a variable's name and what
 /// `--%` passes on as it is. PowerShell reserves `<` and refuses a line that
@@ -60,9 +60,11 @@ pub(super) fn refused_input<'s>(root: Node<'_>, source: &'s str) -> Option<&'s s
     found
 }
 
-/// Whether the text of `node` that none of its children covers holds a `<`
-/// outside quotes and not escaped by a backtick. A quote opened in that text
-/// runs on past a child (`a"$x<"`).
+/// Whether `node`'s own text holds a bare `<`.
+///
+/// Its own text is the text none of its children covers. A bare `<` is outside
+/// quotes and not escaped by a backtick. A quote opened in that text runs on
+/// past a child (`a"$x<"`).
 pub(super) fn holds_operator(node: Node<'_>, source: &str) -> bool {
     let Range { start, end } = node.byte_range();
     let mut cursor = node.walk();

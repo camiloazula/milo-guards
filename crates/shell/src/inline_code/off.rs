@@ -18,8 +18,9 @@ pub(crate) enum Language {
     Perl,
 }
 
-/// Code given with a flag is not read: the line is `unknown`, unless it has
-/// a finding of its own.
+/// Code given with a flag is not read.
+///
+/// The line is `unknown`, unless it has a finding of its own.
 pub(crate) fn apply_all(
     split: &mut Split,
     _unit: usize,

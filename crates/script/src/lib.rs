@@ -94,9 +94,9 @@ pub type Finding = milo_guards_core::Finding<Rule>;
 
 /// The rules code is judged by. Each finding names one.
 ///
-/// This enum is exhaustive on purpose: a rule added here breaks every
-/// caller's `match` at compile time. So each caller decides what to do with
-/// the new rule. [`Rule::ALL`] lists every rule. Each rule but
+/// This enum is exhaustive on purpose: a rule added here breaks every caller's
+/// `match` at compile time. So each caller decides what to do with the new
+/// rule. The list [`Rule::ALL`] holds every rule. Each rule but
 /// [`RunProgram`](Rule::RunProgram) has the shell guard's wire name for the
 /// same act, and its reasons are the shell guard's for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

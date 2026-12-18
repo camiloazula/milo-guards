@@ -1,20 +1,25 @@
-//! The cmdlets that run a script block, the properties that take one, and
-//! the names around them, as tables.
+//! Tables of the cmdlets that run a script block, and related names.
+//!
+//! They also list the properties that take a block, and the names around them.
 
 use crate::powershell::node_kinds;
 
 /// How a cmdlet takes the script block it runs by position.
 #[derive(Clone, Copy)]
 pub(super) enum Positional {
-    /// One block among the arguments no parameter takes: the others may be
-    /// a computer or a name.
+    /// One block among the arguments no parameter takes.
+    ///
+    /// The others may be a computer or a name.
     One,
-    /// Every argument after the first may be one more block
-    /// (`ForEach-Object { begin } { process } { end }`); a plain word is a
-    /// member name.
+    /// Every argument after the first may be one more block.
+    ///
+    /// An example is `ForEach-Object { begin } { process } { end }`. A plain
+    /// word is a member name.
     Every,
-    /// Only the first argument no parameter takes can be a block; a plain
-    /// word there is another parameter's value (`Where-Object Name -eq x`).
+    /// Only the first argument no parameter takes can be a block.
+    ///
+    /// A plain word there is another parameter's value (`Where-Object Name -eq
+    /// x`).
     First,
 }
 
@@ -23,24 +28,30 @@ pub(super) struct Cmdlet {
     pub(super) name: &'static str,
     /// The parameters that take a script block; a prefix names one.
     pub(super) blocks: &'static [&'static str],
-    /// The other parameters that take a value, so the value is not
-    /// mistaken for a block given by position.
+    /// The other parameters that take a value.
+    ///
+    /// They keep the value from being mistaken for a block given by position.
     pub(super) values: &'static [&'static str],
     pub(super) positional: Option<Positional>,
-    /// The parameters a block can also be given by position, in the order
-    /// their positions run, each with the names that bind it (`-Command` is
-    /// an alias of `-ScriptBlock`). A positional argument takes the first
-    /// of them no name has bound, so `Start-Job -ScriptBlock { … } $init`
-    /// hands `$init` to `-InitializationScript`. Empty: the block is the
-    /// only one by position.
+    /// The parameters a block can also be given by position, in order.
+    ///
+    /// They are in the order their positions run. Each comes with the names
+    /// that bind it (`-Command` is an alias of `-ScriptBlock`). A positional
+    /// argument takes the first of them no name has bound. So
+    /// `Start-Job -ScriptBlock { … } $init` hands `$init` to `-InitializationScript`. When
+    /// empty, the block is the only one by position.
     pub(super) slots: &'static [&'static [&'static str]],
-    /// Whether one block parameter is all there is to give a block to: a
-    /// splat (`@p`) beside a block written out cannot add another.
+    /// Whether one block parameter is all there is to give a block to.
+    ///
+    /// Then a splat (`@p`) beside a block written out cannot add another.
     pub(super) lone: bool,
-    /// The parameters that give the cmdlet what to run, or do, in place of a
-    /// block (`-FilePath`, `-MemberName`). Given none of them, no block and no
-    /// argument, it takes its block from `$PSDefaultParameterValues`, or
-    /// fails. `None`: it runs without a block (`Set-PSBreakpoint`).
+    /// The parameters that give the cmdlet something to run in place of a
+    /// block.
+    ///
+    /// They say what to run, or do (`-FilePath`, `-MemberName`). Given none of
+    /// them, no block and no argument, it takes its block from
+    /// `$PSDefaultParameterValues`, or fails. With `None`, it runs without a
+    /// block (`Set-PSBreakpoint`).
     pub(super) instead: Option<&'static [&'static str]>,
 }
 
@@ -254,8 +265,9 @@ pub(super) const CMDLETS: [Cmdlet; 13] = [
     },
 ];
 
-/// A cmdlet that takes a property it reads from each item, and runs it on
-/// each item.
+/// A cmdlet that takes a property and runs it on each item.
+///
+/// It reads the property from each item.
 ///
 /// The property may be a script block, or a table that holds one. Such a
 /// table is a calculated property, `@{n='x';e={ … }}`.
@@ -265,9 +277,10 @@ pub(super) struct Properties {
     pub(super) properties: &'static [&'static str],
     /// The other parameters that take a value.
     pub(super) values: &'static [&'static str],
-    /// Whether the property is also given by position, first: any other
-    /// argument by position is a value of another parameter, or no
-    /// parameter's, which the cmdlet fails on.
+    /// Whether the property is also given by position, first.
+    ///
+    /// Then any other argument by position is a value of another parameter. Or
+    /// it is no parameter's, which the cmdlet fails on.
     pub(super) positional: bool,
 }
 
@@ -378,7 +391,7 @@ pub(super) const PROPERTIES: [Properties; 11] = [
 /// script of their own.
 ///
 /// Any other may run its value as a block. That includes `ScriptMethod`,
-/// `ScriptProperty`, a number, and a value only known when it runs.
+/// `ScriptProperty`, a number, and a dynamic value.
 pub(super) const PLAIN_MEMBERS: [&str; 8] = [
     "noteproperty",
     "aliasproperty",
@@ -390,8 +403,9 @@ pub(super) const PLAIN_MEMBERS: [&str; 8] = [
     "method",
 ];
 
-/// The parameters every cmdlet here takes a value for, and which are never a
-/// block: the common parameters with their aliases, and `-Args`, the alias of
+/// The parameters every cmdlet here takes a value for, which are never a block.
+///
+/// They are the common parameters with their aliases, and `-Args`, the alias of
 /// `-ArgumentList`. A prefix names one.
 pub(crate) const SHARED_VALUES: [&str; 21] = [
     "erroraction",
@@ -417,9 +431,10 @@ pub(crate) const SHARED_VALUES: [&str; 21] = [
     "args",
 ];
 
-/// The properties of `$ExecutionContext.InvokeCommand` that hold a block
-/// PowerShell runs when a command is looked up or is not found, or when the
-/// location changes. Each has a `set_` method that does the same.
+/// The properties of `$ExecutionContext.InvokeCommand` that hold a hook block.
+///
+/// PowerShell runs the block when a command is looked up or is not found, or
+/// when the location changes. Each has a `set_` method that does the same.
 pub(crate) const HOOKS: [&str; 4] = [
     "commandnotfoundaction",
     "precommandlookupaction",
@@ -427,8 +442,9 @@ pub(crate) const HOOKS: [&str; 4] = [
     "locationchangedaction",
 ];
 
-/// The nodes the grammar wraps an expression in, each holding one thing when
-/// nothing is applied to it.
+/// The nodes the grammar wraps an expression in.
+///
+/// Each holds one thing when nothing is applied to it.
 pub(crate) const WRAPPERS: [&str; 19] = [
     node_kinds::PIPELINE,
     node_kinds::PIPELINE_CHAIN,

@@ -119,9 +119,9 @@ fn read(split: &mut Split, text: &str, depth: usize) {
 /// Say what a first phase read of the text leaves open.
 ///
 /// Two things are left open:
-/// - a `%…%` whose value is only known when the line runs. It may bring a
-///   quote or an operator in, or start the next pair elsewhere. So the
-///   quotes and operators the line reads are not the ones it shows.
+/// - a `%…%` whose value is dynamic. It may bring a quote or an operator in, or
+///   start the next pair elsewhere. So the quotes and operators the line reads
+///   are not the ones it shows.
 /// - a caret and a line break before another line break. They escape the
 ///   second, which cmd may read as part of a word.
 fn phase_problems(split: &mut Split, phase: &percent_expansion::Phase) {
@@ -227,8 +227,10 @@ enum Itself {
     Defined,
     /// Defined, and the line is also read, from its top, with them not.
     BothWays,
-    /// Not defined: where the line says so (`/e:off`), or the reading of a
-    /// line that is read both ways with them not.
+    /// Not defined.
+    ///
+    /// This is so where the line says so (`/e:off`). It is also the reading
+    /// without them of a line that is read both ways.
     Undefined,
 }
 
@@ -246,14 +248,19 @@ impl Itself {
 struct Walker<'a> {
     source: &'a str,
     depth: usize,
-    /// Whether the text was found to hold a `%…%` whose value may bring a
-    /// quote or an operator in, which is already said.
+    /// Whether the text holds a `%…%` whose value may bring in a quote or
+    /// operator.
+    ///
+    /// When it does, that is already said.
     uncertain: bool,
-    /// How the variables cmd defines itself are read in the line this walk
-    /// belongs to, and so in every text read again inside it.
+    /// How this walk's line reads the variables cmd defines itself.
+    ///
+    /// Every text read again inside the line reads them the same way.
     itself: Itself,
     /// Whether the commands being walked have a file redirected onto their
-    /// input (`python < x.py`, `(python) < x.py`).
+    /// input.
+    ///
+    /// Examples are `python < x.py` and `(python) < x.py`.
     input: bool,
     /// The `for` loops whose command goes on past where the grammar ends it.
     ///
@@ -261,8 +268,9 @@ struct Walker<'a> {
     /// is `None` for one that ends with the statement this text was split
     /// from.
     loops: Vec<Option<usize>>,
-    /// Whether the text is the rest of a longer statement, split again on
-    /// its own (see [`Self::statement`]).
+    /// Whether the text is the rest of a longer statement, split again.
+    ///
+    /// It is split again on its own (see [`Self::statement`]).
     tail: bool,
     /// How many `( … )` blocks the node being walked is in.
     blocks: usize,
@@ -492,7 +500,8 @@ impl Walker<'_> {
         self.open_loop(node);
     }
 
-    /// Note that the `for` loop `node` has been read as far as the grammar takes it.
+    /// Note that the `for` loop `node` has been read as far as the grammar
+    /// goes.
     ///
     /// cmd reads the whole rest of the statement after `do` as its command,
     /// past `&`, `&&` and `||`. So `for %%i in (1 2) do rd /s /q build & cd ..`
@@ -578,7 +587,9 @@ impl Walker<'_> {
         self.block_head = outer;
     }
 
-    /// Read a label, `:name`, or a `::` comment, which the grammar reads to the line's end.
+    /// Read a label, `:name`, or a `::` comment.
+    ///
+    /// The grammar reads either to the line's end.
     ///
     /// cmd skips it, but not always in a `( … )` block. There it runs a line
     /// as a command when the line above ended with a label it skipped. That
@@ -600,7 +611,9 @@ impl Walker<'_> {
         }
     }
 
-    /// Read a label or a comment that a `^` and a line break join to the next line.
+    /// Read a label or a comment that a `^` joins to the next line.
+    ///
+    /// The `^` comes before a line break.
     ///
     /// The grammar reads the break as a space, and the text to the end of the
     /// next line. cmd skips it as one line when it joins them. It may run the
@@ -691,8 +704,10 @@ impl Walker<'_> {
         label || rem
     }
 
-    /// Whether `node`, a label or a `::` comment, may be a line cmd runs in
-    /// a `( … )` block and holds more than a label (see [`Self::label`]).
+    /// Whether the label or `::` comment `node` may be a line cmd runs.
+    ///
+    /// That is so when it is in a `( … )` block and holds more than a label
+    /// (see [`Self::label`]).
     fn may_run(&self, node: Node<'_>) -> bool {
         let first = self.blocks == 1 && self.block_head == Some(node.id());
         self.blocks > 0 && !first && holds_more(unit::text(&node, self.source))
@@ -867,12 +882,14 @@ struct Recorded {
 struct CmdProgram {
     /// The program it names.
     program: Arg,
-    /// What is left of the word, the program's first arguments, and where
-    /// each is in the source.
+    /// What is left of the word, as the program's first arguments.
+    ///
+    /// Each comes with where it is in the source.
     first: Vec<ArgInSource>,
-    /// Whether the program is a built-in found before a `.`, `\` or `:` of
-    /// the word (`call.bat`, `for.exe`), which cmd may read as the file the
-    /// word names instead.
+    /// Whether a built-in was found before a `.`, `\` or `:` of the word.
+    ///
+    /// Examples are `call.bat` and `for.exe`. Cmd may read such a word as the
+    /// file it names instead.
     before_dot: bool,
 }
 
@@ -887,7 +904,9 @@ impl CmdProgram {
 }
 
 /// Where the arguments after a command's name are in the source, as one
-/// stretch: what is left of the first word, then the `after` pieces.
+/// stretch.
+///
+/// The stretch is what is left of the first word, then the `after` pieces.
 fn raw_arguments(reading: &CmdProgram, after: &[Node<'_>]) -> Option<Range<usize>> {
     let start = reading
         .first

@@ -1,5 +1,6 @@
-//! What one command does: the readings its program and arguments give, and
-//! the elements, items and filters they are read from.
+//! What one command does: the readings its program and arguments give.
+//!
+//! It also covers the elements, items and filters they are read from.
 
 use tree_sitter::Node;
 
@@ -23,10 +24,11 @@ enum ItemUse {
 }
 
 impl Walker<'_> {
-    /// The programs a command named `program` may run: the name itself
-    /// first, then each command the line sets it to stand for, by a key of
-    /// its own. A name the line sets to a command or a function body only
-    /// known when it runs makes the command unknown.
+    /// The programs a command named `program` may run.
+    ///
+    /// The name itself comes first. Then comes each command the line sets it to
+    /// stand for, by a key of its own. A name the line sets to a dynamic
+    /// command or function body makes the command unknown.
     pub(super) fn readings(&mut self, program: &Arg, node: Node<'_>) -> Vec<Arg> {
         let mut readings = vec![program.clone()];
         let Some(name) = program.known() else {
@@ -68,9 +70,10 @@ impl Walker<'_> {
         readings
     }
 
-    /// The unit `node` runs when its program is `program`; its key. `first`
-    /// is false for each reading after the first, which reads again only what
-    /// the program changes.
+    /// The unit `node` runs when its program is `program`, and its key.
+    ///
+    /// The flag `first` is false for each reading after the first. Such a
+    /// reading reads again only what the program changes.
     pub(super) fn reading(
         &mut self,
         node: Node<'_>,
@@ -131,8 +134,11 @@ impl Walker<'_> {
         key
     }
 
-    /// Whether a `ForEach-Object` at `node`, the program `key` read by
-    /// `reader`, calls a method that stops a process on each item (`% Kill`).
+    /// Whether a `ForEach-Object` calls a method that stops each item's
+    /// process.
+    ///
+    /// The command is at `node`, with the program `key` read by `reader`. An
+    /// example is `% Kill`.
     fn stops_each(&mut self, node: Node<'_>, key: &str, reader: &ElementReader<'_>) -> bool {
         blocks::check(
             self.split,
@@ -147,8 +153,8 @@ impl Walker<'_> {
     /// Say how the command at `node` is run.
     ///
     /// It is a unit with `shapes` for its arguments and the program `key`. It
-    /// says whether it is run by an operator, or by a name only known when it
-    /// runs. It also says what a `Stop-Process` is given.
+    /// says whether it is run by an operator, or by a dynamic name. It also
+    /// says what a `Stop-Process` is given.
     fn note_how_it_runs(
         &mut self,
         node: Node<'_>,
@@ -160,8 +166,8 @@ impl Walker<'_> {
         unit.form.called = node
             .child(0)
             .is_some_and(|first| first.kind() == node_kinds::COMMAND_INVOKATION_OPERATOR);
-        // A block or a script run by a name only known when it runs (`& $b`)
-        // may move the session; one written out (`& { … }`) is read.
+        // A block or a script run by a dynamic name (`& $b`) may move the
+        // session. One written out (`& { … }`) is read.
         unit.acts.relocates = key.is_none()
             && !node
                 .child_by_field_name("command_name")
@@ -178,19 +184,20 @@ impl Walker<'_> {
         }
     }
 
-    /// Add `unit`, the command at `node` with the program `key`, and what a
-    /// `Start-Process` or an event action it holds does. The values a
-    /// `Start-Process` has in its table are the started program's only:
-    /// where they were noted from, for the caller to take off.
+    /// Add `unit`, the command at `node` with the program `key`.
+    ///
+    /// It also adds what a `Start-Process` or an event action it holds does.
+    /// The values a `Start-Process` has in its table are the started program's
+    /// only. The answer is where they were noted from, for the caller to take
+    /// off.
     fn add_unit(
         &mut self,
         node: Node<'_>,
         key: Option<&str>,
         mut unit: Unit,
     ) -> Option<VariablesMark> {
-        // A block known only when it runs (`-Action $block`, an action given
-        // by position or in a splat) is a script the guard cannot read, run
-        // by the event.
+        // A dynamic block (`-Action $block`, an action given by position or in
+        // a splat) is a script the guard cannot read, run by the event.
         if let Some(key) = key.filter(|key| EVENTS.contains(key)) {
             if self.action_unread(node, key) {
                 self.split.problem(
@@ -246,8 +253,9 @@ impl Walker<'_> {
         launch::add(self.split, unit, self.depth);
     }
 
-    /// A call of a method that stops a process (see [`blocks::stops_process`])
-    /// on the first of `children`, the object.
+    /// Read a call of a method that stops a process.
+    ///
+    /// The object is the first of `children` (see [`blocks::stops_process`]).
     ///
     /// It is judged as a `Stop-Process` of that object. The object may be:
     ///
@@ -327,7 +335,7 @@ impl Walker<'_> {
     fn element_args(&self, element: Node<'_>, program: Option<&str>) -> Vec<Arg> {
         // A value a `Stop-Process` in a block builds on `$_`. It is the item
         // when it unwraps to the item or one of the process's own members.
-        // Anything else is only known when it runs.
+        // Anything else is dynamic.
         if program == Some("stop-process") && self.item.is_some() {
             match self.item_use(element) {
                 ItemUse::Absent => {}
@@ -361,8 +369,10 @@ impl Walker<'_> {
         vec![self.expr(element)]
     }
 
-    /// The items of `@( … )` when each is a string whose value is known
-    /// (`@('-c', 'SELECT 1')`); `None` for anything else in it.
+    /// The items of `@( … )` when each is a string with a known value.
+    ///
+    /// An example is `@('-c', 'SELECT 1')`. The answer is `None` for anything
+    /// else in it.
     fn literal_array(&self, array: Node<'_>) -> Option<Vec<Arg>> {
         let mut items = Vec::new();
         let mut plain = true;
@@ -418,8 +428,10 @@ impl Walker<'_> {
         }
     }
 
-    /// The value `node` wraps, which uses `$_` as it does, or how it uses
-    /// `$_` when it wraps none (see [`Self::item_use`]).
+    /// The value `node` wraps, which uses `$_` as it does.
+    ///
+    /// When it wraps none, the answer is how it uses `$_` (see
+    /// [`Self::item_use`]).
     fn item_step<'n>(&self, node: Node<'n>) -> Result<Node<'n>, ItemUse> {
         let mut cursor = node.walk();
         let children: Vec<Node<'n>> = node.named_children(&mut cursor).collect();
@@ -492,8 +504,11 @@ impl Walker<'_> {
         }
     }
 
-    /// Whether any value given to a `Stop-Process` (`elements`, its
-    /// arguments) is built on `$_` into something that is not the item.
+    /// Whether any value given to a `Stop-Process` is built on `$_` into
+    /// another thing.
+    ///
+    /// The values are `elements`, its arguments. The other thing is anything
+    /// that is not the item.
     fn unread_item(&self, elements: Node<'_>) -> bool {
         let mut cursor = elements.walk();
         let other = elements.named_children(&mut cursor).any(|element| {
@@ -510,8 +525,9 @@ impl Walker<'_> {
         other
     }
 
-    /// `{ $_.Name -eq 'x' }`: the parts of a block that only compares a
-    /// process's name.
+    /// The parts of a block that only compares a process's name.
+    ///
+    /// An example is `{ $_.Name -eq 'x' }`.
     ///
     /// The parts are the property, the operator and the value. The operator
     /// is `-eq`, `-like` or `-match`, or their case-sensitive and
@@ -553,8 +569,10 @@ impl Walker<'_> {
         ])
     }
 
-    /// The property of `$_` that `left` names, when it is the process's name
-    /// (`$_.Name`, `$PSItem.ProcessName`), in lower case.
+    /// The property of `$_` that `left` names, when it is the process's name.
+    ///
+    /// Examples are `$_.Name` and `$PSItem.ProcessName`. The answer is in lower
+    /// case.
     fn item_name_property(&self, left: Node<'_>) -> Option<String> {
         let mut member = left;
         while member.kind() != node_kinds::MEMBER_ACCESS {

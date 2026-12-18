@@ -40,9 +40,10 @@ fn budget<'s>(split: &'s mut Split, code: &str) -> &'s Budget {
     split.inline_budget(code.len())
 }
 
-/// Read `pieces` of code in `language`, run `depth` levels deep, from the
-/// directory the interpreter is told to work in, and add what they do to the
-/// split.
+/// Read `pieces` of code in `language` and add what they do to the split.
+///
+/// The code runs `depth` levels deep, from the directory the interpreter is
+/// told to work in.
 pub(crate) fn apply_all(
     split: &mut Split,
     unit: usize,
@@ -81,8 +82,10 @@ pub(crate) fn apply_all(
     split.restore_dir(outer);
 }
 
-/// Note what the interpreter is told before its code: the directory it
-/// runs in, which the split moves to, and code it reads from its input.
+/// Note what the interpreter is told before its code.
+///
+/// That is the directory it runs in, which the split moves to, and code it
+/// reads from its input.
 fn start_code(split: &mut Split, code: &Code, depth: usize) {
     match &code.dir {
         Some(dir @ Arg::Known(_)) => run(split, "cd", vec![flag("--"), dir.clone()], depth),
@@ -117,8 +120,10 @@ fn decoded_pieces(split: &Split, code: &Code) -> Vec<Arg> {
         .collect()
 }
 
-/// Whether the code, `pieces` of it in `language`, may load what its folder
-/// holds (an import, the folder's settings), once it is read whole.
+/// Whether the code may load what its folder holds, once it is read whole.
+///
+/// The code is `pieces` of it in `language`. What the folder holds is an
+/// import, or the folder's settings.
 ///
 /// It is `None` when the code is not read whole.
 ///
@@ -150,8 +155,9 @@ fn whole_reading(
     }
 }
 
-/// Read code an interpreter takes from its input, and add what it does to the
-/// split.
+/// Read code an interpreter takes from its input, and add what it does.
+///
+/// What it does is added to the split.
 ///
 /// The input is a here-document or here-string, run `depth` levels deep.
 /// What it finds is kept. But code that is not written whole on the line is
@@ -172,17 +178,16 @@ pub(crate) fn apply_input(split: &mut Split, language: Language, code: &str, dep
 enum CodeStart {
     /// Where the line is, or a folder the code names.
     Placed,
-    /// A directory only known when it runs, after a `chdir` the reader
-    /// cannot place.
+    /// A dynamic directory, after a `chdir` the reader cannot place.
     Unplaced,
 }
 
-/// Read `code` in `language`, run `depth` levels deep, and add what it does
-/// to the split.
+/// Read `code` in `language` and add what it does to the split.
 ///
-/// `start` says whether the code starts in a directory only known when it
-/// runs. Then it is a piece of nested code run after a `chdir` the reader
-/// cannot place.
+/// The code runs `depth` levels deep.
+///
+/// The `start` says whether the code starts in a dynamic directory. Then it is
+/// a piece of nested code run after a `chdir` the reader cannot place.
 fn apply(split: &mut Split, language: Language, code: &str, depth: usize, start: CodeStart) {
     if !unit::within_limits(split, code, depth) {
         return;
@@ -239,10 +244,12 @@ fn read_code(split: &mut Split, language: Language, code: &str, depth: usize, st
     split.restore_dir(outer);
 }
 
-/// Whether nested code (`exec("…")`, `eval("…")`), run `depth` levels deep,
-/// may change the directory: it is read, with its own language and at any
-/// depth, and holds a `chdir`. Code the reader cannot follow, or that is too
-/// long or too deep to read, may.
+/// Whether nested code, run `depth` levels deep, may change the directory.
+///
+/// Nested code is like `exec("…")` or `eval("…")`. It may change the directory
+/// when it is read, with its own language and at any depth, and holds a
+/// `chdir`. Code the reader cannot follow may too. So may code that is too long
+/// or too deep to read.
 fn changes_directory(budget: &Budget, language: Language, code: &str, depth: usize) -> bool {
     if depth > unit::MAX_DEPTH || code.len() > unit::MAX_LEN {
         return true;
@@ -272,13 +279,12 @@ const MAX_PLACES: usize = 12;
 /// The code may be anywhere in these cases:
 ///
 /// - the targets mix the two;
-/// - one target goes up (`..`) or is only known when it runs;
+/// - one target goes up (`..`) or is dynamic;
 /// - a nested piece of code holds a `chdir` (read, not searched for, at any
 ///   depth) or cannot be read.
 ///
-/// Then a relative path is only known when it runs. The count is known
-/// before any place is built, so many `chdir`s cost no more than their
-/// number.
+/// Then a relative path is dynamic. The count is known before any place is
+/// built, so many `chdir`s cost no more than their number.
 fn places(budget: &Budget, acts: &[Act], depth: usize) -> Vec<Vec<Arg>> {
     let mut targets = Vec::new();
     let mut hidden = false;
@@ -294,8 +300,9 @@ fn places(budget: &Budget, acts: &[Act], depth: usize) -> Vec<Vec<Arg>> {
     placed(&targets, hidden)
 }
 
-/// The places of [`places`], for the `chdir` targets of the code and whether
-/// nested code may change directory.
+/// The places of [`places`], for the code's `chdir` targets.
+///
+/// They also depend on whether nested code may change directory.
 fn placed(targets: &[Arg], hidden: bool) -> Vec<Vec<Arg>> {
     if targets.is_empty() && !hidden {
         return vec![Vec::new()];
@@ -335,8 +342,9 @@ thread_local! {
     static BUILT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// Note that a place of `targets` targets was built, for the test of
-/// [`placed`] (nothing outside it).
+/// Note that a place of `targets` targets was built.
+///
+/// The note serves the test of [`placed`] only, and nothing outside it.
 fn built(targets: usize) {
     #[cfg(test)]
     BUILT.with(|built| built.set(built.get() + targets));
@@ -344,14 +352,15 @@ fn built(targets: usize) {
     let _ = targets;
 }
 
-/// Add what one act does to the split, as the shell command that does the
-/// same.
+/// Add what one act does to the split.
 ///
-/// `start` says whether the code is in a directory only known when it runs. A path that counts from there, and a program or script run from
-/// there, is only known when it runs too. So each is `unknown`. A delete or a
-/// write is judged as the shell judges one from such a place. A path of its
-/// own that is absolute or in the home directory is judged as it is
-/// anywhere.
+/// The act is added as the shell command that does the same.
+///
+/// The `start` says whether the code is in a dynamic directory. A path that
+/// counts from there is dynamic too. So is a program or script run from there.
+/// So each is `unknown`. A delete or a write is judged as the shell judges one
+/// from such a place. A path of its own that is absolute or in the home
+/// directory is judged as it is anywhere.
 fn perform(split: &mut Split, act: Act, depth: usize, start: CodeStart) {
     match act {
         Act::Remove(path) => run(split, "rm", vec![flag("-rf"), flag("--"), arg(path)], depth),
@@ -429,7 +438,9 @@ fn read_tree(split: &mut Split, path: Arg, depth: usize, start: CodeStart) {
     opened(split, "grep", args, path, doubt, depth);
 }
 
-/// Add the acts that run in the directory `dir`, as a `cd` to it and back.
+/// Add the acts that run in the directory `dir`.
+///
+/// They are added as a `cd` to it and back.
 fn in_directory(split: &mut Split, dir: Arg, acts: Vec<Act>, depth: usize, start: CodeStart) {
     let outer = split.dir_snapshot();
     let start = after(start, std::slice::from_ref(&dir));
@@ -459,9 +470,9 @@ fn run_program(split: &mut Split, words: Vec<reader::Arg>, depth: usize, start: 
         split.problem(Rule::Unknown, UNPLACED_RUN, Some(&shown));
     }
     let program = words.remove(0);
-    // A word only known when the code runs, or known in part, is a word the
-    // guard cannot judge. The line is `unknown`, unless the unit finds a key
-    // in the part that is known.
+    // A dynamic word, or one known in part, is a word the guard cannot judge.
+    // The line is `unknown`, unless the unit finds a key in the part that is
+    // known.
     let finding = words
         .iter()
         .find(|word| word.known().is_none())
@@ -496,7 +507,7 @@ fn run_program(split: &mut Split, words: Vec<reader::Arg>, depth: usize, start: 
 ///
 /// - An absolute folder places it.
 /// - One below where it was, or above it (`..`), keeps it where it was.
-/// - One only known when it runs leaves it unplaced.
+/// - A dynamic one leaves it unplaced.
 fn after(start: CodeStart, dirs: &[Arg]) -> CodeStart {
     dirs.iter().fold(start, |state, dir| match dir.known() {
         Some(text) if text.starts_with(['/', '~']) => CodeStart::Placed,
@@ -505,10 +516,11 @@ fn after(start: CodeStart, dirs: &[Arg]) -> CodeStart {
     })
 }
 
-/// A path the code reads that starts with `~` is also the name in the working
-/// directory. Python and JavaScript do not expand a `~`, so `open('~/x')`
-/// opens `./~/x`. The path is read as the home directory's too
-/// (`os.path.expanduser` gives the same text), so each is judged.
+/// A `~` path the code reads also names a file in the working directory.
+///
+/// Python and JavaScript do not expand a `~`, so `open('~/x')` opens `./~/x`.
+/// The path is read as the home directory's too (`os.path.expanduser` gives the
+/// same text), so each is judged.
 fn literal_tilde(path: &Arg) -> Option<Arg> {
     let text = path.known().filter(|text| text.starts_with('~'))?;
     Some(Arg::Known(format!("./{text}")))
@@ -516,10 +528,10 @@ fn literal_tilde(path: &Arg) -> Option<Arg> {
 
 /// Why a read of `path` is `unknown`, if it is.
 ///
-/// The path may be only known when the code runs, or known in part. Or it
-/// counts from a folder only known when it runs ([`CodeStart::Unplaced`]). A path of the
-/// home directory, or an absolute one, is the same wherever the code is. So
-/// is a key it names, which the unit finds and says as `read_secret`.
+/// The path may be dynamic, or known in part. Or it counts from a dynamic
+/// folder ([`CodeStart::Unplaced`]). A path of the home directory, or an
+/// absolute one, is the same wherever the code is. So is a key it names, which
+/// the unit finds and says as `read_secret`.
 fn read_doubt(path: &Arg, start: CodeStart) -> Option<&'static str> {
     match path.known() {
         None => Some(PARTIAL),
@@ -534,13 +546,13 @@ fn flag(text: &str) -> Arg {
     Arg::Known(text.to_string())
 }
 
-/// Add the unit `program args… path`, which opens the file the code names.
-/// Only a path the code gives whole is a path the guard knows. One only
-/// known when the code runs, or known in part, is a read of a file the guard
-/// cannot name. Then the line is `unknown` for the `doubt` it carries. The
-/// exception is when the part of the path it does know already lies in a
-/// place that holds a key. The unit finds that and says so (`read_secret`).
-/// Deletes and writes fail closed the same way.
+/// Add the unit `program args… path`, which opens the file the code names. Only
+/// a path the code gives whole is a path the guard knows. A dynamic one, or one
+/// known in part, is a read of a file the guard cannot name. Then the line is
+/// `unknown` for the `doubt` it carries. The exception is when the part of the
+/// path it does know already lies in a place that holds a key. The unit finds
+/// that and says so (`read_secret`). Deletes and writes fail closed the same
+/// way.
 fn opened(
     split: &mut Split,
     program: &str,
@@ -611,8 +623,8 @@ mod tests {
         for count in [7, 8, 100, 5_000] {
             assert_eq!(built_for(count, "/a"), (2, 0), "{count} chdirs");
         }
-        // Targets only known when they run, or that mix absolute folders and
-        // folders below, are the same two places, none built.
+        // Dynamic targets, or targets that mix absolute folders and folders
+        // below, are the same two places, none built.
         assert_eq!(built_for(5, ".."), (2, 0));
         BUILT.with(|built| built.set(0));
         let mixed = [Arg::Known("/a".to_string()), Arg::Known("b".to_string())];

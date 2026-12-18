@@ -1,5 +1,6 @@
-//! Reading the first word and the arguments of a cmd command into the
-//! programs and paths they name.
+//! Reading a cmd command's first word and arguments.
+//!
+//! It reads them into the programs and paths they name.
 
 use std::ops::Range;
 
@@ -15,9 +16,10 @@ use crate::unit::Arg;
 use crate::words::source_text;
 
 impl Walker<'_> {
-    /// How cmd reads a command's first word, made of the touching `pieces`:
-    /// each program it may name, with what is left of the word as its first
-    /// arguments.
+    /// How cmd reads a command's first word.
+    ///
+    /// The word is made of the touching `pieces`. The answer is each program it
+    /// may name, with what is left of the word as its first arguments.
     ///
     /// cmd ends the name at the first `,`, `;` or `=` outside quotes, as it
     /// does at a space, and skips them before the name: `shutdown,/s` is
@@ -159,16 +161,18 @@ impl Walker<'_> {
         }
     }
 
-    /// `text` with the quotes taken off and the variables that name a known
-    /// place put in, or only known when it runs.
+    /// `text` without quotes and with known places put in, or dynamic.
+    ///
+    /// It puts in the variables that name a known place.
     pub(super) fn known(&self, text: &str) -> Arg {
         expand(&text.replace('"', ""), self.split)
             .map_or_else(|| Arg::Unknown(text.to_string()), Arg::Known)
     }
 
-    /// The arguments of a list. cmd splits arguments at spaces only, so the
-    /// pieces the grammar gives that touch (`%USERPROFILE%` and `\x`) are
-    /// one argument.
+    /// The arguments of a list.
+    ///
+    /// Cmd splits arguments at spaces only. So the pieces the grammar gives
+    /// that touch (`%USERPROFILE%` and `\x`) are one argument.
     pub(super) fn args(&self, pieces: &[Node<'_>]) -> (Vec<Arg>, Vec<Range<usize>>) {
         let mut args = Vec::new();
         let mut spans = Vec::new();
@@ -195,12 +199,11 @@ impl Walker<'_> {
     /// folder.
     ///
     /// The `cd` may be `chdir` or `pushd` too (`cd My Folder`). The folder is
-    /// the one cmd reads: the words joined as written, with the spaces
-    /// between them kept and none after the last. A word known only when it
-    /// runs, or a later `/d`, which cmd may
-    /// read as the switch, leaves the folder known only when it runs. The
-    /// operands are the `args` from the first that is no switch; `spans` are
-    /// where each is in the source.
+    /// the one cmd reads: the words joined as written, with the spaces between
+    /// them kept and none after the last. A dynamic word leaves the folder
+    /// dynamic. So does a later `/d`, which cmd may read as the switch. The
+    /// operands are the `args` from the first that is no switch. The `spans`
+    /// are where each is in the source.
     pub(super) fn one_folder(&self, args: &mut Vec<Arg>, spans: &[Range<usize>]) {
         let first = args
             .iter()
@@ -267,9 +270,10 @@ impl Walker<'_> {
         Arg::Known(value)
     }
 
-    /// A redirect's target with its quotes taken off, as cmd takes them off
-    /// before it opens the file: `< "C:\Users\me\.ssh\id_rsa"` reads the
-    /// file the unquoted word names.
+    /// A redirect's target with its quotes taken off.
+    ///
+    /// Cmd takes them off before it opens the file. So `<
+    /// "C:\Users\me\.ssh\id_rsa"` reads the file the unquoted word names.
     pub(super) fn quoted_value(&self, target: Node<'_>) -> Arg {
         // The grammar ends the target at a space inside the quotes; cmd ends it
         // at the closing quote.
@@ -286,8 +290,9 @@ impl Walker<'_> {
     }
 }
 
-/// Each character of `raw` as cmd reads it, carets taken off, and where it is
-/// in `raw`.
+/// Each character of `raw` as cmd reads it, with where it is.
+///
+/// Carets are taken off. The position is where the character is in `raw`.
 fn uncareted(raw: &str) -> Vec<(usize, char)> {
     let mut chars = Vec::new();
     let mut iter = raw.char_indices();

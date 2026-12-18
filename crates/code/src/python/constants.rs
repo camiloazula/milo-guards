@@ -569,10 +569,11 @@ impl Reader<'_> {
     }
 
     /// The folder that what `node` lists is under, when the code gives it.
-    /// `Path(d).glob(…)`, `.rglob(…)`, `.iterdir()` and `glob.glob(d + '/*')`
-    /// list paths that start with it. So a name a loop sets to each is a path
-    /// somewhere below the folder. `sorted(…)`, `list(…)` and the like are
-    /// looked through.
+    ///
+    /// The calls `Path(d).glob(…)`, `.rglob(…)`, `.iterdir()` and
+    /// `glob.glob(d + '/*')` list paths that start with it. So a name a loop sets to each is
+    /// a path somewhere below the folder. Calls like `sorted(…)` and `list(…)`
+    /// are looked through.
     pub(super) fn listed_under(&mut self, node: Node<'_>, level: usize) -> Option<String> {
         if level > 8 || node.kind() != node_kinds::CALL {
             return None;

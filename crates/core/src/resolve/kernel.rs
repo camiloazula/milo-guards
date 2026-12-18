@@ -65,7 +65,7 @@ impl Resolver {
     }
 }
 
-/// [`Resolver::kernel`] of one location.
+/// What [`Resolver::kernel`] says of one location.
 pub(super) fn kernel_at(loc: &Loc) -> Option<&'static str> {
     if !matches!(loc.root, Root::Unix) {
         return None;
@@ -89,7 +89,7 @@ pub(super) fn kernel_at(loc: &Loc) -> Option<&'static str> {
     }
 }
 
-/// [`Resolver::git`] of one location.
+/// What [`Resolver::git`] says of one location.
 pub(super) fn git_at(loc: &Loc, windows: bool) -> Option<&'static str> {
     let at = loc
         .parts

@@ -1,5 +1,7 @@
-//! The .NET calls a line makes (`[IO.File]::ReadAllText`, `WebClient`
-//! methods, archive and secret calls) and the rules each is judged by.
+//! The .NET calls a line makes, and the rules each is judged by.
+//!
+//! The calls include `[IO.File]::ReadAllText`, `WebClient` methods, and archive
+//! and secret calls.
 
 use tree_sitter::Node;
 
@@ -12,8 +14,9 @@ use crate::shell_startup;
 use crate::unit::{self, Arg, Certainty, Stage, Unit};
 use crate::{Rule, Shell};
 
-/// The .NET methods that read a file they are given by name: `[IO.File]`'s
-/// reads and opens.
+/// The .NET methods that read a file they are given by name.
+///
+/// These are `[IO.File]`'s reads and opens.
 const READS_FILE: [&str; 11] = [
     "readalltext",
     "readalllines",
@@ -28,8 +31,9 @@ const READS_FILE: [&str; 11] = [
     "openreadasync",
 ];
 
-/// The .NET methods that make a request of an address they are given:
-/// `Net.WebClient`'s downloads and opens, and `HttpClient`'s gets and
+/// The .NET methods that make a request of an address they are given.
+///
+/// These are `Net.WebClient`'s downloads and opens, and `HttpClient`'s gets and
 /// deletes. The address can carry a secret (`https://x/?k=$k`).
 const REQUESTS: [&str; 22] = [
     "downloadstring",
@@ -56,8 +60,9 @@ const REQUESTS: [&str; 22] = [
     "deletefromjsonasync",
 ];
 
-/// The methods that write what they are given to a stream: on a network
-/// stream (see [`Walker::is_stream`]), they send it.
+/// The methods that write what they are given to a stream.
+///
+/// On a network stream (see [`Walker::is_stream`]), they send it.
 const WRITES: [&str; 5] = [
     "write",
     "writeasync",
@@ -70,8 +75,10 @@ const WRITES: [&str; 5] = [
 /// `Net.WebClient`'s `UploadFile`.
 const UPLOADS_FILE: [&str; 3] = ["uploadfile", "uploadfileasync", "uploadfiletaskasync"];
 
-/// The .NET methods that send data they are given: `Net.WebClient`'s
-/// uploads, `HttpClient`'s posts, a socket's or a mail client's sends.
+/// The .NET methods that send data they are given.
+///
+/// These are `Net.WebClient`'s uploads, `HttpClient`'s posts, and a socket's or
+/// a mail client's sends.
 const UPLOADS_DATA: [&str; 15] = [
     "uploaddata",
     "uploaddataasync",
@@ -90,9 +97,10 @@ const UPLOADS_DATA: [&str; 15] = [
     "sendmailasync",
 ];
 
-/// The id in `[System.Diagnostics.Process]::GetProcessById(1234)`, when the
-/// text is exactly that call (or the same with the namespace left out) and
-/// the id is written out in digits.
+/// The id in `[System.Diagnostics.Process]::GetProcessById(1234)`.
+///
+/// The text must be exactly that call, or the same with the namespace left out.
+/// The id must be written out in digits.
 pub(super) fn process_by_id(text: &str) -> Option<String> {
     let lower = text.to_ascii_lowercase();
     let id = [
@@ -106,8 +114,10 @@ pub(super) fn process_by_id(text: &str) -> Option<String> {
     (!id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit())).then(|| id.to_string())
 }
 
-/// The arguments of a method call, each unwrapped from the chain of one-child
-/// nodes the grammar wraps it in; `children` are the call's parts.
+/// The arguments of a method call, each unwrapped.
+///
+/// Each is unwrapped from the chain of one-child nodes the grammar wraps it in.
+/// The `children` are the call's parts.
 fn argument_nodes<'a>(children: &[Node<'a>]) -> Vec<Node<'a>> {
     let Some(list) = children
         .iter()
@@ -183,9 +193,10 @@ pub(super) fn dotnet_rule(method: &str, object: &str) -> Option<(Rule, &'static 
     })
 }
 
-/// Whether a type touches the file system, registry or network: only then is
-/// a generic method (`Copy`, `Open`, `Replace`) a file write, not a string or
-/// list method.
+/// Whether a type touches the file system, registry or network.
+///
+/// Only then is a generic method (`Copy`, `Open`, `Replace`) a file write, not
+/// a string or list method.
 fn file_like(object: &str) -> bool {
     [
         "file",
@@ -200,8 +211,10 @@ fn file_like(object: &str) -> bool {
     .any(|kind| object.contains(kind))
 }
 
-/// Whether the .NET method `method`, called on the type `type_name` (empty
-/// when it is no type), makes a request.
+/// Whether the .NET method `method`, called on the type `type_name`, makes a
+/// request.
+///
+/// The `type_name` is empty when it is no type.
 fn requests(method: &str, type_name: &str) -> bool {
     REQUESTS.contains(&method)
         || (matches!(method, "create" | "createhttp" | "createdefault")
@@ -231,10 +244,11 @@ impl CallUnits {
 }
 
 impl Walker<'_> {
-    /// Whether `node` opens a network stream: it calls `GetStream()`
-    /// somewhere (`$tcp.GetStream()`, `[Net.Security.SslStream]::new(
-    /// $tcp.GetStream())`), short of an assignment nested in it, which is
-    /// read on its own.
+    /// Whether `node` opens a network stream.
+    ///
+    /// It does when it calls `GetStream()` somewhere (`$tcp.GetStream()`,
+    /// `[Net.Security.SslStream]::new( $tcp.GetStream())`). An assignment
+    /// nested in it does not count, as it is read on its own.
     pub(super) fn opens_stream(&self, node: Node<'_>) -> bool {
         let mut found = false;
         unit::for_each_node_until(node, |inner| {
@@ -251,8 +265,9 @@ impl Walker<'_> {
         found
     }
 
-    /// Whether the object of a method call is a network stream: one opened
-    /// in it, or a variable set from one.
+    /// Whether the object of a method call is a network stream.
+    ///
+    /// That is a stream opened in it, or a variable set from one.
     fn is_stream(&self, object: Node<'_>) -> bool {
         if object.kind() == node_kinds::VARIABLE {
             return variable_name(unit::text(&object, self.source))
@@ -261,8 +276,9 @@ impl Walker<'_> {
         self.opens_stream(object)
     }
 
-    /// The arguments a method call is given, as the guard reads each;
-    /// `children` are the call's parts.
+    /// The arguments a method call is given, as the guard reads each.
+    ///
+    /// The `children` are the call's parts.
     fn call_arguments(&self, children: &[Node<'_>]) -> Vec<Arg> {
         argument_nodes(children)
             .into_iter()
@@ -319,8 +335,8 @@ impl Walker<'_> {
         let requests = !arguments.is_empty() && requests(method, &type_name);
         let parameter = self.upload_parameter(method, children);
         match method {
-            // One variable is what `Get-ChildItem env:NAME` lists; a name
-            // only known when it runs may be any of them.
+            // One variable is what `Get-ChildItem env:NAME` lists. A dynamic
+            // name may be any of them.
             "getenvironmentvariables" | "getenvironmentvariable" => {
                 let name = arguments
                     .first()
@@ -352,8 +368,10 @@ impl Walker<'_> {
         }
     }
 
-    /// The type a static method is called on, as the first of `children`
-    /// writes it (`[IO.File]` is `io.file`); empty when it is no type.
+    /// The type a static method is called on, as the first of `children` writes
+    /// it.
+    ///
+    /// For example, `[IO.File]` is `io.file`. It is empty when it is no type.
     fn static_type(&self, children: &[Node<'_>]) -> String {
         children
             .first()
@@ -366,8 +384,10 @@ impl Walker<'_> {
             .unwrap_or_default()
     }
 
-    /// The parameter of `Invoke-RestMethod` the arguments of `method` are
-    /// sent as, when it uploads: a file or a body.
+    /// The `Invoke-RestMethod` parameter that the arguments of `method` are
+    /// sent as.
+    ///
+    /// It is given when the method uploads: a file or a body.
     fn upload_parameter(&self, method: &str, children: &[Node<'_>]) -> Option<&'static str> {
         if UPLOADS_FILE.contains(&method) {
             Some("-InFile")
@@ -446,10 +466,11 @@ impl Walker<'_> {
     ///   `[IO.Compression.ZipFile]::CreateFromDirectory('src', 'x.zip')` and
     ///   `[Formats.Tar.TarFile]::CreateFromDirectory(…)`.
     /// - `ZipFile.Open` writes its first argument, unless its mode is written
-    ///   out as `Read` (`'Read'`, `0`, `[IO.Compression.ZipArchiveMode]::Read`).
-    ///   An example is `[IO.Compression.ZipFile]::Open('x.zip', 'Create')`,
-    ///   on that type or one only known when it runs. It also reads the
-    ///   archive in every mode, as `Get-Content` of it.
+    ///   out as `Read` (`'Read'`, `0`,
+    ///   `[IO.Compression.ZipArchiveMode]::Read`). An example is
+    ///   `[IO.Compression.ZipFile]::Open('x.zip', 'Create')`, on that type or a
+    ///   dynamic one. It also reads the archive in every mode, as `Get-Content`
+    ///   of it.
     ///
     /// The answer is whether the call is an `Open` of `ZipFile` written out,
     /// judged so. Such a call is then no other open of a file.
@@ -495,8 +516,10 @@ impl Walker<'_> {
         call.judged
     }
 
-    /// The parts of a .NET call that writes an archive (see
-    /// [`Self::archive_call`]); `None` when it is no such call.
+    /// The parts of a .NET call that writes an archive.
+    ///
+    /// See [`Self::archive_call`]. The answer is `None` when it is no such
+    /// call.
     fn archive_parts<'n>(
         &self,
         node: Node<'n>,
@@ -542,9 +565,10 @@ impl Walker<'_> {
         Some(call)
     }
 
-    /// Whether `mode`, the mode given to `ZipFile.Open`, is written out as
-    /// `Read`: the text `'Read'` in any case, `0`, or
-    /// `[IO.Compression.ZipArchiveMode]::Read`.
+    /// Whether the mode given to `ZipFile.Open` is written out as `Read`.
+    ///
+    /// The mode is `mode`. It reads so as the text `'Read'` in any case, `0`,
+    /// or `[IO.Compression.ZipArchiveMode]::Read`.
     fn reads_only(&self, mode: Node<'_>) -> bool {
         let mode = blocks::unwrap(mode);
         if mode.kind() == node_kinds::MEMBER_ACCESS {
@@ -565,12 +589,13 @@ impl Walker<'_> {
             .is_some_and(|text| text.trim().eq_ignore_ascii_case("read") || text.trim() == "0")
     }
 
-    /// A .NET method call that changes files or the system
-    /// (`[IO.Directory]::Delete(…)`, `(Get-Item ~).Delete()`): its arguments
-    /// are expressions the guard does not resolve, so the call is risky
-    /// wherever it points. A call that reads a secret or sends is judged as
-    /// the cmdlet that does the same (see [`Self::secret_call`]), and whether
-    /// it sends is returned.
+    /// Read a .NET method call that changes files or the system.
+    ///
+    /// Examples are `[IO.Directory]::Delete(…)` and `(Get-Item ~).Delete()`.
+    /// Its arguments are expressions the guard does not resolve, so the call is
+    /// risky wherever it points. A call that reads a secret or sends is judged
+    /// as the cmdlet that does the same (see [`Self::secret_call`]). The answer
+    /// is whether it sends.
     pub(super) fn dotnet(&mut self, node: Node<'_>, stage: Option<Stage>) -> bool {
         let mut cursor = node.walk();
         let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
@@ -580,9 +605,9 @@ impl Walker<'_> {
         else {
             return false;
         };
-        // A name only known when it runs (`.$m(…)`, `."Invoke$x"(…)`,
-        // `.($m)(…)`) may be any method, `InvokeScript` and `Delete` among
-        // them: the call is risky wherever it points.
+        // A dynamic name (`.$m(…)`, `."Invoke$x"(…)`, `.($m)(…)`) may be any
+        // method, `InvokeScript` and `Delete` among them. So the call is risky
+        // wherever it points.
         let Some(method) = blocks::called(*member, self.source) else {
             self.split.problem(
                 Rule::Unknown,
@@ -630,9 +655,10 @@ impl Walker<'_> {
         sends
     }
 
-    /// Say what a call reaches that is only known when it runs: a member of
-    /// the session, a hook named as text, or a block `.Where` or `.ForEach`
-    /// is given.
+    /// Say what dynamic thing a call reaches.
+    ///
+    /// That is a member of the session, a hook named as text, or a block
+    /// `.Where` or `.ForEach` is given.
     fn unread_members(&mut self, node: Node<'_>, method: &str, children: &[Node<'_>]) {
         // A member of the session reached by a way the guard cannot name
         // (`$ExecutionContext.InvokeCommand.psobject.…`) may be a hook or a
@@ -673,8 +699,8 @@ impl Walker<'_> {
         }
     }
 
-    /// `$t::Create(…)`: whether the type is only known when it runs, and may
-    /// be `[scriptblock]`.
+    /// For `$t::Create(…)`: whether the type is dynamic, and may be
+    /// `[scriptblock]`.
     fn unknown_type(&self, node: Node<'_>, children: &[Node<'_>]) -> bool {
         let mut cursor = node.walk();
         node.children(&mut cursor)
@@ -684,8 +710,9 @@ impl Walker<'_> {
                 .is_some_and(|object| blocks::unwrap(*object).kind() != node_kinds::TYPE_LITERAL)
     }
 
-    /// A call that builds code from text or runs it: its text is read when
-    /// it is written out.
+    /// Read a call that builds code from text or runs it.
+    ///
+    /// Its text is read when it is written out.
     fn built_code_call(&mut self, node: Node<'_>, children: &[Node<'_>]) {
         self.split.problem(
             Rule::Unknown,
@@ -709,9 +736,11 @@ impl Walker<'_> {
         }
     }
 
-    /// `[Environment]::SetEnvironmentVariable('TF_CLI_ARGS', …)`: a name
-    /// terraform reads as arguments, or one only known when it runs, set to
-    /// a value the guard does not read.
+    /// Read `[Environment]::SetEnvironmentVariable('TF_CLI_ARGS', …)` and the
+    /// like.
+    ///
+    /// The name is one terraform reads as arguments, or a dynamic one. It is
+    /// set to a value the guard does not read.
     fn set_environment_call(&mut self, node: Node<'_>, children: &[Node<'_>]) {
         let named = blocks::first_string(children).map(|name| self.string(name));
         if let Some(Arg::Known(name)) = &named {
@@ -724,7 +753,7 @@ impl Walker<'_> {
             self.split
                 .set_zip_variable(name, &value, Names::Folded, Certainty::of(sure));
         } else {
-            // A name only known when it runs may be `BASH_ENV`.
+            // A dynamic name may be `BASH_ENV`.
             shell_startup::environment(
                 self.split,
                 None,
@@ -747,9 +776,10 @@ impl Walker<'_> {
 
 /// A .NET call that writes an archive, by [`Walker::archive_parts`].
 struct ArchiveCall<'n> {
-    /// Whether it is an `Open` of `ZipFile` written out
-    /// (`[IO.Compression.ZipFile]::Open(…)`), which is no other open of a
-    /// file. A type only known when it runs may be it, or another.
+    /// Whether it is an `Open` of `ZipFile` written out.
+    ///
+    /// An example is `[IO.Compression.ZipFile]::Open(…)`, which is no other
+    /// open of a file. A dynamic type may be it, or another.
     judged: bool,
     /// The folder it reads, if the line shows which argument it is.
     source: Option<Node<'n>>,

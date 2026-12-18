@@ -30,8 +30,9 @@ use crate::Rule;
 /// The variable, as [`variables::root_is`] names it.
 const VARIABLE: &str = "psdefaultparametervalues";
 
-/// How many entries are read before the line is taken to set defaults the
-/// guard cannot follow.
+/// How many entries are read before the guard stops following defaults.
+///
+/// Past them, the line is taken to set defaults the guard cannot follow.
 ///
 /// Each cmdlet is given every entry its key matches. So this keeps the work a
 /// line can make bounded.
@@ -64,18 +65,22 @@ const VARIABLE_CMDLET: [Param; 13] = [
 /// One entry the line sets.
 #[derive(Debug, Clone)]
 struct DefaultsEntry {
-    /// The cmdlet part of its key, in lower case, a wildcard pattern; `None`
-    /// when the key is only known when it runs, which may name any cmdlet.
+    /// The cmdlet part of its key, a wildcard pattern in lower case.
+    ///
+    /// It is `None` when the key is dynamic, which may name any cmdlet.
     cmdlet: Option<String>,
-    /// The parameter part, in lower case; `None` when the key is only known
-    /// when it runs or the part holds a wildcard.
+    /// The parameter part, in lower case.
+    ///
+    /// It is `None` when the key is dynamic or the part holds a wildcard.
     parameter: Option<String>,
-    /// The value, as an argument: text the line writes out, or only known
-    /// when it runs (a variable, an expression, a block, whose result is the
-    /// value).
+    /// The value, as an argument.
+    ///
+    /// It is text the line writes out, or dynamic: a variable, an expression,
+    /// or a block, whose result is the value.
     value: Arg,
-    /// Whether the value is a script block written out, which the cmdlet
-    /// takes as one (it is read where the value is set).
+    /// Whether the value is a script block written out.
+    ///
+    /// The cmdlet takes it as one. It is read where the value is set.
     block: bool,
 }
 
@@ -106,8 +111,9 @@ impl<'t> TableNodes<'t> {
     }
 }
 
-/// The nodes that start at the table, and the uses of the variable read as
-/// an entry or the table set.
+/// The nodes that start at the table, and the uses of its variable.
+///
+/// The uses are those of the variable read as an entry or the table set.
 struct DefaultsTable<'t> {
     starts: HashMap<usize, Node<'t>>,
     read: HashSet<usize>,
@@ -130,8 +136,9 @@ struct Pair<'t> {
     /// The key, when the line writes it where it can be read.
     key: Option<Node<'t>>,
     value: Node<'t>,
-    /// Whether the value is set as it is, not made of what was there and
-    /// this (`+=`).
+    /// Whether the value is set as it is.
+    ///
+    /// The other way is `+=`, which makes it of what was there and this.
     plain: bool,
 }
 
@@ -154,23 +161,24 @@ pub(crate) struct Defaults {
     ///
     /// It may through:
     ///
-    /// - the whole table set to a value only known when it runs;
-    /// - a method only known when it runs;
+    /// - the whole table set to a dynamic value;
+    /// - a dynamic method;
     /// - the variable reached in any other way
     ///   (`$d = $PSDefaultParameterValues`);
     /// - a variable or item cmdlet that may get, set or make it by its name
-    ///   (`Set-Variable PSDefaultParameterValues …`,
-    ///   `Get-Variable PSDefaultP*`, `Get-Item Variable:PSDefaultP*`, a name
-    ///   only known when it runs);
+    ///   (`Set-Variable PSDefaultParameterValues …`, `Get-Variable
+    ///   PSDefaultP*`, `Get-Item Variable:PSDefaultP*`, a dynamic name);
     /// - a method given its name as text;
     /// - more entries than are read.
     ///
-    /// Every cmdlet's paths are then only known when it runs.
+    /// Every cmdlet's paths are then dynamic.
     unread: bool,
 }
 
-/// Whether `pattern`, a variable's name as a cmdlet is given it (in any
-/// case, with a scope, or a wildcard pattern), may name the table.
+/// Whether `pattern`, a variable's name as a cmdlet gets it, may name the
+/// table.
+///
+/// The name may be in any case, with a scope, or a wildcard pattern.
 fn names_table(pattern: &str) -> bool {
     let lower = pattern.trim_matches(['\'', '"']).to_ascii_lowercase();
     let name = ["global:", "script:", "local:", "private:"]
@@ -184,8 +192,10 @@ fn names_table(pattern: &str) -> bool {
     }
 }
 
-/// Whether `key` gets, sets or makes a variable by its name: `Get-Variable`,
-/// `Set-Variable` and `New-Variable`, by name or alias.
+/// Whether `key` gets, sets or makes a variable by its name.
+///
+/// These are `Get-Variable`, `Set-Variable` and `New-Variable`, by name or
+/// alias.
 fn by_name(key: &str) -> bool {
     matches!(
         key,
@@ -200,8 +210,9 @@ fn holds(text: &str, word: &str) -> bool {
         .any(|window| window.eq_ignore_ascii_case(word.as_bytes()))
 }
 
-/// Whether the command `node` is a statement of the line's own, alone in its
-/// pipeline: what it gets is printed, and nothing can call a method on it.
+/// Whether the command `node` is a line's own statement, alone in its pipeline.
+///
+/// What it gets is printed, and nothing can call a method on it.
 fn printed(node: Node<'_>) -> bool {
     let mut node = node;
     while let Some(parent) = node.parent() {
@@ -220,8 +231,10 @@ fn printed(node: Node<'_>) -> bool {
     false
 }
 
-/// The nodes a chain of members, items and calls is made of, down to the
-/// variable it starts at, as [`variables::root_is`] walks it.
+/// The nodes a chain of members, items and calls is made of.
+///
+/// They go down to the variable it starts at, as [`variables::root_is`] walks
+/// it.
 fn chain(kind: &str) -> bool {
     matches!(
         kind,
@@ -234,8 +247,10 @@ fn chain(kind: &str) -> bool {
 }
 
 impl Walker<'_> {
-    /// Read the defaults the tree under `root` sets (see [`Defaults`]), and
-    /// add them to the session's.
+    /// Read the defaults the tree under `root` sets, and add them to the
+    /// session's.
+    ///
+    /// See [`Defaults`].
     pub(super) fn read_defaults(&mut self, root: Node<'_>) {
         let found = TableNodes::of(root);
         let mut table = DefaultsTable {
@@ -379,7 +394,7 @@ impl Walker<'_> {
             .find(|child| child.kind() == node_kinds::MEMBER_NAME)
             .and_then(|member| blocks::called(*member, self.source));
         match method.as_deref() {
-            // A method only known when it runs may add one.
+            // A dynamic method may add one.
             None => sets.unread = true,
             // `.Add(key, value)`, `.set_Item(key, value)`
             Some("add" | "set_item") => {
@@ -406,8 +421,9 @@ impl Walker<'_> {
         }
     }
 
-    /// The entries the pairs make, as many as are read: `unread` is set when
-    /// there are more.
+    /// The entries the pairs make, as many as are read.
+    ///
+    /// The flag `unread` is set when there are more.
     fn entries(&mut self, pairs: Vec<Pair<'_>>, unread: &mut bool) -> Vec<DefaultsEntry> {
         let mut entries = Vec::new();
         let had = self.split.powershell_defaults().entries.len();
@@ -421,8 +437,9 @@ impl Walker<'_> {
         entries
     }
 
-    /// The entry a pair makes: none for a key without a parameter
-    /// (`Disabled`), which gives none.
+    /// The entry a pair makes.
+    ///
+    /// A key without a parameter (`Disabled`) gives none.
     fn entry(&mut self, pair: Pair<'_>) -> Option<DefaultsEntry> {
         let Pair { key, value, plain } = pair;
         let block = plain && blocks::written(value);
@@ -475,9 +492,8 @@ impl Walker<'_> {
     /// It may when it is one of these:
     ///
     /// - `Get-Variable`, `Set-Variable` or `New-Variable` given the table's
-    ///   name, a wildcard that matches it, or a name only known when it
-    ///   runs. The cmdlet may be named by name or alias, or by a name the
-    ///   line makes stand for one.
+    ///   name, a wildcard that matches it, or a dynamic name. The cmdlet may be
+    ///   named by name or alias, or by a name the line makes stand for one.
     /// - `Get-Variable` given no name, which gets every variable.
     /// - Any cmdlet given a path on the `Variable:` drive that may name it,
     ///   the drive itself among them.
@@ -502,7 +518,9 @@ impl Walker<'_> {
     }
 
     /// Whether the command `node`, run as the cmdlet `key`, may reach the
-    /// table of defaults (see [`Self::reaches_table`]).
+    /// defaults.
+    ///
+    /// The defaults are a table (see [`Self::reaches_table`]).
     ///
     /// The flag `words` says whether a word of it may name a variable. The
     /// flag `printed` says whether what it gets is only printed.
@@ -528,9 +546,8 @@ impl Walker<'_> {
             }
             (gets && given.is_empty()) || given.into_iter().any(names)
         };
-        // `Get-Item Variable:PSDefaultP*`, `New-Item -Path Variable:
-        // -Name …`, and a path only known when it runs that starts on
-        // the drive.
+        // `Get-Item Variable:PSDefaultP*`, `New-Item -Path Variable: -Name …`,
+        // and a dynamic path that starts on the drive.
         reaches |= args.iter().any(|arg| {
             if let Some(text) = arg.known() {
                 return session_drive(text).is_some_and(|(drive, name)| {
@@ -591,8 +608,7 @@ impl Walker<'_> {
             })
     }
 
-    /// A value as an argument: text written out, or only known when it
-    /// runs.
+    /// A value as an argument: text written out, or dynamic.
     fn default_value(&self, node: Node<'_>) -> Arg {
         match self.environment_value(node) {
             Arg::Null => Arg::Unknown(unit::text(&node, self.source).to_string()),
@@ -600,8 +616,7 @@ impl Walker<'_> {
         }
     }
 
-    /// A value given to a variable: text written out, `$null`, or only
-    /// known when it runs.
+    /// A value given to a variable: text written out, `$null`, or dynamic.
     pub(super) fn environment_value(&self, node: Node<'_>) -> Arg {
         let mut value = node;
         while value.kind() != node_kinds::STRING_LITERAL && value.named_child_count() == 1 {
@@ -619,14 +634,13 @@ impl Walker<'_> {
 
     /// Give the cmdlet `key` the defaults the session sets for it.
     ///
-    /// They go after its own `args`. A default for a named parameter is
-    /// given by name (`-Path:` and the value), unless the command names that
-    /// parameter itself. A value whose parameter is only known when it runs
-    /// is given as an argument by position. A session
-    /// that may set defaults the guard does not read gives it an argument
-    /// only known when it runs. A program that is no cmdlet takes no
-    /// defaults. Past [`MOST_GIVEN`] arguments on the line, the line is
-    /// unknown and none is given.
+    /// They go after its own `args`. A default for a named parameter is given
+    /// by name (`-Path:` and the value), unless the command names that
+    /// parameter itself. A value whose parameter is dynamic is given as an
+    /// argument by position. A session that may set defaults the guard does not
+    /// read gives it a dynamic argument. A program that is no cmdlet takes no
+    /// defaults. Past [`MOST_GIVEN`] arguments on the line, the line is unknown
+    /// and none is given.
     pub(super) fn give_defaults(
         &mut self,
         key: &str,
@@ -665,8 +679,9 @@ impl Walker<'_> {
     }
 }
 
-/// The defaults `defaults` gives the cmdlet `name`, after its own `args`,
-/// each with the shape of its word (see [`Walker::give_defaults`]).
+/// The defaults that `defaults` gives the cmdlet `name`, after its own `args`.
+///
+/// Each comes with the shape of its word (see [`Walker::give_defaults`]).
 fn defaults_for(defaults: &Defaults, name: &str, args: &[Arg]) -> Vec<(blocks::Shape, Arg)> {
     let named = |parameter: &str| {
         args.iter().any(|arg| {

@@ -98,9 +98,9 @@ pub type Finding = milo_guards_core::Finding<Rule>;
 
 /// The rules a path is judged by. Each finding names one.
 ///
-/// This enum is exhaustive on purpose: a rule added here breaks every
-/// caller's `match` at compile time. So each caller decides what to do with
-/// the new rule. [`Rule::ALL`] lists every rule.
+/// This enum is exhaustive on purpose: a rule added here breaks every caller's
+/// `match` at compile time. So each caller decides what to do with the new
+/// rule. The list [`Rule::ALL`] holds every rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Rule {
     /// Reads a key or a credential.
@@ -220,7 +220,7 @@ pub fn judge(access: Access, path: &str, paths: &Paths) -> Assessment {
     findings.into_iter().collect()
 }
 
-/// [`judge`] on `paths` alone.
+/// Run [`judge`] on `paths` alone.
 fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
     let resolver = Resolver::new(paths);
     let flavour = resolver.flavour();

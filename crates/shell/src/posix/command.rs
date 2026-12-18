@@ -1,6 +1,6 @@
 //! One command of the POSIX walk: from its node to the units it adds.
 //!
-//! [`Walker::command_node`] is the entry point. It reads a command node, then
+//! The entry point is [`Walker::command_node`]. It reads a command node, then
 //! walks the nodes inside it. [`Walker::command`] reads the program, its
 //! arguments and its assignments, and adds the unit they make.
 //!
@@ -125,8 +125,10 @@ impl Walker<'_> {
         }
     }
 
-    /// Whether the `assignments` in front of `program` set an option that
-    /// hides files (`GLOBIGNORE=x bash -c '…'`): the shell it starts has the
+    /// Whether the `assignments` in front of `program` set an option that hides
+    /// files.
+    ///
+    /// An example is `GLOBIGNORE=x bash -c '…'`: the shell it starts has the
     /// option. In front of a call to a function the line defines, it is set
     /// while the body runs.
     fn prefixed_hiding(&mut self, assignments: &[Node<'_>], program: Option<&str>) -> bool {

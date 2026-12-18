@@ -1,5 +1,6 @@
-//! The variables a command sets by name, such as `Set-Variable -Name`, and
-//! the names in `$x` text.
+//! The variables a command sets by name, and the names in `$x` text.
+//!
+//! An example of such a command is `Set-Variable -Name`.
 
 use tree_sitter::Node;
 
@@ -76,8 +77,9 @@ pub(super) const SET_VARIABLE_VALUES: &[&str] = &[
 /// The parameters of `Get-Variable` that take a value, other than `-Name`.
 pub(super) const GET_VARIABLE_VALUES: &[&str] = &["include", "exclude", "scope"];
 
-/// Whether `key` sets the variable it is given the name of: `Set-Variable`
-/// and `New-Variable`, by name or alias.
+/// Whether `key` sets the variable whose name it is given.
+///
+/// These are `Set-Variable` and `New-Variable`, by name or alias.
 pub(super) fn sets_by_name(key: &str) -> bool {
     matches!(key, "set-variable" | "sv" | "set" | "new-variable" | "nv")
 }
@@ -118,8 +120,9 @@ pub(super) fn named_variables(args: &[Arg], names: &[&str], values: &[&str]) -> 
     found
 }
 
-/// A variable's name as a cmdlet is given it (`k`, `+k` to add to it,
-/// `script:k`), in lower case and without its scope.
+/// A variable's name as a cmdlet is given it, in lower case without its scope.
+///
+/// Examples are `k`, `+k` to add to it, and `script:k`.
 pub(super) fn bare_variable(text: &str) -> Option<String> {
     variable_name(&format!("${}", text.trim_start_matches('+')))
 }

@@ -1,6 +1,7 @@
-//! What the reader reads of code before it hands it to a grammar: a scan of its
-//! text. The scan is one pass with a stack of its own (no recursion). It says
-//! how deep the brackets nest. It also counts the marks of the shapes a grammar
+//! A scan of the code's text, before the reader hands it to a grammar.
+//!
+//! The scan is one pass with a stack of its own (no recursion). It says how
+//! deep the brackets nest. It also counts the marks of the shapes a grammar
 //! reads two ways, at a cost no count of the parse sees. It only ever refuses
 //! code: code it passes is parsed and read as before.
 
@@ -30,32 +31,45 @@ pub(crate) use ruby::{ruby_raw, Raw};
 /// What a scan found in code.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Scanned {
-    /// The most openers left unclosed at once (see [`python`] and
-    /// [`javascript`]), counted up to one past [`MAX_TREE_DEPTH`].
+    /// The most openers left unclosed at once.
+    ///
+    /// See [`python`] and [`javascript`]. The count goes up to one past
+    /// [`MAX_TREE_DEPTH`].
     pub(crate) depth: usize,
-    /// The marks of a costly shape: in Python the stars where Python allows
-    /// none, in JavaScript an `await` read before a `/`.
+    /// The marks of a costly shape.
+    ///
+    /// In Python they are the stars where Python allows none. In JavaScript
+    /// they are an `await` read before a `/`.
     pub(crate) marks: usize,
-    /// The spaces the grammar passes over that the scan only reads as such
-    /// by what the grammar's own rule says (see [`odd_space`]).
+    /// The spaces the grammar passes over that only its own rule says are
+    /// spaces.
+    ///
+    /// The scan reads them as such only by what the grammar's rule says (see
+    /// [`odd_space`]).
     ///
     /// Only those outside a string or a comment count. Past
     /// [`MAX_ODD_SPACES`] the scan is not sure enough of what it read, and
     /// the code is not read.
     pub(crate) odd: usize,
-    /// Backticks outside a string or a comment, in Python: no Python 3
-    /// reads one, and tree-sitter-python takes one for a string's quote.
+    /// Backticks outside a string or a comment, in Python.
+    ///
+    /// No Python 3 reads one, and tree-sitter-python takes one for a string's
+    /// quote.
     pub(crate) backticks: usize,
-    /// The same depth and marks counted on the bytes alone, with no
-    /// reading of strings, comments, escapes or regular expressions.
+    /// The same depth and marks counted on the bytes alone.
+    ///
+    /// There is no reading of strings, comments, escapes or regular
+    /// expressions.
     ///
     /// See [`raw_depth`], [`raw_stars`] and [`raw_awaits`]. No misreading of
     /// one can hide what they count. Code past their bounds is not read,
     /// whatever the scan above found.
     pub(crate) raw_depth: usize,
     pub(crate) raw_marks: usize,
-    /// The characters past ASCII where the grammar's scanner may ask the
-    /// host's C library about them, in JavaScript or Ruby.
+    /// The characters past ASCII the grammar's scanner may ask the C library
+    /// about.
+    ///
+    /// The library is the host's. This is in JavaScript or Ruby.
     ///
     /// See [`host_chars_javascript::javascript`] and [`host_chars_ruby`].
     /// Code that holds any is not read.
@@ -75,8 +89,9 @@ pub(crate) struct Scanned {
 /// overflow from some 2,200 levels, and need as many `await`s.
 pub(crate) const MAX_RAW_DEPTH: usize = 2000;
 
-/// How many stars after an operator (see [`raw_stars`]) Python may hold,
-/// counted on its bytes alone, before it is not read.
+/// How many stars after an operator Python may hold before it is not read.
+///
+/// See [`raw_stars`]. They are counted on its bytes alone.
 ///
 /// Strings and comments count too (`c == '*'`, a list in a docstring). Real
 /// code holds at most a few dozen. The costly shapes hold one for each few
@@ -185,8 +200,9 @@ pub(crate) fn raw_depth(text: &[u8], code: &[bool], python: bool) -> usize {
     most
 }
 
-/// How many stars (`*` or `**`) of Python `code` stand after an operator, on
-/// its bytes alone, counted up to one past [`MAX_RAW_STARS`].
+/// How many stars (`*` or `**`) of Python `code` stand after an operator.
+///
+/// They are counted on its bytes alone, up to one past [`MAX_RAW_STARS`].
 ///
 /// Between the operator and the star, every byte that is not part of a name,
 /// an operator or a bracket is passed over. Those are spaces of any kind,
@@ -278,8 +294,9 @@ pub(crate) fn raw_stars(code: &str) -> usize {
     count
 }
 
-/// How many times the word `await` is followed by a `/` in JavaScript
-/// `code`, on its bytes alone.
+/// How many times `await` is followed by a `/` in JavaScript `code`.
+///
+/// It is counted on its bytes alone.
 ///
 /// The word is not part of a longer name, and may stand anywhere: after a
 /// `.` or `...` too. Anything that is not part of a name is passed over
@@ -336,13 +353,16 @@ pub(crate) fn raw_awaits(code: &str) -> usize {
     count
 }
 
-/// How many spaces of [`odd_space`] code may hold outside its strings and
-/// comments before it is not read. Real code holds none there (a byte-order
-/// mark at the start is no such space).
+/// How many spaces of [`odd_space`] code may hold before it is not read.
+///
+/// They are counted outside its strings and comments. Real code holds none
+/// there (a byte-order mark at the start is no such space).
 pub(crate) const MAX_ODD_SPACES: usize = 4;
 
-/// Whether `c` is a space that a grammar passes over, other than an ASCII
-/// space, tab, line feed, carriage return or form feed.
+/// Whether `c` is a space that a grammar passes over, besides the common ones.
+///
+/// The common ones are an ASCII space, tab, line feed, carriage return and form
+/// feed.
 ///
 /// Such a space is one of:
 ///
@@ -370,15 +390,18 @@ fn odd_at(code: &str, at: usize) -> Option<usize> {
     wide(code, at).filter(|&c| odd_space(c)).map(char::len_utf8)
 }
 
-/// How many stars where Python allows none (see [`python`]) code may hold
-/// before it is not parsed. Valid Python holds none: of the real files
-/// measured, the most one held is noted in the crate's design page. Every
-/// costly shape of code tree-sitter-python reads two ways at once found
-/// holds one in each few bytes.
+/// How many stars where Python allows none code may hold before it is not
+/// parsed.
+///
+/// See [`python`]. Valid Python holds none: of the real files measured, the
+/// most one held is noted in the crate's design page. Every costly shape of
+/// code tree-sitter-python reads two ways at once found holds one in each few
+/// bytes.
 pub(crate) const MAX_STARS_AFTER_OPERATORS: usize = 4;
 
-/// How many times an `await` may come before a `/` in JavaScript (see
-/// [`javascript`]) before the code is not read.
+/// How many times an `await` may come before a `/` in JavaScript.
+///
+/// Past that the code is not read (see [`javascript`]).
 ///
 /// tree-sitter-javascript reads such an `await` both as a name divided and
 /// as the keyword before a regular expression. Inside brackets, a
@@ -402,21 +425,28 @@ const STARLESS_KEYWORDS: [&[u8]; 12] = [
 /// What a frame of a scan's stack is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Frame {
-    /// An opening bracket of code: `(`, `[` or `{`, and whether the `(`
-    /// is the head of a JavaScript `if`, `while`, `for` or `with`.
+    /// An opening bracket of code: `(`, `[` or `{`.
+    ///
+    /// It comes with whether the `(` is the head of a JavaScript `if`, `while`,
+    /// `for` or `with`.
     Bracket(u8, bool),
-    /// The text of a Python string, by its quote, whether it has three,
-    /// and whether it is a format string (an `f` or `t` prefix).
+    /// The text of a Python string.
+    ///
+    /// It holds its quote, whether it has three, and whether it is a format
+    /// string (an `f` or `t` prefix).
     Text {
         quote: u8,
         triple: bool,
         format: bool,
     },
-    /// The code of a replacement field of a Python format string, or of a
-    /// `${…}` of a JavaScript template.
+    /// The code of a replacement field.
+    ///
+    /// The field is of a Python format string, or a `${…}` of a JavaScript
+    /// template.
     Field,
-    /// The format specification of a Python replacement field (after its
-    /// `:`), text that may hold fields of its own.
+    /// The format specification of a Python replacement field, after its `:`.
+    ///
+    /// It is text that may hold fields of its own.
     Spec,
     /// The text of a JavaScript template.
     Template,
@@ -482,8 +512,10 @@ fn opening(close: u8) -> u8 {
     }
 }
 
-/// What may come next in JavaScript, by what came last: a value (a `/` is
-/// a division), an operand (a `/` starts a regular expression), or either.
+/// What may come next in JavaScript, by what came last.
+///
+/// It is a value (a `/` is a division), an operand (a `/` starts a regular
+/// expression), or either.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 enum Next {
     Operator,

@@ -39,8 +39,9 @@ pub(super) fn variable_assignments(command: Node<'_>) -> Vec<Node<'_>> {
         .collect()
 }
 
-/// Whether `program` with `args` sets `GLOBIGNORE` through a command, not
-/// through an assignment the walk reads.
+/// Whether `program` with `args` sets `GLOBIGNORE` through a command.
+///
+/// That is a command, not an assignment the walk reads.
 ///
 /// Examples: `read GLOBIGNORE`, `printf -v GLOBIGNORE`, `printf -vGLOBIGNORE`,
 /// `let GLOBIGNORE=1`.
@@ -196,8 +197,10 @@ impl Walker<'_> {
         Some(input)
     }
 
-    /// Note what `program` with `args` writes to the environment of the
-    /// shells the line starts later.
+    /// Note what `program` with `args` writes to the environment of later
+    /// shells.
+    ///
+    /// Those are the shells the line starts later.
     pub(super) fn note_environment_writes(&mut self, program: &Arg, args: &[Arg]) {
         if sets_globignore(program, args) {
             self.split.turn_dotglob_on();
@@ -214,8 +217,9 @@ impl Walker<'_> {
         }
     }
 
-    /// The files a shell started by the command runs first:
-    /// `BASH_ENV=f bash -c '…'` and the like.
+    /// The files a shell started by the command runs first.
+    ///
+    /// An example is `BASH_ENV=f bash -c '…'` and the like.
     ///
     /// When the command is a special builtin (`outlives`), the assignment stays
     /// set. Then the files are the whole line's, not the command's.
@@ -238,7 +242,8 @@ impl Walker<'_> {
     }
 
     /// Note what the `assignments` in front of `program` set for the command.
-    /// `args` are the command's arguments.
+    ///
+    /// The `args` are the command's arguments.
     pub(super) fn enter_assignments(
         &mut self,
         assignments: &[Node<'_>],

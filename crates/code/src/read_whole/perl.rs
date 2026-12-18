@@ -185,9 +185,10 @@ impl<'a> Parser<'a> {
         self.depth -= 1;
     }
 
-    /// The word at `at`: letters, digits and `_`, not starting with a
-    /// digit. `None` when the next byte is `'` or `::`, which join a name
-    /// to a package.
+    /// The word at `at`: letters, digits and `_`, not starting with a digit.
+    ///
+    /// The answer is `None` when the next byte is `'` or `::`, which join a
+    /// name to a package.
     fn word_at(&self, at: usize) -> Option<&'a str> {
         let rest = self.s.get(at..)?;
         let first = *rest.first()?;

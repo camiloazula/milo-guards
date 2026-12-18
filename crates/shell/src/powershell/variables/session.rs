@@ -1,5 +1,6 @@
-//! Reading the session state a line reaches: the members it calls and the
-//! names it chains.
+//! Reading the session state a line reaches.
+//!
+//! This covers the members it calls and the names it chains.
 
 use std::collections::{HashMap, HashSet};
 
@@ -60,8 +61,10 @@ pub(super) fn session_parts(value: Node<'_>, source: &str) -> (bool, Vec<String>
     (direct, names)
 }
 
-/// The variables that may reach the session: `seeds`, and each the line
-/// sets from one of them (`from` maps a variable to the ones set from it).
+/// The variables that may reach the session.
+///
+/// These are `seeds`, and each the line sets from one of them. The `from` map
+/// gives, for a variable, the ones set from it.
 pub(super) fn closure(seeds: Vec<String>, from: &HashMap<String, Vec<String>>) -> HashSet<String> {
     let mut session: HashSet<String> = HashSet::new();
     let mut queue = seeds;
@@ -76,9 +79,11 @@ pub(super) fn closure(seeds: Vec<String>, from: &HashMap<String, Vec<String>>) -
     session
 }
 
-/// Whether a command is `Get-Variable`, which may give the session's
-/// `$ExecutionContext` by name (`Get-Variable ExecutionContext -ValueOnly`,
-/// `gv Exec*`).
+/// Whether a command is `Get-Variable`, which may give `$ExecutionContext` by
+/// name.
+///
+/// Examples are `Get-Variable ExecutionContext -ValueOnly` and `gv Exec*`. The
+/// variable is the session's.
 pub(super) fn reads_session(command: Node<'_>, source: &str) -> bool {
     matches!(
         command_name(command, source).as_deref(),
@@ -88,8 +93,8 @@ pub(super) fn reads_session(command: Node<'_>, source: &str) -> bool {
 
 /// Whether a command is `ForEach-Object` given no script block.
 ///
-/// Then it calls a member of each item by its name (`$h | % Add e $b`), or
-/// runs a block only known when it runs.
+/// Then it calls a member of each item by its name (`$h | % Add e $b`), or runs
+/// a dynamic block.
 pub(super) fn calls_members(command: Node<'_>, source: &str) -> bool {
     if command_name(command, source)
         .as_deref()
@@ -110,11 +115,11 @@ pub(super) fn calls_members(command: Node<'_>, source: &str) -> bool {
 
 /// The name a command is run by, as PowerShell finds it.
 ///
-/// The name is in lower case and without its quotes and escapes
-/// (`& 'Set-Variable'`). It is without the module it is taken from
+/// The name is in lower case and without its quotes and escapes (`&
+/// 'Set-Variable'`). It is without the module it is taken from
 /// (`Microsoft.PowerShell.Utility\Set-Variable`). The answer is `None` for a
-/// name only known when it runs (`& $c`, `& ('Set-' + 'Variable')`) and for
-/// a block (`& { … }`).
+/// dynamic name (`& $c`, `& ('Set-' + 'Variable')`) and for a block (`& { …
+/// }`).
 pub(super) fn command_name(command: Node<'_>, source: &str) -> Option<String> {
     let name = command.child_by_field_name("command_name")?;
     let text = unit::text(&name, source)

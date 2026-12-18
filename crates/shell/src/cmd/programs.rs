@@ -4,8 +4,9 @@ use std::ops::Range;
 
 use tree_sitter::Node;
 
-/// cmd's built-in commands: the ones it finds at the start of a longer word
-/// (`echo.`, `cd..`, `rd/s`).
+/// Cmd's built-in commands that it finds at the start of a longer word.
+///
+/// Examples are `echo.`, `cd..` and `rd/s`.
 pub(super) const BUILT_INS: &[&str] = &[
     "assoc", "break", "call", "cd", "chdir", "cls", "color", "copy", "date", "del", "dir", "dpath",
     "echo", "endlocal", "erase", "exit", "for", "ftype", "goto", "if", "keys", "md", "mkdir",

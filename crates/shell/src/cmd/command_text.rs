@@ -134,9 +134,8 @@ pub(super) enum CommandTextScan {
     /// A `%…%` in the text holds a quote, a caret or an operator.
     ///
     /// Cmd puts its value in before it reads the quotes, the carets and the
-    /// operators. So where they are is only known when it runs. The value
-    /// held is the first of the characters outside every `%…%`, wherever the
-    /// quotes are.
+    /// operators. So where they are is dynamic. The value held is the first of
+    /// the characters outside every `%…%`, wherever the quotes are.
     Opaque(Option<usize>),
 }
 
@@ -156,18 +155,20 @@ pub(super) fn unquoted_any(text: &str, found: &[char]) -> CommandTextScan {
     }
 }
 
-/// `text` with cmd's escapes taken off, and the variables that name a known place put in.
+/// `text` with cmd's escapes taken off and known places put in.
 ///
-/// An escape is like `^&`, which is `&`. `None` when another variable makes
-/// it known only when it runs. That is any other variable (`%X%`, `%%f`,
-/// `!X!`), or one the line sets, or the PowerShell line that starts this
-/// cmd.
+/// It puts in the variables that name a known place.
+///
+/// An escape is like `^&`, which is `&`. The answer is `None` when another
+/// variable makes the text dynamic. That is any other variable (`%X%`, `%%f`,
+/// `!X!`), or one the line sets, or the PowerShell line that starts this cmd.
 pub(super) fn expand(text: &str, split: &Split) -> Option<String> {
     expand_variables(&unescape(text), split)
 }
 
-/// `text` with the variables that name a known place put in (see
-/// [`expand`]), its carets left as they are.
+/// `text` with known places put in and its carets left as they are.
+///
+/// The variables put in are those that name a known place, as [`expand`] says.
 pub(super) fn expand_variables(text: &str, split: &Split) -> Option<String> {
     if text.matches('!').count() >= 2 {
         return None;
@@ -219,8 +220,9 @@ pub(super) fn uncaret(text: &str) -> String {
     value
 }
 
-/// Take a line break, `\r\n` or `\n`, off `chars`, after the `^` that joins
-/// the next line to this one.
+/// Take a line break, `\r\n` or `\n`, off `chars`.
+///
+/// It is called after the `^` that joins the next line to this one.
 pub(super) fn skip_line_break(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
     if chars.peek() == Some(&'\r') {
         chars.next();
@@ -230,8 +232,10 @@ pub(super) fn skip_line_break(chars: &mut std::iter::Peekable<std::str::Chars<'_
     }
 }
 
-/// cmd's escape character is `^`: `^&` is `&`, and a `^` before a line
-/// break joins the next line.
+/// Take cmd's escapes off `text`.
+///
+/// Cmd's escape character is `^`: `^&` is `&`, and a `^` before a line break
+/// joins the next line.
 pub(super) fn unescape(text: &str) -> String {
     let mut value = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();

@@ -222,8 +222,9 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// `opendir` and `glob`: a literal path is one the code lists. `opendir`
-    /// takes it after its handle.
+    /// Read `opendir` and `glob`: a literal path is one the code lists.
+    ///
+    /// The `opendir` call takes it after its handle.
     fn list_dir(&mut self, args: &[Node<'_>], after_handle: bool) {
         if let Some(arg) = args.get(usize::from(after_handle)) {
             let parts = self.parts(*arg, 1);

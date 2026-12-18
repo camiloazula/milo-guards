@@ -1,6 +1,7 @@
-//! The variables a line sets before the walk, from assignments,
-//! declarations, `printf -v`, `read`, `set` and loops, and the places the
-//! walk looks them up.
+//! The variables a line sets before the walk, and where the walk looks them up.
+//!
+//! They come from assignments, declarations, `printf -v`, `read`, `set` and
+//! loops.
 
 use tree_sitter::Node;
 
@@ -15,8 +16,7 @@ pub(super) struct AssignedNames {
     pub(super) names: Vec<String>,
     /// The ones a `for` loop or a `read` sets.
     pub(super) looped: Vec<String>,
-    /// Whether a declaration sets a variable by a name only known when it
-    /// runs.
+    /// Whether a declaration sets a variable by a dynamic name.
     pub(super) unread: bool,
 }
 
@@ -123,8 +123,8 @@ fn default_set(text: &str) -> Option<String> {
 /// The variables a nameref declaration makes another name for.
 ///
 /// Such declarations are `declare -n r=CDPATH`, `typeset -n` and `local -n`.
-/// The variable is the name it is given. When that is only known when it
-/// runs, it is also `CDPATH`, which moves a `cd`.
+/// The variable is the name it is given. When that is dynamic, it is also
+/// `CDPATH`, which moves a `cd`.
 fn named_by_reference(node: Node<'_>, source: &str) -> Vec<String> {
     let mut cursor = node.walk();
     let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
@@ -159,11 +159,10 @@ fn named_by_reference(node: Node<'_>, source: &str) -> Vec<String> {
 ///   of the body anyway.
 /// - a builtin given an option it does not know fails.
 ///
-/// Only the options that come before the names are read. The options of
-/// bash's builtins that only set an attribute are known. `-f`, `-F` and
-/// `-p`, which name or print functions and variables instead of setting
-/// them, are not. A word only known when it runs, that is no assignment, may
-/// be an option.
+/// Only the options that come before the names are read. The options of bash's
+/// builtins that only set an attribute are known. The options `-f`, `-F` and
+/// `-p` are not: they name or print functions and variables instead of setting
+/// them. A dynamic word that is no assignment may be an option.
 pub(super) fn declaration_fails<'w>(
     program: &str,
     words: impl IntoIterator<Item = &'w Arg>,
@@ -199,29 +198,34 @@ pub(super) fn declaration_fails<'w>(
 /// What a declaration does to the variables it names besides setting them.
 #[derive(Default)]
 pub(super) struct Declared {
-    /// The variables it names; `None` for one only known when it runs, which
-    /// may be any.
+    /// The variables it names.
+    ///
+    /// A name is `None` when it is dynamic, and then it may be any variable.
     pub(super) names: Vec<Option<String>>,
-    /// Whether an assignment to one later fails: `readonly`, `declare -r`,
-    /// and `local`, which outside a function names no variable of the line.
+    /// Whether an assignment to one later fails.
+    ///
+    /// That is so for `readonly` and `declare -r`. It is so for `local` too,
+    /// which outside a function names no variable of the line.
     pub(super) locks: bool,
-    /// What an assignment to one may give besides what it is given: the
-    /// attributes of `declare` that change a value (`-l`, `-u`, `-i`, `-A`,
-    /// `-n`).
+    /// What an assignment to one may give besides what it is given.
+    ///
+    /// These are the attributes of `declare` that change a value (`-l`, `-u`,
+    /// `-i`, `-A`, `-n`).
     pub(super) attributes: Option<Attributes>,
     /// `export -n` and `declare +x`: the variables are no longer handed to
     /// the programs.
     pub(super) unexports: bool,
-    /// What each `declare -n NAME=TARGET` makes `NAME` stand for; `None` for
-    /// a target only known when it runs.
+    /// What each `declare -n NAME=TARGET` makes `NAME` stand for.
+    ///
+    /// It is `None` for a dynamic target.
     pub(super) references: Vec<Option<String>>,
 }
 
 /// The variable a word of a declaration names, as the shell reads it.
 ///
 /// The name is before an `=` or `+=`, without a subscript. It is `None` for a
-/// word that names no variable. It is `Some(None)` for a name only known when
-/// it runs, which may be any.
+/// word that names no variable. It is `Some(None)` for a dynamic name, which
+/// may be any.
 pub(super) fn declared_name(word: &Arg) -> Option<VariableName> {
     let text = word.text();
     let name = text.split('=').next().unwrap_or(text);
@@ -248,8 +252,9 @@ pub(super) fn plain_name(name: &str) -> Option<String> {
     .then(|| name.to_string())
 }
 
-/// What the declaration `program` (one of [`DECLARERS`]) given `words`
-/// does to the variables it names (see [`Declared`]).
+/// What the declaration `program` given `words` does to the variables it names.
+///
+/// The `program` is one of [`DECLARERS`]. See [`Declared`] for what it does.
 pub(super) fn effects_of_declaration(program: &str, words: &[Arg]) -> Declared {
     let DeclarationOptions {
         flags,
@@ -268,7 +273,7 @@ pub(super) fn effects_of_declaration(program: &str, words: &[Arg]) -> Declared {
         .filter_map(declared_name)
         .map(|name| name.0)
         .collect();
-    // With no name after it, the word only known when it runs may be one.
+    // With no name after it, the dynamic word may be one.
     if unsure && names.is_empty() {
         names.push(None);
     }
@@ -303,8 +308,7 @@ struct DeclarationOptions {
     flags: String,
     /// The letters of its `+` options.
     unflags: String,
-    /// Whether a word only known when it runs, before the names, may be an
-    /// option or a name.
+    /// Whether a dynamic word before the names may be an option or a name.
     unsure: bool,
     /// Where the names start among its words.
     at: usize,
@@ -334,8 +338,7 @@ fn declaration_options(words: &[Arg]) -> DeclarationOptions {
                 at += 1;
             }
             Some(_) => break,
-            // A word only known when it runs, before the names, may be an
-            // option.
+            // A dynamic word before the names may be an option.
             None if word.text().contains('=') || plain_name(word.text()).is_some() => break,
             None => {
                 flags.push_str("rluA");
@@ -394,8 +397,7 @@ pub(super) fn behind_builtins<'a>(
 /// - any other word before the format that starts with `-` is an invalid
 ///   option. Then `printf` sets nothing, as with no `-v` or no format, so
 ///   `None`.
-/// - the first word that is not an option, or that is only known when it
-///   runs, is the format.
+/// - the first word that is not an option, or that is dynamic, is the format.
 pub(super) fn printf_variable(words: &[Arg]) -> Option<(Arg, usize)> {
     let mut variable = None;
     let mut at = 0;
@@ -427,12 +429,11 @@ pub(super) fn printf_variable(words: &[Arg]) -> Option<(Arg, usize)> {
 
 /// An unknown option word of `printf` that may be `-v` and so set a variable.
 ///
-/// The word is before the format and only known when it runs. As `-v` it
-/// makes `printf` set the variable the word after it names
-/// (`printf "$o" NAME %s x`, with `o=-v`). Given the words after `printf`,
-/// this is the first such word of its options. It counts when a name and a
-/// format follow it, and the name is only known when it runs or is one a
-/// program reads ([`reads_variable`]). The words before it are read as
+/// The word is before the format and dynamic. As `-v` it makes `printf` set the
+/// variable the word after it names (`printf "$o" NAME %s x`, with `o=-v`).
+/// Given the words after `printf`, this is the first such word of its options.
+/// It counts when a name and a format follow it. The name must also be dynamic,
+/// or one a program reads ([`reads_variable`]). The words before it are read as
 /// [`printf_variable`] reads them.
 pub(super) fn printf_option_unknown(words: &[Arg]) -> Option<&Arg> {
     let mut at = 0;
@@ -472,10 +473,9 @@ fn reads_variable(name: &str) -> bool {
 
 /// What `printf` puts in the variable of `-v NAME`.
 ///
-/// It is given the words after the options (see [`printf_variable`]). The
-/// value is what the format prints for them, when every word is known and
-/// the format is plain text, `%s` and `%%`. Otherwise it is only known when
-/// it runs.
+/// It is given the words after the options (see [`printf_variable`]). The value
+/// is what the format prints for them, when every word is known and the format
+/// is plain text, `%s` and `%%`. Otherwise it is dynamic.
 pub(super) fn printf_value(words: &[Arg]) -> Arg {
     let mut texts = Vec::new();
     for word in words {
@@ -492,12 +492,12 @@ pub(super) fn printf_value(words: &[Arg]) -> Arg {
 
 /// The text `printf FORMAT WORDS…` prints, for a plain `format`.
 ///
-/// The format holds no escape and no conversion but `%s` and `%%`. It is
-/// used again for the words it did not use, with an empty string for a word
-/// it lacks. So it prints the format as many times as it takes for the
-/// words. A format and words that make more than the longest line
-/// (`unit::MAX_LEN`) are not printed here. They give `None`, only known when
-/// it runs, before any of it is built.
+/// The format holds no escape and no conversion but `%s` and `%%`. It is used
+/// again for the words it did not use, with an empty string for a word it
+/// lacks. So it prints the format as many times as it takes for the words. A
+/// format and words that make more than the longest line (`unit::MAX_LEN`) are
+/// not printed here. They give `None`, a dynamic value, before any of it is
+/// built.
 fn printf_text(format: &str, words: &[&str]) -> Option<String> {
     if format.contains('\\') {
         return None;
@@ -541,7 +541,8 @@ fn printf_text(format: &str, words: &[&str]) -> Option<String> {
     Some(out)
 }
 
-/// Whether `node` is a numeric comparison of a `[[ … ]]` with an operand that assigns.
+/// Whether `node` is a `[[ … ]]` numeric comparison with an operand that
+/// assigns.
 ///
 /// The comparisons are `-eq`, `-ne`, `-lt`, `-le`, `-gt` and `-ge`. Bash
 /// reads their operands as arithmetic. So `[[ x=1 -eq 1 ]]` and
@@ -608,7 +609,7 @@ pub(super) fn option_variables(words: &[Arg], takes: &str, sets: char) -> Vec<(u
 /// - the word after `-a` and `-A`;
 /// - the part after the last `=` of each word that has one (a spec:
 ///   `a=NAME`, `-flag:=NAME`);
-/// - any word only known when it runs, which may be one.
+/// - any dynamic word, which may be one.
 pub(super) fn zparseopts_arrays(words: &[Arg]) -> Vec<(usize, usize)> {
     let mut found = Vec::new();
     for (at, word) in words.iter().enumerate() {
@@ -625,9 +626,10 @@ pub(super) fn zparseopts_arrays(words: &[Arg]) -> Vec<(usize, usize)> {
     found
 }
 
-/// The variables a builtin that is not an assignment sets: `printf -v
-/// NAME`, the array of `mapfile` and `readarray`, and the variable of
-/// `getopts`. Any word that is not an option may be one.
+/// The variables set by a builtin that is not an assignment.
+///
+/// These are `printf -v NAME`, the array of `mapfile` and `readarray`, and the
+/// variable of `getopts`. Any word that is not an option may be one.
 pub(super) fn names_set_by_builtin(node: Node<'_>, source: &str) -> Vec<String> {
     if node.kind() != node_kinds::COMMAND {
         return Vec::new();
@@ -641,7 +643,7 @@ pub(super) fn names_set_by_builtin(node: Node<'_>, source: &str) -> Vec<String> 
         .children_by_field_name("argument", &mut cursor)
         .map(|arg| unit::text(&arg, source).trim_matches(['"', '\'']))
         .collect();
-    // A name only known when it runs may be `CDPATH`.
+    // A dynamic name may be `CDPATH`.
     let bare = |text: &str| {
         if text.contains(['$', '`']) {
             "CDPATH".to_string()
@@ -783,8 +785,9 @@ pub(super) fn reassigns(body: Node<'_>, name: &str, source: &str) -> bool {
     found
 }
 
-/// The nodes a chain of `&&`, `||` and `|` is made of, around the commands
-/// in it: zsh's short `repeat N cmd` repeats the chain `cmd` starts.
+/// The nodes a chain of `&&`, `||` and `|` is made of, around its commands.
+///
+/// Zsh's short `repeat N cmd` repeats the chain `cmd` starts.
 pub(super) const CHAINS: [&str; 4] = [
     node_kinds::LIST,
     node_kinds::PIPELINE,

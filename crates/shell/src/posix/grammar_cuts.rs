@@ -74,8 +74,9 @@ pub(super) fn cut_after<'t>(node: Node<'t>, source: &str) -> Option<Node<'t>> {
     .then_some(next)
 }
 
-/// The word a node starts, as far as the grammar cut it at `$` (see
-/// [`cut_after`]).
+/// The word a node starts, as far as the grammar cut it at `$`.
+///
+/// See [`cut_after`].
 pub(super) struct CutChain {
     /// How many nodes after the first are the rest of the word.
     pub(super) joined: usize,
@@ -83,8 +84,9 @@ pub(super) struct CutChain {
     pub(super) end: usize,
 }
 
-/// How many nodes after `node` are the rest of the word it starts (see
-/// [`cut_after`]), and where the word ends.
+/// How many nodes after `node` are the rest of the word it starts.
+///
+/// It also gives where the word ends (see [`cut_after`]).
 pub(super) fn cut_chain(node: Node<'_>, source: &str) -> CutChain {
     let mut chain = CutChain {
         joined: 0,
@@ -286,9 +288,11 @@ pub(super) fn lost_in<'t>(redirect: Node<'t>, source: &str) -> Vec<Node<'t>> {
     }
 }
 
-/// Whether `name`, a command's name, holds a wildcard the shell expands
-/// (`./*`, `??`, `[r]m`): one outside quotes, an expansion and a backslash.
-/// The program is then the first name it matches, only known when it runs.
+/// Whether the command name `name` holds a wildcard the shell expands.
+///
+/// Examples are `./*`, `??` and `[r]m`. The wildcard is one outside quotes, an
+/// expansion and a backslash. The program is then the first name it matches,
+/// which is dynamic.
 pub(super) fn names_by_pattern(name: Node<'_>, source: &str) -> bool {
     let start = name.start_byte();
     let mut plain = unit::text(&name, source).as_bytes().to_vec();
@@ -344,8 +348,10 @@ impl Walker<'_> {
         self.cut_in(ranges)
     }
 
-    /// The ranges of the redirects of `statement`, and of their named parts:
-    /// the redirect, and its file, which a word cut after it is not part of.
+    /// The ranges of the redirects of `statement`, and of their named parts.
+    ///
+    /// The parts are the redirect and its file. A word cut after the file is
+    /// not part of it.
     pub(super) fn redirect_ranges(statement: Node<'_>) -> Vec<Range<usize>> {
         let mut cursor = statement.walk();
         let mut ranges = Vec::new();
@@ -386,8 +392,10 @@ impl Walker<'_> {
         self.cut_in(ranges)
     }
 
-    /// [`Self::cut_in`] for the parts of `node`: the words of a `for` or a
-    /// `case`, the arguments of a declaration.
+    /// Apply [`Self::cut_in`] to the parts of `node`.
+    ///
+    /// The parts are the words of a `for` or a `case`, and the arguments of a
+    /// declaration.
     pub(super) fn cut_children(&self, node: Node<'_>) -> bool {
         let mut cursor = node.walk();
         let ranges = node
@@ -428,11 +436,11 @@ impl Walker<'_> {
     /// The program of `command`, which the cut of a word left with none.
     ///
     /// See [`cut_after`]. This is for when a redirect on it holds words after
-    /// its file (see [`Lost`]). The first of them that is no assignment is
-    /// the program. It is taken out of them, with `range` its place. The
-    /// rest are its arguments. An assignment among them is not read as one:
-    /// the line is unknown. A program that is a pattern is only known when
-    /// it runs. `None` when there is no such word.
+    /// its file (see [`Lost`]). The first of them that is no assignment is the
+    /// program. It is taken out of them, with `range` its place. The rest are
+    /// its arguments. An assignment among them is not read as one: the line is
+    /// unknown. A program that is a pattern is dynamic. The answer is `None`
+    /// when there is no such word.
     pub(super) fn lost_program(
         &mut self,
         command: Node<'_>,
