@@ -400,7 +400,7 @@ impl<'a> Judging<'a> {
         let mut origins = origins.list.into_iter();
         let mut kept = Vec::new();
         let line_findings = std::mem::take(&mut checker.line_findings);
-        let idents = checker.finding_words.take().unwrap_or_default();
+        let idents = checker.finding_words.take_words();
         checker.found.retain(|finding| {
             let origin = origins.next();
             let first = seen.insert(finding.clone());

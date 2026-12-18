@@ -5,9 +5,7 @@
 
 use milo_guards_core::reasons::MOVED_OFF;
 
-use super::{
-    address, hedged, Arg, Checker, ExpandingArg, Finding, Flagged, Ident, Message, Owned, Rule,
-};
+use super::{hedged, Arg, Checker, Finding, Flagged, Message, Owned, Rule};
 
 /// A position in the checker's findings, taken before a step adds to them.
 ///
@@ -66,26 +64,9 @@ impl Checker<'_> {
         let finding = message
             .into()
             .finding(rule, target.map(|arg| arg.text().to_string()));
-        if let Some(idents) = self.finding_words.as_mut() {
-            let ident = target.and_then(|arg| {
-                let arg_address = address(arg);
-                self.current_unit
-                    .and_then(|current| current.ident(arg_address))
-                    .or_else(|| self.word_owners.ident(arg_address))
-                    .map(Ident::Is)
-                    .or_else(|| {
-                        // A value the argument being judged expands to: that
-                        // argument, which holds it, or is it.
-                        let expanding = self.expanding_args.last()?;
-                        let ident = expanding.word?;
-                        Some(if expanding.text == arg.text() {
-                            Ident::Is(ident)
-                        } else {
-                            Ident::Holds(ident)
-                        })
-                    })
-            });
-            idents.entry(finding.clone()).or_insert(ident);
+        if self.finding_words.is_on() {
+            let word = self.finding_words.word_for_target(target);
+            self.finding_words.note(&finding, word);
         }
         self.found.push(finding);
     }
@@ -94,11 +75,7 @@ impl Checker<'_> {
     ///
     /// It is `None` unless the line is read for its ranges.
     pub(super) fn word_of(&self, arg: &Arg) -> Option<Owned> {
-        self.finding_words.as_ref()?;
-        let arg_address = address(arg);
-        self.current_unit
-            .and_then(|current| current.ident(arg_address))
-            .or_else(|| self.word_owners.ident(arg_address))
+        self.finding_words.word_of(arg)
     }
 
     /// Runs `judge` on the values `arg` expands to, as findings about `arg`.
@@ -111,16 +88,13 @@ impl Checker<'_> {
         arg: &Arg,
         judge: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        if self.finding_words.is_none() {
+        if !self.finding_words.is_on() {
             return judge(self);
         }
-        let ident = self.word_of(arg);
-        self.expanding_args.push(ExpandingArg {
-            word: ident,
-            text: arg.text().to_string(),
-        });
+        let word = self.word_of(arg);
+        self.finding_words.start_expanding(word, arg);
         let result = judge(self);
-        self.expanding_args.pop();
+        self.finding_words.stop_expanding();
         result
     }
 
@@ -138,20 +112,9 @@ impl Checker<'_> {
         let finding = message
             .into()
             .finding(rule, Some(target.text().to_string()));
-        if let Some(idents) = self.finding_words.as_mut() {
-            let at = self.current_unit.map(|current| current.at);
-            // The flow says which word it read the secret from. It does not
-            // say that the command it belongs to reads it, since it takes a
-            // program's operands for what it reads. A word of the sending
-            // command, or a redirect's file, is that word. One of another
-            // command points the finding at both commands.
-            let ident = owned.map(|owned| match owned {
-                Owned::Arg { unit, .. } | Owned::Program(unit) if Some(unit) != at => {
-                    Ident::Spans(unit)
-                }
-                owned => Ident::Is(owned),
-            });
-            idents.entry(finding.clone()).or_insert(ident);
+        if self.finding_words.is_on() {
+            let word = self.finding_words.word_for_read_from(owned);
+            self.finding_words.note(&finding, word);
         }
         self.found.push(finding);
     }
@@ -160,10 +123,7 @@ impl Checker<'_> {
     ///
     /// `changed` is the finding `was` became, such as when it is hedged.
     pub(super) fn point_at_same_word(&mut self, was: &Finding, changed: &Finding) {
-        if let Some(idents) = self.finding_words.as_mut() {
-            let ident = idents.get(was).copied().flatten();
-            idents.entry(changed.clone()).or_insert(ident);
-        }
+        self.finding_words.point_at_same_word(was, changed);
     }
 
     /// Hedges each finding made since `since`, as done only under an option.
@@ -174,7 +134,7 @@ impl Checker<'_> {
     pub(super) fn hedge_findings_since(&mut self, since: FindingsMark) {
         let mut changes = Vec::new();
         for finding in self.found.iter_mut().skip(since.0) {
-            let was = self.finding_words.is_some().then(|| finding.clone());
+            let was = self.finding_words.is_on().then(|| finding.clone());
             finding.reason = hedged(&finding.reason);
             changes.extend(was.map(|was| (was, finding.clone())));
         }
@@ -263,7 +223,7 @@ impl Checker<'_> {
             if walk_findings.contains(&finding) {
                 continue;
             }
-            let was = self.finding_words.is_some().then(|| finding.clone());
+            let was = self.finding_words.is_on().then(|| finding.clone());
             finding.reason.push_str(MOVED_OFF);
             if let Some(was) = was {
                 self.point_at_same_word(&was, &finding);

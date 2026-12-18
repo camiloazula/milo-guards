@@ -253,7 +253,9 @@ rule files. The helpers the rules share are in files of their own:
 - `detect/send/copied_secrets.rs`: the copies a line makes, and the files
   they put a secret into;
 - `detect/shell_starts.rs`: which programs start a shell, and so run
-  `BASH_ENV`.
+  `BASH_ENV`;
+- `detect/word_owners.rs`: `FindingWords`, the word each finding is about,
+  found by where it is in memory (a group of `Checker`'s fields).
 
 ## How the methods of `Checker` are named
 

@@ -66,7 +66,7 @@ use note_finding::FindingsMark;
 use pipeline_index::PipelineIndex;
 use runs::script_operand;
 use shell_starts::{interactive, leaves_programs, respells, starts_no_shell, WINDOWS_EXTENSIONS};
-use word_owners::{address, CurrentUnit, Owners};
+use word_owners::FindingWords;
 pub(crate) use wording::{hedged, UNREAD_OPTION};
 use wording::{named, named_in_unknown_folder};
 use writes::CONTENTS;
@@ -85,7 +85,7 @@ const MOST_OPTION_VALUES: usize = 32;
 
 /// The state of one judging of a line, shared by every rule.
 ///
-/// Most fields are caches, each worked out once for the line. Two groups have
+/// Most fields are caches, each worked out once for the line. Three groups have
 /// types of their own, whose fields only their methods reach:
 /// - [`LineWrites`] (`line_writes`) tracks the files the line writes. The
 ///   `note_` methods in `detect/judge.rs` and `detect/written_patterns.rs`
@@ -93,6 +93,9 @@ const MOST_OPTION_VALUES: usize = 32;
 /// - [`PipelineIndex`] (`pipeline_index`) indexes the stages of the line's
 ///   pipelines. It is built in [`Checker::new`], and the rules that read a
 ///   stage's input look up in it.
+/// - [`FindingWords`] (`finding_words`) notes the word each finding is about,
+///   when the line is read for its ranges. The methods in
+///   `detect/note_finding.rs` and [`Checker::judge_unit_as_read`] use it.
 struct Checker<'a> {
     split: &'a Split,
     resolver: &'a ShellResolver,
@@ -154,32 +157,11 @@ struct Checker<'a> {
     /// An example is what the line's flow of secrets comes to. Their ranges
     /// cover the whole line, not the unit.
     line_findings: Vec<Finding>,
-    /// Where in memory each unit's arguments and program, and each redirect's file, are.
-    ///
-    /// It is filled only when the line is read for its ranges (see [`Owners`]).
-    word_owners: Owners,
-    /// Where in memory the words of the unit being judged are.
-    ///
-    /// It is set only when the line is read for its ranges.
-    current_unit: Option<CurrentUnit>,
     /// The word of the line each finding's rule judged, if any.
     ///
-    /// It is `Some` only when the line is read for its ranges (see
-    /// [`Checker::add_finding`]).
-    finding_words: Option<HashMap<Finding, Option<Ident>>>,
-    /// The arguments rules are judging by what they expand to, innermost last.
-    ///
-    /// Examples are `{a,b}`, a pattern and a variable's values (see
-    /// [`Checker::judge_values_of`]).
-    expanding_args: Vec<ExpandingArg>,
-}
-
-/// An argument a rule is judging by what it expands to.
-struct ExpandingArg {
-    /// Which word of the line the argument is, when the line is read for ranges.
-    word: Option<Owned>,
-    /// The argument's text.
-    text: String,
+    /// It is the group of finding ranges. It works only when the line is read
+    /// for its ranges (see [`Checker::add_finding`]).
+    finding_words: FindingWords,
 }
 
 impl<'a> Checker<'a> {
@@ -187,7 +169,7 @@ impl<'a> Checker<'a> {
     ///
     /// The stages of its pipelines are indexed once (see [`PipelineIndex`]).
     fn new(split: &'a Split, resolver: &'a ShellResolver) -> Self {
-        let mut checker = Checker {
+        Checker {
             split,
             resolver,
             found: Vec::new(),
@@ -203,16 +185,8 @@ impl<'a> Checker<'a> {
                 || split.is_any_reassigned(|name| !leaves_programs(name))
                 || split.units().iter().any(respells),
             line_findings: Vec::new(),
-            word_owners: Owners::default(),
-            current_unit: None,
-            finding_words: None,
-            expanding_args: Vec::new(),
-        };
-        if split.is_locating() {
-            checker.word_owners = Owners::of(split);
-            checker.finding_words = Some(HashMap::new());
+            finding_words: FindingWords::of(split),
         }
-        checker
     }
 }
 
@@ -290,17 +264,9 @@ impl Checker<'_> {
     /// about one of its words points at that word. It calls
     /// [`Self::judge_unit`].
     fn judge_unit_as_read(&mut self, at: usize, unit: &Unit, runs: WrittenRuns) {
-        let outer = self.current_unit;
-        if self.finding_words.is_some() {
-            self.current_unit = Some(CurrentUnit {
-                args: unit.args.first().map_or(0, address),
-                len: unit.args.len(),
-                program: address(&unit.program),
-                at,
-            });
-        }
+        let outer = self.finding_words.enter_unit(at, unit);
         self.judge_unit(at, unit, runs);
-        self.current_unit = outer;
+        self.finding_words.leave_unit(outer);
     }
 
     /// Runs every family of rules on `unit`, one call each.
