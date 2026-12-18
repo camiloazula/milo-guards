@@ -6,7 +6,9 @@
 use super::device::device;
 use super::{Flavour, Root, Spelling};
 
-/// Which part of a Windows path a part is, which says what trailing dots it loses.
+/// Which part of a Windows path a part is: the last, or one before it.
+///
+/// It says what trailing dots and spaces the part loses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum WhichPart {
     /// The last part, which loses every trailing dot and space.

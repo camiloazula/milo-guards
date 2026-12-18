@@ -209,7 +209,18 @@ crates depend on each other and how that is enforced is in
   comment line. The test `tools/repo-check/tests/comment_style.rs` counts
   two kinds of doc comment in each crate. The first has a summary that is
   missing or longer. The second runs its summary into a second sentence
-  before the blank line. A crate's count only goes down.
+  before the blank line. Every crate's count is 0.
+- **A summary is a sentence with a verb** that says what the item is, does
+  or returns. A function's summary is in the third person: "Returns",
+  "Judges", "Notes". The same test counts the summaries that open as no
+  such sentence does:
+  - "As [`place`], for a write";
+  - a bare link, such as "[`read`] `code` in `language`";
+  - "More of", "That is" or "Also whether";
+  - an example, such as "`os.open(path, flags)`: a read";
+  - a code span, on a function, such as "`text` single-quoted".
+
+  Every crate's count is 0 but the shell's, which only goes down.
 - **One idea per sentence, 30 words at most.**
   `tools/repo-check/tests/comment_style.rs` counts the sentences over 30
   words in each crate, and every crate's count is 0. A sentence with a
@@ -227,7 +238,7 @@ crates depend on each other and how that is enforced is in
   in [Words](#words), rather than coined again.
 - **Each sentence has a subject, a verb and an object**, so it reads once.
   The same test counts two kinds of compressed sentence in each crate, and
-  a crate's count only goes down:
+  every crate's count is 0:
   - a link followed by at most five words, such as "[`split_on`] a host
     with no drives";
   - a sentence that points back with "is that one".
