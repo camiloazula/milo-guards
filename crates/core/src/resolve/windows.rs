@@ -9,9 +9,9 @@ use super::{Flavour, Root, Spelling};
 /// A part of a Windows path as Windows names it.
 ///
 /// The `.` and `..` parts are read first. The last part then loses every
-/// trailing dot and space, so `.git.` and `.git ` are `.git`. A part before
-/// it loses one trailing dot only, and a run of dots is a name. A part that
-/// still ends in a dot or a space is not one this reads.
+/// trailing dot and space, so `.git.` and `.git ` are `.git`. A part before it
+/// loses one trailing dot only, and a run of dots is a name. A part that still
+/// ends in a dot or a space is not one this reads. The function
 /// [`unreadable_name`] says so.
 pub(crate) fn windows_name(part: &str, last: bool) -> &str {
     if matches!(part, "" | "." | "..") {

@@ -227,8 +227,8 @@ pub(super) fn could_pick(part: &str, name: &str, windows: bool) -> bool {
 
 /// Whether a pattern part is ASCII with no class and no backtick.
 ///
-/// Every character of such a part is a `*`, a `?` or itself, in every
-/// flavour and reading. [`plain_matches`] reads it.
+/// Every character of such a part is a `*`, a `?` or itself, in every flavour
+/// and reading. The function [`plain_matches`] reads it.
 pub(super) fn is_plain_pattern(part: &str) -> bool {
     part.is_ascii() && !part.contains(['[', '`'])
 }

@@ -28,8 +28,8 @@ impl Resolver {
     ///
     /// The `path` is read literally, as [`named_secret`](Self::named_secret)
     /// reads it. A file API takes one literal path. So `app/[id]/x.json` is the
-    /// protected file of that name. [`place`](Self::place) reads it as a
-    /// pattern. The answer is `None` for a path no protected path is at, a
+    /// protected file of that name. The method [`place`](Self::place) reads it
+    /// as a pattern. The answer is `None` for a path no protected path is at, a
     /// device, and a dynamic path.
     ///
     /// ```
@@ -83,7 +83,7 @@ impl Resolver {
             .collect()
     }
 
-    /// [`named_secret`](Self::named_secret), for a pattern too.
+    /// The same as [`named_secret`](Self::named_secret), for a pattern too.
     pub(super) fn named_literally(
         &self,
         path: Spelling<'_>,

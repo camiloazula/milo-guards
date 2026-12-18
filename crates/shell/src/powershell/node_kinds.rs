@@ -1,7 +1,8 @@
 //! The node kinds of the tree-sitter-powershell grammar the powershell walk reads, by name.
 
-/// Declare the kinds as constants, and keep them in lists for the test that
-/// each is a kind of the grammar.
+/// Declare the kinds as constants and keep them in lists.
+///
+/// The lists serve the test that each is a kind of the grammar.
 macro_rules! kinds {
     (named: { $($name:ident = $text:literal,)* } anonymous: { $($atoken:ident = $atext:literal,)* }) => {
         $(pub(crate) const $name: &str = $text;)*

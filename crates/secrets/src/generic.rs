@@ -516,7 +516,8 @@ struct Written {
 }
 
 /// Whether the value read after a name that ends in `word` is a secret.
-/// `raw` is the value as it was written.
+///
+/// The `raw` text is the value as it was written.
 fn accept(word: &str, raw: &str, written: &Written) -> bool {
     let Written {
         quoted,

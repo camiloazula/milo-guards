@@ -1,25 +1,27 @@
 //! How cmd reads a command line before it splits it.
 //!
-//! The first phase puts the value of each `%name%` in. Only then does cmd
-//! read the quotes, the carets and the operators of what is left. A
-//! variable whose value is only known when the line runs may hold any of
-//! them. Where a pair of `%` starts depends on which names are defined.
+//! The first phase puts the value of each `%name%` in. Only then does cmd read
+//! the quotes, the carets and the operators of what is left. A variable with a
+//! dynamic value may hold any of them. Where a pair of `%` starts depends on
+//! which names are defined.
 
 /// What cmd's first phase leaves of a text, as far as the text says.
 pub(super) struct Phase {
-    /// The first of the characters searched for outside every `%…%`,
-    /// wherever the quotes and carets are.
+    /// The first of the searched characters outside every `%…%`.
+    ///
+    /// It is found wherever the quotes and carets are.
     pub(super) first: Option<usize>,
     /// The first of them outside double quotes and not escaped with a `^`.
     pub(super) unquoted: Option<usize>,
-    /// Where each `"` a `^` escapes is: cmd takes it for a character and
-    /// opens no quoted text with it.
+    /// Where each `"` that a `^` escapes is.
+    ///
+    /// Cmd takes such a quote for a character and opens no quoted text with it.
     pub(super) escaped: Vec<usize>,
-    /// Where each `\r` and `\n` a `^` joins to the next line is: cmd reads
-    /// the line as one.
+    /// Where each `\r` and `\n` that a `^` joins to the next line is.
+    ///
+    /// Cmd reads the joined lines as one.
     pub(super) joined: Vec<usize>,
-    /// Whether a `^` joins a line to the next and a line break comes right
-    /// after it.
+    /// Whether a `^` joins a line to the next with a line break right after.
     ///
     /// The caret escapes that break. How cmd reads the word it is in is then
     /// not known.
@@ -70,20 +72,25 @@ enum Item {
 enum PercentName {
     /// `%%`: no variable has no name.
     Empty,
-    /// A word with white space in it, which no variable is named: cmd leaves
-    /// the text as it is.
+    /// A word with white space in it, which names no variable.
+    ///
+    /// Cmd leaves the text as it is.
     Not,
     /// `%NAME%`: a value that is one or more characters of no consequence.
     Plain,
-    /// A name with a quote, a caret or an operator in it, which a variable
-    /// may be named, and which cmd then puts the value of in.
+    /// A name with a quote, a caret or an operator in it.
+    ///
+    /// A variable may have such a name. Cmd then puts its value in.
     Odd,
-    /// `%NAME:~1,2%`, `%NAME:a=b%`: a part of a value, which may be nothing,
-    /// and nothing when it is `:~N,0` of a variable cmd defines itself.
+    /// A part of a value, as in `%NAME:~1,2%` or `%NAME:a=b%`.
+    ///
+    /// The part may be nothing. It is nothing when it is `:~N,0` of a variable
+    /// cmd defines itself.
     Part { nothing: bool },
-    /// A value that holds a quote or an operator: `%CMDCMDLINE%`, which is
-    /// the line cmd was started with, or a replacement that brings one in
-    /// (`%NAME:a=" & rd x %`).
+    /// A value that holds a quote or an operator.
+    ///
+    /// One is `%CMDCMDLINE%`, which is the line cmd was started with. Another
+    /// is a replacement that brings one in (`%NAME:a=" & rd x %`).
     Brings,
 }
 
@@ -128,8 +135,10 @@ pub(crate) fn extensions_off(line: &str) -> bool {
     })
 }
 
-/// How `inner`, the text between a `%` and the next, reads. `dynamic` is
-/// whether the variables cmd defines itself are defined (extensions on).
+/// How `inner`, the text between a `%` and the next, reads.
+///
+/// The flag `dynamic` is whether the variables cmd defines itself are defined
+/// (extensions on).
 fn name(inner: &str, dynamic: bool) -> PercentName {
     if inner.is_empty() {
         return PercentName::Empty;
@@ -288,9 +297,10 @@ fn scan(items: &[Item], found: &[char]) -> Phase {
     phase
 }
 
-/// Read the caret just before `at` in `items` into `phase`: the line break
-/// it joins and the character it escapes. The answer is where reading goes
-/// on.
+/// Read the caret just before `at` in `items` into `phase`.
+///
+/// It notes the line break the caret joins and the character it escapes. The
+/// answer is where reading goes on.
 fn caret(phase: &mut Phase, items: &[Item], at: usize, found: &[char]) -> usize {
     let mut at = at;
     // A caret before a line break, `\r\n` or `\n`, joins the next
@@ -339,8 +349,9 @@ fn caret(phase: &mut Phase, items: &[Item], at: usize, found: &[char]) -> usize 
     at + 1
 }
 
-/// Whether `item` is a character cmd reads as special: an operator, a quote,
-/// a caret or a line break.
+/// Whether `item` is a character cmd reads as special.
+///
+/// Special characters are an operator, a quote, a caret and a line break.
 fn special(item: Option<&Item>) -> bool {
     match item {
         Some(Item::Char(c, ..)) => SPECIAL.contains(c) || matches!(c, '\r' | '\n'),

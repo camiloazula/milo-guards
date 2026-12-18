@@ -1,6 +1,7 @@
-//! The lists of a line (`a && b || c`) and the redirects the grammar holds
-//! on their last command, with the cursor the walk steps through a list
-//! with.
+//! The lists of a line (`a && b || c`) and the redirects on them.
+//!
+//! The grammar holds those redirects on a list's last command. This module also
+//! has the cursor the walk steps through a list with.
 
 use tree_sitter::Node;
 
@@ -35,8 +36,9 @@ pub(super) fn last_simple(node: Node<'_>) -> Option<Node<'_>> {
     (last.kind() == node_kinds::COMMAND).then_some(last)
 }
 
-/// Whether `node` is a plain word, or holds only plain words and the
-/// descriptor of a redirect.
+/// Whether `node` is a plain word, or holds only plain words.
+///
+/// A redirect's descriptor is allowed among the plain words.
 ///
 /// Then nothing in it runs when the shell expands it: no substitution,
 /// expansion or here-document. A command and a redirect are plain when each
@@ -176,8 +178,10 @@ fn many_words(text: &str) -> bool {
     })
 }
 
-/// The ids of the lists along the last command of `node`: the ones whose
-/// last command a redirect after `node` is opened before.
+/// The ids of the lists along the last command of `node`.
+///
+/// These are the lists whose last command a redirect after `node` is opened
+/// before.
 pub(super) fn list_ids(node: Node<'_>) -> Vec<usize> {
     let mut ids = Vec::new();
     let mut last = node;
@@ -194,8 +198,10 @@ pub(super) fn list_ids(node: Node<'_>) -> Vec<usize> {
     ids
 }
 
-/// Whether `node` is a here-document's redirect that holds the rest of its
-/// pipeline: `<<EOF | nc host 1`.
+/// Whether `node` is a here-document redirect that holds the rest of its
+/// pipeline.
+///
+/// An example is `<<EOF | nc host 1`.
 pub(super) fn piped_heredoc(node: Node<'_>) -> bool {
     node.kind() == node_kinds::HEREDOC_REDIRECT && {
         let mut cursor = node.walk();
@@ -206,8 +212,9 @@ pub(super) fn piped_heredoc(node: Node<'_>) -> bool {
     }
 }
 
-/// How many words of `rest`, the text after a command, are a lone `-` that
-/// the grammar leaves out.
+/// How many words of `rest` are a lone `-` that the grammar leaves out.
+///
+/// The `rest` is the text after a command.
 ///
 /// Those are the ones that stand between the command and a here-document
 /// (`<<`, not the here-string `<<<`).
@@ -250,15 +257,17 @@ struct Listed<'tree> {
     exit: Option<unit::Exit>,
     /// The last command, when a redirect on the whole list is on it.
     last: Option<usize>,
-    /// The last command, when the list is the first stage of a pipeline,
-    /// with the stage the pipeline is in.
+    /// The last command, when the list is the first stage of a pipeline.
+    ///
+    /// It comes with the stage the pipeline is in.
     staged: Option<(usize, Option<Stage>)>,
     stage: Option<Stage>,
     level: usize,
 }
 
-/// The nodes of the arguments of a command, taken one at a time, with the
-/// ones still to come in view.
+/// The nodes of a command's arguments, taken one at a time.
+///
+/// The ones still to come stay in view.
 pub(super) struct Cursor<'t> {
     items: Vec<Node<'t>>,
     pub(super) at: usize,
@@ -286,8 +295,9 @@ impl<'t> Cursor<'t> {
 }
 
 impl Walker<'_> {
-    /// A list of commands joined by `&&` and `||`: the right side of either
-    /// may not run.
+    /// Read a list of commands joined by `&&` and `||`.
+    ///
+    /// The right side of either may not run.
     ///
     /// The grammar makes the left side of each `&&` and `||` a list of its
     /// own, a level deeper (`a && b && c` is `(a && b) && c`). So a chain is
@@ -351,10 +361,11 @@ impl Walker<'_> {
         });
     }
 
-    /// The next command of the lists `open` holds for the walk, with the
-    /// stage and level to walk it at, or `None` when all are read. A list on
-    /// the left of the one being read is opened here, and a list read to the
-    /// end is closed.
+    /// The next command of the lists `open` holds for the walk.
+    ///
+    /// It comes with the stage and level to walk it at. The answer is `None`
+    /// when all are read. A list on the left of the one being read is opened
+    /// here, and a list read to the end is closed.
     #[inline(never)]
     fn list_next<'tree>(&mut self, open: &mut Vec<Listed<'tree>>) -> Option<NextCommand<'tree>> {
         loop {
@@ -458,8 +469,9 @@ impl Walker<'_> {
         Some((stage, reading.level + 1))
     }
 
-    /// After the walk read the command [`Walker::list_next`] gave it, of the
-    /// list on top of `open`.
+    /// Finish the command that [`Walker::list_next`] gave the walk.
+    ///
+    /// It is a command of the list on top of `open`, and the walk has read it.
     #[inline(never)]
     fn list_walked(&mut self, open: &mut [Listed<'_>]) {
         let Some(reading) = open.last_mut() else {

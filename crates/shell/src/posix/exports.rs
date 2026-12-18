@@ -1,6 +1,8 @@
-//! What a command or an assignment does to the environment and to the
-//! shell's own options: exports, hidden variables, `set` and `declare`, and
-//! the startup files a shell reads.
+//! What a command or an assignment does to the environment and the shell's
+//! options.
+//!
+//! That covers exports, hidden variables, `set` and `declare`, and the startup
+//! files a shell reads.
 
 use tree_sitter::Node;
 
@@ -22,8 +24,9 @@ use crate::words::extended_glob;
 use crate::{Rule, Shell};
 
 impl Walker<'_> {
-    /// Whether `assignment` gives a variable a value that turns the option
-    /// on: `GLOBIGNORE` not empty, `BASHOPTS` with `dotglob`.
+    /// Whether `assignment` gives a variable a value that turns the option on.
+    ///
+    /// That is `GLOBIGNORE` not empty, or `BASHOPTS` with `dotglob`.
     pub(super) fn sets_hiding(&self, assignment: Node<'_>) -> bool {
         assignment.child_by_field_name("name").is_some_and(|name| {
             dotglob::hides(
@@ -37,8 +40,10 @@ impl Walker<'_> {
     }
 
     /// Whether `assignment` turns the zsh option on through its `options`
-    /// table: `options[extendedglob]=on`, `options+=(extendedglob on)`,
-    /// `options[autocd]=on` (see [`extended_glob::assigns`]).
+    /// table.
+    ///
+    /// Examples are `options[extendedglob]=on`, `options+=(extendedglob on)`
+    /// and `options[autocd]=on` (see [`extended_glob::assigns`]).
     fn sets_option(&self, assignment: Node<'_>, option: extended_glob::ZshOption) -> bool {
         let Some(name) = assignment.child_by_field_name("name") else {
             return false;
@@ -61,15 +66,16 @@ impl Walker<'_> {
         extended_glob::assigns(option, name, &values)
     }
 
-    /// `export "NODE_OPTIONS=x"` (a quoted assignment is a string), and
-    /// `export NODE_OPTIONS` of a value the line set another way. What node
-    /// gets then is not read.
+    /// Note an exported `NODE_OPTIONS` whose value is not read.
     ///
-    /// `export "TF_CLI_ARGS=x"` is noted too. So is `export TF_CLI_ARGS`
-    /// (also `declare -x`) of a name the line gave no value it reads. Then
-    /// `read`, `mapfile` or `printf -v` may have set it, so what terraform
-    /// gets is only known when it runs. The same holds for
-    /// `npm_config_call`, the command `npx` runs.
+    /// One is `export "NODE_OPTIONS=x"`, since a quoted assignment is a string.
+    /// Another is `export NODE_OPTIONS` of a value the line set another way.
+    /// What node gets then is not read.
+    ///
+    /// `export "TF_CLI_ARGS=x"` is noted too. So is `export TF_CLI_ARGS` (also
+    /// `declare -x`) of a name the line gave no value it reads. Then `read`,
+    /// `mapfile` or `printf -v` may have set it, so what terraform gets is
+    /// dynamic. The same holds for `npm_config_call`, the command `npx` runs.
     pub(super) fn exported_options(&mut self, node: Node<'_>) {
         let word = self.arg(node);
         let source = unit::text(&node, self.source).trim_matches(['"', '\'']);
@@ -129,8 +135,10 @@ impl Walker<'_> {
         false
     }
 
-    /// The word `word`, written as `source`, that an `export` or the like
-    /// is given: see [`Self::exported_options`].
+    /// Note the word `word`, written as `source`, that an `export` or the like
+    /// gets.
+    ///
+    /// See [`Self::exported_options`].
     fn exported_word(&mut self, word: &Arg, source: &str) {
         if self.exported_argument_variable(word, source) {
             return;
@@ -141,8 +149,11 @@ impl Walker<'_> {
         self.exported_environment(word, source);
     }
 
-    /// Whether the word `word`, written as `source`, is a bare name of a
-    /// variable a program reads as arguments, which is noted.
+    /// Note `word`, written as `source`, if it names a variable read as
+    /// arguments.
+    ///
+    /// The answer is whether it is a bare name of a variable a program reads as
+    /// arguments.
     fn exported_argument_variable(&mut self, word: &Arg, source: &str) -> bool {
         // The grammar reads a bare name as a variable, not a word.
         if let Some(name) = Some(word.known().unwrap_or(source))
@@ -162,12 +173,13 @@ impl Walker<'_> {
         false
     }
 
-    /// Note the assignment the word `word`, written as `source`, makes when it
-    /// has a `=`, and whether that is all it does.
+    /// Note the assignment the word `word`, written as `source`, makes.
+    ///
+    /// It makes one when it has a `=`. The answer is whether that is all it
+    /// does.
     fn exported_assignment(&mut self, word: &Arg, source: &str) -> bool {
-        // The name is the word the shell makes of it, quotes and escapes
-        // off (`"npm_config_call"=x`); one only known when it runs may be
-        // any variable.
+        // The name is the word the shell makes of it, quotes and escapes off
+        // (`"npm_config_call"=x`). A dynamic one may be any variable.
         let assigned = match word.known() {
             // A `~` in a quoted word is no home (see
             // [`unit::literal_settings_tilde`]).
@@ -208,8 +220,10 @@ impl Walker<'_> {
         false
     }
 
-    /// Note what the word `word`, written as `source`, hands the programs the
-    /// line starts in their environment.
+    /// Note what the word `word`, written as `source`, hands the line's
+    /// programs.
+    ///
+    /// It hands it to the programs the line starts, in their environment.
     ///
     /// This is skipped when it is an assignment of a variable that is read in
     /// full.
@@ -264,10 +278,9 @@ impl Walker<'_> {
     /// that erase, query, name, show or list set nothing. An append or a
     /// prepend (`-a`, `-p`) is the append of `NAME+=VALUE`.
     ///
-    /// A name only known when it runs may be any variable. A value of more
-    /// than one word is only known when it runs. In csh and tcsh a `set` of
-    /// one of the four variables they tie to the environment is the `setenv`
-    /// of its twin ([`Self::tied_set`]).
+    /// A dynamic name may be any variable. A value of more than one word is
+    /// dynamic. In csh and tcsh a `set` of one of the four variables they tie
+    /// to the environment is the `setenv` of its twin ([`Self::tied_set`]).
     pub(super) fn foreign_export(&mut self, program: Option<&str>, args: &[Arg]) {
         let Some(dialect) = self.split.reading_shell_family() else {
             return;
@@ -301,14 +314,16 @@ impl Walker<'_> {
         self.exported_pair(name, &args[at + 1..], op);
     }
 
-    /// Where the name is among the words of fish's `set`, after its options,
-    /// and whether it sets or appends. `None` when the `set` exports nothing.
+    /// Where the name is among the words of fish's `set`, after its options.
+    ///
+    /// It comes with whether the `set` sets or appends. The answer is `None`
+    /// when the `set` exports nothing.
     fn fish_set(&mut self, args: &[Arg]) -> Option<(usize, AssignOp)> {
         let mut at = 0;
         let (mut exports, mut unexports, mut reads, mut appends) = (false, false, false, false);
         while let Some(arg) = args.get(at) {
             let Some(text) = arg.known() else {
-                // An option only known when it runs may export.
+                // A dynamic option may export.
                 self.split.problem(
                     Rule::Unknown,
                     "exports a variable only known when it runs",
@@ -355,14 +370,15 @@ impl Walker<'_> {
         Some((at, op))
     }
 
-    /// `set NAME=VALUE`, `set NAME = VALUE` and several of them in one `set`, in csh and tcsh.
+    /// Read a csh or tcsh `set` of `NAME=VALUE` or `NAME = VALUE`.
     ///
-    /// `home`, `path`, `term` and `user` are tied to the environment
-    /// variables `HOME`, `PATH`, `TERM` and `USER`, which the programs after
-    /// it read. So each is the `setenv` of its twin. Any other `set` sets a
-    /// variable of the shell only. A name only known when it runs may be one
-    /// of the four. A list of words (`set path=(a $path)`) is not read by the
-    /// grammar, and so is unreadable.
+    /// One `set` may hold several of them.
+    ///
+    /// `home`, `path`, `term` and `user` are tied to the environment variables
+    /// `HOME`, `PATH`, `TERM` and `USER`, which the programs after it read. So
+    /// each is the `setenv` of its twin. Any other `set` sets a variable of the
+    /// shell only. A dynamic name may be one of the four. A list of words (`set
+    /// path=(a $path)`) is not read by the grammar, and so is unreadable.
     fn tied_set(&mut self, args: &[Arg]) {
         let mut words = args.iter().peekable();
         while let Some(word) = words.next() {
@@ -398,8 +414,9 @@ impl Walker<'_> {
         }
     }
 
-    /// `NAME VALUE…` of a `setenv`, or an assignment of a `set` read as one:
-    /// see [`Self::foreign_export`].
+    /// Read `NAME VALUE…` of a `setenv`, or a `set` assignment read as one.
+    ///
+    /// See [`Self::foreign_export`].
     fn exported_pair(&mut self, name: &Arg, values: &[Arg], op: AssignOp) {
         let Some(name_text) = name.known() else {
             self.split.problem(
@@ -435,8 +452,10 @@ impl Walker<'_> {
         self.startup_words(&[word], written);
     }
 
-    /// Whether `node`, an argument of `export` or `declare`, is a quoted
-    /// assignment that turns the option on.
+    /// Whether an argument of `export` or `declare` is a quoted assignment.
+    ///
+    /// The argument is `node`, and the assignment is one that turns the option
+    /// on.
     pub(super) fn arg_hides(&self, node: Node<'_>) -> bool {
         dotglob::assigns_hiding(&self.arg(node))
     }
@@ -471,8 +490,10 @@ impl Walker<'_> {
         }
     }
 
-    /// Keep the value `assignment` gives its variable, for the ranges of the
-    /// line's findings (see [`crate::located`]).
+    /// Keep the value `assignment` gives its variable, for the ranges of
+    /// findings.
+    ///
+    /// The ranges are those of the line's findings (see [`crate::located`]).
     pub(super) fn value_spot(&mut self, assignment: Node<'_>) {
         if self.split.is_locating() {
             if let Some(value) = assignment.child_by_field_name("value") {
@@ -483,9 +504,10 @@ impl Walker<'_> {
         }
     }
 
-    /// Note the value `assignment` gives `NODE_OPTIONS`, `PYTHONPATH`,
-    /// `ZIPOPT`, `ZIP`, `TF_CLI_ARGS`, `TF_CLI_ARGS_<command>` or
-    /// `npm_config_call`, when it is one of those variables'.
+    /// Note the value `assignment` gives one of the variables listed below.
+    ///
+    /// The variables are `NODE_OPTIONS`, `PYTHONPATH`, `ZIPOPT`, `ZIP`,
+    /// `TF_CLI_ARGS`, `TF_CLI_ARGS_<command>` and `npm_config_call`.
     ///
     /// A `scoped` one is a command's own, in front of it. It takes the place
     /// of the values before it for that command. One in front of git itself
@@ -577,8 +599,9 @@ impl Walker<'_> {
         }
     }
 
-    /// What an append adds in the shell the line is read in: a word of a
-    /// list in fish, text elsewhere.
+    /// What an append adds in the shell the line is read in.
+    ///
+    /// It adds a word of a list in fish, and text elsewhere.
     fn appended(&self) -> Added {
         if self.split.reads_fish() {
             Added::Word
@@ -609,8 +632,9 @@ impl Walker<'_> {
         self.split.add_node_option(value);
     }
 
-    /// Note a value given `ZIPOPT` or `ZIP`, which `appends` to the value
-    /// the line gave it with `+=`.
+    /// Note a value given `ZIPOPT` or `ZIP`.
+    ///
+    /// With `appends`, it is added to the value the line gave it with `+=`.
     fn note_zip_env(&mut self, name: &str, value: &Arg, appends: bool, sure: bool) {
         if appends {
             self.split
@@ -661,9 +685,9 @@ impl Walker<'_> {
     /// `read NAME`, `mapfile NAME` and `printf -v NAME …`, behind `builtin`
     /// and `command` too.
     ///
-    /// The variable is set to what the line does not show: what is read in.
-    /// Or it is set to what `printf` prints, when the guard can tell. A name
-    /// only known when it runs may be any variable.
+    /// The variable is set to what the line does not show: what is read in. Or
+    /// it is set to what `printf` prints, when the guard can tell. A dynamic
+    /// name may be any variable.
     pub(super) fn set_by_builtin(&mut self, program: Option<&str>, args: &[Arg]) {
         let Some((name, at)) = behind_builtins(program, args) else {
             return;
@@ -711,16 +735,17 @@ impl Walker<'_> {
         }
     }
 
-    /// `printf -v NAME FORMAT …`: the variable is set to what it prints, when
-    /// the guard can tell.
+    /// Read `printf -v NAME FORMAT …`, which sets the variable to what it
+    /// prints.
+    ///
+    /// The guard notes the value when it can tell.
     fn set_by_printf(&mut self, words: &[Arg]) {
         if let Some((variable, from)) = printf_variable(words) {
             let value = printf_value(words.get(from..).unwrap_or_default());
             self.set_by_reading(&variable, value);
         }
-        // A word that is only known when it runs, before the format,
-        // may be `-v`: the variable after it is set to what the line
-        // does not show.
+        // A dynamic word before the format may be `-v`. Then the variable after
+        // it is set to what the line does not show.
         if let Some(word) = printf_option_unknown(words) {
             self.split.problem(
                 Rule::Unknown,
@@ -730,16 +755,19 @@ impl Walker<'_> {
         }
     }
 
-    /// The variables the options `sets` of a builtin name (see
-    /// [`option_variables`]): each is set to a value only known when it runs.
+    /// Set each variable the options `sets` of a builtin name to a dynamic
+    /// value.
+    ///
+    /// See [`option_variables`].
     fn set_by_options(&mut self, words: &[Arg], takes: &str, sets: char) {
         for (at, from) in option_variables(words, takes, sets) {
             self.set_by_word(words, at, from);
         }
     }
 
-    /// The variable the word `at` of `words` names from its byte `from` on,
-    /// set to a value only known when it runs.
+    /// Set the variable that word `at` of `words` names to a dynamic value.
+    ///
+    /// The name starts at the word's byte `from`.
     fn set_by_word(&mut self, words: &[Arg], at: usize, from: usize) {
         let Some(word) = words.get(at) else {
             return;
@@ -751,9 +779,10 @@ impl Walker<'_> {
         self.set_by_reading(&name, Arg::Unknown(word.text().to_string()));
     }
 
-    /// `let WORD`, which reads `WORD` as `(( WORD ))` does: what it assigns is
-    /// read there. A word that is no arithmetic, which `let` refuses, sets
-    /// nothing. A word only known when it runs may assign any variable.
+    /// Read `let WORD`, which reads `WORD` as `(( WORD ))` does.
+    ///
+    /// What it assigns is read there. A word that is no arithmetic, which `let`
+    /// refuses, sets nothing. A dynamic word may assign any variable.
     fn set_by_arithmetic(&mut self, word: &Arg) {
         match word {
             Arg::Known(text) | Arg::Template { text, .. } => {
@@ -807,8 +836,9 @@ impl Walker<'_> {
         }
     }
 
-    /// The `NAME=value` words of `words`, read as assignments that set a
-    /// variable the shell runs later.
+    /// Read the `NAME=value` words of `words` as assignments.
+    ///
+    /// They are read for a variable the shell runs later.
     pub(super) fn startup_words(&mut self, words: &[Arg], written: shell_startup::AssignmentForm) {
         for word in words {
             if let Some((name, mut value)) = shell_startup::word(word) {
@@ -824,8 +854,9 @@ impl Walker<'_> {
         }
     }
 
-    /// Read the assignment `node` for a variable the shell runs later (see
-    /// [`startup`]): the file it names when it is `BASH_ENV`.
+    /// Read the assignment `node` for a variable the shell runs later.
+    ///
+    /// See [`startup`]. The answer is the file it names when it is `BASH_ENV`.
     pub(super) fn startup(&mut self, node: Node<'_>) -> Option<shell_startup::Startup> {
         let source = self.source;
         let name = shell_startup::variable(unit::text(&node.child_by_field_name("name")?, source));
@@ -857,6 +888,8 @@ pub(super) enum Assigned {
     Alone,
     /// In front of a command, as that command's own.
     InFront,
-    /// In front of git itself, so a value written from the folder it runs in is that folder.
+    /// In front of git itself.
+    ///
+    /// So a value written from the folder it runs in is that folder.
     InFrontOfGit,
 }

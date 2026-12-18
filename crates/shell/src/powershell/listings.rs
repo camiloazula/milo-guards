@@ -92,7 +92,9 @@ impl Walker<'_> {
     }
 
     /// Push the children of `node` that can lead to a listing, each with
-    /// `node`, the last first so that they are read in order.
+    /// `node`.
+    ///
+    /// The last is pushed first, so that they are read in order.
     fn push_towards_listings<'tree>(
         &self,
         node: Node<'tree>,
@@ -152,9 +154,11 @@ impl Walker<'_> {
         }
     }
 
-    /// One `Get-Process` that starts at the arguments: its own arguments and
-    /// the stages after it in its pipeline. None when something comes before
-    /// it in the pipeline, which may hand it other processes.
+    /// One `Get-Process` that starts at the arguments.
+    ///
+    /// It holds its own arguments and the stages after it in its pipeline. The
+    /// answer is `None` when something comes before it in the pipeline, which
+    /// may hand it other processes.
     pub(super) fn listing(&self, command: Node<'_>, parent: Node<'_>) -> Option<Listing> {
         let mut between = Vec::new();
         if parent.kind() == node_kinds::PIPELINE_CHAIN {

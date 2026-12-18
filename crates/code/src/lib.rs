@@ -241,7 +241,7 @@ pub fn read(language: Language, code: &str) -> Reading {
     read_counted(language, code).0
 }
 
-/// [`read`], and what its parses did.
+/// The same as [`read`], with what its parses did.
 pub(crate) fn read_counted(language: Language, code: &str) -> (Reading, parse_budget::Spent) {
     counted(code, |budget| budget.read(language, code))
 }
@@ -329,7 +329,7 @@ pub fn refusal(language: Language, code: &str) -> Option<&'static str> {
     reader(language).refusal(code)
 }
 
-/// [`parses`], and what its parse did.
+/// The same as [`parses`], with what its parse did.
 pub(crate) fn parses_counted(language: Language, code: &str) -> (bool, parse_budget::Spent) {
     counted(code, |budget| budget.parses(language, code))
 }
@@ -363,7 +363,7 @@ pub fn gives_input(language: Language, code: &str) -> bool {
     gives_input_counted(language, code).0
 }
 
-/// [`gives_input`], and what its parse did.
+/// The same as [`gives_input`], with what its parse did.
 pub(crate) fn gives_input_counted(language: Language, code: &str) -> (bool, parse_budget::Spent) {
     counted(code, |budget| budget.gives_input(language, code))
 }
@@ -393,7 +393,7 @@ pub fn gives_shell_a_list(language: Language, code: &str) -> bool {
     gives_shell_a_list_counted(language, code).0
 }
 
-/// [`gives_shell_a_list`], and what its parse did.
+/// The same as [`gives_shell_a_list`], with what its parse did.
 pub(crate) fn gives_shell_a_list_counted(
     language: Language,
     code: &str,
@@ -457,7 +457,7 @@ pub fn understand(language: Language, code: &str) -> Understanding {
     understand_counted(language, code).0
 }
 
-/// [`understand`], and what its parse did.
+/// The same as [`understand`], with what its parse did.
 pub(crate) fn understand_counted(
     language: Language,
     code: &str,

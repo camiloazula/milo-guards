@@ -54,8 +54,10 @@ pub(super) fn ascii(text: &str) -> Cow<'_, str> {
 struct Writer {
     chars: Vec<char>,
     out: String,
-    /// The strings and subexpressions the scan is in: a `$( … )` in a
-    /// double-quoted string is code again, up to its closing parenthesis.
+    /// The strings and subexpressions the scan is in.
+    ///
+    /// A `$( … )` in a double-quoted string is code again, up to its closing
+    /// parenthesis.
     nest: Vec<Within>,
     /// Where the scan stands in `chars`.
     at: usize,
@@ -193,8 +195,9 @@ impl Writer {
         self.at = end;
     }
 
-    /// The `--%` at the position and what follows it up to a pipe or the end
-    /// of the line, as they are.
+    /// Take the `--%` at the position as it is, with what follows it.
+    ///
+    /// What follows runs up to a pipe or the end of the line.
     fn verbatim_rest(&mut self) {
         let at = self.at;
         self.out.push_str("--%");
@@ -205,8 +208,9 @@ impl Writer {
         self.at = end;
     }
 
-    /// A here-string whose marker (`@'` or `@"`) is at the position, if its
-    /// line holds nothing else; otherwise the `@` alone.
+    /// Take a here-string whose marker (`@'` or `@"`) is at the position.
+    ///
+    /// That is so if its line holds nothing else. Otherwise take the `@` alone.
     fn here_string(&mut self) {
         let at = self.at;
         let Some(body) = header(&self.chars, at + 2) else {
@@ -250,8 +254,9 @@ impl Writer {
         }
     }
 
-    /// A single-quoted string: a quote of its kind twice is one, once it
-    /// closes the string.
+    /// Take a single-quoted string.
+    ///
+    /// A quote of its kind twice is one quote, once it closes the string.
     fn single_string(&mut self) {
         self.out.push('\'');
         self.at += 1;

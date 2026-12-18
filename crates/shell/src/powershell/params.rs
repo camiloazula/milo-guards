@@ -1,6 +1,8 @@
-//! How a cmdlet's parameters are read: the switches and the parameters that
-//! take a value, the tables that bind each cmdlet's names and positions, and
-//! the arguments they bind.
+//! How a cmdlet's parameters are read.
+//!
+//! This covers the switches and the parameters that take a value. It also
+//! covers the tables that bind each cmdlet's names and positions, and the
+//! arguments they bind.
 
 use tree_sitter::Node;
 
@@ -98,9 +100,11 @@ pub(crate) struct Params<'a> {
     pub(crate) positional: Vec<&'a Arg>,
     /// Whether a `--` ended the parameters.
     pub(crate) ended: bool,
-    /// Whether [`Params::cmdlet`] was given a name that is none of the
-    /// cmdlet's parameters, which takes no value: the argument after it
-    /// may be that parameter's value, or the next positional.
+    /// Whether [`Params::cmdlet`] was given a name that is no parameter of the
+    /// cmdlet.
+    ///
+    /// Such a name takes no value. The argument after it may be that
+    /// parameter's value, or the next positional.
     pub(crate) unbound: bool,
 }
 
@@ -141,15 +145,19 @@ impl<'a> Params<'a> {
         )
     }
 
-    /// The arguments of `Get-Item`, which lists with the value parameters of
-    /// a listing but has none of its switch aliases.
+    /// The arguments of `Get-Item`, read as a listing without its switch
+    /// aliases.
+    ///
+    /// It lists with the value parameters of a listing, but has none of its
+    /// switch aliases.
     pub(crate) fn read_item_listing(args: &'a [Arg]) -> Self {
         Self::read_with(args, &[], &LISTING_VALUES)
     }
 
-    /// The arguments of an `-ItemProperty` cmdlet, whose `-Type` (an alias of
-    /// `-PropertyType`), `-PropertyType` and `-NewName` (`Rename-ItemProperty`'s)
-    /// take a value.
+    /// The arguments of an `-ItemProperty` cmdlet.
+    ///
+    /// Its `-Type`, `-PropertyType` and `-NewName` take a value. The `-Type` is
+    /// an alias of `-PropertyType`, and `-NewName` is `Rename-ItemProperty`'s.
     pub(crate) fn read_property(args: &'a [Arg]) -> Self {
         Self::read_with(args, &[], &PROPERTY_VALUES)
     }
@@ -212,8 +220,10 @@ impl<'a> Params<'a> {
         params
     }
 
-    /// Whether `arg` is the `--` that ends the parameters: if so, it and
-    /// every argument after it are taken, the rest as positionals.
+    /// Whether `arg` is the `--` that ends the parameters.
+    ///
+    /// If so, it and every argument after it are taken, the rest as
+    /// positionals.
     pub(super) fn end(
         &mut self,
         arg: &'a Arg,
@@ -295,8 +305,9 @@ impl<'a> Params<'a> {
         params
     }
 
-    /// Whether any of the parameters `fulls` was given, by a name that
-    /// [`Params::cmdlet`] resolved to it.
+    /// Whether any of the parameters `fulls` was given.
+    ///
+    /// It must be given by a name that [`Params::cmdlet`] resolved to it.
     pub(crate) fn has(&self, fulls: &[&str]) -> bool {
         self.named
             .iter()
@@ -345,8 +356,10 @@ impl Param {
         self.name.starts_with(typed) || self.aliases.iter().any(|alias| alias.starts_with(typed))
     }
 
-    /// The parameter `typed` names: an exact name or alias first, then a
-    /// prefix of one, the first that fits.
+    /// The parameter `typed` names.
+    ///
+    /// An exact name or alias comes first, then a prefix of one. The first that
+    /// fits wins.
     pub(super) fn resolve<'p>(typed: &str, own: &'p [Param]) -> Option<&'p Param> {
         if typed.is_empty() {
             return None;
@@ -358,8 +371,9 @@ impl Param {
     }
 }
 
-/// The parameters of `Set-Alias` and `New-Alias`, whose name and value are
-/// also taken by position, in that order.
+/// The parameters of `Set-Alias` and `New-Alias`.
+///
+/// Their name and value are also taken by position, in that order.
 pub(super) const SET_ALIAS: [Param; 9] = [
     Param::value("name", &[]),
     Param::value("value", &[]),
@@ -372,8 +386,9 @@ pub(super) const SET_ALIAS: [Param; 9] = [
     Param::switch("confirm", &["cf"]),
 ];
 
-/// The parameters of `Set-Item`, whose path and value are also taken by
-/// position, in that order.
+/// The parameters of `Set-Item`.
+///
+/// Its path and value are also taken by position, in that order.
 pub(super) const SET_ITEM: [Param; 11] = [
     Param::value("path", &[]),
     Param::value("literalpath", &["lp", "pspath"]),
@@ -388,9 +403,10 @@ pub(super) const SET_ITEM: [Param; 11] = [
     Param::switch("confirm", &["cf"]),
 ];
 
-/// The parameters of `Set-Content` and `Add-Content`, whose path and value
-/// are also taken by position, in that order. `-Fil` and `-Fi` are
-/// `-Filter`: neither has a `-FilePath`.
+/// The parameters of `Set-Content` and `Add-Content`.
+///
+/// Their path and value are also taken by position, in that order. The prefixes
+/// `-Fil` and `-Fi` are `-Filter`: neither has a `-FilePath`.
 pub(crate) const SET_CONTENT: [Param; 15] = [
     Param::value("path", &[]),
     Param::value("literalpath", &["lp", "pspath"]),
@@ -423,8 +439,9 @@ pub(crate) const CLEAR_CONTENT: [Param; 10] = [
     Param::switch("confirm", &["cf"]),
 ];
 
-/// The parameters of `Out-File`, whose file and encoding are also taken by
-/// position, in that order.
+/// The parameters of `Out-File`.
+///
+/// Its file and encoding are also taken by position, in that order.
 pub(crate) const OUT_FILE: [Param; 11] = [
     Param::value("filepath", &["path"]),
     Param::value("literalpath", &["lp", "pspath"]),
@@ -439,8 +456,9 @@ pub(crate) const OUT_FILE: [Param; 11] = [
     Param::switch("confirm", &["cf"]),
 ];
 
-/// The parameters of `Export-Csv`, whose file and delimiter are also taken
-/// by position, in that order.
+/// The parameters of `Export-Csv`.
+///
+/// Its file and delimiter are also taken by position, in that order.
 pub(crate) const EXPORT_CSV: [Param; 16] = [
     Param::value("path", &[]),
     Param::value("literalpath", &["lp", "pspath"]),
@@ -484,7 +502,8 @@ pub(crate) const TEE_OBJECT: [Param; 6] = [
 ];
 
 /// The parameters of `New-Item`, whose path is also taken by position.
-/// `-Target` is `-Value`, what a link points at.
+///
+/// The `-Target` parameter is `-Value`, what a link points at.
 pub(crate) const NEW_ITEM: [Param; 8] = [
     Param::value("path", &[]),
     Param::value("name", &[]),
@@ -496,9 +515,10 @@ pub(crate) const NEW_ITEM: [Param; 8] = [
     Param::switch("confirm", &["cf"]),
 ];
 
-/// The parameters of `ForEach-Object`, whose process blocks, or member
-/// name and its arguments, are also taken by position. `-Args` is
-/// `-ArgumentList`.
+/// The parameters of `ForEach-Object`.
+///
+/// Its process blocks, or member name and its arguments, are also taken by
+/// position. The `-Args` alias is `-ArgumentList`.
 pub(crate) const FOREACH_OBJECT: [Param; 14] = [
     Param::value("membername", &[]),
     Param::value("argumentlist", &["args"]),
@@ -516,8 +536,9 @@ pub(crate) const FOREACH_OBJECT: [Param; 14] = [
     Param::switch("confirm", &["cf"]),
 ];
 
-/// The parameters of `Set-Acl`, whose path and ACL are also taken by
-/// position, in that order.
+/// The parameters of `Set-Acl`.
+///
+/// Its path and ACL are also taken by position, in that order.
 pub(crate) const SET_ACL: [Param; 14] = [
     Param::value("path", &[]),
     Param::value("literalpath", &["lp", "pspath"]),
@@ -565,7 +586,7 @@ pub(super) fn by_position<'a>(
 /// A command's arguments as [`Walker::bound_args`] reads them.
 #[derive(Debug, Default)]
 pub(super) struct Bound {
-    /// Each argument, a list as one only known when it runs.
+    /// Each argument, with a list as one dynamic argument.
     pub(super) args: Vec<Arg>,
     /// For each argument, the items of the list it is, when it is one.
     pub(super) lists: Vec<Option<Vec<Arg>>>,
@@ -584,8 +605,9 @@ impl Bound {
         params
     }
 
-    /// The items of `arg`, one of the arguments: those of the list it is, or
-    /// itself.
+    /// The items of `arg`, one of the arguments.
+    ///
+    /// They are those of the list it is, or itself.
     pub(super) fn items<'a>(&'a self, arg: &'a Arg) -> Vec<&'a Arg> {
         self.args
             .iter()
@@ -596,8 +618,10 @@ impl Bound {
     }
 }
 
-/// `Start-Process`'s parameters: every one that takes a value takes it, so
-/// none is left where the program is read from (`-WindowStyle Hidden cmd`).
+/// The parameters of `Start-Process`.
+///
+/// Every one that takes a value takes it. So none is left where the program is
+/// read from (`-WindowStyle Hidden cmd`).
 pub(crate) const START_PROCESS: [Param; 17] = [
     Param::value("filepath", &["pspath", "path"]),
     Param::value("argumentlist", &["args"]),
@@ -618,8 +642,10 @@ pub(crate) const START_PROCESS: [Param; 17] = [
     Param::switch("confirm", &["cf"]),
 ];
 
-/// The parameters of `New-PSDrive`. `-Name`, `-PSProvider` and `-Root` are
-/// also taken by position, in that order.
+/// The parameters of `New-PSDrive`.
+///
+/// The `-Name`, `-PSProvider` and `-Root` parameters are also taken by
+/// position, in that order.
 pub(super) const NEW_PSDRIVE: [Param; 9] = [
     Param::value("name", &[]),
     Param::value("psprovider", &[]),
@@ -706,8 +732,9 @@ impl Walker<'_> {
         bound
     }
 
-    /// The items of `element`: each of a list of two or more, or the
-    /// element alone.
+    /// The items of `element`.
+    ///
+    /// They are each of a list of two or more, or the element alone.
     fn element_items(&self, element: Node<'_>) -> Vec<Arg> {
         if element.kind() == node_kinds::ARRAY_LITERAL_EXPRESSION && element.named_child_count() > 1
         {

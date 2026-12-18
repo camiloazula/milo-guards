@@ -1,5 +1,6 @@
-//! Building the units of one cmd command: its name, arguments and the
-//! splits of what it runs.
+//! Building the units of one cmd command.
+//!
+//! The units are its name, its arguments and the splits of what it runs.
 
 use std::ops::Range;
 
@@ -143,8 +144,9 @@ impl Walker<'_> {
         }
     }
 
-    /// Keep the word at `range`, read as `arg`, for the ranges of the
-    /// line's findings (see [`crate::located`]).
+    /// Keep the word at `range`, read as `arg`, for the ranges of findings.
+    ///
+    /// The ranges are those of the line's findings (see [`crate::located`]).
     pub(super) fn spot(&mut self, range: Range<usize>, arg: &Arg, span: WordSpan) -> Option<usize> {
         let whole = span == WordSpan::Whole;
         self.split.keep_word_spot(self.source, range, arg, whole)
@@ -220,7 +222,9 @@ impl Walker<'_> {
         }
     }
 
-    /// What a `call` cmd may read before a `.`, `\` or `:` of its word runs.
+    /// What a `call` may read before a `.`, `\` or `:` of its word.
+    ///
+    /// These are the readings cmd may run for the word.
     ///
     /// An example is `call.bat x`. It runs the program the rest of the word
     /// names. That is read with the character that ends the built-in's name:
@@ -247,10 +251,10 @@ impl Walker<'_> {
     /// loop variable (`%`) nor an option (`/`), cmd reports a syntax error
     /// and runs nothing for it.
     ///
-    /// The rest of the word must be one piece the line shows whole. A word
-    /// may have a part only known when it runs, or be quoted or expanded
-    /// apart (`for.;%i in (1) do …`). Such a word may start a loop variable
-    /// after the delimiters, and so keeps the built-in reading.
+    /// The rest of the word must be one piece the line shows whole. A word may
+    /// have a dynamic part, or be quoted or expanded apart (`for.;%i in (1) do
+    /// …`). Such a word may start a loop variable after the delimiters, and so
+    /// keeps the built-in reading.
     pub(super) fn bad_for(&self, reading: &CmdProgram, args: &[Arg]) -> bool {
         let [(first, _)] = reading.first.as_slice() else {
             return false;
@@ -284,8 +288,8 @@ impl Walker<'_> {
     ///
     /// `start` hands the program it starts the same text, after a title in
     /// quotes. And `cmd` runs the text after `/c` as it is, quotes and all
-    /// (`cmd /c bash -c "rm -rf ~"`), by its own rule for the quotes around
-    /// it. A word with a variable that is only known when it runs is unknown.
+    /// (`cmd /c bash -c "rm -rf ~"`), by its own rule for the quotes around it.
+    /// A word with a dynamic variable is unknown.
     pub(super) fn own_split(&self, unit: &mut Unit, raw: &str) {
         let Some(key) = unit.key() else {
             return;
@@ -298,8 +302,8 @@ impl Walker<'_> {
             return;
         }
         let text = uncaret(raw);
-        // Each word, and the text it was written as: a word only known when
-        // it runs keeps its quotes (`docker rm -f "%IDS%"` is one name).
+        // Each word, and the text it was written as: a dynamic word keeps its
+        // quotes (`docker rm -f "%IDS%"` is one name).
         let words = if key == "cmd" {
             native::words("cmd", &[], &text)
                 .into_iter()
@@ -368,8 +372,10 @@ impl Walker<'_> {
     }
 }
 
-/// Whether a reading runs a `call`, `if` or `for` that was not read as the
-/// statement it is; a `call` of a label (`call:sub`) runs no program.
+/// Whether a reading runs a `call`, `if` or `for` not read as a statement.
+///
+/// Such a command was not read as the statement it is. A `call` of a label
+/// (`call:sub`) runs no program.
 fn runs_unread_statement(readings: &[CmdProgram]) -> bool {
     readings.iter().any(|reading| {
         let name = reading.program.known().map(str::to_ascii_lowercase);

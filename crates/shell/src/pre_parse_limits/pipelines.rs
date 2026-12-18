@@ -1,5 +1,6 @@
-//! Two counts taken byte by byte: the brackets open at once, and the pipes of
-//! each POSIX pipeline.
+//! Two counts taken byte by byte.
+//!
+//! They count the brackets open at once, and the pipes of each POSIX pipeline.
 
 use super::posix_literals::breaks_word;
 use super::{MAX_LINE_PIPES, MAX_PIPES};
@@ -58,8 +59,9 @@ impl Openers {
 pub(super) struct Pipelines {
     /// The pipes of the pipeline the count is in.
     pub(super) piped: usize,
-    /// The pipes of the line so far, in this script and the scripts read before
-    /// it.
+    /// The pipes of the line so far.
+    ///
+    /// They count this script and the scripts read before it.
     pub(super) total: usize,
     /// The pipes of the pipeline a separator just ended. A `|` right after the
     /// separator is an error, which the grammar reads as going on with that
@@ -69,13 +71,15 @@ pub(super) struct Pipelines {
     /// pipes counted when it opened: a list inside it ends a pipeline only back
     /// to there.
     pub(super) open: Vec<(Group, usize)>,
-    /// Whether a word that starts now is in command position, where a reserved
-    /// word counts as one.
+    /// Whether a word that starts now is in command position.
+    ///
+    /// In command position, a reserved word counts as one.
     pub(super) command: bool,
     /// The last byte of code before this one that is not a blank.
     pub(super) last: u8,
-    /// Whether the next byte is escaped: a backslash that is not itself
-    /// escaped comes right before it.
+    /// Whether the next byte is escaped.
+    ///
+    /// It is when a backslash that is not itself escaped comes right before it.
     pub(super) escaping: bool,
     /// Whether the byte just before this one was escaped.
     pub(super) after_escaped: bool,

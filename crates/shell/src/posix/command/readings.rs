@@ -18,8 +18,8 @@ use crate::words::extended_glob::{self, ExtglobMeaning};
 use crate::Shell;
 
 impl Walker<'_> {
-    /// Add the unit that `parts` make, with its readings by zsh and by the
-    /// brace lists.
+    /// Add the unit that `parts` make, with its readings by zsh and brace
+    /// lists.
     pub(super) fn add_command(&mut self, parts: CommandParts) {
         let CommandParts {
             program,
@@ -79,8 +79,9 @@ impl Walker<'_> {
         }
     }
 
-    /// `unit` read with the words the shell makes of its brace lists,
-    /// `spelled`, in place of its own. `program_word` is the word of its
+    /// The `unit` read with the words its brace lists make in place of its own.
+    ///
+    /// Those words are `spelled`. The `program_word` is the word of its
     /// program.
     fn spelled_unit(
         &self,
@@ -107,7 +108,7 @@ impl Walker<'_> {
     /// reading with the words of the brace lists, if there is one.
     ///
     /// A `cd` is not read twice. The second reading would start where the first
-    /// went, so its words are only known when it runs.
+    /// went, so its words are dynamic.
     fn add_readings(&mut self, mut unit: Unit, readings: Vec<ZshReading>, spelled: Option<Unit>) {
         let moves = std::iter::once(&unit.program)
             .chain(&unit.args)
@@ -171,8 +172,9 @@ impl Walker<'_> {
         self.split.back_to_valued(valued);
     }
 
-    /// Add `unit`, the command read with the words its brace lists make, if
-    /// there is one.
+    /// Add `unit`, if there is one.
+    ///
+    /// The `unit` is the command read with the words its brace lists make.
     ///
     /// A program that changes how the shell reads the rest of the line is not
     /// read so (see `keeps_its_words` in `launch/read/commands.rs`).
@@ -185,13 +187,13 @@ impl Walker<'_> {
         });
     }
 
-    /// What zsh reads the word at `node` as with `extendedglob` on, when that
-    /// differs from the word as written.
+    /// What zsh reads the word at `node` as, with `extendedglob` on.
+    ///
+    /// It is given only when that differs from the word as written.
     ///
     /// The answer is a plain pattern, two patterns that share its names, or a
-    /// place only known when it runs (see [`extended_glob::reading`]). It is
-    /// `None` while the option is off, and for a word the option does not
-    /// change.
+    /// dynamic place (see [`extended_glob::reading`]). It is `None` while the
+    /// option is off, and for a word the option does not change.
     pub(in crate::posix) fn zsh_reading(&self, node: Node<'_>) -> Option<Vec<Arg>> {
         if !self.split.extended_glob() {
             return None;

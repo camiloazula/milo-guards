@@ -9,8 +9,9 @@ use crate::unit::Stage;
 use crate::{unit, words::dotglob, Rule};
 
 impl Walker<'_> {
-    /// An arithmetic or test expression of two operands, kept out of `node`,
-    /// which the walk recurses through.
+    /// An arithmetic or test expression of two operands.
+    ///
+    /// It is kept out of `node`, which the walk recurses through.
     #[inline(never)]
     pub(super) fn binary_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let mut cursor = node.walk();
@@ -47,8 +48,9 @@ impl Walker<'_> {
         self.children(node, stage, level);
     }
 
-    /// An arithmetic operand counted up or down, or a unary expression, kept
-    /// out of `node`, which the walk recurses through.
+    /// An arithmetic operand counted up or down, or a unary expression.
+    ///
+    /// It is kept out of `node`, which the walk recurses through.
     #[inline(never)]
     pub(super) fn counted_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let text = unit::text(&node, self.source);
@@ -66,8 +68,9 @@ impl Walker<'_> {
         self.children(node, stage, level);
     }
 
-    /// A branch, a loop or a function definition, kept out of `node`, which the
-    /// walk recurses through.
+    /// A branch, a loop or a function definition.
+    ///
+    /// It is kept out of `node`, which the walk recurses through.
     #[inline(never)]
     pub(super) fn compound_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let body = !matches!(
@@ -119,10 +122,11 @@ impl Walker<'_> {
         self.split.leave_branches(1);
     }
 
-    /// Note what the words of a `for` or a `case` at `node` change for what
-    /// follows. Words the grammar cut make the line read two ways. A loop
-    /// variable may hide files, and a qualifier may let a wildcard match
-    /// hidden names.
+    /// Note what the words of a `for` or a `case` at `node` change.
+    ///
+    /// They change what follows. Words the grammar cut make the line read two
+    /// ways. A loop variable may hide files, and a qualifier may let a wildcard
+    /// match hidden names.
     fn note_loop_words(&mut self, node: Node<'_>) {
         if matches!(
             node.kind(),
@@ -192,8 +196,10 @@ impl Walker<'_> {
     }
 
     /// What [`Self::apart_node`] puts back after its children, held on the
-    /// heap so that the frame of the walk, which nests as deep as the tree,
-    /// does not hold it.
+    /// heap.
+    ///
+    /// It is held there so that the frame of the walk, which nests as deep as
+    /// the tree, does not hold it.
     #[inline(never)]
     pub(super) fn save_apart(&mut self) -> Box<(unit::SavedLocation, unit::Hidden)> {
         Box::new((self.split.dir_snapshot(), self.split.dotglob_snapshot()))

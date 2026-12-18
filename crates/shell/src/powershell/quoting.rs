@@ -1,6 +1,7 @@
-//! Words that are a variable and a path (`$HOME\.ssh\id_rsa`), which the
-//! grammar fails on, and the quotes that put them right so the line can be
-//! read again.
+//! Words that are a variable and a path, and the quotes that fix them.
+//!
+//! An example is `$HOME\.ssh\id_rsa`, which the grammar fails on. The quotes
+//! put them right so the line can be read again.
 
 use std::borrow::Cow;
 
@@ -8,11 +9,13 @@ use tree_sitter::Node;
 
 use crate::powershell::node_kinds;
 
-/// `text` with each bare word that is a variable followed by a path
-/// (`$HOME\.ssh\id_rsa`, `$env:USERPROFILE/.aws`) put in double quotes, which
-/// is what PowerShell reads it as: an expandable string. The grammar reads
-/// such a word as a member access and loses the path, so without this a
-/// line that names a key through a variable cannot be read.
+/// The `text` with each variable-and-path bare word put in double quotes.
+///
+/// Such a word is a variable followed by a path (`$HOME\.ssh\id_rsa`,
+/// `$env:USERPROFILE/.aws`). PowerShell reads it as an expandable string, as
+/// the quotes say. The grammar reads such a word as a member access and loses
+/// the path. So without this, a line that names a key through a variable cannot
+/// be read.
 ///
 /// Only a word of plain path characters after a name is wrapped, and only
 /// where a word can begin (after white space, `(`, `,` or the `:` of
@@ -155,8 +158,9 @@ pub(super) fn quoted_arguments(tree: &tree_sitter::Tree, quoted: &[usize]) -> bo
     })
 }
 
-/// Where the single-quoted string that opens at `at` ends (after its closing
-/// quote); `''` inside is a quote.
+/// Where the single-quoted string that opens at `at` ends.
+///
+/// The end is after its closing quote. A `''` inside is a quote.
 fn single_quoted(chars: &[char], at: usize) -> Option<usize> {
     let mut i = at + 1;
     while let Some(&c) = chars.get(i) {

@@ -9,9 +9,11 @@ use crate::unit::Arg;
 use crate::{unit, words::dotglob};
 
 impl Walker<'_> {
-    /// Whether `node`, a `${…}`, gives its variable a value when it has
-    /// none: `${X:=v}`, `${X=v}`, `${X[1]:=v}`. Whether it had one is not
-    /// known, so the variable is taken as set.
+    /// Whether the `${…}` at `node` gives its variable a value when it has
+    /// none.
+    ///
+    /// Examples are `${X:=v}`, `${X=v}` and `${X[1]:=v}`. Whether it had one is
+    /// not known, so the variable is taken as set.
     pub(super) fn assigns_default(&self, node: Node<'_>) -> bool {
         let Some(inner) = unit::text(&node, self.source)
             .strip_prefix("${")
@@ -63,10 +65,12 @@ impl Walker<'_> {
         found
     }
 
-    /// Whether `node`, a `${…}`, assigns `GLOBIGNORE` a value that is not
-    /// empty: `${GLOBIGNORE:=x}` when it is unset or empty, `${GLOBIGNORE=x}`
-    /// when it is unset. Whether it was is not known, so the assignment is
-    /// taken as made.
+    /// Whether the `${…}` at `node` assigns `GLOBIGNORE` a value that is not
+    /// empty.
+    ///
+    /// The form `${GLOBIGNORE:=x}` assigns it when it is unset or empty. The
+    /// form `${GLOBIGNORE=x}` assigns it when it is unset. Whether it was is
+    /// not known, so the assignment is taken as made.
     pub(super) fn assigns_ignore(&self, node: Node<'_>) -> bool {
         let text = unit::text(&node, self.source);
         let Some(inner) = text
@@ -87,8 +91,9 @@ impl Walker<'_> {
         })
     }
 
-    /// The operands of a chain of assignments in `(( ))`, in order, as the
-    /// text each is written in.
+    /// The operands of a chain of assignments in `(( ))`, in order.
+    ///
+    /// Each is the text it is written in.
     ///
     /// So `x = y = 1` is `x`, `y` and `1`, however the parse nests it.
     /// Anything else is one operand.
@@ -132,9 +137,12 @@ impl Walker<'_> {
         }
     }
 
-    /// Whether `node`, an assignment in `(( ))`, gives `GLOBIGNORE` a value
-    /// at any place of a chain: `GLOBIGNORE = 1`, `x = GLOBIGNORE = 1`. Every
-    /// operand but the last is assigned to; the last is the value.
+    /// Whether an `(( ))` assignment gives `GLOBIGNORE` a value anywhere in a
+    /// chain.
+    ///
+    /// The assignment is `node`. Examples are `GLOBIGNORE = 1` and `x =
+    /// GLOBIGNORE = 1`. Every operand but the last is assigned to, and the last
+    /// is the value.
     ///
     /// A chain is read whole once, from the assignment the walk reaches
     /// first. Each assignment in it is then what the whole chain is. Every

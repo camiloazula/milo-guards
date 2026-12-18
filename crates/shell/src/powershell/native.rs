@@ -1,12 +1,14 @@
-//! How a native program splits the command line PowerShell hands it as
-//! written: the text after `--%`, and an `-ArgumentList` string of
-//! `Start-Process`.
+//! How a native program splits the command line PowerShell hands it.
+//!
+//! Two lines are read as written: the text after `--%`, and an `-ArgumentList`
+//! string of `Start-Process`.
 
 use crate::unit::Arg;
 
-/// The words a native program named by `key` (see [`crate::unit::key`])
-/// reads from `text`, which follows the arguments `before` on its command
-/// line.
+/// The words a native program named by `key` reads from `text`.
+///
+/// See [`crate::unit::key`] for the key. The `text` follows the arguments
+/// `before` on its command line.
 ///
 /// A program splits its own command line. Most split it by the rules of the
 /// C runtime:
@@ -147,8 +149,9 @@ pub(crate) fn argv(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The C runtime's split of a command line: each word, and the text it was
-/// written as, quotes and all.
+/// The C runtime's split of a command line.
+///
+/// It gives each word, and the text it was written as, quotes and all.
 pub(crate) fn argv_written(text: &str) -> Vec<(String, String)> {
     let chars: Vec<char> = text.chars().collect();
     let mut words = Vec::new();

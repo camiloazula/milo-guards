@@ -675,7 +675,8 @@ impl Reader<'_> {
         self.words_at(list, 0)
     }
 
-    /// [`Self::words`], `level` arrays deep.
+    /// The words of an array literal, as [`Self::words`] gives them, `level`
+    /// arrays deep.
     ///
     /// A spread of an array literal is the words of that array. A spread of
     /// anything else is a dynamic word.

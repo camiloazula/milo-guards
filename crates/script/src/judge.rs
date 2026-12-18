@@ -324,7 +324,8 @@ fn finding(rule: Rule, reason: impl Into<String>, target: Option<String>) -> Fin
 }
 
 /// A piece of code short enough to show in a prompt: its first line, cut.
-/// `None` for code with nothing on its first line.
+///
+/// The answer is `None` for code with nothing on its first line.
 fn shown(code: &str) -> Option<String> {
     let line = code.lines().next().unwrap_or_default().trim();
     let mut short: String = line.chars().take(60).collect();

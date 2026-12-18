@@ -109,10 +109,10 @@ pub type Finding = milo_guards_core::Finding<Rule>;
 
 /// The rules a URL is judged by. Each finding names one.
 ///
-/// This enum is exhaustive on purpose: a rule added here breaks every
-/// caller's `match` at compile time. So each caller decides what to do with
-/// the new rule, rather than meeting it as an unhandled case at run time.
-/// [`Rule::ALL`] lists every rule.
+/// This enum is exhaustive on purpose: a rule added here breaks every caller's
+/// `match` at compile time. So each caller decides what to do with the new
+/// rule, rather than meeting it as an unhandled case at run time. The list
+/// [`Rule::ALL`] holds every rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Rule {
     /// The host is not public.

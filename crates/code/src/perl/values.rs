@@ -164,8 +164,9 @@ impl Reader<'_, '_> {
         Parts::whole(text)
     }
 
-    /// `left . right`: the two strings joined; any other operator gives no
-    /// string the reader knows.
+    /// The string `left . right` makes: the two strings joined.
+    ///
+    /// Any other operator gives no string the reader knows.
     fn concatenation(&mut self, node: Node<'_>, level: usize) -> Parts {
         let (Some(left), Some(operator), Some(right)) = (
             node.child_by_field_name("left"),

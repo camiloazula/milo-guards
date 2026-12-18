@@ -1,4 +1,6 @@
-//! The walk of the declaration builtins and of `unset`: what they define, forget or leave unread.
+//! The walk of the declaration builtins and of `unset`.
+//!
+//! It notes what they define, forget or leave unread.
 
 use tree_sitter::Node;
 
@@ -85,7 +87,9 @@ impl Walker<'_> {
     }
 
     /// Note what a declaration does to the variables it names, before it is
-    /// read: the attributes that change the values it gives.
+    /// read.
+    ///
+    /// That is the attributes that change the values it gives.
     pub(super) fn declares_before(&mut self, effects: &Declared) {
         if effects.attributes.is_some() {
             for name in &effects.names {
@@ -117,16 +121,17 @@ impl Walker<'_> {
         }
     }
 
-    /// The value `value` an assignment gives `name`, when `name` is a
-    /// nameref: a plain name makes it another name for that variable, as
-    /// `declare -n NAME=target` does (see [`Self::refer`]).
+    /// Note the value `value` that an assignment gives the nameref `name`.
+    ///
+    /// A plain name makes it another name for that variable, as `declare -n
+    /// NAME=target` does (see [`Self::refer`]).
     pub(super) fn reference_assigned(&mut self, name: &str, value: &Arg) {
         let name = name.split('[').next().unwrap_or(name);
         if !self.split.is_nameref(name) {
             return;
         }
-        // A value that is no name (`R=-m`) is assigned to what `R` stands
-        // for, which is known; one only known when it runs may be a name.
+        // A value that is no name (`R=-m`) is assigned to what `R` stands for,
+        // which is known. A dynamic one may be a name.
         match value.known() {
             Some(text) => {
                 if let Some(target) = plain_name(text) {
@@ -140,8 +145,8 @@ impl Walker<'_> {
     /// Note a variable `declare -n` makes another name stand for.
     ///
     /// It is assigned through the name, which the guard does not follow. So
-    /// what it holds is one more value only known when it runs. The
-    /// `target` is `None` for a variable only known when it runs.
+    /// what it holds is one more dynamic value. The `target` is `None` for a
+    /// dynamic variable.
     pub(super) fn refer(&mut self, target: Option<&str>) {
         match target {
             None => self.forget(None),
@@ -191,7 +196,7 @@ impl Walker<'_> {
         declaration_fails(unit::text(&keyword, self.source), &options)
     }
 
-    /// [`Self::declaration_node`]'s reading of the declaration.
+    /// The reading of the declaration for [`Self::declaration_node`].
     pub(super) fn declaration_read(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         if self.cut_children(node) {
             self.split.read_as_two(Some(node.kind()));
@@ -229,9 +234,11 @@ impl Walker<'_> {
 }
 
 impl Walker<'_> {
-    /// The variable `operand`, the left side of an arithmetic assignment
-    /// or the operand of one that counts, is set to a value only known when
-    /// it runs. One spelled with an expansion may be any variable.
+    /// Set the variable `operand` to a dynamic value.
+    ///
+    /// The `operand` is the left side of an arithmetic assignment, or the
+    /// operand of one that counts. One spelled with an expansion may be any
+    /// variable.
     pub(super) fn set_by_operand(&mut self, operand: Node<'_>) {
         let text = unit::text(&operand, self.source).trim();
         let name = if text.contains(['$', '`']) {

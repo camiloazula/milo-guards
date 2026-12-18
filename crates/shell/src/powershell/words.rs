@@ -1,6 +1,7 @@
-//! Reading a word or a string into the text PowerShell gives a command:
-//! escapes, expansions, comma lists and the names and values the grammar
-//! leaves bare.
+//! Reading a word or a string into the text PowerShell gives a command.
+//!
+//! That covers escapes, expansions, comma lists, and the names and values the
+//! grammar leaves bare.
 
 use tree_sitter::Node;
 
@@ -18,8 +19,10 @@ pub(super) fn only_child(node: Node<'_>) -> Option<Node<'_>> {
         .flatten()
 }
 
-/// A colon right after a parameter (`-Name:value`) binds the next argument
-/// to it: the parameter ends in `:`.
+/// Bind the argument after a colon parameter (`-Name:value`) to that parameter.
+///
+/// A colon right after a parameter binds the next argument to it, and the
+/// parameter ends in `:`.
 pub(super) fn attach_colon(args: &mut [Arg]) {
     if let Some(Arg::Known(param)) = args.last_mut() {
         if param.starts_with('-') && !param.ends_with(':') {
@@ -61,9 +64,8 @@ fn bare_expansion(source: &str) -> Option<bool> {
 
 /// The item of a word the grammar reads with the comma before it (`,~`).
 ///
-/// It is the rest of the word, read as a bare word is. It is only known
-/// when it runs when it is anything but plain text (`,'~'`, `,$h`), or
-/// nothing.
+/// It is the rest of the word, read as a bare word is. It is dynamic when it is
+/// anything but plain text (`,'~'`, `,$h`), or nothing.
 pub(super) fn comma_item(item: &str, source: &str) -> Arg {
     if item.is_empty() || item.contains(['\'', '"', '$', '(', ')', '{', '}', '@']) {
         Arg::Unknown(source.to_string())
@@ -150,9 +152,10 @@ fn quoted_parameter(source: &str) -> Option<Parameter> {
     })
 }
 
-/// Read a single-quoted string of a parameter word, after its opening
-/// quote, into `text`: whether it holds a `$` or a backtick. It is `None`
-/// when the string is never closed.
+/// Read a single-quoted string of a parameter word into `text`.
+///
+/// Reading starts after its opening quote. The answer is whether it holds a `$`
+/// or a backtick. It is `None` when the string is never closed.
 fn read_single_quoted(
     chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
     text: &mut String,
@@ -226,8 +229,9 @@ fn read_double_quoted(
     Some(())
 }
 
-/// Whether the parameter word `source` ends in a `$` that is not escaped,
-/// where the grammar ends it before a `(` or `{`.
+/// Whether the parameter word `source` ends in a `$` that is not escaped.
+///
+/// The grammar ends such a word before a `(` or `{`.
 pub(super) fn ends_in_dollar(source: &str) -> bool {
     let Some(head) = source.strip_suffix('$') else {
         return false;
@@ -238,9 +242,8 @@ pub(super) fn ends_in_dollar(source: &str) -> bool {
 /// The parameter word `whole` that the grammar split after its `$`, at
 /// `split`.
 ///
-/// Examples are `--execute=$(gc x.sql)` and `--execute=${q}`. It is a
-/// template whose last expansion runs a command when `runs`. Otherwise it is
-/// only known when it runs.
+/// Examples are `--execute=$(gc x.sql)` and `--execute=${q}`. It is a template
+/// whose last expansion runs a command when `runs`. Otherwise it is dynamic.
 pub(super) fn joined_dollar(whole: &str, split: usize, runs: bool) -> Arg {
     let head = whole.get(..split.saturating_sub(1)).unwrap_or_default();
     match quoted_parameter(head) {
@@ -269,8 +272,9 @@ pub(super) enum Dollar {
     Itself,
 }
 
-/// What the `$` just read starts in a parameter word, read past it. `None`
-/// when a subexpression or `${` is never closed.
+/// What the `$` just read starts in a parameter word, read past it.
+///
+/// The answer is `None` when a subexpression or `${` is never closed.
 pub(super) fn expansion(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Option<Dollar> {
     match chars.peek() {
         Some('(') => {
@@ -416,10 +420,10 @@ pub(crate) fn bare_path(source: &str, split: &Split) -> Option<String> {
 /// follows the `=` as a path of its own.
 ///
 /// When [`bare_path`] spells the place out, the word is known:
-/// `--post-file=~\.ssh\id_rsa`. When it does not, the value is a path under
-/// a folder only known when it runs. That is a variable that names no place,
-/// or one the line sets. The rules that follow a secret read such a path by
-/// the name it ends in, as they read `$d/.env` in a POSIX shell.
+/// `--post-file=~\.ssh\id_rsa`. When it does not, the value is a path under a
+/// dynamic folder. That is a variable that names no place, or one the line
+/// sets. The rules that follow a secret read such a path by the name it ends
+/// in, as they read `$d/.env` in a POSIX shell.
 ///
 /// An option is a `-` or `--` and a plain name (see [`unit::attached`]).
 /// Anything else in the word stays as it was read.
@@ -502,8 +506,9 @@ impl Walker<'_> {
         }
     }
 
-    /// A value: a token, a string, a variable the guard can name; anything
-    /// computed is only known when it runs.
+    /// A value: a token, a string, or a variable the guard can name.
+    ///
+    /// Anything computed is dynamic.
     pub(super) fn expr(&self, node: Node<'_>) -> Arg {
         let source = unit::text(&node, self.source);
         // An option with a path attached (`--post-file=$HOME/.env`) is read for the
@@ -540,9 +545,10 @@ impl Walker<'_> {
         }
     }
 
-    /// A bare word (`x`, `$HOME/x`): text written out, or a template of the
-    /// expansions in it. A path attached to an option is read first (see
-    /// [`Self::expr`]).
+    /// A bare word (`x`, `$HOME/x`).
+    ///
+    /// It is text written out, or a template of the expansions in it. A path
+    /// attached to an option is read first (see [`Self::expr`]).
     fn token(&self, source: &str) -> Arg {
         match bare_expansion(source) {
             None => Arg::Known(unescape(source)),
@@ -561,8 +567,9 @@ impl Walker<'_> {
         }
     }
 
-    /// A word the grammar reads as a parameter (`-x`, `--x=$HOME/y`), which
-    /// may be quoted in part.
+    /// A word the grammar reads as a parameter (`-x`, `--x=$HOME/y`).
+    ///
+    /// It may be quoted in part.
     fn parameter_word(&self, source: &str) -> Arg {
         match attached_path(source, self.split) {
             Some(word) => word,
@@ -615,8 +622,9 @@ impl Walker<'_> {
         }
     }
 
-    /// The value of a double-quoted string or here-string, `literal`, written
-    /// `source`: known when each variable in it is.
+    /// The value of the double-quoted string or here-string `literal`.
+    ///
+    /// It is written `source`. It is known when each variable in it is.
     fn expandable_string(&self, literal: Node<'_>, source: &str) -> Arg {
         // `"…"` or `@"` … `"@`.
         let here = literal.kind() == node_kinds::EXPANDABLE_HERE_STRING_LITERAL;
@@ -666,8 +674,9 @@ impl Walker<'_> {
         Arg::Known(value)
     }
 
-    /// A double-quoted string or here-string whose value is only known when
-    /// it runs, its text noted as a template (see `Split::powershell_template`).
+    /// A double-quoted string or here-string whose value is dynamic.
+    ///
+    /// Its text is noted as a template (see `Split::powershell_template`).
     fn unknown_string(&self, literal: Node<'_>, source: &str) -> Arg {
         self.split.note_template(source, self.template(literal));
         Arg::Unknown(source.to_string())
@@ -727,9 +736,8 @@ impl Walker<'_> {
 
     /// A word after `--%` with each `%NAME%` in it put in.
     ///
-    /// A variable that names a known place is that place. Any other is only
-    /// known when it runs, and so is one the line sets. A `%` with no name
-    /// after it is text.
+    /// A variable that names a known place is that place. Any other is dynamic,
+    /// and so is one the line sets. A `%` with no name after it is text.
     pub(super) fn environment(&self, word: &str) -> Arg {
         let mut value = String::with_capacity(word.len());
         let mut rest = word;
@@ -819,8 +827,9 @@ impl Walker<'_> {
             )
     }
 
-    /// The variables that name a known place, as paths the resolver reads;
-    /// `$_` inside a `ForEach-Object` block is the pipeline's input.
+    /// The variables that name a known place, as paths the resolver reads.
+    ///
+    /// The `$_` inside a `ForEach-Object` block is the pipeline's input.
     pub(super) fn variable(&self, source: &str) -> Arg {
         if self.is_item(source) {
             return Arg::Input;

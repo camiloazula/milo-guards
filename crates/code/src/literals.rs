@@ -171,8 +171,10 @@ pub(crate) fn kill(literal: &str) -> Act {
     }
 }
 
-/// The value of a quoted-style mode argument (`open`'s `'w'`, `fs.openSync`'s
-/// flags): whether it writes. `None` mode is the default, which reads.
+/// Whether the value of a quoted-style mode argument writes.
+///
+/// Examples are `open`'s `'w'` and `fs.openSync`'s flags. A `None` mode is the
+/// default, which reads.
 pub(crate) fn writes(mode: Option<&str>) -> bool {
     mode.is_some_and(|mode| mode.contains(['w', 'a', 'x', '+']))
 }

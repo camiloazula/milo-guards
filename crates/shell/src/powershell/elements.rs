@@ -1,5 +1,7 @@
-//! Reading the elements of a PowerShell command, one at a time, into the
-//! arguments the program is handed and what the grammar says of each.
+//! Reading the elements of a PowerShell command, one at a time.
+//!
+//! They are read into the arguments the program is handed, and what the grammar
+//! says of each.
 
 use tree_sitter::Node;
 
@@ -15,8 +17,9 @@ use crate::powershell::node_kinds;
 use crate::unit::{self, Arg, WordSpan};
 use crate::Shell;
 
-/// A parameter that ends in a `$`: what comes right after it is the rest of
-/// its word.
+/// A parameter that ends in a `$`.
+///
+/// What comes right after it is the rest of its word.
 struct Dangling {
     /// Where the parameter starts.
     start: usize,
@@ -30,15 +33,17 @@ struct Dangling {
 struct Program<'k> {
     /// The key of the program, when it is known.
     key: Option<&'k str>,
-    /// Whether this is the first reading of the name, which reads again only
-    /// what the program changes after it.
+    /// Whether this is the first reading of the name.
+    ///
+    /// A later reading reads again only what the program changes after it.
     first: bool,
     /// Whether the program is a native one, not a cmdlet.
     native: bool,
 }
 
-/// What the elements of one command have been read as, and what the next
-/// one needs to know of the ones before it.
+/// What the elements of one command have been read as.
+///
+/// It also holds what the next one needs to know of the ones before it.
 pub(super) struct ElementReader<'k> {
     program: Program<'k>,
     pub(super) args: Vec<Arg>,
@@ -50,11 +55,13 @@ pub(super) struct ElementReader<'k> {
     dangling: Option<Dangling>,
     /// Where the element before ends, when no separator follows it.
     last_end: Option<usize>,
-    /// Whether the element before is an argument, not a parameter: a word
-    /// that starts with a comma goes on its list.
+    /// Whether the element before is an argument, not a parameter.
+    ///
+    /// Then a word that starts with a comma goes on its list.
     after_argument: bool,
-    /// Where a colon between two words with no space on either side ends: a
-    /// native program is handed `${HOME}:/app` as one word.
+    /// Where a colon between two words with no space on either side ends.
+    ///
+    /// A native program is handed `${HOME}:/app` as one word.
     colon: Option<usize>,
 }
 
@@ -77,9 +84,12 @@ impl<'k> ElementReader<'k> {
         }
     }
 
-    /// Whether `element` is the file of a redirect whose operator was the
-    /// word before (`1>`, then the file): it is no argument. A parameter is
-    /// not taken for the file (see `command_child`): it stays an argument.
+    /// Whether `element` is the file of a redirect whose operator came just
+    /// before.
+    ///
+    /// An example is `1>`, then the file. Such a file is no argument. A
+    /// parameter is not taken for the file (see `command_child`): it stays an
+    /// argument.
     fn is_redirect_file(&mut self, element: Node<'_>) -> bool {
         if !self.file_next {
             return false;
@@ -229,9 +239,9 @@ impl Walker<'_> {
 
     /// Whether `element` is the rest of a parameter that ends in a `$`.
     ///
-    /// Examples are `--execute=$(…)` and `--execute=${q}`. The grammar ends
-    /// the parameter at its `$`, and the rest of the word is the next
-    /// element. They are one word, which is only known when it runs.
+    /// Examples are `--execute=$(…)` and `--execute=${q}`. The grammar ends the
+    /// parameter at its `$`, and the rest of the word is the next element. They
+    /// are one word, which is dynamic.
     fn joins_dangling(element: Node<'_>, reader: &mut ElementReader<'_>, source: &str) -> bool {
         let Some(dangling) = reader.dangling.take() else {
             return false;
@@ -285,8 +295,9 @@ impl Walker<'_> {
         }
     }
 
-    /// An element that is a word, a string or an expression: one argument,
-    /// or a list when it holds commas.
+    /// Read an element that is a word, a string or an expression.
+    ///
+    /// It is one argument, or a list when it holds commas.
     fn word_element(&mut self, element: Node<'_>, source: &str, reader: &mut ElementReader<'_>) {
         // `Name, @{e=$b}`: the grammar reads a word with the comma after it,
         // and what follows is the next item of the same list.
@@ -336,8 +347,9 @@ impl Walker<'_> {
     }
 }
 
-/// Join the argument at `before`, which follows a colon, to the one before
-/// it: `${HOME}:/app` is one word, with the colon in it.
+/// Join the argument at `before`, which follows a colon, to the one before it.
+///
+/// So `${HOME}:/app` is one word, with the colon in it.
 fn join_with_colon(reader: &mut ElementReader<'_>, before: usize) {
     let next = reader.args.remove(before);
     reader.shapes.remove(before);
