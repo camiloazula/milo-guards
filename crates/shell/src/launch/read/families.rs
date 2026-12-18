@@ -46,6 +46,32 @@ pub(in crate::launch) enum Hands {
     Where(String),
 }
 
+impl Hands {
+    /// Hand the input to the `args` of the program a wrapper runs, with a
+    /// mark in `lookalikes` for an argument it adds.
+    fn hand(&self, args: &mut Vec<Arg>, lookalikes: &mut Vec<bool>) {
+        match self {
+            Hands::Where(replace) => {
+                for arg in args.iter_mut() {
+                    if arg
+                        .known()
+                        .is_some_and(|text| text.contains(replace.as_str()))
+                    {
+                        *arg = Arg::Input;
+                    }
+                }
+            }
+            Hands::After => {
+                args.push(Arg::Input);
+                if !lookalikes.is_empty() {
+                    lookalikes.push(false);
+                }
+            }
+            Hands::Nothing => {}
+        }
+    }
+}
+
 /// The unit a wrapper named `key` runs: the program at `start`, handed what
 /// `hands` says.
 pub(in crate::launch) fn inner(unit: Unit, key: String, start: usize, hands: &Hands) -> Unit {
@@ -75,25 +101,7 @@ pub(in crate::launch) fn inner(unit: Unit, key: String, start: usize, hands: &Ha
     let mut rest = args.into_iter().skip(start);
     let program = rest.next().unwrap_or(Arg::Unknown(String::new()));
     let mut args: Vec<Arg> = rest.collect();
-    match hands {
-        Hands::Where(replace) => {
-            for arg in &mut args {
-                if arg
-                    .known()
-                    .is_some_and(|text| text.contains(replace.as_str()))
-                {
-                    *arg = Arg::Input;
-                }
-            }
-        }
-        Hands::After => {
-            args.push(Arg::Input);
-            if !lookalikes.is_empty() {
-                lookalikes.push(false);
-            }
-        }
-        Hands::Nothing => {}
-    }
+    hands.hand(&mut args, &mut lookalikes);
     wrappers.push(key);
     Unit {
         arg_marks: ArgMarks::of_lookalikes(lookalikes),
