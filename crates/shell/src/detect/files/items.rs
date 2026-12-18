@@ -15,7 +15,7 @@ use milo_guards_core::spelling::glob;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
-/// Whether an argument is a splat (`@p`, `@args`).
+/// Returns whether an argument is a splat (`@p`, `@args`).
 ///
 /// A splat is a hashtable of dynamic parameters, so it may bind any parameter,
 /// a path among them. The forms `@(...)`, `@{...}`, `@'...'` and `@"..."` are
@@ -26,12 +26,12 @@ pub(super) fn is_splat(arg: &Arg) -> bool {
             .is_some_and(|name| name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')))
 }
 
-/// Whether any argument is a splat.
+/// Returns whether any argument is a splat.
 pub(crate) fn splatted(args: &[Arg]) -> bool {
     args.iter().any(is_splat)
 }
 
-/// The parameters of a cmdlet that writes into items or makes them, by its key.
+/// Returns the parameters of a cmdlet that writes into items or makes them.
 ///
 /// The reader [`Params::cmdlet`] reads the cmdlet's arguments by these. A
 /// prefix is looked up among the cmdlet's own names (`Set-Content -Fil` is
@@ -46,7 +46,7 @@ pub(super) fn content_params(key: &str) -> &'static [Param] {
     }
 }
 
-/// The items a cmdlet that takes a list of paths works on.
+/// Returns the items a cmdlet that takes a list of paths works on.
 ///
 /// The paths come by its parameters `names` or by its first position:
 /// - each value given by name, with the rest of its list (`Set-Content -Path
@@ -71,7 +71,7 @@ pub(crate) fn item_paths<'a>(unit: &'a Unit, params: &Params<'a>, names: &[&str]
     dedup(items)
 }
 
-/// The paths a `Remove-Item` given `targets` deletes, its `-Include` and `-Filter` read.
+/// Returns the paths a `Remove-Item` given `targets` deletes, its `-Include` and `-Filter` read.
 ///
 /// A wildcard at the end of a path (`*`, `src\*`) takes only what a pattern
 /// picks. So `Remove-Item * -Include *.tmp -Recurse` deletes `*.tmp`, not
@@ -141,7 +141,7 @@ pub(super) fn dedup(items: Vec<&Arg>) -> Vec<&Arg> {
 /// It is the length of a line.
 pub(super) const MAX_ITEM_TEXT: usize = 64 * 1024;
 
-/// The one name a `[string]` parameter is given by `value`.
+/// Returns the one name a `[string]` parameter is given by `value`.
 ///
 /// It is the value, or the items of the list it starts joined by a space, as
 /// PowerShell makes a list into text (`-Name a,b` is `a b`). It is dynamic when
@@ -165,7 +165,7 @@ pub(super) fn one_name(unit: &Unit, value: &Arg) -> Arg {
     }
 }
 
-/// The path of the item `New-Item -Path PATH -Name NAME` makes: `PATH\NAME`.
+/// Returns the path of the item `New-Item -Path PATH -Name NAME` makes: `PATH\NAME`.
 ///
 /// It is dynamic when either part is.
 pub(super) fn item_path(path: &Arg, name: &Arg) -> Arg {
@@ -178,7 +178,7 @@ pub(super) fn item_path(path: &Arg, name: &Arg) -> Arg {
     }
 }
 
-/// Whether a PowerShell cmdlet given no path works on its pipeline input.
+/// Returns whether a PowerShell cmdlet given no path works on its pipeline input.
 pub(super) fn from_pipe(unit: &Unit) -> bool {
     unit.stage.is_some_and(|stage| stage.index > 0)
 }
@@ -439,7 +439,7 @@ struct ItemCopy<'a> {
     recursive: bool,
 }
 
-/// The operands a `Move-Item` moves when its destination cannot be told apart.
+/// Returns the operands a `Move-Item` moves when its destination cannot be told apart.
 ///
 /// They are taken from `operands`, whose first `first` are sources in every
 /// reading.

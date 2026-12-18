@@ -207,7 +207,7 @@ impl Checker<'_> {
     }
 }
 
-/// Where the command starts when a `podman exec` is given `-l`.
+/// Returns where the command starts when a `podman exec` is given `-l`.
 ///
 /// The option `-l` (`--latest`) may stand alone or be bundled. The options
 /// are the words before the first word that is not one. The command then

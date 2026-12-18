@@ -40,7 +40,7 @@ const S6_RC_VALUED: &str = "vntl";
 /// The options of `dinitctl` that take the next word as their value.
 const DINITCTL_VALUED: [&str; 5] = ["-p", "--socket-path", "-d", "--services-dir", "--from"];
 
-/// Whether an `rc.conf` value turns a service on.
+/// Returns whether an `rc.conf` value turns a service on.
 ///
 /// `rc.subr` reads `YES`, `TRUE`, `ON` and `1`, without case, as on. It reads
 /// anything else as off.
@@ -50,13 +50,12 @@ fn is_yes(value: &str) -> bool {
         .any(|yes| yes.eq_ignore_ascii_case(value))
 }
 
-/// Whether an `rc.conf` variable is the one that starts a service at boot
-/// (`sshd_enable`).
+/// Returns whether an `rc.conf` variable is the one that starts a service at boot (`sshd_enable`).
 fn is_enable(name: &str) -> bool {
     name.to_ascii_lowercase().ends_with("_enable")
 }
 
-/// Whether a word of `sysrc` takes a service out of what starts at boot.
+/// Returns whether a word of `sysrc` takes a service out of what starts at boot.
 ///
 /// It does when it:
 /// - sets a `NAME_enable` to a value that is not on ([`is_yes`]);
@@ -89,7 +88,7 @@ fn sysrc_disables(word: &Arg, removes: bool) -> bool {
 /// s6 follows each with a start unless `-O`, `-o` or `-Q` says not to.
 const S6_SVC_ENDS: &str = "tkKabqhi12rl";
 
-/// Whether a signal `s6-svc -s` sends may end the process.
+/// Returns whether a signal `s6-svc -s` sends may end the process.
 ///
 /// Any it accepts may, except `CONT` and `WINCH`, given by name, with or
 /// without `SIG`, or by number (18 and 28). Signal 19, `CONT` on the BSDs, is
@@ -100,7 +99,7 @@ fn ends(signal: &str) -> bool {
     !matches!(name, "CONT" | "WINCH" | "18" | "28")
 }
 
-/// Whether a signal `s6-svc -s` sends pauses the service.
+/// Returns whether a signal `s6-svc -s` sends pauses the service.
 ///
 /// That is `STOP`, with or without `SIG`. It is also its number on Linux (19)
 /// and on the BSDs and macOS (17).
@@ -110,7 +109,7 @@ fn pauses(signal: &str) -> bool {
     matches!(name, "STOP" | "19" | "17")
 }
 
-/// Whether legacy `update-rc.d` arguments stop the service in a live runlevel.
+/// Returns whether legacy `update-rc.d` arguments stop the service in a live runlevel.
 ///
 /// The arguments are `update-rc.d name start|stop NN runlevel... .`. The live
 /// runlevels are `2` to `5`, and `S`, the one it boots through. A group that

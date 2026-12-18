@@ -76,7 +76,7 @@ impl Judged {
     }
 }
 
-/// What the rules find in `split`, a line as the walk read it.
+/// Returns what the rules find in `split`, a line as the walk read it.
 ///
 /// This is the entry point of the rules.
 ///
@@ -93,7 +93,7 @@ pub(crate) fn findings(split: &Split, resolver: &ShellResolver) -> Judged {
     judge(split, resolver, data::Nest::default(), None)
 }
 
-/// What the rules find in `split`, a program a database client runs.
+/// Returns what the rules find in `split`, a program a database client runs.
 ///
 /// The program is read as a line of its own, `nest` deep in such programs. It
 /// runs where the line `outer` judges started, and after it. So a file that
@@ -379,7 +379,7 @@ impl<'a> Judging<'a> {
         }
     }
 
-    /// The answer: each finding once, with where its first one came from.
+    /// Returns the answer: each finding once, with where its first one came from.
     fn into_judged(self) -> Judged {
         let Self {
             mut checker,

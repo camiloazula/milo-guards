@@ -16,7 +16,7 @@ pub(super) struct Archive {
     pub(super) leaves_out: bool,
 }
 
-/// The archive `unit` writes, when it is `tar` creating one or `zip`.
+/// Returns the archive `unit` writes, when it is `tar` creating one or `zip`.
 pub(super) fn archive(unit: &Unit, key: &str) -> Option<Archive> {
     match key {
         "tar" | "bsdtar" | "gtar" => tar_archive(&unit.args),
@@ -254,7 +254,7 @@ fn zip_archive(args: &[Arg]) -> Option<Archive> {
     })
 }
 
-/// What `tar` packs from a folder `-C` moved it to, joined to that folder.
+/// Returns what `tar` packs from a folder `-C` moved it to, joined to that folder.
 ///
 /// `-C` is `--directory`. For example, `tar czf - -C ~ .ssh` packs `~/.ssh`.
 pub(super) fn tar_members(args: &[Arg]) -> Vec<Arg> {

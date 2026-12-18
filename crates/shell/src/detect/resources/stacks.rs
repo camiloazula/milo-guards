@@ -15,7 +15,7 @@ pub(super) fn terraform<'a>(args: &'a [Arg], unit: &Unit) -> Say<'a> {
     }
 }
 
-/// A terraform command, `cmd`, with the arguments after it.
+/// Returns a terraform command, `cmd`, with the arguments after it.
 fn terraform_command<'a>(cmd: &Arg, rest: &'a [Arg], unit: &Unit) -> Say<'a> {
     match cmd.known() {
         Some("destroy") => Destroys(TERRAFORM_DESTROYS, None),
@@ -97,7 +97,7 @@ fn tf_cli_args(unit: &Unit, command: &str) -> TfCliArgs {
     }
 }
 
-/// Whether `-replace` is given before `--`.
+/// Returns whether `-replace` is given before `--`.
 ///
 /// It is a Go flag that takes an address: `-replace=ADDRESS`,
 /// `-replace ADDRESS` or `--replace=…`.
@@ -109,7 +109,7 @@ fn replaces(args: &[Arg]) -> bool {
     })
 }
 
-/// A command whose next word says what it does (`terraform state rm`).
+/// Returns a command whose next word says what it does (`terraform state rm`).
 ///
 /// One of `names` destroys what follows it, and another known word is safe. A
 /// dynamic word may be any of them.
@@ -127,7 +127,7 @@ pub(super) fn sub<'a>(
     }
 }
 
-/// The first answer, unless it is safe: then the second.
+/// Returns the first answer, unless it is safe: then the second.
 pub(super) fn or_else<'a>(said: Say<'a>, next: impl FnOnce() -> Say<'a>) -> Say<'a> {
     match said {
         Safe => next(),
@@ -167,7 +167,7 @@ pub(super) fn terragrunt<'a>(args: &'a [Arg], unit: &Unit) -> Say<'a> {
     }
 }
 
-/// The command terragrunt runs, `word`, with the arguments after it.
+/// Returns the command terragrunt runs, `word`, with the arguments after it.
 ///
 /// `own` are terragrunt's own arguments, before any `--`.
 fn terragrunt_command<'a>(

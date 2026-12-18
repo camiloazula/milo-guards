@@ -60,7 +60,7 @@ pub(super) fn statement_text(arg: &Arg) -> Option<WordText<'_>> {
     }
 }
 
-/// Whether the argument is a word that starts with `-`.
+/// Returns whether the argument is a word that starts with `-`.
 fn starts_with_dash(arg: &Arg) -> bool {
     view(arg).is_some_and(|word| word.text.starts_with('-'))
 }
@@ -74,7 +74,7 @@ pub(super) fn view(arg: &Arg) -> Option<WordText<'_>> {
     }
 }
 
-/// Whether `text`, the source of a dynamic word, is a quoted option.
+/// Returns whether `text`, the source of a dynamic word, is a quoted option.
 ///
 /// The client reads it as one whatever it holds. Examples are `"-c…"`,
 /// `"--execute=…"`, and `"/Q…"` for a client whose options may start with `/`.
@@ -86,7 +86,7 @@ fn quoted_option(text: &str, slash: bool) -> bool {
     inner.is_some_and(|inner| inner.starts_with('-') || (slash && inner.starts_with('/')))
 }
 
-/// Whether an expansion in `arg` runs a command, as the parse found it.
+/// Returns whether an expansion in `arg` runs a command, as the parse found it.
 pub(super) fn runs(arg: &Arg) -> bool {
     matches!(arg, Arg::Template { runs: true, .. })
 }
@@ -116,7 +116,7 @@ pub(super) fn attached(rest: &str, holes: Holes) -> Arg {
     }
 }
 
-/// The value of an option written attached to it (`-cSQL`).
+/// Returns the value of an option written attached to it (`-cSQL`).
 ///
 /// It comes from the argument `arg` it is part of, which may be dynamic.
 fn carry(rest: &str, holes: bool, arg: &Arg) -> Arg {
@@ -181,7 +181,7 @@ enum ClientLong {
 }
 
 impl Client {
-    /// The long option `name` is: that option, or the only one it starts.
+    /// Returns the long option `name` is: that option, or the only one it starts.
     ///
     /// `getopt_long` and the clients' own parsers read any unique
     /// abbreviation. So `psql --co` is `--command`, and `--c` is ambiguous
@@ -211,7 +211,7 @@ impl Client {
         }
     }
 
-    /// What the long option `name` (see [`Self::resolve`]) does.
+    /// Returns what the long option `name` (see [`Self::resolve`]) does.
     fn long_option(&self, name: &str) -> ClientLong {
         let Some(option) = self.resolve(name) else {
             return ClientLong::Flag;
@@ -258,7 +258,7 @@ impl Client {
         }
     }
 
-    /// The statements the command line gives.
+    /// Returns the statements the command line gives.
     ///
     /// They come from the options that carry one, and from the files of
     /// statements it names.
@@ -328,7 +328,7 @@ impl Client {
         walk.given
     }
 
-    /// Whether an operand is a script the client runs.
+    /// Returns whether an operand is a script the client runs.
     fn is_script(&self, text: &str) -> bool {
         let lower = text.to_ascii_lowercase();
         self.operands == Operands::Scripts
@@ -440,7 +440,7 @@ impl Client {
     }
 }
 
-/// What the text `arg`, written in `language`, does.
+/// Returns what the text `arg`, written in `language`, does.
 pub(super) fn read_text(language: ClientLanguage, arg: &Arg) -> SqlFindings {
     let Some(WordText {
         text,
@@ -498,7 +498,7 @@ pub(super) fn given_programs(
     }
 }
 
-/// A program a client runs, split as a line of its own.
+/// Returns a program a client runs, split as a line of its own.
 ///
 /// The program is taken as its text shows it. It is a command line split by
 /// the POSIX grammar, or a program and its words.

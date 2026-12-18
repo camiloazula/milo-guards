@@ -65,7 +65,7 @@ pub(super) fn aws(args: &[Arg], shell: Shell) -> Say<'_> {
     }
 }
 
-/// Whether an aws line only rehearses.
+/// Returns whether an aws line only rehearses.
 ///
 /// It does with `--dry-run` (`--dryrun` for `s3`), unless a later
 /// `--no-dry-run` turns it off. The CLI reads the last of the two.

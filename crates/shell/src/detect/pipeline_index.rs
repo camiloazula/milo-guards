@@ -111,7 +111,7 @@ impl PipelineIndex {
         }
     }
 
-    /// Whether a stage before `stage` in its pipeline downloads.
+    /// Returns whether a stage before `stage` in its pipeline downloads.
     pub(super) fn follows_download(&self, stage: Stage) -> bool {
         self.first_download
             .get(&stage.pipeline)

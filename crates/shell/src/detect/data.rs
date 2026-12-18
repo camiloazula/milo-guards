@@ -181,7 +181,7 @@ impl Checker<'_> {
         }
     }
 
-    /// A statement as a reader of its text takes it.
+    /// Returns a statement as a reader of its text takes it.
     ///
     /// A PowerShell double-quoted string whose expansions are dynamic is read
     /// as a template. A POSIX one is read the same way (`psql -c "… WHERE id =
@@ -196,7 +196,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The arguments of a client as [`Checker::statement_as_read`] reads each.
+    /// Returns the arguments of a client as [`Checker::statement_as_read`] reads each.
     ///
     /// A PowerShell double-quoted word is a template, so an option and its
     /// value in one word is read as a POSIX shell's is (`"--execute=DROP TABLE
@@ -233,8 +233,7 @@ impl Checker<'_> {
         }
     }
 
-    /// What the database client `key` (the program of `unit`) is given on its
-    /// command line.
+    /// Returns what the database client `key`, the program of `unit`, gets on its command line.
     ///
     /// It is `None` for a program that is no such client.
     ///
@@ -528,7 +527,7 @@ impl Checker<'_> {
         self.found.extend(found);
     }
 
-    /// Whether a program a client runs is read as a line of its own.
+    /// Returns whether a program a client runs is read as a line of its own.
     ///
     /// The client is that of `unit`, and the program runs after what its
     /// statements do (`acts`). See [`Self::judge_client_program`].
@@ -567,7 +566,7 @@ impl Checker<'_> {
     }
 }
 
-/// Whether `arg` is a word that starts with `-`.
+/// Returns whether `arg` is a word that starts with `-`.
 fn is_option(arg: &Arg) -> bool {
     arg.known()
         .is_some_and(|text| text.starts_with('-') && text.len() > 1)

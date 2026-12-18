@@ -10,8 +10,9 @@ use crate::words::brace_expansion::{braces, spelled_out};
 use crate::Shell;
 use std::borrow::Cow;
 
-/// What a listing hands on, as places: `ls ~/.ssh`, `find ~/.ssh`, `fd`,
-/// `git ls-files`, `Get-ChildItem`.
+/// Returns what a listing hands on, as places.
+///
+/// The listings are `ls ~/.ssh`, `find ~/.ssh`, `fd`, `git ls-files` and `Get-ChildItem`.
 pub(super) fn lister(unit: &Unit) -> Option<Vec<Arg>> {
     if let Some(found) = listed(unit) {
         return Some(found);
@@ -49,7 +50,7 @@ pub(super) fn lister(unit: &Unit) -> Option<Vec<Arg>> {
     Some(found)
 }
 
-/// Whether a word is the one path it is written as.
+/// Returns whether a word is the one path it is written as.
 ///
 /// It has no brace list, no `~name` and no partly known value.
 pub(super) fn one_path(arg: &Arg, shell: Shell) -> bool {
@@ -59,7 +60,7 @@ pub(super) fn one_path(arg: &Arg, shell: Shell) -> bool {
                 && (!text.starts_with('~') || text == "~" || text.starts_with("~/")))
 }
 
-/// The paths an argument can be, for the places to be judged.
+/// Returns the paths an argument can be, for the places to be judged.
 ///
 /// - Itself.
 /// - A brace list in a POSIX shell (`~/.ssh/{id_rsa,x}`), spelled out.
@@ -91,7 +92,7 @@ pub(super) fn candidates(arg: &Arg, shell: Shell, split: &Split) -> Vec<Arg> {
     listed.into_iter().flat_map(homes).collect()
 }
 
-/// The folder a word is a name in, when the name is only partly known.
+/// Returns the folder a word is a name in, when the name is partly known.
 ///
 /// Part of the name is dynamic. The folder is what is written up to the last
 /// separator before the part that is not. It is `None` for any other word, and
@@ -112,7 +113,7 @@ pub(super) fn partial_folder(arg: &Arg, shell: Shell) -> Option<Arg> {
         .map(|at| Arg::Known(known[..=at].to_string()))
 }
 
-/// The arguments of a POSIX unit with each brace list spelled out.
+/// Returns the arguments of a POSIX unit with each brace list spelled out.
 ///
 /// Each list becomes the words it makes, which is what the program is given.
 /// So `cp ~/.ssh/id_rsa{,.bak} /tmp` has three operands, not two. It is
@@ -155,7 +156,7 @@ pub(super) fn spelled_args(unit: &Unit, split: &Split, wild_links: bool) -> Opti
     changed.then_some(args)
 }
 
-/// The words a POSIX word stands for once the shell spells out its brace list.
+/// Returns the words a POSIX word stands for once its brace list is spelled out.
 ///
 /// `~/.ssh/id_rsa{,.pub}` is `~/.ssh/id_rsa` and `~/.ssh/id_rsa.pub`. They
 /// are read as the read rule reads them, for a sender handed one. `None` for
@@ -169,7 +170,7 @@ pub(crate) fn brace_words(arg: &Arg, split: &Split) -> Option<Vec<Arg>> {
     (!list.is_empty() && list.as_slice() != std::slice::from_ref(arg)).then_some(list)
 }
 
-/// The words a brace list in `text` stands for.
+/// Returns the words a brace list in `text` stands for.
 ///
 /// `text` is a word whose quotes are off. A brace in it is read as a bare one,
 /// as the shell reads `{a,b}`.
@@ -178,7 +179,7 @@ pub(super) fn words(text: &str) -> Option<Vec<Arg>> {
     spelled_out(&chars).map(|found| found.into_iter().map(Arg::Known).collect())
 }
 
-/// The paths a word that starts with `~` can be.
+/// Returns the paths a word that starts with `~` can be.
 ///
 /// `~alice/.ssh/id_rsa` stands for the paths it can be (see
 /// [`crate::path::user_homes`]). `~-/.ssh/id_rsa`, a dynamic folder, stands

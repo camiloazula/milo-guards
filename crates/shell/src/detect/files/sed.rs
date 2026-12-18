@@ -8,7 +8,7 @@ use crate::Shell;
 use std::borrow::Cow;
 
 impl Checker<'_> {
-    /// The arguments of `sed` as its script reader takes them.
+    /// Returns the arguments of `sed` as its script reader takes them.
     ///
     /// A PowerShell double-quoted word whose variables are dynamic
     /// (`"s/$a/b/"`) is a template, each variable standing where it is, as a
@@ -39,7 +39,7 @@ impl Checker<'_> {
     }
 }
 
-/// The files `sed -i` edits: its operands after the script.
+/// Returns the files `sed -i` edits: its operands after the script.
 ///
 /// The script is the first operand, unless `-e` or `-f` gives it. BSD's
 /// `-i ''` and `-i .bak` take the suffix as the next argument.

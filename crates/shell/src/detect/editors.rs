@@ -185,7 +185,7 @@ struct Writes {
     current: bool,
 }
 
-/// Whether the words of a `:set` change only options that write and run nothing.
+/// Returns whether the words of a `:set` change only options that write and run nothing.
 ///
 /// Examples are `ff=unix`, `noet`, `ts&`, `ic!` and `ff?`.
 fn plain_set(argument: &str) -> bool {
@@ -214,7 +214,7 @@ enum ExNesting {
     InGlobal,
 }
 
-/// What a list of ex commands writes.
+/// Returns what a list of ex commands writes.
 ///
 /// It is the files it names (`w /etc/x`, `saveas f`), and whether it writes the
 /// file it edits. A named file is dynamic when vim expands it: `$X`, a
@@ -312,8 +312,9 @@ enum Target {
     Program,
 }
 
-/// Where a write command's argument writes, past its `++opt` words and a `>>`,
-/// if any.
+/// Returns where a write command's argument writes.
+///
+/// That is past its `++opt` words and a `>>`, if any.
 ///
 /// A `%` (not `%:` and a modifier) is `current`, the one file the editor edits,
 /// when there is one.
@@ -342,7 +343,7 @@ fn write_target(argument: &str, current: Option<&str>) -> Target {
     })
 }
 
-/// The text past an ex range.
+/// Returns the text past an ex range.
 ///
 /// A range holds line numbers, `.`, `$`, `%`, marks (`'a`) and patterns
 /// (`/x/`, `?x?`). It also holds the `,`, `;`, `+` and `-` between them.
@@ -365,7 +366,7 @@ fn skip_range(mut text: &str) -> &str {
     }
 }
 
-/// The text past a pattern that ends at `delimiter`.
+/// Returns the text past a pattern that ends at `delimiter`.
 ///
 /// A `\` escapes the character after it. It is all of the text when the
 /// pattern does not end.

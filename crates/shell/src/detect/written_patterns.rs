@@ -216,7 +216,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether the line may write the script's file other than by a readable name.
+    /// Returns whether the line may write the script's file other than by a readable name.
     ///
     /// `script` is named from `dir`. The line may write it in one of three ways:
     /// - it writes any file;

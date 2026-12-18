@@ -59,7 +59,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether `folder`, where `-C` moves git to, is next to the workspace.
+    /// Returns whether `folder`, where `-C` moves git to, is next to the workspace.
     ///
     /// That is a folder, or one below it, in the one that holds the workspace
     /// folder the line runs in. An example is `git -C ../other status` from
@@ -103,7 +103,7 @@ impl Checker<'_> {
             ) == Place::Outside
     }
 
-    /// Whether `place`, a repository or a work tree git is pointed at, is ours.
+    /// Returns whether `place`, a repository or a work tree git is pointed at, is ours.
     ///
     /// It is read from `from`. It is ours when it is in a workspace, or names
     /// none.
@@ -148,7 +148,7 @@ impl Checker<'_> {
     }
 }
 
-/// Whether `repo`, a repository a tool clones, is on another machine.
+/// Returns whether `repo`, a repository a tool clones, is on another machine.
 ///
 /// It is when it is a URL (`https://…`, `ssh://…`, `git://…`) or git's
 /// `user@host:path` form.

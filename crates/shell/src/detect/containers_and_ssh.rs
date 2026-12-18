@@ -216,7 +216,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Where `path` lands when it is not the agent's own.
+    /// Returns where `path` lands when it is not the agent's own.
     ///
     /// The agent's own is the workspace and what is in it, and a plainly named
     /// folder in a temporary one. The temporary folder itself holds what other
@@ -231,7 +231,7 @@ impl Checker<'_> {
         (!own).then_some(place)
     }
 
-    /// What a container is given by `--device` (`/dev/sda:/dev/xvda:rwm`).
+    /// Returns what a container is given by `--device` (`/dev/sda:/dev/xvda:rwm`).
     ///
     /// It is said for a disk of this machine and for a device that shows its
     /// memory. It is also said for a dynamic device.
@@ -261,7 +261,7 @@ impl Checker<'_> {
         }
     }
 
-    /// How the line writes the folder it is in (see [`FolderWrites`]).
+    /// Returns how the line writes the folder it is in (see [`FolderWrites`]).
     fn own_folder_writes(&self, shell: Shell) -> FolderWrites {
         let moved = !self.split.pwd_is_plain();
         let (variable, command) = match shell {
@@ -318,7 +318,7 @@ impl Checker<'_> {
     }
 }
 
-/// The arguments after `run` or `create` of a container program's line.
+/// Returns the arguments after `run` or `create` of a container program's line.
 ///
 /// They are its options, then the image and the command. This covers
 /// `docker run`, `docker container create`, `docker compose run` and the
@@ -354,7 +354,7 @@ fn run_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
     }
 }
 
-/// What the options of a `run` give to mount, read as pflag reads them.
+/// Returns what the options of a `run` give to mount, read as pflag reads them.
 ///
 /// `options` start after the command and are the unit's own words. They run
 /// up to the image, which is the first word that is no option. The value of
@@ -551,7 +551,7 @@ impl MountWalk<'_> {
     }
 }
 
-/// How an option of `run` lets the container reach this machine with no path.
+/// Returns how an option of `run` lets the container reach this machine with no path.
 ///
 /// The option, with the value it is given, does one of these:
 /// - it shares a namespace of the machine (`--pid host`, and the network,

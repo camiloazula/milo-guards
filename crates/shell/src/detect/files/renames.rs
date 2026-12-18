@@ -150,7 +150,7 @@ pub(super) fn replace(text: &str, from: &str, to: &str, all: bool) -> String {
     }
 }
 
-/// The path of the name `name` in the folder `from` is in.
+/// Returns the path of the name `name` in the folder `from` is in.
 ///
 /// `from` itself ends in a separator when it is the folder. It is unknown
 /// when either is.

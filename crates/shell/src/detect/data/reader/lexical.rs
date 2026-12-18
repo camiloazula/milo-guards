@@ -5,7 +5,7 @@
 use super::tokenize::SqlQuoted;
 use super::Nesting;
 
-/// Where a shell expansion that starts at `at` in `chars` ends, if one does.
+/// Returns where a shell expansion that starts at `at` in `chars` ends, if one does.
 ///
 /// Examples are `$x`, `${x}`, `$(x)` and cmd's `%x%`.
 pub(super) fn hole_end(chars: &[char], at: usize) -> Option<usize> {
@@ -65,7 +65,7 @@ pub(super) enum QuotedBackslash {
     Literal,
 }
 
-/// The index after the quote that closes the one at `at`.
+/// Returns the index after the quote that closes the one at `at`.
 ///
 /// It is `None` when the quote is never closed. A doubled quote stays inside.
 /// `backslash` says whether a backslash quotes the next character.
@@ -89,7 +89,7 @@ pub(super) fn quoted(chars: &[char], at: usize, backslash: QuotedBackslash) -> O
     None
 }
 
-/// The index after the `]` that closes the `[` at `at`.
+/// Returns the index after the `]` that closes the `[` at `at`.
 ///
 /// A `]]` stays inside. It is `None` when the `[` is never closed.
 pub(super) fn bracketed(chars: &[char], at: usize) -> Option<usize> {
@@ -108,7 +108,7 @@ pub(super) fn bracketed(chars: &[char], at: usize) -> Option<usize> {
     None
 }
 
-/// The index after the `psql` variable that starts at `at`.
+/// Returns the index after the `psql` variable that starts at `at`.
 ///
 /// Examples are `:name`, `:'name'` and `:"name"`. A quoted one runs to its
 /// closing quote, or to the end when it has none.
@@ -126,7 +126,7 @@ pub(super) fn psql_variable_end(chars: &[char], at: usize) -> usize {
     end
 }
 
-/// The index after the block comment that starts at `at`.
+/// Returns the index after the block comment that starts at `at`.
 ///
 /// It is `None` when the comment is never closed. It is also `None` when
 /// whether it nests is not known and it holds a second `/*`.
@@ -155,7 +155,7 @@ pub(super) fn block_comment(chars: &[char], at: usize, nesting: Nesting) -> Opti
     }
 }
 
-/// The quoted text that runs from its opening quote at `at` to `end`.
+/// Returns the quoted text that runs from its opening quote at `at` to `end`.
 ///
 /// `end` is the index after its closing quote.
 pub(super) fn quote_of(
@@ -228,7 +228,7 @@ pub(super) fn psql_command(chars: &[char], at: usize) -> (String, usize) {
     )
 }
 
-/// Where the tokens go on after a `mysql` command at `at`.
+/// Returns where the tokens go on after a `mysql` command at `at`.
 ///
 /// The command's line ends at `end`. The tokens go on after the first `;`, or
 /// at the end of the line. The command is read to the end of its line. What
@@ -240,7 +240,7 @@ pub(super) fn semicolon_or(chars: &[char], at: usize, end: usize) -> usize {
         .map_or(end, |offset| at + offset)
 }
 
-/// Whether the word at `at` is a `mysql` command that runs or writes.
+/// Returns whether the word at `at` is a `mysql` command that runs or writes.
 ///
 /// Those commands run a program or write a file. They are `system`, `pager`
 /// and `tee`, in any case.
@@ -254,8 +254,7 @@ pub(super) fn mysql_command(chars: &[char], at: usize) -> bool {
     ) && rest.get(len).is_none_or(|c| c.is_whitespace() || *c == ';')
 }
 
-/// Whether only spaces and tabs stand between the start of the line and
-/// `at`.
+/// Returns whether only spaces and tabs stand between the start of the line and `at`.
 pub(super) fn at_line_start(chars: &[char], at: usize) -> bool {
     let before = chars.get(..at).unwrap_or_default();
     let blank = before
@@ -266,7 +265,7 @@ pub(super) fn at_line_start(chars: &[char], at: usize) -> bool {
     blank == before.len() || before.get(before.len() - blank - 1) == Some(&'\n')
 }
 
-/// The `sqlcmd` command a line is, as the reader names it:
+/// Returns the `sqlcmd` command a line is, as the reader names it:
 ///
 /// - `!!` and `:!!` are `\!`, which runs the rest of the line.
 /// - `:out`, `:error` and `:perftrace` are themselves.

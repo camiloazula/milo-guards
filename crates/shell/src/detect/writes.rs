@@ -25,7 +25,7 @@ use milo_guards_core::spelling::glob;
 /// root. It may be any name.
 pub(super) const CONTENTS: &str = ".";
 
-/// What `place` says, when it is a protected place.
+/// Returns what `place` says, when it is a protected place.
 fn protected(place: Place) -> Option<Cow<'static, str>> {
     match place {
         Place::Protected(words) => Some(words),
@@ -74,7 +74,7 @@ pub(super) struct CopiedFiles<'a> {
     pub(super) several: bool,
 }
 
-/// Whether `unit` is a cmdlet whose written files are read from its operands.
+/// Returns whether `unit` is a cmdlet whose written files are read from its operands.
 ///
 /// For these cmdlets,
 /// [`written_by`](crate::programs::written_files::written_by) reads the files
@@ -387,7 +387,7 @@ impl Checker<'_> {
     }
 }
 
-/// Whether a copy's destination `text` can only be a folder.
+/// Returns whether a copy's destination `text` can only be a folder.
 ///
 /// That is one with a trailing separator, `.` or `..`. Several sources make
 /// one a folder too, and `-t` is made one by `sources_and_destination`.

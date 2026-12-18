@@ -198,7 +198,7 @@ impl Flow {
         self.stage_of.get(at).copied().flatten()
     }
 
-    /// The secret that an earlier stage of the pipeline `stage` is in reads.
+    /// Returns the secret that an earlier stage of the pipeline `stage` is in reads.
     ///
     /// It is also looked for in the pipeline that one runs in, and so on
     /// outwards. This is what a unit at `stage` is handed.

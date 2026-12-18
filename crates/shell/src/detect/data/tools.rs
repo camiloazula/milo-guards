@@ -50,7 +50,7 @@ const REDIS_VALUES: &[&str] = &[
     "--intrinsic-latency",
 ];
 
-/// The operands of `redis-cli [options] COMMAND [ARGUMENT…]`.
+/// Returns the operands of `redis-cli [options] COMMAND [ARGUMENT…]`.
 ///
 /// `--cluster call HOST:PORT COMMAND…` runs the command on every node of a
 /// cluster.
@@ -76,7 +76,7 @@ fn redis_operands(args: &[Arg]) -> Vec<&Arg> {
     operands
 }
 
-/// Whether the line asks a tool for its help, and runs nothing else.
+/// Returns whether the line asks a tool for its help, and runs nothing else.
 pub(super) fn asks_help(args: &[Arg]) -> bool {
     args.iter()
         .filter_map(Arg::known)
@@ -152,7 +152,7 @@ const INVOKE_SQLCMD: &[(&str, OptionArity)] = &[
     ("pv", OptionArity::Valued),
 ];
 
-/// The queries an `Invoke-Sqlcmd` line gives:
+/// Returns the queries an `Invoke-Sqlcmd` line gives:
 ///
 /// - the value of `-Query`
 /// - every argument no parameter takes, since the query is its first positional
@@ -265,7 +265,7 @@ impl Checker<'_> {
         self.judge_statements(&reading, target, DatabaseOwner::Other);
     }
 
-    /// Whether the line lists keys in Redis, worked out once for the line.
+    /// Returns whether the line lists keys in Redis, worked out once for the line.
     fn line_scans_keys(&mut self) -> bool {
         if let Some(scans) = self.scans_keys {
             return scans;
@@ -275,8 +275,7 @@ impl Checker<'_> {
         scans
     }
 
-    /// Whether the line lists keys in Redis: `redis-cli --scan`, `keys` or
-    /// `scan`.
+    /// Returns whether the line lists keys in Redis: `redis-cli --scan`, `keys` or `scan`.
     fn scans_keys(&self) -> bool {
         self.split.units().iter().any(|unit| {
             matches!(

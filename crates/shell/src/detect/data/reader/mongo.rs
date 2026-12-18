@@ -7,7 +7,7 @@ use super::lexical::{hole_end, line};
 use super::{Program, SqlFindings};
 use std::collections::HashMap;
 
-/// What the `MongoDB` shell script in `text` does.
+/// Returns what the `MongoDB` shell script in `text` does.
 ///
 /// It may drop a database or a collection, or delete every document of one.
 pub(crate) fn mongo(text: &str, holes: bool) -> SqlFindings {
@@ -20,7 +20,9 @@ pub(crate) fn mongo(text: &str, holes: bool) -> SqlFindings {
     read_script(&Script::new(tokens), holes)
 }
 
-/// The tokens of a script; `None` when a comment or a string is never closed.
+/// Returns the tokens of a script.
+///
+/// It is `None` when a comment or a string is never closed.
 fn js_tokens(text: &str, holes: bool) -> Option<Vec<Js>> {
     let chars: Vec<char> = text.chars().collect();
     let mut tokens = Vec::new();
@@ -59,7 +61,7 @@ fn js_tokens(text: &str, holes: bool) -> Option<Vec<Js>> {
     Some(tokens)
 }
 
-/// What the string that opens at `at` holds.
+/// Returns what the string that opens at `at` holds.
 ///
 /// `at` is moved past it. It is `None` when the string is never closed.
 fn string_body(chars: &[char], at: &mut usize) -> Option<String> {
@@ -84,7 +86,7 @@ fn string_body(chars: &[char], at: &mut usize) -> Option<String> {
     }
 }
 
-/// The name that starts at `at`, and `at` moved past it.
+/// Returns the name that starts at `at`, and `at` moved past it.
 ///
 /// A name with an expansion in it is read with the expansion empty:
 /// `dropDatabase$x()` may be `dropDatabase()`.
@@ -106,7 +108,7 @@ fn name_at(chars: &[char], at: &mut usize, holes: bool) -> String {
     name
 }
 
-/// What the tokens of a script do.
+/// Returns what the tokens of a script do.
 fn read_script(script: &Script, holes: bool) -> SqlFindings {
     let tokens = &script.tokens;
     let mut reading = SqlFindings::default();
@@ -166,7 +168,7 @@ struct MongoCall<'a> {
 }
 
 impl<'a> MongoCall<'a> {
-    /// The call the token at `at` is the name of.
+    /// Returns the call the token at `at` is the name of.
     ///
     /// - A name is called (`db.dropDatabase()`) or is a key (`{drop: 1}`).
     /// - A string is a key (`{"drop": 1}`) or a name in brackets that is called
@@ -295,7 +297,7 @@ impl<'a> MongoCall<'a> {
     }
 }
 
-/// Whether the module `name` is one of Node's that cannot do harm.
+/// Returns whether the module `name` is one of Node's that cannot do harm.
 ///
 /// Such a module cannot write a file or run a program. The name may have
 /// `node:` before it or not.
@@ -315,7 +317,7 @@ fn is_harmless_module(name: &str) -> bool {
     )
 }
 
-/// Whether a script that names `name` may reach the machine in a way not followed.
+/// Returns whether a script that names `name` may reach the machine unfollowed.
 ///
 /// The name counts whether it is called or not. It may reach the files and
 /// programs of the machine in a way the reader does not follow:
@@ -390,7 +392,7 @@ pub(super) struct Script {
 }
 
 impl Script {
-    /// The text of the arguments of the call whose `(` is just before `args`.
+    /// Returns the text of the arguments of the call whose `(` is just before `args`.
     ///
     /// It is given when each argument is a string. It is `None` when any is
     /// anything else.
@@ -447,8 +449,9 @@ impl Script {
         }
     }
 
-    /// The index just past the token at `at`, or past all the bracket there
-    /// holds.
+    /// Returns the index just past the token at `at`, or past its bracket.
+    ///
+    /// Past a bracket means past all it holds.
     fn past(&self, at: usize) -> usize {
         self.close
             .get(at)
@@ -457,7 +460,7 @@ impl Script {
             .max(at + 1)
     }
 
-    /// Whether the filter that starts at `at` picks documents.
+    /// Returns whether the filter that starts at `at` picks documents.
     ///
     /// It does when it is an object written out with a field in it (`{a: 1}`,
     /// `{"a.b": 1}`, `{$or: […]}`).
@@ -476,7 +479,7 @@ impl Script {
             && !self.spreads(at)
     }
 
-    /// The tokens written at the own level of the object from `open`.
+    /// Returns the tokens written at the own level of the object from `open`.
     ///
     /// `open` is its `{`. The bracket that closes it is among them. A bracket in
     /// it stands for all it holds.
@@ -486,7 +489,7 @@ impl Script {
             .take_while(move |at| *at < end)
     }
 
-    /// Whether the object from `open` spreads a value at its own level.
+    /// Returns whether the object from `open` spreads a value at its own level.
     ///
     /// An example is `{a: 1, ...o}`. A spread may set any key, or replace one
     /// written before it.
@@ -499,7 +502,7 @@ impl Script {
         })
     }
 
-    /// Where the value of the last key `name` of the object from `open` starts.
+    /// Returns where the value of the last key `name` of the object from `open` starts.
     ///
     /// The key is written at the object's own level. JavaScript takes the last of
     /// keys of the same name. A spread is not looked into.
@@ -513,7 +516,7 @@ impl Script {
             .map(|at| at + 2)
     }
 
-    /// Where the value of the key `name` of the object from `open` starts.
+    /// Returns where the value of the key `name` of the object from `open` starts.
     ///
     /// It is given when the line shows it. It is `None` when the object has no
     /// such key, or spreads a value that may set it.
@@ -524,7 +527,7 @@ impl Script {
         self.key_of(open, name)
     }
 
-    /// Whether the `{` at `open` is an item of a list (`[{…}, {…}]`).
+    /// Returns whether the `{` at `open` is an item of a list (`[{…}, {…}]`).
     ///
     /// The operations of a `bulkWrite` are in such a list.
     fn in_list(&self, open: usize) -> bool {
@@ -535,7 +538,7 @@ impl Script {
             .is_some_and(|list| self.tokens.get(list) == Some(&Js::Symbol('[')))
     }
 
-    /// The name of the call whose `(` is at `open`.
+    /// Returns the name of the call whose `(` is at `open`.
     ///
     /// It is given if a name comes right before the `(`.
     fn call_name(&self, open: usize) -> Option<&str> {
@@ -548,7 +551,7 @@ impl Script {
         }
     }
 
-    /// Whether a `bulkWrite` operation, the object from `open`, may delete everything.
+    /// Returns whether a `bulkWrite` operation, the object from `open`, may delete everything.
     ///
     /// That is a `deleteMany` whose filter picks none
     /// (`{deleteMany: {filter: {}}}`). In the client's `bulkWrite` of mongosh
@@ -576,7 +579,7 @@ impl Script {
             .is_some_and(|filter| self.picks(filter))
     }
 
-    /// Whether the key `delete` at `at` names the `delete` command, not a field.
+    /// Returns whether the key `delete` at `at` names the `delete` command, not a field.
     ///
     /// It does when its object is what `runCommand` or `adminCommand` is
     /// given. It also does in an object no other call is given, when it is
@@ -610,7 +613,7 @@ impl Script {
             }
     }
 
-    /// Whether the `delete` command, the object from `open`, may delete everything.
+    /// Returns whether the `delete` command, the object from `open`, may delete everything.
     ///
     /// It does when one of its `deletes` has a filter that picks none
     /// ([`Script::picks`]) and no `limit` of 1. It also does when the deletes are

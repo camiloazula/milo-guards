@@ -119,13 +119,14 @@ impl Tokenizer<'_> {
         (self.running == 0).then_some(())
     }
 
-    /// The character after the one at `at`.
+    /// Returns the character after the one at `at`.
     fn following(&self) -> Option<char> {
         self.chars.get(self.at + 1).copied()
     }
 
-    /// Whether a statement starts here: nothing before it, or a `;` or a
-    /// client command.
+    /// Returns whether a statement starts here.
+    ///
+    /// It does with nothing before it, or after a `;` or a client command.
     fn starts_statement(&self) -> bool {
         matches!(
             self.tokens.last(),

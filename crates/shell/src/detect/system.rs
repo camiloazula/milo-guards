@@ -306,12 +306,12 @@ const DISK_TOOLS: [&str; 15] = [
     "remove-partition",
 ];
 
-/// Whether a signal is 0, which sends nothing.
+/// Returns whether a signal is 0, which sends nothing.
 fn is_signal_zero(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|b| b == b'0')
 }
 
-/// Whether a `kill` line is plainly signal 0, which sends nothing.
+/// Returns whether a `kill` line is plainly signal 0, which sends nothing.
 ///
 /// The first word after `kill` is exactly `-0`, `-s 0`, `-n 0` or
 /// `--signal=0`. Every word after it is one of these:
@@ -336,7 +336,7 @@ fn is_plain_signal_zero(args: &[Arg]) -> bool {
     })
 }
 
-/// Whether `text` is a literal positive decimal id or a job such as `%1`.
+/// Returns whether `text` is a literal positive decimal id or a job such as `%1`.
 fn is_plain_id(text: &str) -> bool {
     match text.strip_prefix('%') {
         Some(job) => {
@@ -352,8 +352,9 @@ fn is_plain_id(text: &str) -> bool {
     }
 }
 
-/// Whether `text` is `$!`, `$$` or a plain variable such as `$pid`, quoted or
-/// not.
+/// Returns whether `text` is `$!`, `$$` or a plain variable such as `$pid`.
+///
+/// It may be quoted or not.
 fn is_plain_variable(text: &str) -> bool {
     let text = text.trim_matches(['"', '\'']);
     if is_positive_expansion(text) {
@@ -386,7 +387,7 @@ enum Id {
     Unreadable,
 }
 
-/// The process id `text` is, when it is a number as `kill` reads one.
+/// Returns the process id `text` is, when it is a number as `kill` reads one.
 ///
 /// Blanks around it and a sign are allowed, and leading zeros are not octal.
 fn process_id(text: &str) -> Option<Id> {
@@ -421,7 +422,7 @@ fn process_id(text: &str) -> Option<Id> {
     })
 }
 
-/// Whether a dynamic id is always a process.
+/// Returns whether a dynamic id is always a process.
 ///
 /// `$!` (the last background job) and `$$` are, quoted or not. The id `$PPID`
 /// is not: it is the program that ran the line, usually the caller itself.
@@ -466,7 +467,7 @@ fn owner_and_targets(args: &[Arg]) -> (Option<&Arg>, Vec<&Arg>) {
     (first, iter.collect())
 }
 
-/// The known arguments in lower case.
+/// Returns the known arguments in lower case.
 fn lower_words(args: &[Arg]) -> Vec<String> {
     args.iter()
         .filter_map(Arg::known)
@@ -474,7 +475,7 @@ fn lower_words(args: &[Arg]) -> Vec<String> {
         .collect()
 }
 
-/// Whether `arg` is `-m`, in any case.
+/// Returns whether `arg` is `-m`, in any case.
 ///
 /// `setx` reads a dash for a slash, and `-m` is its `/M`, for every user.
 /// `has_switch` reads slashes only.
@@ -483,7 +484,7 @@ fn is_dash_m(arg: &Arg) -> bool {
         .is_some_and(|text| text.eq_ignore_ascii_case("-m"))
 }
 
-/// Whether `arg` asks `setx` for its help.
+/// Returns whether `arg` asks `setx` for its help.
 ///
 /// That is `/?` or `-?`. In a POSIX shell it is also `//?`, which Git Bash
 /// passes on as `/?`.
@@ -495,8 +496,9 @@ fn is_setx_help(arg: &Arg, shell: Shell) -> bool {
     }
 }
 
-/// The file `takeown` takes ownership of: the argument right after its first
-/// `/f` or `/F`.
+/// Returns the file `takeown` takes ownership of.
+///
+/// It is the argument right after its first `/f` or `/F`.
 ///
 /// Its switches are read whole and `--` does not end them.
 fn takeown_target(args: &[Arg]) -> Option<Arg> {
@@ -507,7 +509,7 @@ fn takeown_target(args: &[Arg]) -> Option<Arg> {
     OptionArgs::read(args, spec).first_word_value(&["/f", "/F"])
 }
 
-/// The words of a `kill` line after its options: the ids it signals.
+/// Returns the words of a `kill` line after its options: the ids it signals.
 ///
 /// `None` for a line that only lists signals (`kill -l`, `kill --list`).
 fn kill_ids(args: &[Arg]) -> Option<&[Arg]> {

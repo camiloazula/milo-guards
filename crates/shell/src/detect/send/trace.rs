@@ -15,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 impl Checker<'_> {
-    /// One pass of [`Self::trace_secrets`].
+    /// Returns one pass of [`Self::trace_secrets`].
     ///
     /// It starts with the files known so far to be written from a secret.
     pub(super) fn trace_secrets_once(&self, written: HashMap<String, Hit>) -> Flow {
@@ -292,7 +292,7 @@ impl Checker<'_> {
         found
     }
 
-    /// Whether any unit of the line can send something away.
+    /// Returns whether any unit of the line can send something away.
     ///
     /// It can when it runs a program this rule sends with, or when a redirect
     /// opens a connection. Without one no secret it reads goes anywhere, and
@@ -312,7 +312,7 @@ impl Checker<'_> {
             })
     }
 
-    /// The variables that hold a secret, by name.
+    /// Returns the variables that hold a secret, by name.
     ///
     /// They are:
     /// - one set from a command that reads a secret, or from a variable that
@@ -385,7 +385,7 @@ impl Checker<'_> {
     }
 }
 
-/// The names a here-string or here-document reads, once for each.
+/// Returns the names a here-string or here-document reads, once for each.
 ///
 /// Each comes with the units it feeds as a range, not copied into every one of
 /// them.
@@ -423,7 +423,7 @@ fn builtin_sets(units: &[Unit], flow: &Flow) -> Vec<(String, Hit)> {
     sets_from
 }
 
-/// Whether `unit` is a program a `find`'s `-exec` runs for each file it finds.
+/// Returns whether `unit` is a program a `find`'s `-exec` runs for each file it finds.
 ///
 /// The same holds for `-execdir`, `-ok` and `-okdir`.
 pub(super) fn runs_for_find(unit: &Unit) -> bool {
@@ -573,8 +573,7 @@ fn stages(flow: &mut Flow) {
     }
 }
 
-/// A secret that sourcing a secret file may have set in a variable `unit`
-/// reads.
+/// Returns a secret a sourced secret file may have set in a variable `unit` reads.
 ///
 /// The `source` of that file is earlier on the line.
 pub(super) fn sourced(flow: &Flow, at: usize, unit: &Unit) -> Option<Hit> {
@@ -586,8 +585,7 @@ pub(super) fn sourced(flow: &Flow, at: usize, unit: &Unit) -> Option<Hit> {
     (at > *from && reads).then(|| hit.clone())
 }
 
-/// Whether a word of `export` or `declare` sets names from a substitution's
-/// output.
+/// Returns whether a word of `export` or `declare` sets names from a substitution's output.
 ///
 /// The substitution's output is read as `NAME=VALUE` words (`export $(cat .env
 /// | xargs)`). Such a word is not an assignment of its own (`export k=$(cat
@@ -597,7 +595,7 @@ fn sets_from_output(arg: &Arg) -> bool {
     arg.is_unknown() && (text.starts_with("$(") || text.starts_with('`'))
 }
 
-/// Whether `unit` is `exec` with no program.
+/// Returns whether `unit` is `exec` with no program.
 ///
 /// That makes its redirects the shell's own for the rest of the line: `exec <
 /// .env`, and with only options, `exec -a name < .env`, `exec -- < .env`.
@@ -605,7 +603,7 @@ fn replaces_input(unit: &Unit) -> bool {
     unit.form.bare_exec
 }
 
-/// The variables a builtin sets from what it reads:
+/// Returns the variables a builtin sets from what it reads:
 ///
 /// - `read`'s names (or `REPLY`) and the array of `-a`
 /// - `mapfile`'s and `readarray`'s array (or `MAPFILE`)
@@ -670,7 +668,7 @@ fn sets(unit: &Unit) -> Vec<String> {
     }
 }
 
-/// Whether a word is one of a function's parameters as it is written.
+/// Returns whether a word is one of a function's parameters as it is written.
 ///
 /// Those are `$1`, `${2}`, `$@` and `$*`, in double quotes or not.
 pub(super) fn is_parameter(text: &str) -> bool {
@@ -688,7 +686,7 @@ pub(super) fn is_parameter(text: &str) -> bool {
     })
 }
 
-/// The array `read -a` fills: the value of its last `-a`.
+/// Returns the array `read -a` fills: the value of its last `-a`.
 ///
 /// The `-a` may stand alone, in a bundle (`-ra arr`) or attached (`-aarr`). It
 /// is found past the values of the options of `read` that take one.
@@ -746,7 +744,7 @@ fn distinct_bodies(calls: &[(usize, &[Range<usize>])]) -> (BodyIds, Vec<Range<us
     (ids, bodies)
 }
 
-/// Which bodies call each body: a call that stands inside a body.
+/// Returns which bodies call each body: a call that stands inside a body.
 fn callers_of(
     bodies: &[Range<usize>],
     calls: &[(usize, &[Range<usize>])],

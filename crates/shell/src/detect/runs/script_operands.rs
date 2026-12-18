@@ -12,7 +12,7 @@ use crate::launch::{
 use crate::unit::Arg;
 use crate::Shell;
 
-/// The script a shell or interpreter runs from a file.
+/// Returns the script a shell or interpreter runs from a file.
 ///
 /// It is its first operand after its options and their values. It is `None` for
 /// a module (`python -m`).
@@ -26,7 +26,7 @@ pub(super) fn script_operands<'a>(key: &str, args: &'a [Arg], shell: Shell) -> V
     script_operand(key, args, shell).into_iter().collect()
 }
 
-/// The script an interpreter runs, or a shell's.
+/// Returns the script an interpreter runs, or a shell's.
 ///
 /// A shell's is read by the reading that takes no word for a letter it does not
 /// know (see [`shell_scripts`]).
@@ -72,7 +72,7 @@ pub(in crate::detect) fn script_operand<'a>(
     None
 }
 
-/// The script a POSIX shell runs from a file, or a `-c` path's program.
+/// Returns the script a POSIX shell runs from a file, or a `-c` path's program.
 ///
 /// That program is what a `-c` string runs when the string is a path (`bash -c
 /// /opt/x.sh`). It is the first operand after the options. A shell given `-c`
@@ -157,7 +157,7 @@ fn shell_script<'a>(key: &str, args: &'a [Arg]) -> Option<Cow<'a, Arg>> {
     None
 }
 
-/// The program the command line `text` starts, unquoted, when it is a path.
+/// Returns the program the command line `text` starts, unquoted, when it is a path.
 ///
 /// It is the first word after any variable assignments and after any words that
 /// start another command (`exec`, `command`, `nohup`).

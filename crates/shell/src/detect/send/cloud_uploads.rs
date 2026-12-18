@@ -4,7 +4,7 @@ use super::uploads::Upload;
 use super::web::{named, parameter, parameter_list, UploadName};
 use crate::unit::{operands, option_values, Arg};
 
-/// The file `az storage blob upload` sends: its `-f` (`--file`).
+/// Returns the file `az storage blob upload` sends: its `-f` (`--file`).
 pub(super) fn blob_files(args: &[Arg]) -> Vec<Upload> {
     let all = operands(args, &[]);
     let command: Vec<&str> = all.iter().take(3).filter_map(|arg| arg.known()).collect();
@@ -27,7 +27,7 @@ pub(super) fn blob_files(args: &[Arg]) -> Vec<Upload> {
     files
 }
 
-/// The files the AWS command line reads and sends to the service.
+/// Returns the files the AWS command line reads and sends to the service.
 ///
 /// It sends each as a parameter (see [`aws_file`] and [`aws_bodies`]).
 pub(super) fn aws_files(args: &[Arg]) -> Vec<Upload> {
@@ -77,7 +77,7 @@ const AWS_GLOBALS: [&str; 10] = [
     "--cli-binary-format",
 ];
 
-/// The files an `aws` operation in [`AWS_BODIES`] reads from a plain path and sends.
+/// Returns the files an `aws` operation in [`AWS_BODIES`] reads from a plain path and sends.
 ///
 /// The path is its option's value (`--body ~/.ssh/id_rsa`), as the next word
 /// or after `=`. It is judged as `aws s3 cp`'s is. The operation is the
@@ -104,7 +104,7 @@ fn aws_bodies(args: &[Arg]) -> Vec<Upload> {
         .collect()
 }
 
-/// The path a word of the AWS command line names with `file://` or `fileb://`.
+/// Returns the path a word of the AWS command line names with `file://` or `fileb://`.
 ///
 /// `file://PATH` is read as text and `fileb://PATH` as bytes, the scheme in any
 /// case. The word may be an operand, the value of an option, or after the `=`
@@ -134,7 +134,7 @@ pub(super) fn aws_file(arg: &Arg) -> Option<Arg> {
     }
 }
 
-/// What `Start-BitsTransfer` uploads when `-TransferType` is `Upload`.
+/// Returns what `Start-BitsTransfer` uploads when `-TransferType` is `Upload`.
 ///
 /// It uploads its `-Source` files. Without `-Source`, any word that is not a
 /// parameter or the value of one may be a source given by position. A word
@@ -237,7 +237,7 @@ const BITS_SWITCHES: [&str; 12] = [
     "db",
 ];
 
-/// Whether `word` is a `Start-BitsTransfer` parameter that takes the next word.
+/// Returns whether `word` is a `Start-BitsTransfer` parameter that takes the next word.
 ///
 /// That is one of [`BITS_VALUES`] by its name, or by an abbreviation that no
 /// switch also begins with. It is also any parameter bound to the next word

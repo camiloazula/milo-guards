@@ -246,7 +246,7 @@ pub(super) enum Printed {
     Over,
 }
 
-/// What `printf FORMAT ARGUMENT…` prints in `shell`, as `printf` reads it.
+/// Returns what `printf FORMAT ARGUMENT…` prints in `shell`, as `printf` reads it.
 ///
 /// It reads the format's escapes, and fills `%s`, `%b`, `%d` and `%%` from the
 /// arguments. The format is used again while arguments are left. It stops as
@@ -317,7 +317,7 @@ fn fit(out: String, left: usize) -> Printed {
 }
 
 /// The text of several words joined, and whether any has expansions.
-struct Joined {
+struct JoinedWords {
     /// The words' texts, joined.
     text: String,
     /// Whether a word has expansions in it.
@@ -327,7 +327,7 @@ struct Joined {
 /// Returns the text of `args` joined by `separator`, and whether it has expansions.
 ///
 /// It is `None` when a word is dynamic.
-fn joined(args: &[&Arg], separator: char) -> Option<Joined> {
+fn joined(args: &[&Arg], separator: char) -> Option<JoinedWords> {
     let mut text = String::new();
     let mut has_expansions = false;
     for (index, arg) in args.iter().enumerate() {
@@ -338,19 +338,19 @@ fn joined(args: &[&Arg], separator: char) -> Option<Joined> {
         }
         text.push_str(word.text);
     }
-    Some(Joined {
+    Some(JoinedWords {
         text,
         has_expansions,
     })
 }
 
-/// Whether `text` is an option of `echo`: `-n`, `-e`, `-E`, alone or bundled.
+/// Returns whether `text` is an option of `echo`: `-n`, `-e`, `-E`, alone or bundled.
 fn echo_option(text: &str) -> bool {
     text.strip_prefix('-')
         .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| matches!(c, 'n' | 'e' | 'E')))
 }
 
-/// What a piped `echo` says.
+/// Returns what a piped `echo` says.
 ///
 /// A POSIX `echo` may decode escapes (`sh`, `zsh`, `echo -e`), so the text is
 /// read as written and as each shell decodes it.
@@ -367,7 +367,7 @@ pub(super) fn echo_said(unit: &Unit) -> Said {
         }
     }
     let words: Vec<&Arg> = rest.iter().collect();
-    let Some(Joined {
+    let Some(JoinedWords {
         text,
         has_expansions,
     }) = joined(&words, ' ')
@@ -402,7 +402,7 @@ pub(super) fn echo_said(unit: &Unit) -> Said {
     }
 }
 
-/// What a piped `printf` says.
+/// Returns what a piped `printf` says.
 ///
 /// It is its format filled from its arguments, as far as `left` of the
 /// stage's text allows.
@@ -455,7 +455,7 @@ pub(super) fn printf_said(unit: &Unit, left: usize) -> Said {
     }
 }
 
-/// The format of a `printf` given the arguments `rest`.
+/// Returns the format of a `printf` given the arguments `rest`.
 ///
 /// `rest` is left at the first argument after the format. `-v NAME` and any
 /// other option come before it.
@@ -473,7 +473,7 @@ fn printf_format<'a>(rest: &mut std::slice::Iter<'a, Arg>) -> Option<&'a Arg> {
     None
 }
 
-/// What a piped `Write-Output` says: its words, as written.
+/// Returns what a piped `Write-Output` says: its words, as written.
 ///
 /// PowerShell sends each argument to a program as a line of its own, and
 /// `cmd`'s `echo` says them with a space between.

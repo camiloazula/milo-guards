@@ -260,7 +260,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The service a folder of runit or s6 names (`/etc/service/sshd`).
+    /// Returns the service a folder of runit or s6 names (`/etc/service/sshd`).
     ///
     /// It is the word as written, unless it names the folder from inside it
     /// (`.`, `..`, `sshd/.`). Then it is the last part of the folder that lands
@@ -513,7 +513,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The plists or labels `launchctl` `sub` takes away.
+    /// Returns the plists or labels `launchctl` `sub` takes away.
     ///
     /// They are given when they decide whether it is safe. It is `None` when
     /// `sub` was already judged.
@@ -618,8 +618,9 @@ impl Checker<'_> {
     }
 }
 
-/// Whether the domain a `bootout` names, the first operand, is the system's:
-/// `system`, not `gui/501`.
+/// Returns whether the domain a `bootout` names is the system's.
+///
+/// The domain is the first operand: `system`, not `gui/501`.
 ///
 /// A dynamic one is a user's when its known start says so (`gui/$UID`).
 fn launchctl_domain_is_system(rest: &[&Arg]) -> bool {

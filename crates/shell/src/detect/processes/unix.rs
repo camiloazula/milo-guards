@@ -207,7 +207,7 @@ const PKILL_LONGS: [LongOption; 23] = [
     LongOption::flag("ignore-ancestors"),
 ];
 
-/// The long options `name` is, written in full or as a prefix that fits.
+/// Returns the long options `name` is, written in full or as a prefix that fits.
 ///
 /// A prefix that fits several is an error to the program; it is read as all of
 /// them, so that the riskier reading counts.
@@ -367,14 +367,14 @@ impl<'a> KillOptions<'a> {
         self.given.iter().any(|(given, _)| given == name)
     }
 
-    /// Whether an option was given a value.
+    /// Returns whether an option was given a value.
     fn has_value(&self, name: &str) -> bool {
         self.given
             .iter()
             .any(|(given, value)| given == name && value.is_some())
     }
 
-    /// The values an option was given, each time it was.
+    /// Returns the values an option was given, each time it was.
     pub(super) fn values(&self, name: &str) -> Vec<&Arg> {
         self.given
             .iter()
@@ -392,7 +392,7 @@ const SIGNALS: &[&str] = &[
     "LOST", "UNUSED", "RTMIN", "RTMAX",
 ];
 
-/// Whether the text after a `-` is a signal.
+/// Returns whether the text after a `-` is a signal.
 ///
 /// It is a number, or a name with or without `SIG` (`HUP`, `SIGHUP`, `USR1`,
 /// `RTMIN+3`).
@@ -423,7 +423,7 @@ enum OwnNumber {
     Unknown,
 }
 
-/// Whether a `pkill` given `options` and no pattern stops every process they pick.
+/// Returns whether a `pkill` given `options` and no pattern stops every process they pick.
 ///
 /// The selections that pick so are:
 /// - the children of `init` or of nothing (`-P 1`);

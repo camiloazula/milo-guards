@@ -10,7 +10,7 @@ use crate::unit::{has_flag, option_values, plain, Arg, Unit};
 use crate::Shell;
 use std::borrow::Cow;
 
-/// Whether the program opens the contents of the files it is given.
+/// Returns whether the program opens the contents of the files it is given.
 ///
 /// The rule looks at what it opens. The list is what the guard knows. A
 /// program named here and not in `effect`'s table is not reads-only, but it
@@ -23,7 +23,7 @@ pub(super) fn opens(shell: Shell, key: &str) -> bool {
     }
 }
 
-/// Whether the POSIX program `key` opens the files it is given.
+/// Returns whether the POSIX program `key` opens the files it is given.
 #[allow(clippy::too_many_lines, reason = "a list of programs, one row each")]
 fn opens_posix(key: &str) -> bool {
     matches!(
@@ -109,7 +109,7 @@ fn opens_posix(key: &str) -> bool {
     )
 }
 
-/// Whether the PowerShell command or program `key` opens the files it is given.
+/// Returns whether the PowerShell command or program `key` opens the files it is given.
 fn opens_powershell(key: &str) -> bool {
     matches!(
         key,
@@ -135,7 +135,7 @@ fn opens_powershell(key: &str) -> bool {
     )
 }
 
-/// Whether the cmd command or program `key` opens the files it is given.
+/// Returns whether the cmd command or program `key` opens the files it is given.
 fn opens_cmd(key: &str) -> bool {
     matches!(
         key,
@@ -157,7 +157,7 @@ fn opens_cmd(key: &str) -> bool {
     )
 }
 
-/// The places the program opens, as the operand table says (see [`opens`]).
+/// Returns the places the program opens, as the operand table says (see [`opens`]).
 pub(super) fn opened<'u>(unit: &'u Unit, key: &str) -> Vec<Cow<'u, Arg>> {
     let args = unit.args.as_slice();
     match unit.shell {
@@ -237,7 +237,7 @@ pub(super) fn posix<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'
     }
 }
 
-/// The files a program that shows or searches what they hold reads.
+/// Returns the files a program that shows or searches what they hold reads.
 ///
 /// Such programs are `cat`, `grep`, `sort` and their kin.
 fn shown<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
@@ -259,7 +259,7 @@ fn shown<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
     places
 }
 
-/// The files of the repository's history git shows by their path:
+/// Returns the files of the repository's history git shows by their path:
 ///
 /// - `show`, `cat-file` and `grep`'s `REV:path` (`HEAD:.env`, `:.env` for the
 ///   index), read from the working directory as git reads a `./` path
@@ -374,7 +374,7 @@ fn cmd<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
     }
 }
 
-/// The path a `file:` URL names, for a program that opens it.
+/// Returns the path a `file:` URL names, for a program that opens it.
 ///
 /// `file:///etc/shadow`, `file://localhost/etc/shadow` and `file:/etc/shadow`
 /// are `/etc/shadow`. A word may be the URL or hold it after an `=`
@@ -420,7 +420,7 @@ fn split_operands<'a>(args: &[&'a Arg]) -> Vec<Cow<'a, Arg>> {
         .collect()
 }
 
-/// Whether a PowerShell cmdlet given no path works on its pipeline input.
+/// Returns whether a PowerShell cmdlet given no path works on its pipeline input.
 fn from_pipe(unit: &Unit) -> bool {
     unit.stage.is_some_and(|stage| stage.index > 0)
 }

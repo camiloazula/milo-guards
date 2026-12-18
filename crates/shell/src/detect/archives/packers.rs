@@ -10,8 +10,7 @@ use crate::programs::archives::{git_reached, may_be_switch, NameCase, Recursion}
 use crate::unit::{may_be_option, Arg};
 use crate::Shell;
 
-/// The folders `7z x` and `7z e` unpack into: `-oDIR`, or the working
-/// directory.
+/// Returns the folders `7z x` and `7z e` unpack into: `-oDIR`, or the working directory.
 pub(super) fn seven_zip(args: &[Arg]) -> Option<Vec<Arg>> {
     let command = args.iter().find_map(|arg| {
         arg.known()
@@ -56,7 +55,7 @@ pub(super) fn seven_zip(args: &[Arg]) -> Option<Vec<Arg>> {
     Some(folders)
 }
 
-/// The folder `Expand-Archive` unpacks into.
+/// Returns the folder `Expand-Archive` unpacks into.
 ///
 /// It is `-DestinationPath`, or the second positional argument. It is the
 /// first one when `-Path` is named. Without either, it is the working
@@ -75,7 +74,7 @@ pub(super) fn expand_archive(args: &[Arg]) -> Vec<Arg> {
     vec![folder]
 }
 
-/// The archive `Compress-Archive` writes.
+/// Returns the archive `Compress-Archive` writes.
 ///
 /// It is `-DestinationPath`, or the second positional argument. It is the
 /// first one when `-Path` or `-LiteralPath` is named.
@@ -217,7 +216,7 @@ pub(super) fn seven_zip_removes(args: &[Arg], shell: Shell) -> PackedAndRemoved 
     }
 }
 
-/// Whether a dynamic argument may be the `7z` switch `switch`, in any case.
+/// Returns whether a dynamic argument may be the `7z` switch `switch`, in any case.
 ///
 /// See [`may_be_option`].
 fn may_be_switch_from(args: &[Arg], shell: Shell, switch: &str) -> bool {
@@ -323,7 +322,7 @@ impl SevenZipAdd {
     }
 }
 
-/// The members a list of `7z` names (`@list`) stands for.
+/// Returns the members a list of `7z` names (`@list`) stands for.
 ///
 /// They are files the line does not show.
 fn seven_zip_list() -> Arg {
@@ -395,7 +394,7 @@ fn include_switch(text: &str) -> Include<'_> {
     }
 }
 
-/// The names a tracked-file listing adds to what 7-Zip packs.
+/// Returns the names a tracked-file listing adds to what 7-Zip packs.
 ///
 /// They are the files git reaches below the members. They are also those
 /// below each `-i!` pattern, as it is looked for.
@@ -457,7 +456,7 @@ pub(crate) fn rar_written(args: &[Arg]) -> ArchivesWritten {
     }
 }
 
-/// The files `rar` deletes after adding them.
+/// Returns the files `rar` deletes after adding them.
 ///
 /// They are those of `m` and `mf`. They are also those of `a`, `u` and `f`
 /// given `-df`, `-dr` (to the recycle bin) or `-dw` (wiped). They are the

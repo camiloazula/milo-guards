@@ -204,8 +204,7 @@ impl Checker<'_> {
     }
 }
 
-/// The functions of rundll32 known to run nothing but themselves: locking the
-/// workstation.
+/// Returns the functions of rundll32 known to run nothing but themselves: locking the workstation.
 ///
 /// Any other is native code the guard does not read.
 fn rundll32_harmless(args: &[Arg]) -> bool {
@@ -230,7 +229,7 @@ fn rundll32_harmless(args: &[Arg]) -> bool {
         })
 }
 
-/// Whether `fc` is given `-l` before any operand.
+/// Returns whether `fc` is given `-l` before any operand.
 ///
 /// `-l` lists the history and runs nothing. It counts in a bundle too
 /// (`-ln`).

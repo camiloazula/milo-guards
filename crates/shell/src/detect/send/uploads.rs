@@ -19,7 +19,7 @@ pub(super) struct Upload {
     pub(super) word: bool,
 }
 
-/// The program a bare `curl` or `wget` in PowerShell may be besides `Invoke-WebRequest`.
+/// Returns the program a bare `curl` or `wget` in PowerShell may be besides `Invoke-WebRequest`.
 ///
 /// It is an alias of `Invoke-WebRequest` in Windows PowerShell. pwsh has no
 /// such alias and runs the program itself. So the word is read as both, and
@@ -35,7 +35,7 @@ pub(crate) fn native_web(unit: &Unit, key: &str) -> Option<&'static str> {
     }
 }
 
-/// The files a unit uploads, named in its own arguments.
+/// Returns the files a unit uploads, named in its own arguments.
 pub(super) fn uploads(unit: &Unit, key: &str) -> Vec<Upload> {
     match key {
         "curl" => curl_files(&unit.args),
@@ -76,7 +76,7 @@ pub(super) fn uploads(unit: &Unit, key: &str) -> Vec<Upload> {
     }
 }
 
-/// The files `socat` reads to send.
+/// Returns the files `socat` reads to send.
 ///
 /// Each is a `FILE:`, `OPEN:`, `GOPEN:` or `READFILE:` address, with its path
 /// up to the first `,`. It counts when another of its addresses reaches
@@ -111,7 +111,7 @@ fn socat_files(args: &[Arg]) -> Vec<Upload> {
         .collect()
 }
 
-/// The files `mail`, `mailx`, `s-nail`, `mutt` and `neomutt` attach.
+/// Returns the files `mail`, `mailx`, `s-nail`, `mutt` and `neomutt` attach.
 ///
 /// They are the values of `-a`, `-A` and `--attach`, given apart or joined, up
 /// to the next option (`mutt -a f1 f2 -- to`).
@@ -149,7 +149,7 @@ fn attachments(args: &[Arg]) -> Vec<Upload> {
     files
 }
 
-/// The files `gh gist create` (`gh gist new`) posts, `-` for its input.
+/// Returns the files `gh gist create` (`gh gist new`) posts, `-` for its input.
 ///
 /// It is `None` for any other `gh` command.
 pub(super) fn gist_files(args: &[Arg]) -> Option<Vec<Upload>> {
@@ -174,7 +174,7 @@ pub(super) fn gist_files(args: &[Arg]) -> Option<Vec<Upload>> {
     )
 }
 
-/// The files `gh gist edit` posts.
+/// Returns the files `gh gist edit` posts.
 ///
 /// They are the files `-a` (`--add`) adds, and the local file after the gist,
 /// which replaces the file `-f` (`--filename`) names. It is `None` for any
@@ -251,7 +251,7 @@ const GH_VALUED: [&str; 29] = [
 /// never one's value.
 const GH_SHORT_VALUED: &str = "FRtnbBHlX";
 
-/// The files `gh` sends to GitHub besides a gist's.
+/// Returns the files `gh` sends to GitHub besides a gist's.
 ///
 /// - the assets of `release upload TAG FILE…` and `release create TAG
 ///   FILE…`, where a `#label` after a name is its label;

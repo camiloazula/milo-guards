@@ -34,7 +34,7 @@ impl<'a> FirewallValue<'a> {
         }
     }
 
-    /// Whether it is one of `names`, ignoring case, or dynamic.
+    /// Returns whether it is one of `names`, ignoring case, or dynamic.
     fn may_be(&self, names: &[&str]) -> bool {
         match self {
             Self::Missing => false,
@@ -44,7 +44,7 @@ impl<'a> FirewallValue<'a> {
     }
 }
 
-/// Whether an address list (`a,b`) matches every address.
+/// Returns whether an address list (`a,b`) matches every address.
 ///
 /// It does with `any` or `anywhere`, or with an address whose mask keeps no
 /// bit of it. That is a prefix length of 0 (`/0`, `/00`) or a mask of zeros
@@ -60,7 +60,7 @@ fn anywhere(text: &str) -> bool {
     })
 }
 
-/// Whether a protocol, by name or number, reaches every service.
+/// Returns whether a protocol, by name or number, reaches every service.
 ///
 /// A protocol that means all of them does, and so do TCP and UDP. `icmp` and
 /// the like do not.
@@ -150,7 +150,7 @@ impl<'a> Added<'a> {
         1
     }
 
-    /// Whether the rule lets every packet into the machine or through it.
+    /// Returns whether the rule lets every packet into the machine or through it.
     fn opens(&self) -> bool {
         let into = self
             .chain
@@ -172,7 +172,7 @@ enum Opt<'a> {
     Short(char),
 }
 
-/// Whether `args` for `iptables` add a rule that accepts everything coming in.
+/// Returns whether `args` for `iptables` add a rule that accepts everything coming in.
 ///
 /// `ebtables` and `arptables` count too. The rule ACCEPTs on the input or
 /// forward chain. It has no match, or only these:
@@ -242,7 +242,7 @@ pub(super) fn opens_everything(args: &[Arg]) -> bool {
     rule.opens()
 }
 
-/// The values `args` give the long option `full`, up to `--`.
+/// Returns the values `args` give the long option `full`, up to `--`.
 ///
 /// A prefix of it of at least `least` letters counts too. The forms are
 /// `--name=value` and `--name value`.
@@ -279,7 +279,7 @@ fn long_values<'a>(args: &'a [Arg], full: &str, least: usize) -> Vec<FirewallVal
     found
 }
 
-/// The iptables arguments of `firewall-cmd --direct`:
+/// Returns the iptables arguments of `firewall-cmd --direct`:
 ///
 /// - what `--passthrough FAMILY ARGS` (and `--add-passthrough`) hands iptables
 /// - the rule `--add-rule FAMILY TABLE CHAIN PRIORITY ARGS` inserts, as `-t
@@ -317,7 +317,7 @@ pub(super) fn direct_rule(args: &[Arg]) -> Option<Vec<Arg>> {
     None
 }
 
-/// Whether `firewall-cmd` lets everything in through a zone.
+/// Returns whether `firewall-cmd` lets everything in through a zone.
 ///
 /// It does with a target of ACCEPT (`--set-target=ACCEPT`). It also does with
 /// a source of anywhere added to the trusted zone. A dynamic value may be
@@ -354,7 +354,7 @@ enum RulePiece<'a> {
     End,
 }
 
-/// The pieces of `commands`.
+/// Returns the pieces of `commands`.
 ///
 /// A brace is a piece of its own wherever it is in a word (`{policy`,
 /// `accept}`).
@@ -387,7 +387,7 @@ fn pieces(commands: &[Vec<NftWord>]) -> Vec<RulePiece<'_>> {
     pieces
 }
 
-/// Whether an `nft` command line lets everything in.
+/// Returns whether an `nft` command line lets everything in.
 ///
 /// It does with a chain whose policy is accept. It also does with a rule that
 /// accepts everything on the input chain.
@@ -395,7 +395,7 @@ pub(super) fn nft_opens(commands: &[Vec<NftWord>]) -> bool {
     commands.iter().any(|command| nft_rule_opens(command)) || policy_opens(&pieces(commands))
 }
 
-/// Whether a chain's policy accepts on a hook that lets things in.
+/// Returns whether a chain's policy accepts on a hook that lets things in.
 ///
 /// A dynamic policy counts as accepting. The hook is the one named in the same
 /// chain, unless that is `output` or `postrouting`. The chain's type must not
@@ -463,7 +463,7 @@ fn skip_value<'a>(words: &mut impl Iterator<Item = Option<&'a str>>) {
     }
 }
 
-/// Whether an `nft` command adds a rule that accepts everything on the input chain.
+/// Returns whether an `nft` command adds a rule that accepts everything on the input chain.
 ///
 /// The command is `add`, `insert` or `replace rule [FAMILY] TABLE CHAIN`. The
 /// chain is named `input` or `forward` (in any case), or is dynamic. Its
@@ -527,7 +527,7 @@ fn nft_rule_opens(command: &[NftWord]) -> bool {
     accepts
 }
 
-/// Whether `ufw` operands (`allow from any`) let everything in.
+/// Returns whether `ufw` operands (`allow from any`) let everything in.
 ///
 /// They do with an `allow`, also after `insert N`, `prepend` or `route`. It
 /// must be from anywhere to anywhere, in, over every protocol or TCP or UDP.
@@ -572,7 +572,7 @@ pub(super) fn ufw_opens(words: &[&Arg]) -> bool {
     extended
 }
 
-/// Whether `netsh advfirewall firewall` operands add a rule that lets everything in.
+/// Returns whether `netsh advfirewall firewall` operands add a rule that lets everything in.
 ///
 /// That is `add rule` with `dir=in` and `action=allow`, not disabled
 /// (`enable=no`). Nothing may narrow it:
@@ -627,7 +627,7 @@ pub(in crate::detect) fn netsh_opens(args: &[Arg]) -> bool {
     inbound && allows
 }
 
-/// Whether a ruleset `nft` loads adds nothing.
+/// Returns whether a ruleset `nft` loads adds nothing.
 ///
 /// It adds nothing when every command lists. A `#` that starts a word comments
 /// out the rest of its line, but only on a line with no quote, where it may be
@@ -655,7 +655,7 @@ fn nft_lists_only(text: &str) -> bool {
         })
 }
 
-/// Whether a ruleset `iptables-restore` loads adds nothing.
+/// Returns whether a ruleset `iptables-restore` loads adds nothing.
 ///
 /// It holds blank and comment lines only. A table named, even empty, is
 /// flushed.
@@ -666,7 +666,7 @@ fn restore_adds_nothing(text: &str) -> bool {
     })
 }
 
-/// Whether a `cat` reads its input and nothing else.
+/// Returns whether a `cat` reads its input and nothing else.
 ///
 /// None of its arguments is a file but `-` and the input's own names.
 fn reads_only_input(unit: &Unit) -> bool {
@@ -688,7 +688,7 @@ enum LoadSource {
 }
 
 impl LoadSource {
-    /// The source of a load from `file`, after loads from `self`.
+    /// Returns the source of a load from `file`, after loads from `self`.
     ///
     /// A file outweighs the input.
     fn and(self, file: &FirewallValue<'_>) -> Self {
@@ -706,7 +706,7 @@ impl LoadSource {
 }
 
 impl Checker<'_> {
-    /// The text the unit at `at` reads from its input.
+    /// Returns the text the unit at `at` reads from its input.
     ///
     /// It is given when the line shows all of it.
     ///
@@ -758,7 +758,7 @@ impl Checker<'_> {
         (!texts.is_empty()).then_some(texts)
     }
 
-    /// Whether what the unit at `at` loads from `source` may add rules.
+    /// Returns whether what the unit at `at` loads from `source` may add rules.
     ///
     /// `adds_nothing` reads text that is on the line.
     fn loads_may_add_rules(

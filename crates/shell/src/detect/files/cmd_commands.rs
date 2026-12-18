@@ -50,7 +50,7 @@ impl Checker<'_> {
     }
 }
 
-/// Whether the program is written with its `.exe`.
+/// Returns whether the program is written with its `.exe`.
 ///
 /// Examples are `sort.exe` and `C:\Windows\System32\SORT.EXE`. That is the
 /// program itself, where the bare name may be a PowerShell alias.
@@ -106,14 +106,14 @@ pub(super) fn sdelete(args: &[Arg]) -> SdeleteArgs<'_> {
 /// `/LOG+:` and `/UNILOG+:` add to it, and the others replace it.
 pub(super) const ROBOCOPY_LOGS: [&str; 4] = ["log", "log+", "unilog", "unilog+"];
 
-/// Whether `arg` is a `/NAME:value` switch with one of `names`.
+/// Returns whether `arg` is a `/NAME:value` switch with one of `names`.
 ///
 /// Its value may be known or dynamic (`/LOG:%X%`).
 pub(super) fn valued(arg: &Arg, names: &[&str]) -> bool {
     written(arg).is_some_and(|text| switch_value(&text, names).is_some())
 }
 
-/// The text of `arg` as the program reads a switch.
+/// Returns the text of `arg` as the program reads a switch.
 ///
 /// It is its value. For a dynamic one, it is its text with each expansion as
 /// written and without the quotes a program never sees (`/LOG:%X%`,
@@ -126,7 +126,7 @@ pub(super) fn written(arg: &Arg) -> Option<Cow<'_, str>> {
     }
 }
 
-/// Whether `text` is a switch that `program` takes.
+/// Returns whether `text` is a switch that `program` takes.
 ///
 /// `program` is one of cmd's built-in commands, or `xcopy`. A switch has its
 /// shape (see [`crate::unit::is_switch`]), and its every name is one of the
@@ -161,15 +161,14 @@ pub(super) fn takes(program: &str, text: &str) -> bool {
     })
 }
 
-/// The arguments of `program` that are not switches it takes (see
-/// [`takes`]).
+/// Returns the arguments of `program` that are not switches it takes (see [`takes`]).
 pub(super) fn taken<'a>(program: &str, args: &'a [Arg]) -> Vec<&'a Arg> {
     args.iter()
         .filter(|arg| !arg.known().is_some_and(|text| takes(program, text)))
         .collect()
 }
 
-/// The operands of cmd's built-in commands (`del`, `rd`, `copy`, `move`).
+/// Returns the operands of cmd's built-in commands (`del`, `rd`, `copy`, `move`).
 ///
 /// These commands also end an argument at `,`, `;` and `=`. So
 /// `rd /s /q x,C:\Users\me` is two folders. Each part is a switch `program`
@@ -196,8 +195,9 @@ pub(super) fn builtin<'a>(
         .collect()
 }
 
-/// The folder a `del` pattern is searched from, given what comes before the
-/// pattern's name:
+/// Returns the folder a `del` pattern is searched from.
+///
+/// It depends on what comes before the pattern's name:
 ///
 /// - `.` for none
 /// - the text without its last separator

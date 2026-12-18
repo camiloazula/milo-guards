@@ -188,8 +188,7 @@ enum Cloud {
     Entra,
 }
 
-/// Whether a `Disable-` cmdlet's noun, after its cloud's prefix, names what
-/// keeps data.
+/// Returns whether a `Disable-` cmdlet's noun, after its cloud's prefix, names what keeps data.
 ///
 /// That is a key (`KMSKey`, ending in `key` or `keys`), a backup or a
 /// retention. Disabling one makes it unreadable or stops keeping it.
@@ -272,7 +271,7 @@ fn terminates(args: &[Arg]) -> Terminate {
     }
 }
 
-/// Whether the unit's program has a `.` in it.
+/// Returns whether the unit's program has a `.` in it.
 ///
 /// The `.` is looked for after its folder or module qualifier
 /// (`clear-cache.cmd`, `Remove-Old.ps1`). Such a program is a program or

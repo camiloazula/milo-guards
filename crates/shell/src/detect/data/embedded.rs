@@ -127,7 +127,7 @@ pub(super) enum Database {
     Elsewhere,
 }
 
-/// Whether `name` starts with a URI scheme (`md:`, `s3://`).
+/// Returns whether `name` starts with a URI scheme (`md:`, `s3://`).
 ///
 /// That is a letter, then letters, digits, `+`, `-` or `.`, then `:`. It must
 /// have more than one letter, so a Windows drive (`C:`) is a path.
@@ -142,7 +142,7 @@ fn has_scheme(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
 }
 
-/// The `%HH` escapes of a URI path, decoded.
+/// Returns the `%HH` escapes of a URI path, decoded.
 ///
 /// It is `None` when one is not valid or the path holds a NUL.
 fn percent_decoded(path: &str) -> Option<String> {
@@ -161,7 +161,7 @@ fn percent_decoded(path: &str) -> Option<String> {
     (!text.contains('\0')).then_some(text)
 }
 
-/// The database a name given to `sqlite3` or `duckdb` opens.
+/// Returns the database a name given to `sqlite3` or `duckdb` opens.
 ///
 /// `sqlite3` reads `file:` names as URIs, and `duckdb` opens `md:` and the
 /// like remotely. A name with a scheme is read from its path, or else is not
@@ -202,7 +202,7 @@ pub(super) fn database(name: &str) -> Database {
 }
 
 impl Checker<'_> {
-    /// Whether the database `name` is the agent's own.
+    /// Returns whether the database `name` is the agent's own.
     ///
     /// The name is as given to `sqlite3` or `duckdb`. It is the agent's own in
     /// memory, or as a file the workspace or a temporary folder holds.
@@ -220,7 +220,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether the file the client opens is the agent's own.
+    /// Returns whether the file the client opens is the agent's own.
     ///
     /// With no file, a client on this machine opens a database in memory. A
     /// client behind another command runs elsewhere.

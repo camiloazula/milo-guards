@@ -93,7 +93,7 @@ enum Backslash {
 }
 
 impl Dialect {
-    /// The other rules a string of this dialect may be read with.
+    /// Returns the other rules a string of this dialect may be read with.
     fn other_backslash(self) -> &'static [Backslash] {
         match self {
             Self::MySql => &[Backslash::Never, Backslash::SingleQuotes],
@@ -146,7 +146,7 @@ impl Dialect {
         matches!(self, Self::Sqlite | Self::DuckDb)
     }
 
-    /// Whether the shell skips an input line that starts with `#`.
+    /// Returns whether the shell skips an input line that starts with `#`.
     ///
     /// It does when no statement is pending. That is `sqlite3`'s shell, and
     /// `duckdb`'s, which is derived from it.
@@ -180,7 +180,7 @@ pub(super) enum Program {
 }
 
 impl Program {
-    /// The program as a reason's target shows it.
+    /// Returns the program as a reason's target shows it.
     pub(super) fn text(&self) -> String {
         match self {
             Self::Line(line) => line.clone(),
@@ -219,7 +219,7 @@ impl Acts {
         environment: false,
     };
 
-    /// Whether there is nothing to judge.
+    /// Returns whether there is nothing to judge.
     pub(super) fn is_empty(&self) -> bool {
         self.writes.is_empty() && self.programs.is_empty()
     }
@@ -323,7 +323,7 @@ impl SqlFindings {
     }
 }
 
-/// What the SQL in `text` does.
+/// Returns what the SQL in `text` does.
 ///
 /// `holes` says `text` came from a double-quoted shell word, whose expansions
 /// are dynamic. Where the server decides how a backslash in a string reads, it
@@ -348,7 +348,7 @@ pub(super) fn sql(text: &str, dialect: Dialect, holes: bool) -> SqlFindings {
     reading
 }
 
-/// What the SQL in `text` does, read in `scope` as a client reads it.
+/// Returns what the SQL in `text` does, read in `scope` as a client reads it.
 ///
 /// The client sends each statement when it ends. If a string, comment or
 /// `$$` string is never closed, the statements before it are read and the
@@ -370,12 +370,12 @@ fn read_sql_prefix(text: &str, scope: SqlContext) -> Option<SqlFindings> {
     Some(read_tokens(tokens.get(..sent).unwrap_or_default(), scope))
 }
 
-/// What the SQL in `text` does, read in `scope`.
+/// Returns what the SQL in `text` does, read in `scope`.
 fn read_sql(text: &str, scope: SqlContext) -> SqlFindings {
     try_read_sql(text, scope).unwrap_or(SqlFindings::UNREADABLE)
 }
 
-/// What the SQL in `text` does, read in `scope`.
+/// Returns what the SQL in `text` does, read in `scope`.
 ///
 /// It is `None` when the text cannot be cut into tokens or is nested too deep.
 fn try_read_sql(text: &str, scope: SqlContext) -> Option<SqlFindings> {
@@ -387,7 +387,7 @@ fn try_read_sql(text: &str, scope: SqlContext) -> Option<SqlFindings> {
     Some(read_tokens(&tokens, scope))
 }
 
-/// What the statements in `tokens` do.
+/// Returns what the statements in `tokens` do.
 fn read_tokens(tokens: &[Token], scope: SqlContext) -> SqlFindings {
     let mut reading = SqlFindings::default();
     let mut start = 0;
@@ -423,7 +423,7 @@ mod tests {
         sql(text, Dialect::Postgres, PLAIN).destroys
     }
 
-    /// The dialect a client command is written in: dot commands are SQLite's.
+    /// Returns the dialect a client command is written in: dot commands are SQLite's.
     fn client(text: &str) -> Dialect {
         if text.starts_with('.') {
             Dialect::Sqlite

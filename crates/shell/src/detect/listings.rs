@@ -14,7 +14,7 @@ use crate::{path, Shell};
 use milo_guards_core::spelling::glob;
 use milo_guards_core::Flavour;
 
-/// The parameters of a listing stage.
+/// Returns the parameters of a listing stage.
 ///
 /// `Get-ChildItem` has switch aliases that a prefix of a value parameter
 /// would take the folder for.
@@ -26,8 +26,7 @@ fn read_listing(unit: &Unit) -> Params<'_> {
     }
 }
 
-/// Whether a PowerShell listing hands on the hidden files and folders (`.git`)
-/// as well.
+/// Returns whether a PowerShell listing hands on the hidden files and folders (`.git`) as well.
 ///
 /// It does when it is `-Force` or `-Hidden` (`-ah`), or has an `-Attributes`
 /// value that may name hidden files. Any value it cannot read may.
@@ -50,7 +49,7 @@ pub(super) fn lists_hidden(unit: &Unit) -> bool {
     })
 }
 
-/// Whether an `-Attributes` value has a term that begins like `Hidden`.
+/// Returns whether an `-Attributes` value has a term that begins like `Hidden`.
 ///
 /// The case does not matter. Examples are `Hidden`, `h`, `!Directory+Hidden`
 /// and `Directory,Hidden`.
@@ -77,7 +76,7 @@ fn inside(text: &str, name: &str) -> String {
     format!("{folder}{separator}{name}")
 }
 
-/// The hidden files of a folder a listing hands on whole, read as `.*`.
+/// Returns the hidden files of a folder a listing hands on whole, read as `.*`.
 fn hidden_files_of(arg: Arg) -> Arg {
     match &arg {
         Arg::Known(text) => Arg::Known(inside(path::whole_folder(text).unwrap_or(text), ".*")),
@@ -95,7 +94,7 @@ pub(super) struct Pattern {
 }
 
 impl Pattern {
-    /// A `-Filter` value, matched against the short name too.
+    /// Returns a `-Filter` value, matched against the short name too.
     pub(super) fn filter(arg: &Arg) -> Self {
         Self {
             arg: arg.clone(),
@@ -103,7 +102,7 @@ impl Pattern {
         }
     }
 
-    /// An `-Include` value, matched against the long name only.
+    /// Returns an `-Include` value, matched against the long name only.
     pub(super) fn include(arg: &Arg) -> Self {
         Self {
             arg: arg.clone(),
@@ -112,7 +111,7 @@ impl Pattern {
     }
 }
 
-/// The hidden files a `-Force` or `-Hidden` listing with a filter hands on.
+/// Returns the hidden files a `-Force` or `-Hidden` listing with a filter hands on.
 ///
 /// It hands on each pattern as written, and `.git` itself when the pattern
 /// can match it (`*`, `.g*`, `.git`). The file system matches a `-Filter`
@@ -185,7 +184,7 @@ pub(super) fn hidden_matches(places: &[Arg], patterns: &[Pattern], recurses: boo
     found
 }
 
-/// An `-Include` pattern rewritten so the resolver reads it against long names only.
+/// Returns an `-Include` pattern rewritten so the resolver reads it against long names only.
 ///
 /// Each `~` of a wildcard is put in a class (`*~1` is `*[~]1`). So it is no
 /// longer a pattern for an 8.3 short name (`GIT~1`), which `-Include` is
@@ -265,7 +264,7 @@ fn item_listing(unit: &Unit) -> ItemListing {
     }
 }
 
-/// The paths a listing stage hands on.
+/// Returns the paths a listing stage hands on.
 pub(super) fn listed(unit: &Unit) -> Option<Vec<Arg>> {
     if unit.key()?.as_str() == "find" && unit.shell == Shell::Posix {
         return Some(find_targets(&unit.args));
@@ -306,7 +305,7 @@ pub(super) fn listed(unit: &Unit) -> Option<Vec<Arg>> {
     Some(found)
 }
 
-/// Whether the stage of `stage_units` passes on some objects unchanged.
+/// Returns whether the stage of `stage_units` passes on some objects unchanged.
 ///
 /// It must be one PowerShell command that hands on only some of the objects
 /// it is handed, unchanged:
@@ -332,7 +331,7 @@ pub(super) fn passes_on(split: &Split, stage_units: &[usize]) -> bool {
     }
 }
 
-/// What a listing of `places` finds, as paths the resolver reads.
+/// Returns what a listing of `places` finds, as paths the resolver reads.
 fn found_by(places: Vec<Arg>, found: path::ListingShape) -> Vec<Arg> {
     places
         .into_iter()
@@ -347,7 +346,7 @@ fn found_by(places: Vec<Arg>, found: path::ListingShape) -> Vec<Arg> {
 }
 
 impl Checker<'_> {
-    /// The items a PowerShell item cmdlet works on.
+    /// Returns the items a PowerShell item cmdlet works on.
     ///
     /// They are its `-Path` or `-LiteralPath`, else its first positional
     /// argument, else what the stage before it lists. In a `ForEach-Object`
@@ -361,7 +360,7 @@ impl Checker<'_> {
         self.listed_paths(unit, paths)
     }
 
-    /// The items a PowerShell item cmdlet that takes a list of paths acts on.
+    /// Returns the items a PowerShell item cmdlet that takes a list of paths acts on.
     ///
     /// Such cmdlets are `Clear-Item` and `Set-Item`. The items are every
     /// `-Path` and `-LiteralPath` value and every positional, as `Remove-Item`
@@ -431,7 +430,7 @@ impl Checker<'_> {
             .collect()
     }
 
-    /// Whether the stage that hands `unit` its input is `Get-Item`.
+    /// Returns whether the stage that hands `unit` its input is `Get-Item`.
     ///
     /// `Get-Item` hands on the items it names, not what is in them.
     fn is_handed_by_get_item(&self, unit: &Unit) -> bool {

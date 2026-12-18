@@ -24,7 +24,7 @@ mod script_operands;
 pub(super) use script_operands::script_operand;
 use script_operands::script_operands;
 
-/// Whether `path`, a program a unit runs by its path, is a script.
+/// Returns whether `path`, a program a unit runs by its path, is a script.
 ///
 /// - In PowerShell: `.ps1`, `.psm1`, `.bat` or `.cmd`. Run by `&` or `.`, a
 ///   path with no extension is one too.
@@ -107,7 +107,7 @@ fn script_files(unit: &Unit, key: &str) -> (Vec<Arg>, &'static str) {
     }
 }
 
-/// The folders a list names, split at `separator`.
+/// Returns the folders a list names, split at `separator`.
 ///
 /// A dynamic list stands for itself.
 fn split_list(list: Arg, separator: char) -> Vec<Arg> {
@@ -164,7 +164,7 @@ impl Checker<'_> {
         self.judge_runs_outside(unit, path, TempFolders::Refused, LOADS_OUTSIDE, kind);
     }
 
-    /// The separator of a list of folders a tool takes.
+    /// Returns the separator of a list of folders a tool takes.
     ///
     /// It is `:` for a POSIX shell on a machine that has it, and `;` otherwise.
     fn list_separator(&self, unit: &Unit) -> char {
@@ -622,7 +622,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether the line writes a file named `name`, from any folder `unit` may run in.
+    /// Returns whether the line writes a file named `name`, from where `unit` may run.
     ///
     /// That is where `unit` runs, or any other folder the line may be in then
     /// (see [`Unit::elsewhere`] and [`Unit::stayed`]).
@@ -787,7 +787,7 @@ impl Checker<'_> {
     }
 }
 
-/// Whether `key` is a cmdlet or a built-in command of `shell` itself.
+/// Returns whether `key` is a cmdlet or a built-in command of `shell` itself.
 ///
 /// Such a command starts no shell. cmd's `start` and `call` run a program, so
 /// they are not.

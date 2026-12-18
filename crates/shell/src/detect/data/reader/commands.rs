@@ -22,7 +22,7 @@ pub(super) struct CommandWords {
 }
 
 impl CommandWords {
-    /// Whether the word at `at` is not what the client gets.
+    /// Returns whether the word at `at` is not what the client gets.
     fn unsure(&self, at: usize) -> bool {
         self.unsure.get(at).copied().unwrap_or(true)
     }
@@ -33,7 +33,7 @@ impl CommandWords {
     }
 }
 
-/// The words of the arguments of a `psql`, `mysql` or `sqlcmd` command.
+/// Returns the words of the arguments of a `psql`, `mysql` or `sqlcmd` command.
 ///
 /// Spaces separate them. `'…'`, `"…"` and `` `…` `` hold spaces. A backslash
 /// quotes inside `'…'`.
@@ -104,8 +104,9 @@ fn meta_words(text: &str, dialect: Dialect) -> CommandWords {
 /// The shell does not read what follows, and so it is not read here.
 const MAX_DOT_WORDS: usize = 50;
 
-/// The words of a `sqlite3` or `duckdb` dot command's arguments, as the shell
-/// splits them:
+/// Returns the words of the arguments of a `sqlite3` or `duckdb` dot command.
+///
+/// The shell splits them so:
 ///
 /// - Spaces separate words.
 /// - A word that starts with `'` or `"` runs to the same quote, with nothing
@@ -195,7 +196,7 @@ const DOT_COMMANDS: [&str; 18] = [
     ".backup", ".save", ".clone", ".cd", ".load", ".excel", ".log", ".trace", ".archive",
 ];
 
-/// Whether the dot command `name` is `.backup` or `.save`.
+/// Returns whether the dot command `name` is `.backup` or `.save`.
 ///
 /// Both write the database to a file that they replace. Both shells take the
 /// shortest start of the name that no other command has: `.bac` and `.sa`.
@@ -205,7 +206,7 @@ fn is_backup(name: &str) -> bool {
     starts(".backup", ".bac".len()) || starts(".save", ".sa".len())
 }
 
-/// Whether `text` holds an expansion the shell fills in.
+/// Returns whether `text` holds an expansion the shell fills in.
 ///
 /// `holes` says `text` came from a double-quoted shell word. The expansion is
 /// dynamic.
@@ -213,7 +214,7 @@ pub(super) fn has_hole(text: &str, holes: bool) -> bool {
     holes && text.contains(['$', '`', '%'])
 }
 
-/// What a client command of a client of `dialect` does.
+/// Returns what a client command of a client of `dialect` does.
 ///
 /// Examples are `\c db`, `\! ls`, `.shell ls` and `\gexec`. `holes` says the
 /// text came from a double-quoted shell word.
@@ -258,7 +259,7 @@ pub(super) struct Command<'a> {
     pub(super) holes: bool,
 }
 
-/// Whether the client command `name`, given `words`, runs a program.
+/// Returns whether the client command `name`, given `words`, runs a program.
 ///
 /// `piped` says it writes to a program after a `|`.
 fn runs_program(name: &str, words: &[String], piped: bool) -> bool {
@@ -279,7 +280,7 @@ fn runs_program(name: &str, words: &[String], piped: bool) -> bool {
     }
 }
 
-/// What the client command `name`, written as `command`, does.
+/// Returns what the client command `name`, written as `command`, does.
 fn meta_command(name: &str, command: &Command<'_>) -> SqlFindings {
     let words = &command.words.words;
     let holes = command.holes;
@@ -475,7 +476,7 @@ fn write_shown(reading: &mut SqlFindings, name: &str, command: &Command<'_>) {
     }
 }
 
-/// The index of the first of `words` outside parentheses.
+/// Returns the index of the first of `words` outside parentheses.
 ///
 /// An example is the file of `\g (format=csv) FILE`, whose options in
 /// parentheses come first.
@@ -489,7 +490,7 @@ fn first_outside_parentheses(words: &[String]) -> Option<usize> {
     })
 }
 
-/// Whether the word at `at` of `words` is one of `names`, in any case.
+/// Returns whether the word at `at` of `words` is one of `names`, in any case.
 fn is_any_of(words: &[String], at: usize, names: &[&str]) -> bool {
     names.iter().any(|name| {
         words
@@ -498,7 +499,7 @@ fn is_any_of(words: &[String], at: usize, names: &[&str]) -> bool {
     })
 }
 
-/// The index of the file `\copy … to FILE` writes.
+/// Returns the index of the file `\copy … to FILE` writes.
 ///
 /// It is the word after the first `to` outside parentheses (`\copy (SELECT …)
 /// to FILE`), unless it is the client's own output or a program. A `\copy …

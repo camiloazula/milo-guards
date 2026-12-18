@@ -90,7 +90,7 @@ impl Checker<'_> {
         }
     }
 
-    /// What an `echo` or a `printf` in the stage before `unit` prints.
+    /// Returns what an `echo` or a `printf` in the stage before `unit` prints.
     ///
     /// It is given when its words are known. It is the lines a program reading
     /// its input is given.
@@ -185,7 +185,7 @@ impl Checker<'_> {
         self.follows.set(None);
     }
 
-    /// The secret a name the stage before `unit` lists is.
+    /// Returns the secret a name the stage before `unit` lists is.
     ///
     /// It is the name itself. For a folder it hands on whole (`find .env`,
     /// `find .`), it is the folder too. That folder is the secret it names
@@ -209,7 +209,7 @@ impl Checker<'_> {
         })
     }
 
-    /// The workspace a file `find -exec` hands on stands for.
+    /// Returns the workspace a file `find -exec` hands on stands for.
     ///
     /// `{}` is each file found. For a folder `find` hands on whole (`find .`,
     /// `find ..`), the folder holds the workspace and its `.env` file, as
@@ -220,7 +220,7 @@ impl Checker<'_> {
         runs_for_find(unit).then(|| self.workspace_holder(unit, &root))?
     }
 
-    /// The secret a file `find -exec` hands on stands for.
+    /// Returns the secret a file `find -exec` hands on stands for.
     ///
     /// It is for a copier that names that file in its sources. It is the listing
     /// the piped form is (see [`Self::listed_secret`]), with the names that
@@ -231,7 +231,7 @@ impl Checker<'_> {
             .flatten()
     }
 
-    /// Whether the stage before `unit` lists names that start with a dot.
+    /// Returns whether the stage before `unit` lists names that start with a dot.
     ///
     /// Every listing does but `ls` without `-a` or `-A`.
     pub(super) fn lists_dotfiles(&self, unit: &Unit) -> Dotfiles {
@@ -307,7 +307,7 @@ fn sftp_puts(text: &str) -> Vec<SftpPut> {
     files
 }
 
-/// The words of one line of an `sftp` batch, as sftp reads them.
+/// Returns the words of one line of an `sftp` batch, as sftp reads them.
 ///
 /// They are split on blanks. Single and double quotes hold blanks, and a
 /// backslash escapes the next letter.
@@ -352,7 +352,7 @@ fn sftp_words(line: &str) -> Vec<String> {
 /// An exclude list has to leave every one out.
 const SECRET_SAMPLES: [&str; 4] = [".env", ".env.local", ".envrc", "prod.env"];
 
-/// Whether a copy leaves out every file that holds secrets by its name.
+/// Returns whether a copy leaves out every file that holds secrets by its name.
 ///
 /// It does when its `--exclude` patterns together match each of
 /// [`SECRET_SAMPLES`] (`--exclude '.env*' --exclude '*.env'`). A lone
@@ -372,14 +372,14 @@ fn leaves_out_dotenv(args: &[Arg]) -> bool {
     leaves_out_secrets(&patterns)
 }
 
-/// Whether the operand at `at` is one of `verbs`.
+/// Returns whether the operand at `at` is one of `verbs`.
 fn verb_at(all: &[&Arg], at: usize, verbs: &[&str]) -> bool {
     all.get(at)
         .and_then(|arg| arg.known())
         .is_some_and(|word| verbs.contains(&word))
 }
 
-/// How many operands of a copier `key` name its verb, before its sources.
+/// Returns how many operands of a copier `key` name its verb, before its sources.
 ///
 /// It is `None` when the verb is not a copy.
 fn copy_verbs(key: &str, all: &[&Arg]) -> Option<usize> {
@@ -401,7 +401,7 @@ fn copy_verbs(key: &str, all: &[&Arg]) -> Option<usize> {
     Some(skip)
 }
 
-/// Whether a copier `key` copies whole folders, and keeps their `.env` files.
+/// Returns whether a copier `key` copies whole folders, and keeps their `.env` files.
 fn copies_whole_folder(key: &str, all: &[&Arg], args: &[Arg], skip: usize) -> bool {
     let verb = |at: usize, verbs: &[&str]| verb_at(all, at, verbs);
     let whole = match key {
@@ -423,7 +423,7 @@ fn copies_whole_folder(key: &str, all: &[&Arg], args: &[Arg], skip: usize) -> bo
     whole && !leaves_out_dotenv(args)
 }
 
-/// Whether the exclude patterns together match each of [`SECRET_SAMPLES`].
+/// Returns whether the exclude patterns together match each of [`SECRET_SAMPLES`].
 ///
 /// They match by the last part of each pattern.
 pub(super) fn leaves_out_secrets(patterns: &[String]) -> bool {
@@ -436,7 +436,7 @@ pub(super) fn leaves_out_secrets(patterns: &[String]) -> bool {
     })
 }
 
-/// The file a program that prints names reads its list of names from.
+/// Returns the file a program that prints names reads its list of names from.
 ///
 /// That is `file -f` (`--files-from`), and `--files0-from` of `du` and `wc`.
 pub(super) fn list_file(args: &[Arg], key: &str) -> Option<Arg> {
@@ -469,7 +469,7 @@ pub(super) fn list_file(args: &[Arg], key: &str) -> Option<Arg> {
     found
 }
 
-/// The copies one command makes on this machine.
+/// Returns the copies one command makes on this machine.
 ///
 /// Each is the file it reads, the file it writes, and whether it copies a
 /// whole folder. The commands are:
@@ -669,7 +669,7 @@ impl Copies {
     }
 }
 
-/// Whether the path is a network connection bash opens in its own redirects.
+/// Returns whether the path is a network connection bash opens in its own redirects.
 ///
 /// An example is `> /dev/tcp/host/1`. A program that opens it as a path finds
 /// no such file.
@@ -695,7 +695,7 @@ pub(super) enum UnknownHost {
     ByColon,
 }
 
-/// Whether `arg` is on another machine.
+/// Returns whether `arg` is on another machine.
 ///
 /// It is for `host:path`, a URL, or a dynamic destination that holds a colon.
 /// With [`UnknownHost::Remote`], any dynamic destination is. On POSIX there
@@ -719,7 +719,7 @@ pub(super) fn to_other_machine(arg: &Arg, unknown: UnknownHost, shell: Shell) ->
     }
 }
 
-/// The arguments of `unit` that may name a file it reads.
+/// Returns the arguments of `unit` that may name a file it reads.
 ///
 /// It leaves out the ones that name a key it logs in with, or are code an
 /// interpreter is given (`node -p 'process.env'`). It adds the value of each
@@ -763,7 +763,7 @@ pub(super) fn candidates<'u>(unit: &'u Unit, key: &str) -> Vec<Cow<'u, Arg>> {
     found
 }
 
-/// Whether the interpreter `key`'s option or command takes its code as the next word.
+/// Returns whether the interpreter `key`'s option or command takes its code as the next word.
 ///
 /// That is an option that carries code (see [`crate::launch::code_options`]),
 /// alone or ending a bundle of short options (`perl -lne`). It is not one after

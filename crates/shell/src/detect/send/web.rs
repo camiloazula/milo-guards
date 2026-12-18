@@ -28,7 +28,7 @@ impl UploadName {
     }
 }
 
-/// A file named in text; a device that is the input is `-`.
+/// Returns a file named in text; a device that is the input is `-`.
 pub(super) fn named(text: &str, name: UploadName) -> Upload {
     let stdin = matches!(text, "/dev/stdin" | "/dev/fd/0");
     Upload {
@@ -37,7 +37,7 @@ pub(super) fn named(text: &str, name: UploadName) -> Upload {
     }
 }
 
-/// What `curl` takes from a file.
+/// Returns what `curl` takes from a file.
 ///
 /// That is `-d @f` (also `--data`, `--data-binary`, `--data-ascii`,
 /// `--json`), `--data-urlencode name@f`, `-F name=@f` or `name=<f`, `-T f`
@@ -62,7 +62,7 @@ pub(super) fn curl_files(written: &[Arg]) -> Vec<Upload> {
     files
 }
 
-/// The files curl's own options send: data, forms, uploads and headers.
+/// Returns the files curl's own options send: data, forms, uploads and headers.
 fn curl_options(args: &[Arg]) -> Vec<Upload> {
     // curl expands `{a,b}` in an upload's name itself, unless told not to.
     let globs = !args
@@ -158,7 +158,7 @@ fn curl_value(
     }
 }
 
-/// The files one `curl` option's value names, when it is dynamic.
+/// Returns the files one `curl` option's value names, when it is dynamic.
 ///
 /// See [`curl_file`]. The value is read as it is written. A file that holds an
 /// expansion is dynamic. So is any file of a value the guard cannot read, such
@@ -204,7 +204,7 @@ fn unknown_curl_files(kind: char, value: &Arg, name: UploadName) -> Vec<Upload> 
         .collect()
 }
 
-/// The files one `curl` option's value names, by the option's kind.
+/// Returns the files one `curl` option's value names, by the option's kind.
 ///
 /// The kinds are `d` data, `u` `--data-urlencode`, `F` a form field, `T` an
 /// upload and `H` a header. Only `-T f` may name its file as a word of its own,
@@ -240,7 +240,7 @@ fn curl_file(kind: char, value: &str, name: UploadName) -> Vec<Upload> {
     }
 }
 
-/// The names curl makes of an upload's name by its own `{a,b}` lists.
+/// Returns the names curl makes of an upload's name by its own `{a,b}` lists.
 ///
 /// For example, `{.env,README}` is `.env` and `README`. Past
 /// [`MAX_CURL_GLOB`] names, or with a list left open, it is the name as
@@ -268,7 +268,7 @@ fn curl_glob(value: &str) -> Vec<String> {
     names.into_iter().map(|name| name + rest).collect()
 }
 
-/// What `wget` posts from a file: `--post-file f` and `--body-file f`.
+/// Returns what `wget` posts from a file: `--post-file f` and `--body-file f`.
 ///
 /// Each option counts by any start of its name that no other option is. A
 /// dynamic file is read as curl's is (see [`unknown_curl_files`]).
@@ -337,7 +337,7 @@ pub(crate) fn wget_commands(args: &[Arg]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The file a request item names for `http` and `xh`.
+/// Returns the file a request item names for `http` and `xh`.
 ///
 /// `field@f` uploads it. `field=@f` and `field:=@f` read it as a value, and
 /// `@f` is the body.
@@ -353,8 +353,7 @@ pub(super) fn item_file(text: &str) -> Option<&str> {
     (!field.contains(['=', ':', '@', '/'])).then_some(path)
 }
 
-/// The values of a PowerShell parameter, by its name or an abbreviation
-/// of it.
+/// Returns the values of a PowerShell parameter, by its name or an abbreviation of it.
 pub(super) fn parameter(args: &[Arg], name: &str) -> Vec<Arg> {
     let mut values = Vec::new();
     let mut iter = args.iter();
@@ -370,7 +369,7 @@ pub(super) fn parameter(args: &[Arg], name: &str) -> Vec<Arg> {
     values
 }
 
-/// The values of a PowerShell parameter that takes a list.
+/// Returns the values of a PowerShell parameter that takes a list.
 ///
 /// An example is `-Attachments a,b`, which the split reads as
 /// `-Attachments a b`. The values are the words after it, up to the next
@@ -391,7 +390,7 @@ pub(super) fn parameter_list(args: &[Arg], name: &str) -> Vec<Arg> {
     values
 }
 
-/// Whether `unit` sends its input on.
+/// Returns whether `unit` sends its input on.
 ///
 /// It does for a program that does whatever it is given. It also does for one
 /// given an option that reads its body from the input.

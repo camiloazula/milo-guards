@@ -66,7 +66,7 @@ impl Checker<'_> {
         Some(Arg::Known(format!("{prefix}{home}")))
     }
 
-    /// The first of `partly` that is a name in a folder holding keys or credentials.
+    /// Returns the first of `partly` whose folder holds keys or credentials.
     ///
     /// `partly` are the paths in the home directory `arg` may be whose name
     /// is only partly known (see [`Self::home_path_of`]). Each expansion in it is as
@@ -94,7 +94,7 @@ impl Checker<'_> {
         })
     }
 
-    /// The paths in the home directory `arg` may be a name below (see
+    /// Returns the paths in the home directory `arg` may be a name below (see
     /// [`Self::home_path_of`]).
     ///
     /// A name only partly known in them is read as the folder it is a name in,

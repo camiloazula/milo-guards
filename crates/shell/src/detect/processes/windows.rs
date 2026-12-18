@@ -404,7 +404,7 @@ impl Checker<'_> {
         true
     }
 
-    /// The `Get-Process` that starts a pipeline, when one does.
+    /// Returns the `Get-Process` that starts a pipeline, when one does.
     ///
     /// It comes with what each later stage does to what it lists. It is worked
     /// out once for the whole pipeline, so a long one is read in linear time.
@@ -496,7 +496,7 @@ impl Checker<'_> {
     }
 }
 
-/// Whether a PowerShell word is text with a variable or an escape in it.
+/// Returns whether a PowerShell word is text with a variable or an escape in it.
 ///
 /// Examples are `name=$n`, `name=$env:P` and a backtick. Such a bareword is
 /// read by the walker as written, and its value is dynamic. cmd and POSIX
@@ -505,8 +505,9 @@ fn expands(text: &str, shell: Shell) -> bool {
     shell == Shell::PowerShell && text.contains(['$', '`'])
 }
 
-/// Whether an argument of a `Stop-Process` holds a `Get-Process` listing,
-/// which the listing rules judge.
+/// Returns whether an argument of a `Stop-Process` holds a `Get-Process` listing.
+///
+/// The listing rules judge such a listing.
 fn is_listed(unit: &Unit, arg: &Arg) -> bool {
     unit.args
         .iter()
@@ -514,7 +515,7 @@ fn is_listed(unit: &Unit, arg: &Arg) -> bool {
         .is_some_and(|at| unit.listed(at))
 }
 
-/// What a stage between a listing and a stop does to the processes.
+/// Returns what a stage between a listing and a stop does to the processes.
 fn between(unit: &Unit) -> Between {
     match unit.key().as_deref() {
         Some("where-object") => Between::Where(unit.args.clone()),

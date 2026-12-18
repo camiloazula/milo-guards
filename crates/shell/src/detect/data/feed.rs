@@ -107,7 +107,7 @@ pub(crate) struct Nest {
 }
 
 impl Nest {
-    /// One level deeper, on the same budget.
+    /// Returns one level deeper, on the same budget.
     pub(super) fn deeper(&self) -> Self {
         Self {
             depth: self.depth + 1,
@@ -116,14 +116,14 @@ impl Nest {
         }
     }
 
-    /// Whether a program of `len` bytes may be read.
+    /// Returns whether a program of `len` bytes may be read.
     ///
     /// When it may, its length is taken from the budget.
     pub(super) fn take(&self, len: usize) -> bool {
         self.take_from(&self.used, len)
     }
 
-    /// Whether a program of `len` bytes may be read for the files it writes.
+    /// Returns whether a program of `len` bytes may be read for the files it writes.
     ///
     /// When it may, its length is taken from that budget.
     pub(super) fn take_gathered(&self, len: usize) -> bool {
@@ -142,7 +142,7 @@ impl Nest {
     }
 }
 
-/// The stage whose output is the input of `unit`.
+/// Returns the stage whose output is the input of `unit`.
 pub(crate) fn feeding(unit: &Unit) -> Option<StageKey> {
     let stage = unit.stage.filter(|stage| stage.index > 0)?;
     Some((stage.pipeline, stage.index - 1))
@@ -181,7 +181,7 @@ pub(super) struct Upstream {
     pub(super) unseen: bool,
 }
 
-/// Whether `target` is the null device, which holds nothing.
+/// Returns whether `target` is the null device, which holds nothing.
 ///
 /// `target` is the file of a redirect or an option given in `shell`. The name
 /// `nul` is the null device on Windows only. On POSIX it is a file like any
@@ -196,7 +196,7 @@ fn null_device(target: &Arg, shell: Shell) -> bool {
     }
 }
 
-/// Whether a file a client runs statements from in `shell` is a real file.
+/// Returns whether a file a client runs statements from in `shell` is a real file.
 ///
 /// It is not when it is the client's own input (`-f -`), which is read as its
 /// input. It is not either when it is the null device.
@@ -204,7 +204,7 @@ pub(super) fn runs_file(file: &Arg, shell: Shell) -> bool {
     !(null_device(file, shell) || is_stdin(file))
 }
 
-/// Whether `arg` names the standard input.
+/// Returns whether `arg` names the standard input.
 pub(super) fn is_stdin(arg: &Arg) -> bool {
     matches!(
         arg.known(),
@@ -230,7 +230,7 @@ enum Producer {
     Unseen,
 }
 
-/// What the program `unit` of a stage does with the text after it.
+/// Returns what the program `unit` of a stage does with the text after it.
 fn stage_kind(unit: &Unit) -> Producer {
     let Some(key) = unit.key() else {
         return Producer::Unseen;
@@ -279,7 +279,7 @@ fn stage_kind(unit: &Unit) -> Producer {
     }
 }
 
-/// Whether a `ForEach-Object` hands on each item as it is.
+/// Returns whether a `ForEach-Object` hands on each item as it is.
 ///
 /// It does when its one argument is the block `{ $_ }`.
 fn hands_on_item(unit: &Unit) -> bool {
@@ -301,7 +301,7 @@ struct CatReads {
     files: bool,
 }
 
-/// What a POSIX `cat` reads.
+/// Returns what a POSIX `cat` reads.
 ///
 /// It reads its input when it has no file operand, or has `-` or `/dev/stdin`
 /// among its operands. Its options do not change that, and none of them takes a
@@ -333,7 +333,7 @@ fn cat_reads(unit: &Unit) -> CatReads {
     }
 }
 
-/// What `unit`, a program of a stage that says text, says.
+/// Returns what `unit`, a program of a stage that says text, says.
 ///
 /// It is read as far as `left` of the stage's text allows.
 fn producer_said(unit: &Unit, left: usize) -> Said {
@@ -344,7 +344,7 @@ fn producer_said(unit: &Unit, left: usize) -> Said {
     }
 }
 
-/// The texts the programs of a stage say, each alone and all together.
+/// Returns the texts the programs of a stage say, each alone and all together.
 ///
 /// What they say one after the other can be a statement that none says alone,
 /// in each reading the same way.
@@ -484,13 +484,13 @@ impl Checker<'_> {
         said
     }
 
-    /// Whether the stage `key` hands on what the line does not show.
+    /// Returns whether the stage `key` hands on what the line does not show.
     pub(super) fn stage_hands_on_unseen(&mut self, key: StageKey) -> bool {
         self.stage_output(key);
         self.data.unseen.contains(&key)
     }
 
-    /// The innermost command the unit at `at` runs for.
+    /// Returns the innermost command the unit at `at` runs for.
     ///
     /// Examples are the `sh` of `sh -c psql` and the command of a substitution.
     /// The unit is handed that command's input.
@@ -516,7 +516,7 @@ impl Checker<'_> {
         outer.get(at).copied().flatten()
     }
 
-    /// Whether a file is redirected onto the input of the unit at `at`.
+    /// Returns whether a file is redirected onto the input of the unit at `at`.
     fn is_fed_a_file(&mut self, at: usize) -> bool {
         let split = self.split;
         let fed = self.data.files_in.get_or_insert_with(|| {
@@ -538,7 +538,7 @@ impl Checker<'_> {
         fed.get(at).copied().unwrap_or_default()
     }
 
-    /// The units that call the innermost function whose body holds the unit at `at`.
+    /// Returns the units that call the innermost function whose body holds the unit at `at`.
     ///
     /// A call hands the body its input.
     fn callers_of_enclosing_body(&mut self, at: usize) -> Vec<usize> {
@@ -581,7 +581,7 @@ impl Checker<'_> {
             .unwrap_or_default()
     }
 
-    /// The `exec`s with no program that redirect the shell's own input.
+    /// Returns the `exec`s with no program that redirect the shell's own input.
     ///
     /// Examples are `exec < f` and `exec <<EOF`. A unit that runs after one
     /// reads that input.
@@ -626,7 +626,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Where the input of the unit at `at` comes from.
+    /// Returns where the input of the unit at `at` comes from.
     ///
     /// It is one of these, in order:
     /// - the stage before it;
@@ -698,7 +698,7 @@ impl Checker<'_> {
         up
     }
 
-    /// What each text the stage `key` says does when read in `language`.
+    /// Returns what each text the stage `key` says does when read in `language`.
     ///
     /// It is worked out once.
     pub(super) fn stage_readings(

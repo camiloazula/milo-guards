@@ -7,7 +7,7 @@ use std::borrow::Cow;
 
 use super::{path, Arg, Shell, Unit};
 
-/// The word `arg` with each unknown folder taken off the front of a written name.
+/// Returns `arg` with each unknown folder taken off the front of a written name.
 ///
 /// The folder is dynamic (`"$PWD/.env"` after a `cd` to a name that may hold
 /// code, `"$x/.env"`). The result is the name, as the rules that follow a
@@ -139,7 +139,7 @@ pub(crate) fn hedged(reason: &str) -> String {
     out
 }
 
-/// A verb of the third person in its plain form.
+/// Returns a verb of the third person in its plain form.
 ///
 /// So `deletes` is `delete`, `pushes` is `push` and `empties` is `empty`.
 pub(super) fn plain_verb(word: &str) -> Cow<'_, str> {

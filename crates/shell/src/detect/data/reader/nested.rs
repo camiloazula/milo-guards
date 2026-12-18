@@ -47,7 +47,7 @@ enum RunStrings {
 }
 
 impl SqlContext {
-    /// The scope of SQL found in a string of this one, which is `nested`.
+    /// Returns the scope of SQL found in a string of this one, which is `nested`.
     pub(super) fn within(self, nested: Nested) -> Self {
         Self {
             in_do: nested == Nested::Body,
@@ -57,7 +57,7 @@ impl SqlContext {
     }
 }
 
-/// What the text of a string, read as SQL, does.
+/// Returns what the text of a string, read as SQL, does.
 ///
 /// A string whose backslashes escape is not read as its text says, so it is
 /// unknown.
@@ -127,7 +127,7 @@ const TABLE_KINDS: [&str; 7] = [
     "VOLATILE",
 ];
 
-/// Whether the `REPLACE` at `at` replaces a table.
+/// Returns whether the `REPLACE` at `at` replaces a table.
 ///
 /// It then replaces the rows the table held too. That is
 /// `CREATE OR REPLACE TABLE` (`MariaDB`, `DuckDB`, `ClickHouse`) and
@@ -142,7 +142,7 @@ pub(super) fn replaces_table(tokens: &[Token], at: usize) -> bool {
         .is_some_and(|token| is_word(Some(token), "TABLE"))
 }
 
-/// Whether the `RESTORE` at `at` writes a backup over a database.
+/// Returns whether the `RESTORE` at `at` writes a backup over a database.
 ///
 /// That is `RESTORE DATABASE` or `RESTORE LOG` with a `FROM` after it.
 pub(super) fn restores_backup(tokens: &[Token], at: usize) -> bool {
@@ -162,7 +162,7 @@ pub(super) enum Prefix {
     Unicode,
 }
 
-/// Whether the string at `at` comes right after `AS`, as a function's body does.
+/// Returns whether the string at `at` comes right after `AS`, as a function's body does.
 ///
 /// The prefix of a string (`E`, `U&`) may stand between them.
 pub(super) fn body_prefix(tokens: &[Token], at: usize) -> Option<Prefix> {
@@ -179,7 +179,7 @@ pub(super) fn body_prefix(tokens: &[Token], at: usize) -> Option<Prefix> {
     }
 }
 
-/// Whether a `CREATE` statement makes a function or a procedure.
+/// Returns whether a `CREATE` statement makes a function or a procedure.
 ///
 /// Their body runs when they are called. The statement holds `FUNCTION` or
 /// `PROCEDURE` before its first `(`.
@@ -219,14 +219,14 @@ fn dblink_args(tokens: &[Token], from: usize) -> Option<(Vec<&SqlQuoted>, usize)
     Some((found, i))
 }
 
-/// Whether `name`, in upper case, is a `dblink` function that runs SQL.
+/// Returns whether `name`, in upper case, is a `dblink` function that runs SQL.
 ///
 /// Those functions run the SQL they are given.
 fn is_dblink(name: &str) -> bool {
     matches!(name, "DBLINK" | "DBLINK_EXEC" | "DBLINK_SEND_QUERY")
 }
 
-/// The name of the T-SQL procedures that run the text they are given.
+/// Returns the name of the T-SQL procedures that run the text they are given.
 fn runs_text(name: &str) -> Option<RunStrings> {
     match name {
         "SP_EXECUTESQL" => Some(RunStrings::First),
@@ -235,7 +235,7 @@ fn runs_text(name: &str) -> Option<RunStrings> {
     }
 }
 
-/// What text run as SQL by the token at `at` does.
+/// Returns what text run as SQL by the token at `at` does.
 ///
 /// Examples are `EXEC('…')`, `sp_executesql`, `sp_MSforeachtable` and MySQL's
 /// `PREPARE s FROM '…'`. It is `None` when the token runs nothing. Text that

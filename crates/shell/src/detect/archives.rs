@@ -133,7 +133,7 @@ impl Checker<'_> {
     }
 }
 
-/// What the archiver `key` given `args` unpacks and writes.
+/// Returns what the archiver `key` given `args` unpacks and writes.
 fn archiving_of(key: &str, args: &[Arg], shell: Shell) -> Archiving {
     match key {
         "tar" | "gtar" | "bsdtar" => {
@@ -188,7 +188,7 @@ struct Archiving {
 }
 
 impl Archiving {
-    /// An archiver that only unpacks, as `unpack` says.
+    /// Returns an archiver that only unpacks, as `unpack` says.
     fn unpacking(unpack: Option<Unpack>) -> Self {
         Self {
             unpack,
@@ -196,7 +196,7 @@ impl Archiving {
         }
     }
 
-    /// An archiver that only writes the archives `written`.
+    /// Returns an archiver that only writes the archives `written`.
     fn writing(written: Vec<Arg>) -> Self {
         Self {
             written,
@@ -227,7 +227,7 @@ struct Unpack {
 const ABSOLUTE: &str = "unpacks to absolute paths only known when it runs";
 
 impl Unpack {
-    /// An unpack into `folders`.
+    /// Returns an unpack into `folders`.
     fn filling(folders: Vec<Arg>) -> Self {
         Self {
             folders,
@@ -236,7 +236,7 @@ impl Unpack {
         }
     }
 
-    /// The same, keeping the stored paths absolute when `absolute`.
+    /// Returns the same, keeping the stored paths absolute when `absolute`.
     fn absolute(mut self, absolute: bool) -> Self {
         if absolute {
             self.anywhere = Some(ABSOLUTE);

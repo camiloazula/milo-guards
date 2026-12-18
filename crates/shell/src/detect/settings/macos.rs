@@ -109,7 +109,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether the `defaults` domain `domain` is a harmless file path.
+    /// Returns whether the `defaults` domain `domain` is a harmless file path.
     ///
     /// An example is a file in the workspace.
     fn is_own_domain_file(&self, unit: &Unit, domain: &Arg) -> bool {
@@ -119,7 +119,7 @@ impl Checker<'_> {
                 .harmless()
     }
 
-    /// Whether the `defaults` domain `domain` may be a file of the whole machine.
+    /// Returns whether the `defaults` domain `domain` may be a file of the whole machine.
     ///
     /// It may be when it is dynamic, or a path outside the user's own folders.
     fn may_be_machine_wide(&self, unit: &Unit, domain: &Arg) -> bool {
@@ -242,7 +242,7 @@ impl Checker<'_> {
     }
 }
 
-/// The reason for a protecting key that `defaults` changes.
+/// Returns the reason for a protecting key that `defaults` changes.
 ///
 /// It is given when `verb`, with the operands after it, `rest`, changes one.
 /// The verb is `write`, `delete` or `rename`. The key is named, dynamic, or

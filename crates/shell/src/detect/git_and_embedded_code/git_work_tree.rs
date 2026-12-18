@@ -127,7 +127,7 @@ impl Checker<'_> {
     }
 }
 
-/// Whether the git subcommand `sub`, given `rest`, writes files anywhere.
+/// Returns whether the git subcommand `sub`, given `rest`, writes files anywhere.
 ///
 /// Such subcommands write anywhere in the work tree. They are `am`,
 /// `cherry-pick`, `revert`, `stash apply` and `pop`, `read-tree -u` and
@@ -144,7 +144,7 @@ fn patches_anywhere(sub: &str, rest: &[Arg]) -> bool {
     }
 }
 
-/// Whether a git subcommand moves the work tree to another commit or branch.
+/// Returns whether a git subcommand moves the work tree to another commit or branch.
 ///
 /// That rewrites what it holds from history the line does not show. These
 /// move it:
@@ -199,7 +199,7 @@ fn moves_branch(sub: &str, rest: &[Arg]) -> bool {
     }
 }
 
-/// Whether `git bisect`, given `rest`, checks out a revision.
+/// Returns whether `git bisect`, given `rest`, checks out a revision.
 ///
 /// The subcommands that only show do not, nor does a `start` that checks
 /// nothing out.
@@ -221,7 +221,7 @@ fn bisect_moves(rest: &[Arg]) -> bool {
     }
 }
 
-/// Whether `git checkout`, given `rest`, moves to a revision.
+/// Returns whether `git checkout`, given `rest`, moves to a revision.
 ///
 /// It does with one operand that may name one, and no paths after `--`.
 fn checkout_moves(rest: &[Arg]) -> bool {
@@ -242,7 +242,7 @@ fn checkout_moves(rest: &[Arg]) -> bool {
         || matches!(named.as_slice(), [only] if only.known().is_some_and(may_be_revision))
 }
 
-/// Whether `git checkout` may read an operand as a revision.
+/// Returns whether `git checkout` may read an operand as a revision.
 ///
 /// A name git refuses as a ref, and that no revision expression is either, is a
 /// path (`.`, `..`, `./src`, `src/`, a wildcard, a Windows path). A commit
@@ -316,7 +316,7 @@ fn pathspecs(sub: &str, rest: &[Arg]) -> Vec<Pathspec> {
         .collect()
 }
 
-/// Whether a pathspec's long magic names `top` (`:(top)x`, `:(glob,top)x`).
+/// Returns whether a pathspec's long magic names `top` (`:(top)x`, `:(glob,top)x`).
 fn top_magic(text: &str) -> bool {
     text.strip_prefix(":(")
         .and_then(|magic| magic.split_once(')'))

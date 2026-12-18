@@ -537,7 +537,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The items a content cmdlet `key` writes, before `New-Item`'s `-Name`.
+    /// Returns the items a content cmdlet `key` writes, before `New-Item`'s `-Name`.
     ///
     /// They are its paths, or what the stage before it lists.
     fn content_targets(&self, unit: &Unit, key: &str, params: &Params<'_>) -> Vec<Arg> {
@@ -868,7 +868,7 @@ fn new_name_as_name(arg: &Arg) -> Arg {
     }
 }
 
-/// The items `New-Item` makes at `targets`, its paths.
+/// Returns the items `New-Item` makes at `targets`, its paths.
 fn new_item_paths(unit: &Unit, params: &Params<'_>, targets: &[Arg]) -> Vec<Arg> {
     // With `-Name` the path is optional: no path, or a `$null`
     // one, makes the item in the folder the line is in.

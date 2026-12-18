@@ -376,7 +376,7 @@ impl Checker<'_> {
         false
     }
 
-    /// The paths a word that is not one path as written may be.
+    /// Returns the paths a word that is not one path as written may be.
     fn spelled_candidates(&self, arg: &Arg, shell: Shell) -> Vec<Arg> {
         let mut spelled = candidates(arg, shell, self.split);
         // A link the caller named may be named with braces, and a quoted word

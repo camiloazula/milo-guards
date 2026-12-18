@@ -9,7 +9,7 @@ use crate::programs::archives::long_option;
 use crate::unit::{could_be, may_split, unknown_start, Arg};
 use crate::Shell;
 
-/// What atool is asked to do.
+/// Returns what atool is asked to do.
 ///
 /// - `aunpack` (`atool -x`, `--extract`) unpacks into the folder `-X`
 ///   (`--extract-to`) names, or the working directory.
@@ -184,7 +184,7 @@ impl AtoolReading {
         }
     }
 
-    /// What the command line does, once read whole.
+    /// Returns what the command line does, once read whole.
     fn finish(mut self, key: &str) -> Archiving {
         let AtoolModes {
             extract,

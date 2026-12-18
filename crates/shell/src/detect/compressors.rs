@@ -360,8 +360,7 @@ const ZOPFLI: Spec = Spec {
     ..BASE
 };
 
-/// How the compressor `key` reads its arguments, or `None` for any other
-/// program.
+/// Returns how the compressor `key` reads its arguments, or `None` for any other program.
 ///
 /// The POSIX programs are `compress` and `uncompress`. In cmd and PowerShell,
 /// `compress` is Windows' own, which writes the file it is given second and
@@ -399,7 +398,7 @@ pub(super) fn spec(key: &str, shell: Shell) -> Option<Spec> {
     })
 }
 
-/// Whether `name`, a long option as written, is `full`, or a prefix of it.
+/// Returns whether `name`, a long option as written, is `full`, or a prefix of it.
 ///
 /// A prefix counts only when `spelled` is [`Spelled::PrefixToo`], and only of
 /// three letters or more. The programs that read long options with
@@ -660,7 +659,7 @@ fn read(spec: &Spec, args: &[Arg], shell: Shell) -> CompressRun {
     run
 }
 
-/// The file a compressor writes for the file `input`.
+/// Returns the file a compressor writes for the file `input`.
 ///
 /// The suffix is added, or taken off when `decompress`. `suffix` is the one
 /// `-S` gives.
@@ -703,7 +702,7 @@ fn written_for(spec: &Spec, input: &Arg, decompress: bool, suffix: Option<&Arg>)
     })
 }
 
-/// The last part of a path, which a folder the output goes into takes.
+/// Returns the last part of a path, which a folder the output goes into takes.
 fn file_name(arg: &Arg) -> Arg {
     match arg {
         Arg::Known(text) => Arg::Known(text.rsplit(['/', '\\']).next().unwrap_or(text).to_string()),
@@ -711,7 +710,7 @@ fn file_name(arg: &Arg) -> Arg {
     }
 }
 
-/// The file `name` makes in `folder` (`--output-dir-flat`).
+/// Returns the file `name` makes in `folder` (`--output-dir-flat`).
 ///
 /// It is the name's last part in that folder. The folder's text is kept when
 /// either is dynamic (`$D/a.zst`).
@@ -850,7 +849,7 @@ impl Checker<'_> {
         kept
     }
 
-    /// The files a compressor writes beside each of its `inputs`.
+    /// Returns the files a compressor writes beside each of its `inputs`.
     ///
     /// Each name gets the suffix it adds or takes off. It is put in `-o`'s folder
     /// if one is named.
@@ -898,7 +897,7 @@ impl Checker<'_> {
     }
 }
 
-/// The name Windows' `compress -r` gives the file it writes for `name`.
+/// Returns the name Windows' `compress -r` gives the file it writes for `name`.
 ///
 /// It is in the same folder:
 /// - the last letter of an extension of three letters or more is made `_`

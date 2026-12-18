@@ -513,14 +513,14 @@ fn skip_bundle_value(
         && next_is_no_option(iter)
 }
 
-/// Whether the next word is none, or does not start with `-`.
+/// Returns whether the next word is none, or does not start with `-`.
 fn next_is_no_option(iter: &mut ToolWords<'_>) -> bool {
     iter.peek()
         .and_then(|next| next.known())
         .is_none_or(|next| !next.starts_with('-'))
 }
 
-/// What the transfer tool `key` copies down to this machine.
+/// Returns what the transfer tool `key` copies down to this machine.
 ///
 /// It is none when the command is no such copy.
 pub(super) fn fetched(key: &str, args: &[Arg]) -> Option<Fetched> {
@@ -583,7 +583,7 @@ pub(super) fn fetched(key: &str, args: &[Arg]) -> Option<Fetched> {
     })
 }
 
-/// The path on the other machine that the remote operand `text` names.
+/// Returns the path on the other machine that the remote operand `text` names.
 ///
 /// For a `url` it is the key from its bucket's root (`s3://bucket/key`).
 /// Otherwise it is what follows the host (`host:path`).
@@ -604,7 +604,7 @@ pub(crate) fn remote(arg: &Arg) -> bool {
     })
 }
 
-/// The name each source lands as inside a folder it is copied into.
+/// Returns the name each source lands as inside a folder it is copied into.
 ///
 /// That is its last part.
 ///
@@ -647,7 +647,7 @@ pub(super) fn leaves(unit: &Unit, sources: &[&Arg]) -> Vec<String> {
         .collect()
 }
 
-/// What rsync is given to copy and where.
+/// Returns what rsync is given to copy and where.
 ///
 /// That is the operands, not the values of its options that take one.
 pub(crate) fn rsync_operands(args: &[Arg]) -> Vec<&Arg> {
@@ -682,7 +682,7 @@ pub(crate) fn rsync_operands(args: &[Arg]) -> Vec<&Arg> {
     )
 }
 
-/// The operands the transfer tool `key` is given, and what its line says of them.
+/// Returns the operands the transfer tool `key` is given, and what its line says.
 ///
 /// It is none when the command is no copy of files.
 fn fetch_args(key: &str, args: &[Arg]) -> Option<FetchArgs> {

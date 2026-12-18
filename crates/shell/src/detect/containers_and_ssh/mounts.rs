@@ -9,7 +9,7 @@ use crate::detect::resources::{self, ENGINE_VALUES};
 use crate::unit::{may_split, option_start, written_option, Arg, Unit};
 use crate::Shell;
 
-/// The options of a command that mounts with no image or container first.
+/// Returns the options of a command that mounts with no image or container first.
 ///
 /// Such a command has no image or container before a command of its own. Its
 /// options are read wherever they stand: a build (see [`build_options`]),
@@ -35,7 +35,7 @@ pub(super) fn scanned_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg
     }
 }
 
-/// What the options of a command, wherever they stand, give to mount.
+/// Returns what the options of a command, wherever they stand, give to mount.
 ///
 /// These are the value of `-v` and `--volume`, `--mount` and `--mount-add`. The
 /// source of a file a build is given as a secret (`--secret id=k,src=PATH`) is
@@ -91,12 +91,12 @@ pub(super) fn scanned_mounts(unit: &Unit, options: &[Arg], build: bool) -> Vec<M
     given
 }
 
-/// A character of an option's name.
+/// Returns a character of an option's name.
 pub(super) fn is_name_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '-' | '_')
 }
 
-/// The text of a dynamic one-word option, as it is written.
+/// Returns the text of a dynamic one-word option, as it is written.
 ///
 /// See [`written_option`]. `None` for a word that may be several (see
 /// [`may_split`]), and for one that is not written so.
@@ -104,7 +104,7 @@ pub(super) fn spelled_option(arg: &Arg, shell: Shell) -> Option<&str> {
     written_option(arg).filter(|_| !may_split(arg, shell))
 }
 
-/// Whether a dynamic word starts as an option.
+/// Returns whether a dynamic word starts as an option.
 ///
 /// The dash may be hidden by a quote or an escape.
 pub(super) fn starts_as_option(arg: &Arg, shell: Shell) -> bool {
@@ -144,7 +144,7 @@ pub(super) fn value_of(
     (Some(joined(&parts, known)), used)
 }
 
-/// The words of a comma list as the one word a native program is given.
+/// Returns the words of a comma list as the one word a native program gets.
 fn joined(parts: &[String], known: bool) -> Arg {
     let text = parts.join(",");
     if known {
@@ -154,8 +154,7 @@ fn joined(parts: &[String], known: bool) -> Arg {
     }
 }
 
-/// The path of this machine that the value of `-v` (`SOURCE:TARGET[:OPTIONS]`)
-/// mounts.
+/// Returns the path of this machine that the value of `-v` (`SOURCE:TARGET[:OPTIONS]`) mounts.
 ///
 /// A value with no target is a volume of the container's own, and a source that
 /// is a plain name is a named volume. A dynamic value may be any path.
@@ -176,7 +175,7 @@ pub(super) enum MountedBy {
     Secret,
 }
 
-/// The path of this machine that the value of `--mount` mounts.
+/// Returns the path of this machine that the value of `--mount` mounts.
 ///
 /// The value looks like `type=bind,source=PATH,target=PATH`. It mounts a
 /// path in these cases:
@@ -244,7 +243,7 @@ pub(super) fn mount_source(value: &Arg, folders: FolderWrites, option: MountedBy
     None
 }
 
-/// The source of a `--mount` whose value is dynamic.
+/// Returns the source of a `--mount` whose value is dynamic.
 ///
 /// An example is `type=bind,source="$(pwd)",target=/app`. The source is the
 /// workspace when its one source is the folder the line is in and no other
@@ -288,7 +287,7 @@ fn unknown_mount(value: &Arg, folders: FolderWrites) -> Arg {
     }
 }
 
-/// Whether a `--mount` value, as the word is spelt, is what CSV reads.
+/// Returns whether a `--mount` value, as the word is spelt, is what CSV reads.
 ///
 /// A quote or a backslash in it (`"dst=/h,src"=/`, `'src=/'`, `src\=/`,
 /// `s\rc=/`, `sr''c=/`), and cmd's `^`, is taken out by the shell. Or it is
@@ -320,7 +319,7 @@ fn plain_mount(text: &str, shell: Shell) -> bool {
     })
 }
 
-/// Whether a field of a mount may hold an expansion.
+/// Returns whether a field of a mount may hold an expansion.
 ///
 /// That is a variable or a command in any shell, cmd's `%` and `!`, and
 /// PowerShell's parenthesis.
@@ -328,7 +327,7 @@ fn holds_expansion(field: &str, shell: Shell) -> bool {
     field.contains(['$', '`', '%', '!']) || (shell == Shell::PowerShell && field.contains('('))
 }
 
-/// The fields of one line of CSV, as Go's `encoding/csv` reads them.
+/// Returns the fields of one line of CSV, as Go's `encoding/csv` reads them.
 ///
 /// A field that starts with a quote ends at the next one that is not doubled. A
 /// quote anywhere else is kept.
@@ -363,7 +362,7 @@ fn csv_fields(text: &str) -> Vec<String> {
     fields
 }
 
-/// The source of a mount whose value is dynamic.
+/// Returns the source of a mount whose value is dynamic.
 ///
 /// It is the folder the line is in when the value starts with that (`$PWD`,
 /// `$(pwd)`) and has no more than a path written out after it. That path is the
@@ -385,7 +384,7 @@ pub(super) fn unknown_source(value: &Arg, folders: FolderWrites) -> Arg {
 }
 
 impl FolderWrites {
-    /// What follows the folder the line is in, when `source` starts with it.
+    /// Returns what follows the folder the line is in, when `source` starts with it.
     ///
     /// A POSIX shell's names are in the case they are written in. PowerShell
     /// and cmd read them in any case, and cmd's `^` is an escape that is not
@@ -413,7 +412,7 @@ impl FolderWrites {
     }
 }
 
-/// Whether a path below a temporary folder is a plainly named one the agent made.
+/// Returns whether a path below a temporary folder is a plain one the agent made.
 ///
 /// An example is `/tmp/build`. It is not one of what other programs keep
 /// there:
@@ -439,7 +438,7 @@ pub(super) fn plain_temporary(source: &Arg) -> bool {
         })
 }
 
-/// The part of a `-v` value before the target.
+/// Returns the part of a `-v` value before the target.
 ///
 /// A drive letter and its colon are part of the source (`C:\x:/target`).
 pub(super) fn first_field(text: &str) -> &str {
@@ -452,7 +451,9 @@ pub(super) fn first_field(text: &str) -> &str {
     &text[..end]
 }
 
-/// Whether a mount's source is a path of this machine: a name is a volume.
+/// Returns whether a mount's source is a path of this machine.
+///
+/// A name is a volume.
 fn is_path(source: &str) -> bool {
     source.starts_with(['/', '\\', '~', '.'])
         || source
