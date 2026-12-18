@@ -69,10 +69,12 @@ pub(crate) const BUN_VALUES: [&str; 44] = [
     "--jsx-runtime",
 ];
 
-/// The options of `deno` and `deno run` that take the next argument, from
-/// deno's own option definitions (`libs/cli_parser/src/defs.rs`). Every one
-/// takes exactly one value. The options `--reload` and `--env-file` are not
-/// among them: their value only follows `=`.
+/// The options of `deno` and `deno run` that take the next argument.
+///
+/// They come from deno's own option definitions
+/// (`libs/cli_parser/src/defs.rs`). Every one takes exactly one value. The
+/// options `--reload` and `--env-file` are not among them: their value only
+/// follows `=`.
 pub(crate) const DENO_VALUES: [&str; 20] = [
     "-c",
     "--config",
@@ -245,8 +247,9 @@ pub(super) fn bun_evals(text: &str) -> bool {
         || bun_inline(text)
 }
 
-/// `bun` read by the guard's options and by bun's own subcommand, the first
-/// word that does not start with a dash.
+/// What `bun` runs, by the guard's options and bun's own subcommand.
+///
+/// The subcommand is the first word that does not start with a dash.
 pub(super) fn bun_launch(unit: &Unit, input: bool) -> Launch {
     let args = unit.args.as_slice();
     let first = after_options(args, &BUN_VALUES);
@@ -281,7 +284,7 @@ pub(super) fn bun_launch(unit: &Unit, input: bool) -> Launch {
 /// What the subcommand of `bun` at `first` does.
 pub(super) fn bun_subcommand(unit: &Unit, first: usize, input: bool) -> Launch {
     let args = unit.args.as_slice();
-    // `bun "$F"`: a script, or a subcommand, only known when it runs.
+    // `bun "$F"`: a dynamic script, or subcommand.
     let Some(word) = args[first].known() else {
         return Launch::Unread(args[first].clone());
     };
@@ -337,10 +340,11 @@ pub(super) fn bun_subcommand(unit: &Unit, first: usize, input: bool) -> Launch {
     }
 }
 
-/// Whether the word `bun run` is given names a file: it has a folder in it or
-/// an extension, or on Windows a drive (`./build.ts`, `src/main`, `build.ts`,
-/// `C:.ts`). A word only known when
-/// the line runs is not known to be one.
+/// Whether the word `bun run` is given names a file.
+///
+/// It does when it has a folder in it or an extension, or on Windows a drive
+/// (`./build.ts`, `src/main`, `build.ts`, `C:.ts`). A dynamic word is not known
+/// to be one.
 pub(super) fn is_file(arg: &Arg, shell: Shell) -> bool {
     arg.known().is_some_and(|text| {
         let drive = shell != Shell::Posix
@@ -424,13 +428,16 @@ pub(super) fn deno_launch(unit: &Unit, input: bool) -> Launch {
     }
 }
 
-/// The options of `deno serve`, `deno test` and `deno bench` that take the
-/// next word, besides [`DENO_VALUES`].
+/// The options of `deno serve`, `deno test` and `deno bench` that take a word.
+///
+/// They take the next word. They are besides [`DENO_VALUES`].
 pub(super) const DENO_SUBCOMMAND_VALUES: [&str; 5] =
     ["--port", "--host", "--filter", "--reporter", "--junit-path"];
 
-/// What a word that starts with a dash is among the options of deno's
-/// subcommands that run modules.
+/// What a word that starts with a dash is, among deno's module subcommands'
+/// options.
+///
+/// Those are the subcommands that run modules.
 pub(super) fn deno_word(text: &str) -> WrapperWord {
     if DENO_VALUES.contains(&text) || DENO_SUBCOMMAND_VALUES.contains(&text) {
         WrapperWord::Value
@@ -439,8 +446,10 @@ pub(super) fn deno_word(text: &str) -> WrapperWord {
     }
 }
 
-/// Whether the module `spec` is code given in a `data:` URL, which deno runs
-/// as it does a file: code on the line the guard does not read.
+/// Whether the module `spec` is code given in a `data:` URL.
+///
+/// Deno runs it as it does a file. It is code on the line the guard does not
+/// read.
 pub(super) fn data_url(spec: &str) -> bool {
     spec.get(..5)
         .is_some_and(|scheme| scheme.eq_ignore_ascii_case("data:"))
@@ -481,7 +490,7 @@ pub(super) fn deno_modules(args: &[Arg]) -> Launch {
 /// - an import map it fetches, which may point any import anywhere, is a
 ///   download too;
 /// - a `data:` URL is code the guard does not read;
-/// - a module only known when it runs is not read.
+/// - a dynamic module is not read.
 pub(super) fn deno_loads(args: &[Arg]) -> Option<Launch> {
     const LOADS: [&str; 5] = [
         "--preload",
@@ -534,7 +543,7 @@ pub(super) const DENO_TASK_VALUES: [&str; 5] = ["--cwd", "-c", "--config", "-f",
 /// - An npm specifier is a package whose program runs.
 /// - A script it fetches from the network (`https:`, `http:`, a `jsr:`
 ///   package) is a download.
-/// - A script only known when it runs is not read.
+/// - A dynamic script is not read.
 /// - A file is its own business.
 pub(super) fn deno_target(unit: &Unit, at: usize) -> Launch {
     let arg = &unit.args[at];
