@@ -205,8 +205,10 @@ crates depend on each other and how that is enforced is in
 ### Comments
 
 - **A comment starts with one summary line**: what the item is or does, in
-  under 15 words, ending with a full stop. Details follow after a blank
-  comment line.
+  15 words at most, ending with a full stop. Details follow after a blank
+  comment line. The test `tools/repo-check/tests/comment_style.rs` counts
+  the doc comments in each crate whose summary is missing or longer. A
+  crate's count only goes down.
 - **One idea per sentence, 30 words at most.**
   `tools/repo-check/tests/comment_style.rs` counts the sentences over 30
   words in each crate, and a crate's count only goes down. Only the frozen
@@ -219,6 +221,12 @@ crates depend on each other and how that is enforced is in
   case it named, nor a link.
 - **Plain words.** Prefer the common word. A project term is defined once,
   in [Words](#words), rather than coined again.
+- **Each sentence has a subject, a verb and an object**, so it reads once.
+  The same test counts two kinds of compressed sentence in each crate, and
+  a crate's count only goes down:
+  - a link followed by at most five words, such as "[`split_on`] a host
+    with no drives";
+  - a sentence that points back with "is that one".
 - **Pages follow the same rules.** `tools/repo-check/tests/doc_style.rs`
   counts the sentences over 30 words in each design page and each top-level
   page, and a page's count only goes down.
