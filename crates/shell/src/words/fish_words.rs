@@ -501,18 +501,7 @@ fn end_word(
     words.command = false;
     words.modified = false;
     if word.command {
-        let text = out.get(word.start..).ok_or(Fail::Unsure)?;
-        // fish reads a quoted or escaped `begin` or `end` as the keyword. The
-        // grammar reads a command of that name. So a block is not told from
-        // what it opens and closes with.
-        if !word.plain && is_keyword(text) {
-            return Err(Fail::Unsure);
-        }
-        // So is a `begin` that a comment, or a line continuation, stands
-        // after: fish opens the block there, and the grammar reads a command.
-        if word.plain && !word.modified && text == "begin" && continues(chars, by) {
-            return Err(Fail::Unsure);
-        }
+        unsure_keyword(&word, out, chars, by)?;
     }
     if blocks == BlockSpelling::AsWritten || !word.plain || !word.command {
         return Ok(Ended::Nothing);
@@ -543,21 +532,48 @@ fn end_word(
         "begin" | "if" | "for" | "while" | "switch" | "function" if *groups > 0 => {
             return Err(Fail::Blocks);
         }
-        "end" if *groups > 0 => {
-            // An empty block is no group.
-            if out
-                .get(..word.start)
-                .is_some_and(|before| before.trim_end().ends_with('{'))
-            {
-                return Err(Fail::Blocks);
-            }
-            out.truncate(word.start);
-            out.push('}');
-            *groups -= 1;
-        }
+        "end" if *groups > 0 => close_block(out, word.start, groups)?,
         _ => {}
     }
     Ok(Ended::Nothing)
+}
+
+/// Spell the `end` at `start` in `out` as the `}` that closes the last of
+/// the `groups` open. An empty block is no group: [`Fail::Blocks`].
+fn close_block(out: &mut String, start: usize, groups: &mut usize) -> Result<(), Fail> {
+    if out
+        .get(..start)
+        .is_some_and(|before| before.trim_end().ends_with('{'))
+    {
+        return Err(Fail::Blocks);
+    }
+    out.truncate(start);
+    out.push('}');
+    *groups -= 1;
+    Ok(())
+}
+
+/// Fail when the command word `word`, ended at `by`, is a `begin` or an
+/// `end` the grammar may not read as fish does.
+fn unsure_keyword(
+    word: &Word,
+    out: &str,
+    chars: &mut Scan<'_>,
+    by: Option<char>,
+) -> Result<(), Fail> {
+    let text = out.get(word.start..).ok_or(Fail::Unsure)?;
+    // fish reads a quoted or escaped `begin` or `end` as the keyword. The
+    // grammar reads a command of that name. So a block is not told from
+    // what it opens and closes with.
+    if !word.plain && is_keyword(text) {
+        return Err(Fail::Unsure);
+    }
+    // So is a `begin` that a comment, or a line continuation, stands
+    // after: fish opens the block there, and the grammar reads a command.
+    if word.plain && !word.modified && text == "begin" && continues(chars, by) {
+        return Err(Fail::Unsure);
+    }
+    Ok(())
 }
 
 /// Whether `text`, a word as it is spelled, is `begin` or `end` once its

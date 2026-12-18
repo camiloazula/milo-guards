@@ -135,19 +135,7 @@ fn quoted_parameter(source: &str) -> Option<Parameter> {
                     expands = Some(true);
                 }
             },
-            '\'' => loop {
-                match chars.next()? {
-                    '\'' if chars.peek() == Some(&'\'') => {
-                        chars.next();
-                        text.push('\'');
-                    }
-                    '\'' => break,
-                    c => {
-                        odd |= matches!(c, '$' | '`');
-                        text.push(c);
-                    }
-                }
-            },
+            '\'' => odd |= read_single_quoted(&mut chars, &mut text)?,
             '"' => read_double_quoted(&mut chars, &mut text, &mut made, &mut expands, &mut odd)?,
             c => text.push(c),
         }
@@ -160,6 +148,29 @@ fn quoted_parameter(source: &str) -> Option<Parameter> {
         made,
         expands,
     })
+}
+
+/// Read a single-quoted string of a parameter word, after its opening
+/// quote, into `text`: whether it holds a `$` or a backtick. It is `None`
+/// when the string is never closed.
+fn read_single_quoted(
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    text: &mut String,
+) -> Option<bool> {
+    let mut odd = false;
+    loop {
+        match chars.next()? {
+            '\'' if chars.peek() == Some(&'\'') => {
+                chars.next();
+                text.push('\'');
+            }
+            '\'' => return Some(odd),
+            c => {
+                odd |= matches!(c, '$' | '`');
+                text.push(c);
+            }
+        }
+    }
 }
 
 /// Read a double-quoted string of a parameter word, after its opening
@@ -500,44 +511,8 @@ impl Walker<'_> {
         // arms: they are stable only from Rust 1.95, newer than the oldest the
         // crates support (`rust-version`), and clippy does not catch them.
         match node.kind() {
-            node_kinds::GENERIC_TOKEN => match bare_expansion(source) {
-                None => Arg::Known(unescape(source)),
-                Some(runs) => {
-                    let attached = if runs {
-                        None
-                    } else {
-                        attached_path(source, self.split)
-                    };
-                    attached.unwrap_or_else(|| Arg::Template {
-                        text: unescape(source),
-                        source: source.into(),
-                        runs,
-                    })
-                }
-            },
-            node_kinds::COMMAND_PARAMETER => match attached_path(source, self.split) {
-                Some(word) => word,
-                None => match quoted_parameter(source) {
-                    Some(Parameter {
-                        text,
-                        made,
-                        expands: None,
-                    }) => {
-                        self.split.powershell.note_splitting(&made);
-                        Arg::Known(text)
-                    }
-                    Some(Parameter {
-                        text,
-                        expands: Some(runs),
-                        ..
-                    }) => Arg::Template {
-                        text,
-                        source: source.into(),
-                        runs,
-                    },
-                    None => Arg::Unknown(source.to_string()),
-                },
-            },
+            node_kinds::GENERIC_TOKEN => self.token(source),
+            node_kinds::COMMAND_PARAMETER => self.parameter_word(source),
             node_kinds::INTEGER_LITERAL
             | node_kinds::DECIMAL_INTEGER_LITERAL
             | node_kinds::HEXADECIMAL_INTEGER_LITERAL
@@ -565,6 +540,55 @@ impl Walker<'_> {
         }
     }
 
+    /// A bare word (`x`, `$HOME/x`): text written out, or a template of the
+    /// expansions in it. A path attached to an option is read first (see
+    /// [`Self::expr`]).
+    fn token(&self, source: &str) -> Arg {
+        match bare_expansion(source) {
+            None => Arg::Known(unescape(source)),
+            Some(runs) => {
+                let attached = if runs {
+                    None
+                } else {
+                    attached_path(source, self.split)
+                };
+                attached.unwrap_or_else(|| Arg::Template {
+                    text: unescape(source),
+                    source: source.into(),
+                    runs,
+                })
+            }
+        }
+    }
+
+    /// A word the grammar reads as a parameter (`-x`, `--x=$HOME/y`), which
+    /// may be quoted in part.
+    fn parameter_word(&self, source: &str) -> Arg {
+        match attached_path(source, self.split) {
+            Some(word) => word,
+            None => match quoted_parameter(source) {
+                Some(Parameter {
+                    text,
+                    made,
+                    expands: None,
+                }) => {
+                    self.split.powershell.note_splitting(&made);
+                    Arg::Known(text)
+                }
+                Some(Parameter {
+                    text,
+                    expands: Some(runs),
+                    ..
+                }) => Arg::Template {
+                    text,
+                    source: source.into(),
+                    runs,
+                },
+                None => Arg::Unknown(source.to_string()),
+            },
+        }
+    }
+
     pub(super) fn string(&self, node: Node<'_>) -> Arg {
         let source = unit::text(&node, self.source);
         let Some(literal) = node.named_child(0) else {
@@ -579,54 +603,7 @@ impl Walker<'_> {
                     .replace("''", "'"),
             ),
             node_kinds::EXPANDABLE_STRING_LITERAL | node_kinds::EXPANDABLE_HERE_STRING_LITERAL => {
-                // `"…"` or `@"` … `"@`.
-                let here = literal.kind() == node_kinds::EXPANDABLE_HERE_STRING_LITERAL;
-                let quotes = if here { 2 } else { 1 };
-                let start = literal.start_byte() + quotes;
-                let end = literal.end_byte().saturating_sub(quotes).max(start);
-                let mut value = String::new();
-                let mut nulls = false;
-                let mut splits = Vec::new();
-                let mut at = start;
-                let mut cursor = literal.walk();
-                for child in literal.named_children(&mut cursor) {
-                    let (before, made) = unescape_expandable(source_text::slice(
-                        self.source,
-                        at..child.start_byte(),
-                    ));
-                    splits.extend(made);
-                    value.push_str(&before);
-                    if child.kind() != node_kinds::VARIABLE {
-                        return self.unknown_string(literal, source);
-                    }
-                    match self.variable(unit::text(&child, self.source)) {
-                        // Inside a string `$null` is the empty string, so
-                        // `"$null\Windows"` is `\Windows`.
-                        Arg::Null => nulls = true,
-                        Arg::Known(text) => value.push_str(&text),
-                        Arg::Unknown(_) | Arg::Template { .. } | Arg::Input => {
-                            return self.unknown_string(literal, source);
-                        }
-                    }
-                    at = child.end_byte();
-                }
-                let (rest, made) = unescape_expandable(source_text::slice(self.source, at..end));
-                splits.extend(made);
-                value.push_str(&rest);
-                // A string of nothing but `$null` is still the null value.
-                if nulls && value.is_empty() {
-                    return Arg::Null;
-                }
-                let value = if here {
-                    // The lines between the two markers.
-                    value.trim_matches(['\r', '\n']).to_string()
-                } else {
-                    value.replace("\"\"", "\"")
-                };
-                // The value is the string as an argument; only a script read
-                // from it is not what it says (see `Split::note_splitting`).
-                self.split.powershell.note_splitting(&splits);
-                Arg::Known(value)
+                self.expandable_string(literal, source)
             }
             node_kinds::VERBATIM_HERE_STRING_CHARACTERS => Arg::Known(
                 text.trim_start_matches("@'")
@@ -636,6 +613,57 @@ impl Walker<'_> {
             ),
             _ => Arg::Unknown(source.to_string()),
         }
+    }
+
+    /// The value of a double-quoted string or here-string, `literal`, written
+    /// `source`: known when each variable in it is.
+    fn expandable_string(&self, literal: Node<'_>, source: &str) -> Arg {
+        // `"…"` or `@"` … `"@`.
+        let here = literal.kind() == node_kinds::EXPANDABLE_HERE_STRING_LITERAL;
+        let quotes = if here { 2 } else { 1 };
+        let start = literal.start_byte() + quotes;
+        let end = literal.end_byte().saturating_sub(quotes).max(start);
+        let mut value = String::new();
+        let mut nulls = false;
+        let mut splits = Vec::new();
+        let mut at = start;
+        let mut cursor = literal.walk();
+        for child in literal.named_children(&mut cursor) {
+            let (before, made) =
+                unescape_expandable(source_text::slice(self.source, at..child.start_byte()));
+            splits.extend(made);
+            value.push_str(&before);
+            if child.kind() != node_kinds::VARIABLE {
+                return self.unknown_string(literal, source);
+            }
+            match self.variable(unit::text(&child, self.source)) {
+                // Inside a string `$null` is the empty string, so
+                // `"$null\Windows"` is `\Windows`.
+                Arg::Null => nulls = true,
+                Arg::Known(text) => value.push_str(&text),
+                Arg::Unknown(_) | Arg::Template { .. } | Arg::Input => {
+                    return self.unknown_string(literal, source);
+                }
+            }
+            at = child.end_byte();
+        }
+        let (rest, made) = unescape_expandable(source_text::slice(self.source, at..end));
+        splits.extend(made);
+        value.push_str(&rest);
+        // A string of nothing but `$null` is still the null value.
+        if nulls && value.is_empty() {
+            return Arg::Null;
+        }
+        let value = if here {
+            // The lines between the two markers.
+            value.trim_matches(['\r', '\n']).to_string()
+        } else {
+            value.replace("\"\"", "\"")
+        };
+        // The value is the string as an argument; only a script read
+        // from it is not what it says (see `Split::note_splitting`).
+        self.split.powershell.note_splitting(&splits);
+        Arg::Known(value)
     }
 
     /// A double-quoted string or here-string whose value is only known when
