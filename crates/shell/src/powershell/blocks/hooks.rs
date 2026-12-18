@@ -172,7 +172,7 @@ pub(crate) fn first_string<'tree>(children: &[Node<'tree>]) -> Option<Node<'tree
 pub(crate) enum HookLink<'tree> {
     /// The link names a hook as text itself (see `PowerShellWalker::names_hook`).
     NamesHook,
-    /// The link names none, and the chain goes on to the object it is reached from.
+    /// The link names none, and the chain goes on to the object it reaches.
     Next(Node<'tree>),
     /// The link names none, and the chain ends.
     End,
