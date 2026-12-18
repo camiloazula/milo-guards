@@ -773,21 +773,32 @@ impl<'a> Parser<'a> {
         }
         self.i += word.len();
         if word == "time" {
-            self.blank();
-            if self.peek() == Some(b'(') {
-                self.i += 1;
-                self.blank();
-                if self.peek() != Some(b')') {
-                    return None;
-                }
-                self.i += 1;
-            }
-            self.previous = Previous::Other;
-            return Some(());
+            return self.time_call();
         }
         if !(CALLS.contains(&word) || matches!(word, "keys" | "values" | "exists" | "delete")) {
             return None;
         }
+        self.listed_call(word)
+    }
+
+    /// `time` or `time()`, past the word: no arguments.
+    fn time_call(&mut self) -> Done {
+        self.blank();
+        if self.peek() == Some(b'(') {
+            self.i += 1;
+            self.blank();
+            if self.peek() != Some(b')') {
+                return None;
+            }
+            self.i += 1;
+        }
+        self.previous = Previous::Other;
+        Some(())
+    }
+
+    /// The arguments of a call on the list, past its name `word`: with or
+    /// without parentheses, and a first argument of the kind it takes.
+    fn listed_call(&mut self, word: &str) -> Done {
         self.blank();
         let parenthesised = self.peek() == Some(b'(');
         if parenthesised {

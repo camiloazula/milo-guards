@@ -10,6 +10,69 @@ use super::node_kinds;
 use super::tables::{fresh, HOLDERS};
 use super::{parse, translate_newlines, Reader};
 
+/// The modules whose `import *` the reader follows.
+const STAR_MODULES: [&str; 8] = [
+    "os",
+    "shutil",
+    "subprocess",
+    "pathlib",
+    "io",
+    "codecs",
+    "pty",
+    "fileinput",
+];
+
+/// The names an `import *` of one of [`STAR_MODULES`] may make bare: each
+/// is kept when the module has a call of that name the reader knows.
+const STAR_NAMES: [&str; 46] = [
+    "remove",
+    "unlink",
+    "rmdir",
+    "removedirs",
+    "rename",
+    "replace",
+    "renames",
+    "symlink",
+    "link",
+    "truncate",
+    "mkdir",
+    "makedirs",
+    "mkfifo",
+    "chmod",
+    "lchmod",
+    "chown",
+    "lchown",
+    "chdir",
+    "system",
+    "popen",
+    "open",
+    "rmtree",
+    "copy",
+    "copy2",
+    "copyfile",
+    "copytree",
+    "move",
+    "make_archive",
+    "run",
+    "call",
+    "check_call",
+    "check_output",
+    "Popen",
+    "getoutput",
+    "getstatusoutput",
+    "spawn",
+    "execv",
+    "execvp",
+    "Path",
+    "PurePath",
+    "copymode",
+    "copystat",
+    "kill",
+    "killpg",
+    "input",
+    "FileInput",
+];
+
 impl<'s> Reader<'s> {
     pub(super) fn text(&self, node: Node<'_>) -> &'s str {
         parse_budget::text(&node, self.src)
@@ -233,67 +296,10 @@ impl<'s> Reader<'s> {
 
     /// `from os import *` makes every name in `os` a bare one.
     pub(super) fn star_import(&mut self, module: &str) {
-        const MODULES: [&str; 8] = [
-            "os",
-            "shutil",
-            "subprocess",
-            "pathlib",
-            "io",
-            "codecs",
-            "pty",
-            "fileinput",
-        ];
-        if !MODULES.contains(&module) {
+        if !STAR_MODULES.contains(&module) {
             return;
         }
-        for name in [
-            "remove",
-            "unlink",
-            "rmdir",
-            "removedirs",
-            "rename",
-            "replace",
-            "renames",
-            "symlink",
-            "link",
-            "truncate",
-            "mkdir",
-            "makedirs",
-            "mkfifo",
-            "chmod",
-            "lchmod",
-            "chown",
-            "lchown",
-            "chdir",
-            "system",
-            "popen",
-            "open",
-            "rmtree",
-            "copy",
-            "copy2",
-            "copyfile",
-            "copytree",
-            "move",
-            "make_archive",
-            "run",
-            "call",
-            "check_call",
-            "check_output",
-            "Popen",
-            "getoutput",
-            "getstatusoutput",
-            "spawn",
-            "execv",
-            "execvp",
-            "Path",
-            "PurePath",
-            "copymode",
-            "copystat",
-            "kill",
-            "killpg",
-            "input",
-            "FileInput",
-        ] {
+        for name in STAR_NAMES {
             let qualified = format!("{module}.{name}");
             if kind(&qualified).is_some() || qualified.starts_with("pathlib.") {
                 self.cache.alias(name.to_string(), qualified);

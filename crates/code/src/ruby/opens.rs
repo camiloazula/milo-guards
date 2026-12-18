@@ -7,6 +7,7 @@ use crate::ruby_perl_shared::ScriptReader;
 use crate::{mode, named_path, path, read_path, writes, Act, Parts};
 
 use super::node_kinds;
+use super::processes::option_pairs;
 use super::strings::key_name;
 use super::Reader;
 
@@ -123,20 +124,7 @@ impl Reader<'_, '_> {
     /// Whether `open` is given `flags:` that may write, such as
     /// `File::TRUNC`: flags that are not only `RDONLY` may.
     fn open_flags_write(&self, args: &[Node<'_>]) -> bool {
-        let mut pairs: Vec<Node<'_>> = Vec::new();
-        for arg in args.iter().skip(1) {
-            match arg.kind() {
-                node_kinds::PAIR => pairs.push(*arg),
-                node_kinds::HASH => {
-                    let mut cursor = arg.walk();
-                    pairs.extend(
-                        arg.named_children(&mut cursor)
-                            .filter(|n| n.kind() == node_kinds::PAIR),
-                    );
-                }
-                _ => {}
-            }
-        }
+        let pairs = option_pairs(args.get(1..).unwrap_or_default());
         pairs.iter().any(|pair| {
             pair.child_by_field_name("key")
                 .is_some_and(|key| key_name(key, self.src) == "flags")
@@ -182,44 +170,10 @@ impl Reader<'_, '_> {
             "read" | "binread" | "readlines" | "each_line" => {
                 self.act(Act::Read(read_path(parts, &source)));
             }
-            "open" => {
-                let write = args.first().is_some_and(|given| {
-                    self.parts(*given, 1)
-                        .value()
-                        .is_none_or(|text| writes(Some(&text)))
-                });
-                if write {
-                    self.act(Act::Write(path(parts.value(), &source)));
-                } else {
-                    self.act(Act::Read(read_path(parts, &source)));
-                }
-            }
-            "rename" => {
-                if let Some(to) = args.first() {
-                    let to = self.arg(*to);
-                    self.act(Act::Move {
-                        from: path(parts.value(), &source),
-                        to,
-                    });
-                }
-            }
-            "make_symlink" | "make_link" => {
-                if let Some(target) = args.first() {
-                    let target = self.arg(*target);
-                    self.act(Act::Link {
-                        target,
-                        link: path(parts.value(), &source),
-                    });
-                }
-            }
-            "chmod" | "lchmod" => {
-                if let Some(given) = args.first() {
-                    let mode = self.mode_of(*given);
-                    self.act(Act::Chmod {
-                        path: path(parts.value(), &source),
-                        mode,
-                    });
-                }
+            "open" => self.pathname_open(args, parts, &source),
+            "rename" | "make_symlink" | "make_link" | "chmod" | "lchmod" => {
+                let here = path(parts.value(), &source);
+                self.pathname_given(name, args, here);
             }
             "chown" | "lchown" => self.act(Act::Chown(path(parts.value(), &source))),
             // What only works a path out, or asks what is there.
@@ -231,6 +185,43 @@ impl Reader<'_, '_> {
                 if let Some(found) = parts.value().as_deref().and_then(named_path) {
                     self.act(Act::Opaque(found));
                 }
+            }
+        }
+    }
+
+    /// `Pathname#open(mode)`: a write when the mode may write, else a read.
+    fn pathname_open(&mut self, args: &[Node<'_>], parts: Parts, source: &str) {
+        let write = args.first().is_some_and(|given| {
+            self.parts(*given, 1)
+                .value()
+                .is_none_or(|text| writes(Some(&text)))
+        });
+        if write {
+            self.act(Act::Write(path(parts.value(), source)));
+        } else {
+            self.act(Act::Read(read_path(parts, source)));
+        }
+    }
+
+    /// A `Pathname`'s method `name` given one argument: `rename` moves the
+    /// path `here` to it, `make_symlink` and `make_link` link `here` to it,
+    /// and `chmod` and `lchmod` give `here` it as a mode.
+    fn pathname_given(&mut self, name: &str, args: &[Node<'_>], here: Arg) {
+        let Some(given) = args.first() else {
+            return;
+        };
+        match name {
+            "rename" => {
+                let to = self.arg(*given);
+                self.act(Act::Move { from: here, to });
+            }
+            "make_symlink" | "make_link" => {
+                let target = self.arg(*given);
+                self.act(Act::Link { target, link: here });
+            }
+            _ => {
+                let mode = self.mode_of(*given);
+                self.act(Act::Chmod { path: here, mode });
             }
         }
     }

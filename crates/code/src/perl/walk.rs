@@ -39,6 +39,7 @@ impl<'s> Reader<'s, '_> {
         }
     }
 
+    /// Read one node of the walk: what it does, by its kind.
     pub(super) fn visit(
         &mut self,
         node: Node<'_>,
@@ -54,11 +55,7 @@ impl<'s> Reader<'s, '_> {
             node_kinds::FUNCTION_CALL_EXPRESSION
             | node_kinds::AMBIGUOUS_FUNCTION_CALL_EXPRESSION
             | node_kinds::FUNC1OP_CALL_EXPRESSION
-            | node_kinds::FUNC0OP_CALL_EXPRESSION => {
-                if let Some(call) = self.shape(node) {
-                    self.call(&call);
-                }
-            }
+            | node_kinds::FUNC0OP_CALL_EXPRESSION => self.call_node(node),
             // A call with no arguments and no parentheses (`die`, `unlink`).
             node_kinds::FUNCTION if field != Some("function") => self.bare_function(node, parent),
             node_kinds::BAREWORD if self.text(node) == "dump" => self.unread(node),
@@ -70,10 +67,7 @@ impl<'s> Reader<'s, '_> {
             node_kinds::REQUIRE_EXPRESSION => self.unread(node),
             node_kinds::USE_STATEMENT => self.use_statement(node),
             node_kinds::COMMAND_STRING => self.command_string(node),
-            node_kinds::COMMAND_HEREDOC_TOKEN => {
-                let shown = crate::shorten(self.text(node));
-                self.act(Act::Script(Arg::Unknown(shown)));
-            }
+            node_kinds::COMMAND_HEREDOC_TOKEN => self.command_heredoc(node),
             // What Perl runs by its own rules.
             node_kinds::FORMAT_STATEMENT
             | node_kinds::CLASS_STATEMENT
@@ -84,24 +78,18 @@ impl<'s> Reader<'s, '_> {
             // two-argument `open` does.
             node_kinds::READLINE_EXPRESSION => self.readline(node),
             node_kinds::SUBSTITUTION_REGEXP => self.substitution(node),
-            node_kinds::MATCH_REGEXP | node_kinds::QUOTED_REGEXP => {
-                if self.holds_code(node) {
-                    self.unread(node);
-                }
+            node_kinds::MATCH_REGEXP | node_kinds::QUOTED_REGEXP if self.holds_code(node) => {
+                self.unread(node);
             }
             node_kinds::ASSIGNMENT_EXPRESSION => self.assignment(node),
             node_kinds::LOCALIZATION_EXPRESSION => self.localization(node, field, parent),
-            node_kinds::POSTINC_EXPRESSION | node_kinds::PREINC_EXPRESSION => {
-                if let Some(operand) = node.child_by_field_name("operand").or(node.named_child(0)) {
-                    self.target(operand, None);
-                }
-            }
+            node_kinds::POSTINC_EXPRESSION | node_kinds::PREINC_EXPRESSION => self.increment(node),
             node_kinds::UNDEF_EXPRESSION => self.undef(node),
-            node_kinds::REFGEN_EXPRESSION => {
-                // A reference to the environment may be written through.
-                if node.named_child(0).is_some_and(|inner| self.is_env(inner)) {
-                    self.act(Act::Environment);
-                }
+            // A reference to the environment may be written through.
+            node_kinds::REFGEN_EXPRESSION
+                if node.named_child(0).is_some_and(|inner| self.is_env(inner)) =>
+            {
+                self.act(Act::Environment);
             }
             node_kinds::POD => self.pod(node, parent),
             node_kinds::ARRAY
@@ -115,6 +103,26 @@ impl<'s> Reader<'s, '_> {
             }
             node_kinds::SCALAR if self.varname(node) == Some("^I") => self.unread(node),
             _ => {}
+        }
+    }
+
+    /// A call written with its arguments, read by its shape.
+    fn call_node(&mut self, node: Node<'_>) {
+        if let Some(call) = self.shape(node) {
+            self.call(&call);
+        }
+    }
+
+    /// A heredoc whose body runs as a command: a script the reader cannot see.
+    fn command_heredoc(&mut self, node: Node<'_>) {
+        let shown = crate::shorten(self.text(node));
+        self.act(Act::Script(Arg::Unknown(shown)));
+    }
+
+    /// `$x++` and `--$x`: the operand is set.
+    fn increment(&mut self, node: Node<'_>) {
+        if let Some(operand) = node.child_by_field_name("operand").or(node.named_child(0)) {
+            self.target(operand, None);
         }
     }
 

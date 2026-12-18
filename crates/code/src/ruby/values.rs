@@ -128,43 +128,48 @@ impl Reader<'_, '_> {
                     .and_then(environment)
                     .map_or_else(Parts::unknown, Parts::whole)
             }
-            (Some("File"), "join") => {
-                let mut joined = Parts::whole(String::new());
-                for (at, arg) in args.iter().enumerate() {
-                    let next = self.parts(*arg, level + 1);
-                    if at > 0 && !joined.text.ends_with('/') && !next.text.starts_with('/') {
-                        joined.text.push('/');
-                    }
-                    joined.text.push_str(
-                        next.text.trim_start_matches(|c| {
-                            c == '/' && at > 0 && joined.text.ends_with('/')
-                        }),
-                    );
-                    if !next.whole {
-                        joined.whole = false;
-                        break;
-                    }
-                }
-                joined
-            }
-            (Some("File"), "expand_path" | "absolute_path") => {
-                let Some(first) = args.first() else {
-                    return Parts::unknown();
-                };
-                let path = self.parts(*first, level + 1);
-                match args.get(1) {
-                    Some(dir) if path.whole && !path.text.starts_with(['/', '~']) => {
-                        let base = self.parts(*dir, level + 1);
-                        self.joined(base, &[*first])
-                    }
-                    _ => path,
-                }
-            }
+            (Some("File"), "join") => self.file_join(&args, level),
+            (Some("File"), "expand_path" | "absolute_path") => self.expand_path(&args, level),
             (Some(_), _) => Parts::unknown(),
             (None, "to_s" | "to_str" | "to_path" | "freeze" | "dup") if receiver.is_some() => {
                 receiver.map_or_else(Parts::unknown, |receiver| self.parts(receiver, level + 1))
             }
             _ => Parts::unknown(),
+        }
+    }
+
+    /// `File.join(a, b, …)`: the parts with one `/` between each two.
+    fn file_join(&mut self, args: &[Node<'_>], level: usize) -> Parts {
+        let mut joined = Parts::whole(String::new());
+        for (at, arg) in args.iter().enumerate() {
+            let next = self.parts(*arg, level + 1);
+            if at > 0 && !joined.text.ends_with('/') && !next.text.starts_with('/') {
+                joined.text.push('/');
+            }
+            joined.text.push_str(
+                next.text
+                    .trim_start_matches(|c| c == '/' && at > 0 && joined.text.ends_with('/')),
+            );
+            if !next.whole {
+                joined.whole = false;
+                break;
+            }
+        }
+        joined
+    }
+
+    /// `File.expand_path(path, dir)`: a relative path is joined to `dir`.
+    fn expand_path(&mut self, args: &[Node<'_>], level: usize) -> Parts {
+        let Some(first) = args.first() else {
+            return Parts::unknown();
+        };
+        let path = self.parts(*first, level + 1);
+        match args.get(1) {
+            Some(dir) if path.whole && !path.text.starts_with(['/', '~']) => {
+                let base = self.parts(*dir, level + 1);
+                self.joined(base, &[*first])
+            }
+            _ => path,
         }
     }
 

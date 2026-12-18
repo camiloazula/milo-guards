@@ -14,7 +14,7 @@ function to start reading at.
 | --- | --- | --- |
 | Take the question, make a budget | `lib.rs` | `read`, `understand`, `parses`, `gives_input`, `gives_shell_a_list` |
 | Pick the language's reader | `reader.rs` | `reader`, the `LanguageReader` trait |
-| Scan the text before parsing, and refuse code too deep or too slow to parse | `pre_parse_scan.rs` | `javascript_refusal`, `ruby_refusal`, `perl`; Python's checks are in `python.rs` |
+| Scan the text before parsing, and refuse code too deep or too slow to parse | `pre_parse_scan/javascript.rs`, `pre_parse_scan/ruby/raw.rs`, `pre_parse_scan/perl.rs`; `pre_parse_scan.rs` re-exports them | `javascript_refusal`, `ruby_refusal`, `perl_refusal`; Python's checks are in `python.rs` |
 | Parse within the budget | `parse_budget.rs` | `parse`, `Budget` |
 | Walk the tree and find the calls | `python/walk.rs`, `javascript/walk.rs`, `ruby/walk.rs`, `perl/walk.rs` | `walk_all`, or the walk of each |
 | Say what a call does | `python/calls.rs`, `javascript/calls.rs`, `ruby/calls.rs`, `perl/calls.rs` | `call` |
