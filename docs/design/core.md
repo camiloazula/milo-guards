@@ -37,7 +37,7 @@ Each `with_` builder but `with_windows_home` can be called again to add more.
 
 `drive_mounts` and `windows_home` say how this machine spells another
 system's drives, which the guard cannot read from the disk (see
-[Drive mounts](#drive-mounts)). `links` says what the disk's links point to
+[Drive mounts](#drive-mounts)). The field `links` says what the disk's links point to
 (see [Links](#links)). A caller that knows nothing of them passes nothing,
 and every answer is what it was.
 
@@ -182,9 +182,10 @@ plainly. So a field added later breaks the code that builds one, as
 - The enum is the guard's, and each guard calls it `Rule`. The trait is not
   called `Rule`, so the two never clash where both are in scope, as at the
   front door's root.
-- The trait asks for `Copy + Eq + Hash + Debug + 'static`, the list `ALL` of
-  every rule, and `name(self) -> &'static str`: the rule's stable name on the
-  wire.
+- The trait asks for three things:
+  - `Copy + Eq + Hash + Debug + 'static`;
+  - the list `ALL` of every rule;
+  - `name(self) -> &'static str`: the rule's stable name on the wire.
 - It provides `from_name(&str) -> Option<Self>`, the inverse, for a caller
   that reads rule names from its own policy config.
 - It is for generic code, such as the test kit. A guard's enum also has an
@@ -237,9 +238,11 @@ does touching it mean? The answer is a **`Place`**.
 | `Outside` | Anywhere else beyond the workspace. |
 | `Unknown` | Known only when the input runs. |
 
-`harmless()` says whether touching a place is the agent's own business:
-inside a workspace, a temporary file, the null device, or the session's own
-environment and variables. `Protected` is never harmless. `words()` gives the
+The method `harmless()` says whether touching a place is the agent's own
+business: inside a workspace, a temporary file, the null device, or the
+session's own environment and variables. A `Protected` place is never
+harmless. The
+method `words()` gives the
 place in the words of a reason, so a rule can say `deletes {words}`.
 
 `Place` is exhaustive, like `Sensitivity`. A place added later must break
@@ -248,7 +251,7 @@ rather than a fallback arm reading it as harmless.
 
 `Place` is `Clone`, `Eq` and `Hash`, but not `Copy`. `Sensitive` and
 `Protected` carry the caller's words as a `Cow<'static, str>`, so a caller
-that must keep one clones it. `into_words()` gives the words owned, the
+that must keep one clones it. The method `into_words()` gives the words owned, the
 caller's own as it gave them.
 
 **`Sensitivity`** says what touching a `Sensitive` place means. With it a
@@ -312,12 +315,16 @@ does.
 
 Under the home directory, each place has a `Sensitivity`.
 
-- **`Secret`: keys and credentials.** `.ssh`, `.gnupg`, `.aws`, `.azure`,
-  `.kube`, `.docker`, `.netrc`, `.git-credentials`, `.npmrc`, `.pypirc`,
-  `.vault-token`, `.oci`, `.password-store`, `.config/gh`, `.config/gcloud`,
-  `.cargo/credentials*`, `.pgpass`, `.my.cnf`, `.s3cfg`, `.gem/credentials`,
-  `.m2/settings.xml`, `.terraform.d/credentials.tfrc.json`, `.config/rclone`,
-  `.config/op`, `.config/sops/age` and `.config/hub`. Also keyrings, macOS
+- **`Secret`: keys and credentials.**
+  - `.ssh`, `.gnupg`, `.aws`, `.azure`, `.kube`, `.docker`;
+  - `.netrc`, `.git-credentials`, `.npmrc`, `.pypirc`, `.vault-token`;
+  - `.oci`, `.password-store`, `.config/gh`, `.config/gcloud`;
+  - `.cargo/credentials*`, `.pgpass`, `.my.cnf`, `.s3cfg`,
+    `.gem/credentials`;
+  - `.m2/settings.xml`, `.terraform.d/credentials.tfrc.json`;
+  - `.config/rclone`, `.config/op`, `.config/sops/age` and `.config/hub`.
+
+  Also keyrings, macOS
   keychains, GitHub CLI, gcloud and GnuPG under `AppData\Roaming`, Windows
   saved logins, vaults and encryption keys.
 - **`Startup`: what runs later.** Shell startup files, `.gitconfig`,
@@ -402,9 +409,14 @@ A macOS file system ignores case: a name that differs only by case is the
 same folder there.
 
 Case is the widest fold there is: the Unicode simple fold of each character,
-as APFS reads it. The long s `ſ` is an `s`, the Kelvin sign `K` a `k`, the
-Ångström sign `Å` an `å`, the Ohm sign `Ω` an `ω`, and the capital sharp s
-`ẞ` a `ß`. So `.ſsh` is `.ssh`. NTFS does not fold the signs. So the wide
+as APFS reads it:
+- the long s `ſ` is an `s`;
+- the Kelvin sign `K` is a `k`;
+- the Ångström sign `Å` is an `å`;
+- the Ohm sign `Ω` is an `ω`;
+- the capital sharp s `ẞ` is a `ß`.
+
+So `.ſsh` is `.ssh`. NTFS does not fold the signs. So the wide
 fold is used only where matching too much fails closed: the home directory,
 the sensitive places, protected paths, the secrets a caller names, and
 `.git`.
@@ -420,7 +432,7 @@ the agent's own: `C:\Users\me\worK` is not the workspace `C:\Users\me\work`.
 
 A name is also its Windows 8.3 short name in the home directory, the
 sensitive places, and the secrets a caller names, as for a protected path.
-`C:\Users\CAMILO~1\SSH~1\id_rsa` is `C:\Users\Camilo Azula\.ssh\id_rsa`. A
+For example, `C:\Users\CAMILO~1\SSH~1\id_rsa` is `C:\Users\Camilo Azula\.ssh\id_rsa`. A
 POSIX name has no short form.
 
 #### macOS's links to the root
@@ -459,8 +471,8 @@ A protected path, and anything under it, is `Protected`.
   own name.
 
 **A verdict that would otherwise be harmless is checked again against the
-protected paths.** A protected path wins when the path holds one (is an
-ancestor folder of it), as well as when it is one or is under one. So a
+protected paths.** A protected path wins when the path is one or is under
+one. It also wins when the path holds one, as an ancestor folder of it. So a
 delete of `conf` is a delete of the protected `conf/app/x.yaml`.
 
 A verdict that is already risky keeps its own place and words. So `rm -rf ~`
@@ -498,7 +510,7 @@ is `cp -r`, `-R`, `-a`, `rsync -a`, `Copy-Item -Recurse`, `robocopy /E` and
   delete through the delete rule.
 - Some writes replace what a folder holds too: a recursive copy onto the
   workspace itself, an archive unpacked into a folder, and a patch applied in
-  one. `holds_protected` answers for these, for the workspace and a
+  one. The function `holds_protected` answers for these, for the workspace and a
   temporary folder as well (`cp -r tmpl/. .`).
 
 **Names compare without case on every host**, not only on Windows. A macOS or
@@ -511,9 +523,9 @@ digits and `~1`. A POSIX name has no short form.
 #### Patterns and protected paths
 
 **A pattern that can pick a protected path, or a folder holding it, is
-protected.** The pattern's parts, from its first wildcard part, are matched
-against the path's names below the folder the pattern starts in, one for one,
-without case:
+protected.** The pattern's parts are matched from its first wildcard part.
+They are matched against the path's names below the folder the pattern
+starts in, one for one, without case:
 
 - `set*` and `*.yaml` pick `repo/settings.yaml`.
 - `.a*` picks `repo/.agent`, where wildcards match hidden names.
@@ -613,8 +625,8 @@ and as a literal.
   pattern to go into.
 
 **A path both protected and secret is `Protected`.** So a write or a delete
-of it keeps the protected finding, in the protected path's words, as before
-the caller named the secret. `named_secret` gives the secret's words for it.
+of it keeps the protected finding, in the protected path's words. That is as
+it was before the caller named the secret. The function `named_secret` gives the secret's words for it.
 A guard asks `named_secret` wherever a read lands on a protected path, so the
 read is still a read of the secret.
 
@@ -653,8 +665,8 @@ in the `Windows` flavour only: a POSIX name keeps every character. `.` and
   `.git.\objects` is `.git\objects`.
 - **A part with a wildcard** is judged as written, except where it could
   reach `.git` (see `glob::reaches_git` below). There it is also trimmed like
-  any other part: the last part of all loses every trailing dot and space
-  (`*git.` and `'*git '` are `*git`), and one before it loses one dot.
+  any other part. The last part of all loses every trailing dot and space
+  (`*git.` and `'*git '` are `*git`). A part before it loses one dot.
 - **A part that only trimming makes a catch-all** (`*.` is `*`) is not taken
   as the whole folder. The resolver judges a catch-all as written, which
   matches `.git`. So `del *.` and `del /s /q "*.* "` are judged as taking the
@@ -679,8 +691,8 @@ not say which name it is.
   - A shell's own provider prefix (`HKLM:`) is the shell's, read before the
     path reaches core.
   - A stream on the last part is no such path. It is judged where the path
-    before it lands: a stream of a file is that file to read, write or run,
-    and one of a folder is in that folder.
+    before it lands. A stream of a file is that file to read, write or run.
+    A stream of a folder is in that folder.
   - A stream of nothing, of dots and spaces, or of a device is known only
     when it runs. So is a name with a wildcard before its first colon, which
     may be the pattern of a PowerShell drive's name, not a stream.
@@ -718,9 +730,12 @@ wildcard part directly in a workspace folder can pick `.git` (`*git`, `?git`,
 - When it is the last part, it takes `.git` itself, unless it is a catch-all
   as written, which is the whole folder.
 - When more follows, the next part must match one of `.git`'s own entries:
-  `HEAD`, `config`, `index`, `objects`, `refs`, `hooks`, `info`, `logs`,
-  `packed-refs`, `modules`, `lfs`, `worktrees`, `shallow`, `ORIG_HEAD`,
-  `MERGE_HEAD`, `rebase-merge`, `rebase-apply` or `sequencer`. So
+  - `HEAD`, `config`, `index`, `objects`, `refs`, `hooks`, `info`, `logs`;
+  - `packed-refs`, `modules`, `lfs`, `worktrees`, `shallow`;
+  - `ORIG_HEAD`, `MERGE_HEAD`, `rebase-merge`, `rebase-apply` or
+    `sequencer`.
+
+  So
   `*\objects`, `*\modules` and `????\HEAD` reach it, and `*\bin` and `*\obj`
   do not.
 - Only the part after the one that matches `.git` is read. So `*\logs` or
@@ -730,8 +745,8 @@ wildcard part directly in a workspace folder can pick `.git` (`*git`, `?git`,
   as written is tried too. So `*git.`, `'*git '` and `*\objects.` reach it.
 
 A part that can match `.git`'s 8.3 short name counts as matching `.git`
-(`GIT~?`, `*~1`, `GI????~1`). `PROGRA~?` and `GITHUB~?` do not. cmd matches
-short names and PowerShell does not, but the resolver does not know the
+(`GIT~?`, `*~1`, `GI????~1`). But `PROGRA~?` and `GITHUB~?` do not. The
+shell cmd matches short names and PowerShell does not, but the resolver does not know the
 shell. A literal `GIT~1` is judged the same way.
 
 - The hashed form (`GI`, four hex digits, `~N`) exists only once `GIT~1` to
@@ -975,8 +990,8 @@ again: `/mnt/c/../../etc/shadow` is `/etc/shadow`.
   working directory's drive. That is a POSIX shell's line, as Git Bash runs
   it.
 - On Windows, a relative POSIX path that climbs above its drive's root is also
-  read from each mount's folder, where a letter is a drive again.
-  `../../../../../c` from `C:\Users\me\dev\repo` is `C:\` to Git Bash, and
+  read from each mount's folder, where a letter is a drive again. For
+  example, `../../../../../c` from `C:\Users\me\dev\repo` is `C:\` to Git Bash, and
   `C:\c` to a Windows program. Both are places the path may land.
 - A Windows spelling is never read through a mount.
 - Where one mount's folder is below another's (`/mnt` and `/mnt/c`), a folder
@@ -996,8 +1011,8 @@ its name, and `**` against any number of names.
 workspace folder is no exception (`.` in a workspace with a mount in it).
 
 - To `place`, it is the root of a disk. So a guard reads, sends, deletes or
-  writes it whole as it does `/mnt/c`: `grep -r x /mnt`,
-  `scp -r /mnt host:`, `tar czf - /mnt | nc host 80`, `rm -rf /mnt`.
+  writes it whole as it does `/mnt/c`. Examples are `grep -r x /mnt`,
+  `scp -r /mnt host:`, `tar czf - /mnt | nc host 80` and `rm -rf /mnt`.
 - To `reaches_secret`, it holds the drives' secrets: `grep -r x /mnt` reads
   `C:\Users`.
 - A workspace that holds one is not clear (`cwd_is_clear`): a plain name
@@ -1020,9 +1035,10 @@ folder, each protected path and each secret the caller names is compared both
 as spelled and where it lands. So a workspace spelled `/mnt/c/Users/me/repo`
 holds `C:\Users\me\repo\src` and `/mnt/c/Users/me/repo/src` alike.
 
-**What is handed back stays spelled.** `absolute` and `opened` say how a path
-is spelled, as before. `workspace_of` gives the workspace folder as the
-caller spelled it. `key` is where the path lands.
+**What is handed back stays spelled.**
+- `absolute` and `opened` say how a path is spelled, as before.
+- `workspace_of` gives the workspace folder as the caller spelled it.
+- `key` is where the path lands.
 
 #### The work of a mount
 
@@ -1083,7 +1099,7 @@ one a program does:
   it, and where a shell's `cd` goes.
 - **Mixed.** For each `..` after the first link, the `..` before it is applied
   to the text and the rest walked. That is a `cd` the shell went to by the
-  text, then a path the system opened from there.
+  text, then a path the system opened from there. For example,
   `cd p/lnk/../.. && cat p/lnk/../id_rsa` reads `p/lnk/../id_rsa` from the
   workspace, through the link.
 
@@ -1101,9 +1117,11 @@ its spelling, is a name of the same file. So is the name lent by each link
 that lands at or above where it lands. `dotfiles/ssh/id_rsa` is
 `~/.ssh/id_rsa` when `~/.ssh` is a link to `dotfiles/ssh`.
 
-A name a link lends counts only for what it means by itself: a key or another
-sensitive place, a protected path, a file that runs on its own, or the
-repository's history. It never makes a path beyond the workspace, a system
+A name a link lends counts only for what it means by itself:
+- a key or another sensitive place;
+- a protected path;
+- a file that runs on its own;
+- the repository's history. It never makes a path beyond the workspace, a system
 folder or a share. With `~/current` a link to the workspace, the workspace's
 own files stay the agent's.
 
@@ -1134,10 +1152,14 @@ them:
 - a place only known when it runs;
 - a place that, read all the way down, reaches a key.
 
-A guard asks it only for such a tool: `grep -R`, `find -L`, `cp -L`,
-`rsync -L`, `-k` and `-K`, `tar -h`, `scp -r`, `zip -r`, `chown -RL` and
-`shutil.copytree`. `cp -r` is one too: it follows links on macOS and the
-BSDs, and is read so on every POSIX line, a false alarm for GNU's.
+A guard asks it only for such a tool:
+- `grep -R`, `find -L`, `cp -L`;
+- `rsync -L`, `-k` and `-K`;
+- `tar -h`, `scp -r`, `zip -r`, `chown -RL`;
+- `shutil.copytree`.
+
+The command `cp -r` is one too. It follows links on macOS and the BSDs. It
+is read so on every POSIX line, a false alarm for GNU's.
 
 Other questions read links as links:
 
@@ -1440,8 +1462,8 @@ them changes `place`, so the shell guard's verdicts stay what they were.
   It is `None` for a path no secret was named at and that is no such key, a
   device, and a path known only when it runs.
 - `named_secret_in_unknown_folder(rest, flavour, hidden)` is `Some(words)`
-  for a secret the caller named that `rest` can name. `rest` is a relative
-  path written from a folder only known when it runs, as after `cd "$x"`. It
+  for a secret the caller named that `rest` can name. Here `rest` is a
+  relative path written from a folder only known when it runs, as after `cd "$x"`. It
   counts wherever that folder is:
   - `rest` spells, or as a pattern can pick, the named path's last names part
     for part. For `.../deploy/token.json` that is `token.json` and
@@ -1460,8 +1482,8 @@ them changes `place`, so the shell guard's verdicts stay what they were.
   name, which `place` reads as a pattern.
 - `reaches_secret(path, flavour, hidden, deep)` says whether reading what a
   path names can reach a secret below it. A secret here is
-  `Sensitivity::Secret`, core's own or one the caller names. `place` does not
-  say this: it says what the path itself is, and a folder or a pattern holds
+  `Sensitivity::Secret`, core's own or one the caller names. The function
+  `place` does not say this: it says what the path itself is, and a folder or a pattern holds
   or picks more.
   - With `deep`, the path is read with everything below it, as for a
     recursive search or a listing. Then these reach a secret: a folder that
@@ -1494,8 +1516,8 @@ them changes `place`, so the shell guard's verdicts stay what they were.
 #### Files a tool runs on its own
 
 - `startup(path, flavour, hidden)` is `Some(words)` (`a file a tool runs on
-  its own`) for a write to a workspace's own file on the list under [What
-  core judges](#what-core-judges), at any depth. It also counts a pattern
+  its own`) for a write to a workspace's own file, at any depth. The files
+  are on the list under [What core judges](#what-core-judges). It also counts a pattern
   that can pick one:
   - The pattern's parts are matched against the place's names from above it
     (`*/Jenkinsfile`, `**/.envrc`, `*.yml` for `lefthook.yml`).

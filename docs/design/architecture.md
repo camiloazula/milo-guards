@@ -52,27 +52,42 @@ runs them on the case lines changed at random, and the fuzz targets include
 the file by its path.
 
 The front door has no logic of its own. It re-exports the types every guard
-shares: `Paths` with its `Protected`, `Secret`, `Links` and `Link`, `Assessment`, `Finding` and the trait
-`RuleName`. It does not
-re-export `Place`: a caller reads a finding's rule and reason, never where a
-path landed. It re-exports each guard as a module behind a cargo feature:
-`shell` is `milo_guards::shell`, `file` is `milo_guards::file`, `url`
-is `milo_guards::url`, `code` is `milo_guards::code`, `script` is
-`milo_guards::script` and `secrets` is `milo_guards::secrets`; the first five
-are on by default and `secrets` is not, because most callers want the others and not a table of patterns in their
-binary. A caller who wants one guard switches the rest off. The shell guard
-reads inline Python, JavaScript, Ruby and Perl with the code reader whether or not the
-front door shows it as `code`; the shell crate's own `inline` feature (on by
-default) is what links it, and off, every inline line is `unknown`. The
-script guard reads the code it judges with the same reader, as a dependency
-of its own.
+shares:
+- `Paths`, with its `Protected`, `Secret`, `Links` and `Link`;
+- `Assessment` and `Finding`;
+- the trait `RuleName`.
 
-Core's trait is called `RuleName`, not `Rule`, because each guard names its own
-enum of rules `Rule` (`shell::Rule`), and the front door's root and a guard's
-module would otherwise show two different things under one name. The trait is
-for code that handles any guard's rules alike; a caller that holds a guard's
-`Rule` reads its wire name with the enum's own `name` method and imports
-nothing.
+It does not re-export `Place`: a caller reads a finding's rule and reason,
+never where a path landed.
+
+It re-exports each guard, and the code reader, as a module behind a cargo
+feature of the same name:
+
+| Feature | Module | On by default |
+| --- | --- | --- |
+| `shell` | `milo_guards::shell` | yes |
+| `file` | `milo_guards::file` | yes |
+| `url` | `milo_guards::url` | yes |
+| `code` | `milo_guards::code` | yes |
+| `script` | `milo_guards::script` | yes |
+| `secrets` | `milo_guards::secrets` | no |
+
+`secrets` is off because most callers want the others, and not a table of
+patterns in their binary. A caller who wants one guard switches the rest
+off.
+
+The shell guard reads inline Python, JavaScript, Ruby and Perl with the code
+reader, whether or not the front door shows it as `code`. The shell crate's
+own `inline` feature (on by default) is what links it. With it off, every
+inline line is `unknown`. The script guard reads the code it judges with the
+same reader, as a dependency of its own.
+
+Core's trait is called `RuleName`, not `Rule`. Each guard names its own enum
+of rules `Rule` (`shell::Rule`). So the front door's root and a guard's
+module would otherwise show two different things under one name. The trait
+is for code that handles any guard's rules alike. A caller that holds a
+guard's `Rule` reads its wire name with the enum's own `name` method, and
+imports nothing.
 
 ## Which way they point
 
@@ -92,61 +107,76 @@ milo-guards        ──►  milo-guards-shell  ──►  milo-guards-core
 - A guard depends on `milo-guards-core` and on its own parsers. Nothing else,
   but a reader.
 - A guard never depends on another guard. If two guards need the same thing,
-  that thing moves into core. The one exception is a reader: `milo-guards-code`
-  reads code of another language, judges nothing, and any guard may build on
-  it as on a parser (the shell guard does, behind its `inline` feature, on by
-  default, and the script guard does for all it judges). A reader depends on its own parsers only, never on a guard or on
-  another reader; the code reader needs nothing of the core and does not depend
-  on it.
+  that thing moves into core.
+- The one exception is a reader. `milo-guards-code` reads code of another
+  language, and judges nothing. Any guard may build on it as on a parser.
+  The shell guard does, behind its `inline` feature, on by default. The
+  script guard does for all it judges.
+- A reader depends on its own parsers only, never on a guard or on another
+  reader. The code reader needs nothing of the core and does not depend on
+  it.
 - Core depends on nothing but `std`.
-- A crate may be a dev-dependency of itself (`path = "."`), to turn on a
-  feature only its own tests read: the shell guard's `__testing`, which shows
-  its tests the count of bytes its grammars' lexers are handed (and the
-  repository's `tools/grammar-check`, never published, how its grammar read
-  a line itself), and the
-  script guard's, which shows its tests the count of acts judged and places
-  built. It is the same
-  crate, not another. The feature is not for callers and not part of the API
-  (its module is hidden from the docs, and may change without notice).
+- A crate may be a dev-dependency of itself (`path = "."`). That turns on a
+  feature only its own tests read. It is the same crate, not another.
+  - The shell guard's `__testing` shows its tests the count of bytes its
+    grammars' lexers are handed. It also shows the repository's
+    `tools/grammar-check`, never published, how its grammar read a line
+    itself.
+  - The script guard's shows its tests the count of acts judged and places
+    built.
+
+  The feature is not for callers and not part of the API. Its module is
+  hidden from the docs, and may change without notice.
+
   Cargo has no private feature: any feature a crate declares, a caller can
   name. So each is named `__testing`, in core, the code reader, the shell
-  guard and the script guard, a name that says it is internal (the leading
-  `__` is the usual sign, and semver does not cover it), and none changes an
-  answer or a limit: it only reads counts the crates keep anyway and adds
-  helpers, so a caller who turns it on gets the same answers. Moving the
-  test-only API behind `cfg(test)` and a dev-only crate instead was not
-  taken: the counts read state private to each crate, and the workspace's
-  integration tests and `tools/` read them across crates, which `cfg(test)`
-  cannot reach. A test that needs a guard to behave otherwise (a lifted
-  limit, say) does not get a switch for it, process-wide or not: the code
-  reader's budget tests once lifted its length limit that way, and now the
-  limit may not fall below the length the budget was measured to (a check
-  as the crate builds). Where a limit must be tried at another value, it is
-  passed to a `pub(crate)` function a `#[cfg(test)]` test in the crate calls.
+  guard and the script guard. The name says it is internal: the leading
+  `__` is the usual sign, and semver does not cover it. None changes an
+  answer or a limit. It only reads counts the crates keep anyway, and adds
+  helpers. So a caller who turns it on gets the same answers.
+
+  Moving the test-only API behind `cfg(test)` and a dev-only crate was not
+  taken. The counts read state private to each crate. The workspace's
+  integration tests and `tools/` read them across crates, which
+  `cfg(test)` cannot reach.
+
+  A test that needs a guard to behave otherwise does not get a switch for
+  it, process-wide or not. A lifted limit is one example. The code reader's
+  budget tests once lifted its length limit that way. Now the limit may not
+  fall below the length the budget was measured to, a check made as the
+  crate builds. Where a limit must be tried at another value, it is passed
+  to a `pub(crate)` function a `#[cfg(test)]` test in the crate calls.
 - The front door depends on core, on every guard and on the readers, behind
   features.
 - Nothing depends on the front door.
 
 A guard that needs another guard's answer is not a guard. The caller asks both
 and combines the answers, because deciding what to do with them is the
-caller's job. Where two guards must give one answer, the front door tests it:
-`crates/guards/tests/agree/` runs every path of the file guard's case files
-through the shell guard, and `crates/guards/tests/agree_code/` every piece
-of code of the code reader's and the shell guard's inline case files, and
-code it makes, through the script guard and the shell guard (`python3 -c`,
-`node -e`), comparing the whole answers; neither guard knows of the other.
-The script guard's `run_program` is how a caller combines the two: it gives
-the command line of a program the code starts, for the machine's shell, for
-the caller to ask the shell guard about and add what it finds
-(`crates/guards/tests/script_targets.rs`); the code stays `unknown`.
+caller's job. Neither guard knows of the other.
 
-`tools/repo-check/tests/contract/` reads every `Cargo.toml` and fails when a
-guard depends on another guard, or when core depends on anything. It reads
-`package = "..."` and `path = "..."` values too, and the root manifest's
-`[workspace.dependencies]`, so a renamed dependency, a path dependency or a
-renamed workspace dependency on another guard is caught as well. A reader (the
-folders listed in `READERS`, today `code`) is not a guard for it: a guard may
-depend on one, and a reader may depend on no guard and no other reader.
+Where two guards must give one answer, the front door tests it, comparing
+the whole answers:
+- `crates/guards/tests/agree/` runs every path of the file guard's case
+  files through the shell guard.
+- `crates/guards/tests/agree_code/` runs code through the script guard and
+  the shell guard (`python3 -c`, `node -e`). That is every piece of code of
+  the code reader's and the shell guard's inline case files, and code it
+  makes.
+
+The script guard's `run_program` is how a caller combines the two. It gives
+the command line of a program the code starts, for the machine's shell. The
+caller asks the shell guard about it and adds what it finds
+(`crates/guards/tests/script_targets.rs`). The code stays `unknown`.
+
+`tools/repo-check/tests/contract/` reads every `Cargo.toml`. It fails when a
+guard depends on another guard, or when core depends on anything.
+- It reads `package = "..."` and `path = "..."` values too, and the root
+  manifest's `[workspace.dependencies]`.
+- So a renamed dependency, a path dependency, or a renamed workspace
+  dependency on another guard is caught as well.
+- A reader is not a guard for it. The readers are the folders listed in
+  `READERS`, today `code`. A guard may depend on one. A reader may depend on
+  no guard and no other reader.
 
 ## The contract
 
@@ -155,24 +185,28 @@ Every guard keeps these five promises.
 1. **No I/O, no environment.** A guard never reads a file, a variable, the
    clock or the network. It never starts a process or a thread and never
    writes to the terminal. It takes text and the `Paths` it is given, and it
-   returns an answer. Paths are judged by how they are spelled, never by what
-   is on disk, so a Windows line is judged the same on every host; how the
-   machine spells another system's drives (WSL's `/mnt/c`), and the links on
-   the disk, are the caller's to pass in `Paths`.
+   returns an answer. Paths are judged by how they are spelled, never by
+   what is on disk. So a Windows line is judged the same on every host. Two
+   things are the caller's to pass in `Paths`: how the machine spells
+   another system's drives (WSL's `/mnt/c`), and the links on the disk.
 2. **Deterministic.** The same input gives the same answer, on every run and
    on every machine.
 3. **No policy.** A guard says what it found. It never decides to ask, to
    refuse or to allow, and it has no modes. What to do with a risky answer is
    the caller's choice, and the caller can choose a different one for each
    rule.
-4. **What cannot be read is risky.** A program that is only known when it runs,
-   a script a guard does not read, a line the grammar cannot parse, input that
-   is too deep or too long: all come back risky, with a reason. A guard never
-   answers safe because it gave up.
-5. **Never panics.** Whatever the input, a guard returns. A guard runs on every
-   action an agent takes, and a panic there would fail the agent's turn.
-   `unwrap`, `expect` and `panic!` are warned about in the code and allowed in
-   tests.
+4. **What cannot be read is risky.** All of these come back risky, with a
+   reason:
+   - a program that is only known when it runs;
+   - a script a guard does not read;
+   - a line the grammar cannot parse;
+   - input that is too deep or too long.
+
+   A guard never answers safe because it gave up.
+5. **Never panics.** Whatever the input, a guard returns. A guard runs on
+   every action an agent takes. A panic there would fail the agent's turn.
+   Clippy warns about `unwrap`, `expect` and `panic!` in the code, and
+   allows them in tests.
 
 What enforces each promise, and where:
 
@@ -185,35 +219,46 @@ What enforces each promise, and where:
 | Deterministic | it follows from the first promise; `tests/promises.rs` and the fuzz targets also hold every entry point to the same answer twice |
 | No policy | no test of its own: a guard's API only reports findings |
 
-The code reader ([Code](code.md)) is not a guard but keeps the promises the
-same way: no I/O and no environment (the same contract test and clippy lists),
-deterministic, no policy (it says what code does, and never whether that is
-risky), never panics (its `tests/robust.rs`), and, for the fourth, what it
-cannot read is not understood, never understood by default.
+The code reader ([Code](code.md)) is not a guard, but keeps the promises the
+same way:
+- no I/O and no environment, by the same contract test and clippy lists;
+- deterministic;
+- no policy: it says what code does, and never whether that is risky;
+- never panics, by its `tests/robust.rs`;
+- for the fourth, what it cannot read is not understood. It is never
+  understood by default.
 
 The contract test reads the source of every crate under `crates/`, and each
-crate's `build.rs` if it has one, and fails on any use of `std::fs`,
-`std::env`, `std::process`, `std::net`, `std::thread`, `std::os`,
-`std::time::SystemTime`, `std::time::Instant`, `std::io::stdin`,
-`std::io::stdout`, `std::io::stderr`, or a print macro. It reads the code, not
-the comments or strings. It also catches grouped imports such as
-`use std::{env, fs};`, and `self` in a group (`use std::io::{self}`), which
-imports a module that holds a forbidden item as a whole. It is a text scan,
-the backstop; clippy is the first line. `clippy.toml` lists the disallowed
-methods, types and macros by what they resolve to, so a renamed import does
-not get past it: the file-system, environment, process, network, thread,
-clock, terminal and Unix `std::os` calls, and the `println!`, `dbg!`, `env!`,
-`option_env!` and `include*!` macros. A test that must read a file allows the
-lint at the top of its own file, with a reason.
+crate's `build.rs` if it has one. It fails on any use of these:
+- `std::fs`, `std::env`, `std::process`, `std::net`, `std::thread`,
+  `std::os`;
+- `std::time::SystemTime`, `std::time::Instant`;
+- `std::io::stdin`, `std::io::stdout`, `std::io::stderr`;
+- a print macro.
+
+It reads the code, not the comments or strings. It also catches grouped
+imports such as `use std::{env, fs};`. It catches `self` in a group
+(`use std::io::{self}`), which imports a module that holds a forbidden item
+as a whole.
+
+It is a text scan, the backstop; clippy is the first line. `clippy.toml`
+lists the disallowed methods, types and macros by what they resolve to. So
+a renamed import does not get past it. The lists hold:
+- the file-system, environment, process, network, thread, clock, terminal
+  and Unix `std::os` calls;
+- the `println!`, `dbg!`, `env!`, `option_env!` and `include*!` macros.
+
+A test that must read a file allows the lint at the top of its own file,
+with a reason.
 
 Each guard's tests run random lines through every grammar and check that it
 returns without a panic. A line that is too long or too deeply nested must
 come back risky and unreadable.
 
-The secrets guard reads any text, so it has no unreadable answer. Its
-`robust.rs` checks instead the answer a hostile text of a megabyte gets, and
-its `timing.rs` that the text is read inside a bound and in time linear in its
-length, with the clock in the test and none in the crate.
+The secrets guard reads any text, so it has no unreadable answer. Instead:
+- its `robust.rs` checks the answer a hostile text of a megabyte gets;
+- its `timing.rs` checks that the text is read inside a bound, and in time
+  linear in its length. The clock is in the test, and none is in the crate.
 
 The workspace also forbids `unsafe`, and the dependency check allows only
 permissive licences.
@@ -222,24 +267,32 @@ permissive licences.
 
 A test file is named by what it checks (`cd.rs`, `drop_data.rs`,
 `found_whole.rs`), never by the ticket, the issue or the review that asked
-for it. A fix adds a case line to the case file of what it checks
-(`tests/cases/<what-it-checks>.cases`, the format in
-[CONTRIBUTING.md](../../CONTRIBUTING.md#case-files)), not Rust; a second file
-for one thing is only for a large one (`stop_processes.rs` and
-`stop_processes_windows.rs`). A case is kept once, and the runner refuses a
-repeat: the same input under the same shell and paths with the same answer is
-a duplicate, the same input under another shell, other paths or for another
-answer is not. There are four kinds of test, and each has its place:
+for it.
+
+A fix adds a case line to the case file of what it checks, not Rust. That
+file is `tests/cases/<what-it-checks>.cases`; the format is in
+[CONTRIBUTING.md](../../CONTRIBUTING.md#case-files). A second file for one
+thing is only for a large one (`stop_processes.rs` and
+`stop_processes_windows.rs`).
+
+A case is kept once, and the runner refuses a repeat:
+- the same input, under the same shell and paths, with the same answer, is
+  a duplicate;
+- the same input under another shell, other paths, or for another answer,
+  is not.
+
+There are four kinds of test, and each has its place:
 
 - A test of a source file's own helpers is in that file's
   `#[cfg(test)] mod tests`.
 - A test of what a crate does, and of its edge cases, is in
   `crates/<crate>/tests/<what-it-checks>.rs`, one thing to a file, with the
   helpers the files share in `tests/common`. A crate links its test files as
-  one binary, `suite`: a new file is added to the crate's `tests/suite.rs`,
-  which lists them, unless it must stay a binary of its own (a `[[test]]` of
-  the crate's `Cargo.toml`: the ones the justfile names, such as `timing`,
-  and the ones that read process-wide state).
+  one binary, `suite`. A new file is added to the crate's `tests/suite.rs`,
+  which lists them. The exception is a file that must stay a binary of its
+  own: a `[[test]]` of the crate's `Cargo.toml`. Those are the ones the
+  justfile names, such as `timing`, and the ones that read process-wide
+  state.
 - A test of the front door from end to end is in `crates/guards/tests`.
   See the first table below.
 - A test of the repository itself is in `tools/repo-check/tests`, an
@@ -265,7 +318,7 @@ answer is not. There are four kinds of test, and each has its place:
 | `tools/repo-check/tests/comment_style.rs` | no crate holds more comment sentences over 30 words (the guideline) or over 40 words than its ceiling for each |
 | `tools/repo-check/tests/doc_links.rs` | every relative link and fragment in a Markdown file resolves, and every repository path in backticks exists |
 | `tools/repo-check/tests/recipe_summaries.rs` | every recipe `just --list` shows has a one-line summary that starts with a capital and ends with a full stop |
-| `tools/repo-check/tests/doc_style.rs` | no page of `docs/design/` holds more sentences over 30 words than its ceiling |
+| `tools/repo-check/tests/doc_style.rs` | no page of `docs/design/`, and no top-level page (`README.md`, `CONTRIBUTING.md`, `GUIDELINES.md`, `SECURITY.md`, `docs/maintainers.md`), holds more sentences over 30 words than its ceiling |
 | `tools/repo-check/tests/file_size.rs` | no Rust file is over a thousand lines |
 | `tools/repo-check/tests/release_notes.rs` | every release from 0.2.0 on has its page in `docs/releases/` |
 | `tools/repo-check/tests/suite_lists.rs` | every test file of a crate runs exactly once: in its `suite` binary or as a `[[test]]` of its own |
@@ -315,19 +368,24 @@ A new guard is a new crate. Follow these steps.
    does, so a caller does not write the type parameter.
 4. **Keep the contract.** What cannot be read is risky. Read structure, not raw
    text. Reasons are a few plain words a permission prompt can show.
-5. **Test it.** Write its safe inputs, and its risky inputs each with the
-   rule it must break, in case files
-   ([CONTRIBUTING.md](../../CONTRIBUTING.md#case-files)), read by a runner in
-   its `tests/common` on the shared reading of the format in `tools/testkit`;
-   core's `__testing` module (a dev-dependency with the `__testing` feature) checks what is made
-   in Rust. Add a test that walks `Rule::ALL` and checks
-   the wire names are what you documented. Add a `robust.rs` that feeds it
-   noise and checks that it never panics.
-6. **Add it to the front door.** In `crates/guards/Cargo.toml` add an optional
-   dependency and a feature (`<name> = ["dep:milo-guards-<name>"]`), add it to
-   `default` if it should be on by default, and re-export it in `src/lib.rs`
-   behind the feature: `pub use milo_guards_<name> as <name>;`. Do not name a
-   module `core`.
+5. **Test it.** Write its inputs in case files
+   ([CONTRIBUTING.md](../../CONTRIBUTING.md#case-files)): its safe inputs,
+   and its risky inputs each with the rule it must break.
+   - A runner in its `tests/common` reads them, on the shared reading of the
+     format in `tools/testkit`.
+   - Core's `__testing` module (a dev-dependency with the `__testing`
+     feature) checks what is made in Rust.
+   - Add a test that walks `Rule::ALL`, and checks the wire names are what
+     you documented.
+   - Add a `robust.rs` that feeds it noise, and checks that it never panics.
+6. **Add it to the front door.** In `crates/guards/Cargo.toml`:
+   - add an optional dependency and a feature
+     (`<name> = ["dep:milo-guards-<name>"]`);
+   - add it to `default` if it should be on by default;
+   - re-export it in `src/lib.rs` behind the feature:
+     `pub use milo_guards_<name> as <name>;`.
+
+   Do not name a module `core`.
 7. **Write its page.** Add `docs/design/<name>.md`, and list the guard in the
    README.
 
