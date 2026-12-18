@@ -7,10 +7,12 @@ use milo_guards_core::{Flavour, Paths, Place, Resolver, Sensitivity, Spelling};
 use percent_encoding::percent_decode_str;
 use url::Url;
 
-/// Whether the machine `paths` describes is a Windows one: its home directory
-/// starts with a drive (`C:`) or a share (`\\server`). The resolver decides
-/// the same way, and this is what tells a `file:///C:/Users/me` path from a
-/// POSIX one that happens to start with a folder called `C:`.
+/// Whether the machine `paths` describes is a Windows one.
+///
+/// It is when its home directory starts with a drive (`C:`) or a share
+/// (`\\server`). The resolver decides the same way. This tells a
+/// `file:///C:/Users/me` path from a POSIX one that happens to start with a
+/// folder called `C:`.
 fn flavour(paths: &Paths) -> Flavour {
     let home = paths.home.to_string_lossy();
     let mut chars = home.chars();
@@ -40,7 +42,9 @@ fn path_of(url: &Url, flavour: Flavour) -> String {
     path
 }
 
-/// The path as a prompt shows it: a control character is a mark, not a byte.
+/// The path as a prompt shows it, each control character a mark.
+///
+/// A control character is shown as a mark, not as a byte.
 fn shown(path: String) -> String {
     path.chars()
         .map(|c| if c.is_control() { '\u{fffd}' } else { c })
@@ -100,8 +104,10 @@ pub(crate) fn judge(url: &Url, paths: &Paths) -> FileRead {
     }
 }
 
-/// How much a place's words tell: a key's most, then any other sensitive
-/// or protected place's, then any place's that is not the agent's own.
+/// How much a place's words tell, as a rank.
+///
+/// A key's tell most. Then come any other sensitive or protected place's, then
+/// any place's that is not the agent's own.
 fn telling(place: &Place) -> u8 {
     match place {
         Place::Sensitive(_, Sensitivity::Secret) => 3,
@@ -118,9 +124,10 @@ fn telling(place: &Place) -> u8 {
     }
 }
 
-/// Where `path` lands on `resolver`: a path the caller named both protected
-/// and secret is protected to the resolver, and a fetch of it reads the
-/// secret.
+/// Where `path` lands on `resolver`.
+///
+/// A path the caller named both protected and secret is protected to the
+/// resolver, and a fetch of it reads the secret.
 fn placed(resolver: &Resolver, path: &str, flavour: Flavour) -> Place {
     let spelled = Spelling::Plain(path);
     match resolver.place(spelled, flavour) {

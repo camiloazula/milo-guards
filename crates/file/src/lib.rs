@@ -115,24 +115,30 @@ pub enum Rule {
     /// Not the repository's history, not a shell startup file and not a
     /// protected path: reading those is safe.
     ReadSecret,
-    /// Writes beyond the workspace: outside it, a system folder, the home
-    /// directory, the workspace folder itself, a disk.
+    /// Writes beyond the workspace.
+    ///
+    /// That is outside it, a system folder, the home directory, the workspace
+    /// folder itself, or a disk.
     WriteOutside,
-    /// Writes to a key, a credential, a shell startup file, a file a tool
-    /// runs on its own (`.envrc`, `.vscode/tasks.json`, a CI workflow) or the
-    /// repository's history.
+    /// Writes to a key, a credential, a startup file, or the repository's
+    /// history.
+    ///
+    /// A startup file is a shell startup file, or a file a tool runs on its own
+    /// (`.envrc`, `.vscode/tasks.json`, a CI workflow).
     WriteSensitive,
-    /// Writes to a path the caller named in `Paths::protected`, with the
-    /// caller's words in the reason, so a caller can refuse this one and
-    /// only ask on the others.
+    /// Writes to a path the caller named in `Paths::protected`.
+    ///
+    /// The reason carries the caller's words. So a caller can refuse this one
+    /// and only ask on the others.
     WriteProtected,
     /// Reaches a network share (`\\server\share`): Windows offers the user's
     /// login to the server. Read or write, and in addition to the rule the
     /// place itself breaks.
     NetworkShare,
-    /// Is not one literal path, or cannot be placed: empty, too long, a
-    /// control character, a wildcard, a variable, another user's `~`, or a
-    /// name only known when it runs.
+    /// Is not one literal path, or cannot be placed.
+    ///
+    /// That is a path that is empty or too long, or holds a control character,
+    /// a wildcard, a variable or another user's `~`. It is also a dynamic name.
     Unreadable,
 }
 
@@ -329,7 +335,7 @@ impl Found {
     }
 }
 
-/// Add a write to a git folder, or to a file a tool runs on its own.
+/// Add writes to a git folder, or a file a tool runs on its own.
 fn add_code_folder_writes(
     add: &mut dyn FnMut(Rule, String),
     resolver: &Resolver,
@@ -375,8 +381,10 @@ fn add_kernel_file(
     }
 }
 
-/// Whether a place is one the caller itself works in or gates with: a share
-/// holding the workspace is the caller's own, and reaching it is no news.
+/// Whether a place is one the caller itself works in or gates with.
+///
+/// A share holding the workspace is the caller's own, and reaching it is no
+/// news.
 fn is_the_callers(place: &Place) -> bool {
     matches!(
         place,
@@ -392,7 +400,7 @@ const SHARE: &str = "reaches a network share";
 
 /// The rule a place breaks for `access`, and the reason, if it breaks one.
 fn of_place(access: Access, place: &Place) -> Option<(Rule, String)> {
-    // What is not known when it runs can be anywhere.
+    // A dynamic path can be anywhere.
     if *place == Place::Unknown {
         return Some((Rule::Unreadable, format!("is {}", place.words())));
     }
@@ -474,8 +482,9 @@ fn readings(path: &str, flavour: Flavour) -> Result<Vec<Spelling<'_>>, &'static 
     Err("is another user's home directory")
 }
 
-/// The path without a long path's prefix: its `?` is part of the prefix,
-/// not a wildcard.
+/// The path without a long path's prefix.
+///
+/// The prefix's `?` is part of the prefix, not a wildcard.
 fn body(path: &str, flavour: Flavour) -> &str {
     match flavour {
         Flavour::Windows => verbatim(path).unwrap_or(path),
@@ -506,9 +515,10 @@ fn has_variable(path: &str) -> bool {
     })
 }
 
-/// The README's example, compiled and run with the doctests so it cannot
-/// drift from the code. Only rustdoc's doctest pass reads the file, so
-/// building this crate never needs the README.
+/// The README's example, compiled and run with the doctests.
+///
+/// So the example cannot drift from the code. Only rustdoc's doctest pass reads
+/// the file, so building this crate never needs the README.
 #[cfg(doctest)]
 #[allow(
     clippy::disallowed_macros,

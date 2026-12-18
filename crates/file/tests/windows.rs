@@ -1,6 +1,7 @@
-//! Reads and writes judged against a Windows machine's paths: every
-//! spelling Windows reads as one name must be judged as that name. The cases
-//! are in `tests/cases/windows.cases`.
+//! Reads and writes judged against a Windows machine's paths.
+//!
+//! Every spelling Windows reads as one name must be judged as that name. The
+//! cases are in `tests/cases/windows.cases`.
 
 use crate::common;
 

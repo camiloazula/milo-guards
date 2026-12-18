@@ -12,8 +12,10 @@ use milo_guards_core::testing;
 pub use milo_guards_core::testing::{macos, posix, windows};
 use milo_guards_file::{judge, Access, Paths, Rule};
 
-/// Every `safe` path is safe for `access`, and every `risky` path breaks
-/// its rule; the rows that do not are named together.
+/// Checks the `safe` and `risky` paths for `access`.
+///
+/// Every `safe` path is safe, and every `risky` path breaks its rule. The rows
+/// that do not are named together.
 pub fn check(access: Access, paths: &Paths, safe: &[&str], risky: &[(&str, Rule)]) {
     testing::check(safe, risky, |path| judge(access, path, paths));
 }

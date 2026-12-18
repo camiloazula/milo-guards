@@ -1,5 +1,6 @@
-//! How an `http` or `https` URL is spelled, read only to find a spelling that
-//! two clients may read as two hosts.
+//! How an `http` or `https` URL is spelled.
+//!
+//! It is read only to find a spelling that two clients may read as two hosts.
 //!
 //! The host is always the one the parser read. What is looked for here is a
 //! spelling where the parser's reading and another client's could differ.
@@ -89,11 +90,12 @@ pub(crate) fn written_host(text: &str) -> Option<&str> {
     Some(host.rsplit_once(':').map_or(host, |(name, _port)| name))
 }
 
-/// A host name read the IDNA2003 way, when it holds a character the two
-/// standards read differently: `ß` is `ss`, `ς` is `σ`, and the zero-width
-/// joiners are dropped. The parser keeps them (`ßlip.io` is `xn--lip-4ka.io`),
-/// and a client on the older standard (Python's `idna` codec, older
-/// libraries) reads `sslip.io`: two hosts. `None` when the name holds none.
+/// A host name read the IDNA2003 way, if the two standards differ on it.
+///
+/// They differ on these characters: `ß` is `ss`, `ς` is `σ`, and the zero-width
+/// joiners are dropped. The parser keeps them (`ßlip.io` is `xn--lip-4ka.io`).
+/// A client on the older standard (Python's `idna` codec, older libraries)
+/// reads `sslip.io`: two hosts. It is `None` when the name holds none.
 pub(crate) fn idna2003(host: &str) -> Option<String> {
     if !host.contains(['\u{df}', '\u{3c2}', '\u{200c}', '\u{200d}']) {
         return None;

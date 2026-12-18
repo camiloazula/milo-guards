@@ -1,5 +1,6 @@
-//! What the guard does not see, kept as cases so a change to any of them is a
-//! decision.
+//! What the guard does not see, kept as cases.
+//!
+//! So a change to any of them is a decision.
 //!
 //! A case here is a limit named in `docs/design/file.md`, not a goal. For
 //! example, a symlink is judged by its own name. Core's table lists places

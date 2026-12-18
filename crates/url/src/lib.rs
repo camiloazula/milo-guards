@@ -88,8 +88,9 @@ use shape::HostKind;
 use tables::MAX_URL;
 use url::{Host, Url};
 
-/// What [`judge`] concluded about a URL, or [`judge_address`] about an
-/// address: safe, or risky with every finding.
+/// What [`judge`] concluded about a URL, or [`judge_address`] about an address.
+///
+/// It is safe, or risky with every finding.
 pub type Assessment = milo_guards_core::Assessment<Rule>;
 
 /// One reason a URL or an address is risky.
@@ -194,8 +195,9 @@ fn finding(rule: Rule, reason: impl Into<String>, target: Option<String>) -> Fin
     }
 }
 
-/// An answer that says the URL cannot be read, and never repeats it: what
-/// cannot be read may hold a password.
+/// An answer that says the URL cannot be read, and never repeats it.
+///
+/// What cannot be read may hold a password.
 fn unreadable(why: &str) -> Assessment {
     Assessment::Risky(vec![finding(Rule::Unreadable, why, None)])
 }
@@ -257,8 +259,9 @@ pub fn judge(url: &str, paths: &Paths) -> Assessment {
     findings.into_iter().collect()
 }
 
-/// `text` trimmed of the white space around it, or the answer that it
-/// cannot be read.
+/// `text` trimmed of the white space around it.
+///
+/// Or it is the answer that the text cannot be read.
 ///
 /// It cannot be read when it is empty, longer than a URL is read, or holds a
 /// control character. Both [`judge`] and [`judge_address`] read their text
@@ -281,8 +284,9 @@ fn readable(text: &str) -> Result<&str, Assessment> {
     Ok(text)
 }
 
-/// Whether `address`, one IP address a fetch connects to, is safe to fetch
-/// from without asking, or risky and why.
+/// Whether an IP address a fetch connects to is safe to fetch from.
+///
+/// The `address` is safe to fetch from without asking, or risky and why.
 ///
 /// A risky address is [`Rule::LocalAddress`] or [`Rule::Metadata`]. The
 /// tables, the rules and the reasons are those [`judge`] gives the same
@@ -487,9 +491,10 @@ fn push_verdict(host: &Host<String>, findings: &mut Vec<Finding>) -> HostKind {
     kind
 }
 
-/// The README's example, compiled and run with the doctests so it cannot
-/// drift from the code. Only rustdoc's doctest pass reads the file, so
-/// building this crate never needs the README.
+/// The README's example, compiled and run with the doctests.
+///
+/// So the example cannot drift from the code. Only rustdoc's doctest pass reads
+/// the file, so building this crate never needs the README.
 #[cfg(doctest)]
 #[allow(
     clippy::disallowed_macros,
