@@ -408,12 +408,12 @@ impl PosixWalker<'_> {
         if self.split.is_locating() {
             let end = range.end;
             let whole = span == WordSpan::Whole;
-            let at = self.split.keep_word_spot(self.source, range, arg, whole);
+            let spot = self.split.keep_word_spot(self.source, range, arg, whole);
             // A `(D)` taken out after the word is the word's.
             if self.marks.contains(&end) {
-                self.split.stretch_spot_past_cut(at, end);
+                self.split.stretch_spot_past_cut(spot, end);
             }
-            at
+            spot
         } else {
             None
         }

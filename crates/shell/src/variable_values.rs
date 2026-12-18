@@ -392,35 +392,41 @@ impl Values {
     /// the expansion, which the operator gives as a value. It is also the
     /// variable's own values, which it gives when the variable has one. A
     /// value that comes round to itself adds nothing past the first time. One
-    /// that takes more steps, values or bytes than are read is `dropped`.
-    fn kept_by_use(&self, name: &str) -> Option<(Vec<String>, bool)> {
+    /// that takes more steps, values or bytes than are read is dropped.
+    fn kept_by_use(&self, name: &str) -> Option<KeptValues> {
         let mut steps = MOST_FOLLOWED_STEPS;
         self.reach(name, &mut Vec::new(), &mut steps)
     }
 
-    /// [`Self::kept_by_use`] for `name`, below the variables in `trail` and
-    /// with `steps` reads left.
+    /// Returns what [`Self::kept_by_use`] gives `name`, below the variables in
+    /// `trail` and with `steps` reads left.
     fn reach<'a>(
         &'a self,
         name: &'a str,
         trail: &mut Vec<&'a str>,
         steps: &mut usize,
-    ) -> Option<(Vec<String>, bool)> {
+    ) -> Option<KeptValues> {
         // `${x%p}` and the others that take a pattern off the value, or put
         // a word in place of it: what they make of each value the line gives
         // `x`. One the guard cannot work out is a value it does not keep.
         if let Some(form) = crate::words::parameter_trimming::trimmed(name) {
-            let (kept, dropped) = self.own(form.name, trail, steps)?;
-            let mut texts: Vec<String> = Vec::with_capacity(kept.len());
-            for text in &kept {
+            let kept = self.own(form.name, trail, steps)?;
+            let mut texts: Vec<String> = Vec::with_capacity(kept.texts.len());
+            for text in &kept.texts {
                 let Some(made) = form.apply(text) else {
-                    return Some((kept, true));
+                    return Some(KeptValues {
+                        texts: kept.texts,
+                        dropped: true,
+                    });
                 };
                 if !texts.contains(&made) {
                     texts.push(made);
                 }
             }
-            return Some((texts, dropped));
+            return Some(KeptValues {
+                texts,
+                dropped: kept.dropped,
+            });
         }
         let Some(form) = defaulted(name) else {
             return self.own(name, trail, steps);
@@ -433,21 +439,21 @@ impl Values {
         let mut dropped = false;
         let mut found = false;
         for key in keys.into_iter().flatten() {
-            let Some((kept, was_dropped)) = self.own(key, trail, steps) else {
+            let Some(kept) = self.own(key, trail, steps) else {
                 continue;
             };
             found = true;
-            dropped |= was_dropped;
-            for text in kept {
+            dropped |= kept.dropped;
+            for text in kept.texts {
                 if !texts.contains(&text) {
                     texts.push(text);
                 }
             }
         }
-        found.then_some((texts, dropped))
+        found.then_some(KeptValues { texts, dropped })
     }
 
-    /// The texts the line sets `key` to, and the values made of other
+    /// Returns the texts the line sets `key` to, and the values made of other
     /// variables.
     ///
     /// Those values are read with the other variables' values.
@@ -456,15 +462,18 @@ impl Values {
         key: &'a str,
         trail: &mut Vec<&'a str>,
         steps: &mut usize,
-    ) -> Option<(Vec<String>, bool)> {
+    ) -> Option<KeptValues> {
         let entry = self.set.get(key)?;
         let mut texts = entry.texts.clone();
         let mut dropped = entry.dropped;
         if entry.made.is_empty() || trail.contains(&key) {
-            return Some((texts, dropped));
+            return Some(KeptValues { texts, dropped });
         }
         if trail.len() >= MOST_FOLLOWED_DEPTH || *steps == 0 {
-            return Some((texts, true));
+            return Some(KeptValues {
+                texts,
+                dropped: true,
+            });
         }
         trail.push(key);
         for made in &entry.made {
@@ -472,7 +481,7 @@ impl Values {
             dropped |= self.fill(made, trail, steps, &mut texts);
         }
         trail.pop();
-        Some((texts, dropped))
+        Some(KeptValues { texts, dropped })
     }
 
     /// Add to `texts` each text `made` comes to with its variables' values.
@@ -494,14 +503,14 @@ impl Values {
             if *steps == 0 {
                 return true;
             }
-            let Some((each, was_dropped)) = self.reach(name, trail, steps) else {
+            let Some(each) = self.reach(name, trail, steps) else {
                 return dropped;
             };
-            dropped |= was_dropped;
-            if each.is_empty() {
+            dropped |= each.dropped;
+            if each.texts.is_empty() {
                 return dropped;
             }
-            values.push(each);
+            values.push(each.texts);
         }
         // Every combination of the values, as an odometer.
         let mut chosen = vec![0_usize; values.len()];
@@ -589,15 +598,14 @@ impl Values {
         }
     }
 
-    /// The variables the values of `name` name, as `${!name}` reads them.
+    /// Returns the variables the values of `name` name, as `${!name}` reads them.
     ///
-    /// An example: `a[i]` names `a` and `i`. It also says whether one of its
-    /// values is dynamic. It gives nothing for a variable the line does not
-    /// set.
-    pub(crate) fn named_by(&self, name: &str) -> (Vec<String>, bool) {
-        self.set.get(name).map_or((Vec::new(), false), |entry| {
-            (entry.names.clone(), entry.unknown.is_some())
-        })
+    /// A value `a[i]` names `a` and `i`. It gives nothing for a variable the
+    /// line does not set.
+    pub(crate) fn named_by(&self, name: &str) -> Vec<String> {
+        self.set
+            .get(name)
+            .map_or_else(Vec::new, |entry| entry.names.clone())
     }
 
     /// What a read by arithmetic of `name` runs, following the variables its
@@ -634,6 +642,16 @@ impl Values {
         self.followed.insert(name.to_string(), Rc::clone(&followed));
         followed
     }
+}
+
+/// The values a variable may hold, as [`Values::kept_by_use`] keeps them.
+struct KeptValues {
+    /// The texts kept.
+    texts: Vec<String>,
+    /// Whether a value took more steps, values or bytes than are read.
+    ///
+    /// Such a value is dropped, and the texts are not all of them.
+    dropped: bool,
 }
 
 /// A `${name<op>word}`, as [`defaulted`] reads it.

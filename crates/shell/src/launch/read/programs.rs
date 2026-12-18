@@ -140,7 +140,8 @@ pub(super) fn mapfile(args: &[Arg]) -> Launch {
 /// It runs itself alone, or with the commands its arguments give.
 #[inline(never)]
 pub(super) fn archiver(key: &str, unit: &Unit) -> Launch {
-    let (commands, moves) = crate::programs::archives::commands(key, &unit.args, unit.shell);
+    let crate::programs::archives::ArchiverCommands { commands, moves } =
+        crate::programs::archives::commands(key, &unit.args, unit.shell);
     if commands.is_empty() {
         Launch::Itself
     } else {

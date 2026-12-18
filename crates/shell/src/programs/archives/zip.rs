@@ -2,7 +2,7 @@
 //!
 //! That is the archive, the members and the files `-m` removes.
 
-use super::{git_reached, long_option, may_be_switch, NameCase, Recursion};
+use super::{git_reached, long_option, may_be_switch, NameCase, Recursion, Removed};
 use crate::arg::{could_be, may_be_option, may_split, Arg};
 use crate::path::within;
 use crate::Shell;
@@ -99,17 +99,18 @@ pub(crate) struct Zip {
 }
 
 impl Zip {
-    /// The files `-m` deletes after adding them.
-    ///
-    /// It also gives whether only an argument that may be `-m` deletes them.
-    pub(crate) fn removed(self, shell: Shell) -> (Vec<Arg>, bool) {
+    /// Returns the files `-m` deletes after adding them.
+    pub(crate) fn removed(self, shell: Shell) -> Removed {
         if self.moves || self.unread {
             let mut members = self.members;
             let git = git_reached(&members, self.recurses, shell, NameCase::Kept);
             members.extend(git);
-            (members, !self.moves)
+            Removed {
+                members,
+                option_unsure: !self.moves,
+            }
         } else {
-            (Vec::new(), false)
+            Removed::NONE
         }
     }
 }

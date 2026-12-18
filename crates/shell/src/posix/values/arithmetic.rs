@@ -103,7 +103,7 @@ impl PosixWalker<'_> {
         if Self::listing(&name, rest) {
             return Vec::new();
         }
-        let (named, _) = self.split.variable_values().named_by(name.name);
+        let named = self.split.variable_values().named_by(name.name);
         let mut found = vec![name.name.to_string()];
         found.extend(named);
         found

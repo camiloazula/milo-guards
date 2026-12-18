@@ -205,8 +205,9 @@ impl Gathering<'_> {
         if let Some(index) = self.binding_index.get(&name) {
             return *index;
         }
-        let index = self.values.kept_by_use(&name).and_then(|(texts, dropped)| {
-            held.lost |= dropped;
+        let index = self.values.kept_by_use(&name).and_then(|kept| {
+            held.lost |= kept.dropped;
+            let texts = kept.texts;
             // A value that splits into more words than are read is
             // not read, and the word is `lost`; one expanded only
             // inside quotes stays one word, whatever it holds.

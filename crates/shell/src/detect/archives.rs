@@ -24,6 +24,7 @@ mod unpackers;
 
 use super::Checker;
 use crate::programs::archives::tar::tar;
+use crate::programs::archives::Removed;
 use crate::programs::archives::zip::{unzip, zip};
 use crate::unit::{Arg, Unit};
 use crate::{Rule, Shell};
@@ -89,13 +90,32 @@ impl Checker<'_> {
     /// `rar m`.
     pub(super) fn judge_pack_and_remove(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
-        let ((members, unread), matched) = match key {
+        let (removed, matched) = match key {
             "tar" | "gtar" | "bsdtar" => (tar(args, unit.shell, key).removed(), false),
             "zip" => (zip(args, unit.shell).removed(unit.shell), true),
-            "7z" | "7za" | "7zr" | "7zz" => (seven_zip_removes(args, unit.shell), true),
-            "rar" => ((rar_removes(args), false), true),
+            "7z" | "7za" | "7zr" | "7zz" => {
+                let (members, option_unsure) = seven_zip_removes(args, unit.shell);
+                (
+                    Removed {
+                        members,
+                        option_unsure,
+                    },
+                    true,
+                )
+            }
+            "rar" => (
+                Removed {
+                    members: rar_removes(args),
+                    option_unsure: false,
+                },
+                true,
+            ),
             _ => return,
         };
+        let Removed {
+            members,
+            option_unsure: unread,
+        } = removed;
         let before = self.found.len();
         // `7z` and `rar` match a wildcard themselves, quoted or not, and so
         // does `zip` on Windows. On Unix, `zip` does so only for `-x`, `-i`,
