@@ -15,7 +15,7 @@ use super::split::{
     Autocd, CmdState, ExtendedGlob, Platform, PowerShellState, ShellOptions, Split,
 };
 use super::{Arg, Unit};
-use crate::located::{Placing, Ranges};
+use crate::located::{KeptRanges, Placing};
 use crate::{Purpose, Rule, Shell};
 
 /// Where a line runs: the drives of its folders, and whether they are mounted.
@@ -78,7 +78,7 @@ pub(crate) fn split_on(command: &str, shell: Shell, host: Host, purpose: Purpose
 fn first_pass(command: &str, shell: Shell, host: Host, purpose: Purpose) -> Split {
     let mut split = Split::default();
     if purpose == Purpose::Locate {
-        split.placing = Ranges(Some(Box::new(Placing::new(command.len()))));
+        split.placing = KeptRanges(Some(Box::new(Placing::new(command.len()))));
     }
     start(&mut split, LineDrives::Unread, host);
     split.work.line_len = command.len();
@@ -240,7 +240,7 @@ pub(super) fn start(split: &mut Split, drives: LineDrives, host: Host) {
             psdrive: drives == LineDrives::Known,
             ..PowerShellState::default()
         },
-        placing: Ranges(placing),
+        placing: KeptRanges(placing),
         ..Split::default()
     };
 }
@@ -291,7 +291,7 @@ fn start_again_extended(split: &mut Split) {
         .map(|placing| Box::new(placing.again()));
     *split = fresh;
     split.effect_only.on = effect;
-    split.placing = Ranges(placing);
+    split.placing = KeptRanges(placing);
 }
 
 /// Whether `text`, a script or inline code `depth` levels deep, may be read.

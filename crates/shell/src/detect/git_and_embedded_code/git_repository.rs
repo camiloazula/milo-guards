@@ -3,7 +3,7 @@
 //! This also says whether the repository is on another machine.
 
 use crate::detect::Checker;
-use crate::path::{pattern_folder, within, Access, Place};
+use crate::path::{pattern_folder, within, Access, Place, Scope};
 use crate::unit::{self, Arg, Unit};
 use crate::Rule;
 
@@ -92,10 +92,15 @@ impl Checker<'_> {
         found
             .strip_prefix(holder)
             .is_ok_and(|rest| rest.components().next().is_some())
-            && self
-                .resolver
-                .place_name(None, folder, shell, unit.standing.hidden, Access::Item)
-                == Place::Outside
+            && self.resolver.place_name(
+                Scope {
+                    dir: None,
+                    hidden: unit.standing.hidden,
+                },
+                folder,
+                shell,
+                Access::Item,
+            ) == Place::Outside
     }
 
     /// Whether `place`, a repository or a work tree git is pointed at, is ours.

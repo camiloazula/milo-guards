@@ -13,9 +13,9 @@ use super::strings::arguments;
 use super::tables::{
     is_fileutils, EVALS, INDIRECT, INDIRECT_RECEIVERS, LOADS, READS_ENVIRONMENT, TRAP_WORDS,
 };
-use super::{Reader, Receiver};
+use super::{Receiver, RubyReader};
 
-impl Reader<'_, '_> {
+impl RubyReader<'_, '_> {
     /// Read a call: what it does to files, or what it runs.
     pub(super) fn call(&mut self, call: Node<'_>) {
         let Some(method) = call.child_by_field_name("method") else {

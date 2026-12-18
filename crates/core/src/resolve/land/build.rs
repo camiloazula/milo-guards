@@ -2,8 +2,8 @@
 
 use super::walk::{split, WalkResources};
 use super::{
-    weight, Machine, Node, Start, Target, Tree, MOST_BUILD, MOST_LINKS, MOST_PARTS, MOST_ROUNDS,
-    MOST_TARGET, NONE,
+    weight, LinkNode, Machine, Start, Target, Tree, MOST_BUILD, MOST_LINKS, MOST_PARTS,
+    MOST_ROUNDS, MOST_TARGET, NONE,
 };
 use crate::resolve::mount::{letter, Budget, Mounts};
 use crate::resolve::windows::prefix;
@@ -86,7 +86,7 @@ struct Placement<'a> {
 /// The links of a build once placed.
 ///
 /// That is the tree, where each link is, and which are lost.
-struct Placed {
+struct PlacedLinks {
     tree: Tree,
     places: Vec<Option<Loc>>,
     lost: Vec<bool>,
@@ -162,7 +162,7 @@ impl Tree {
             budget: &budget,
             wild: names_a_wildcard(&named),
         };
-        let Placed {
+        let PlacedLinks {
             mut tree,
             places,
             lost,
@@ -216,7 +216,7 @@ impl Tree {
     /// all at once, each from its own name. So the answer is the same for
     /// every order of the list. A link whose place cannot be worked out is
     /// lost. `None` when the work is spent.
-    fn settle(&self, work: &Placement<'_>) -> Option<Placed> {
+    fn settle(&self, work: &Placement<'_>) -> Option<PlacedLinks> {
         let mut places: Vec<Option<Loc>> = work
             .named
             .iter()
@@ -227,7 +227,7 @@ impl Tree {
         for _ in 0..MOST_ROUNDS {
             let next = tree.placed_again(work)?;
             if same_places(&next, &places) {
-                return Some(Placed { tree, places, lost });
+                return Some(PlacedLinks { tree, places, lost });
             }
             places = next;
             tree = self.build(work.named, &places, &lost, work.mounts, work.wild);
@@ -237,7 +237,7 @@ impl Tree {
         let next = tree.placed_again(work)?;
         lose_moving_links(&mut places, &mut lost, next);
         let tree = self.build(work.named, &places, &lost, work.mounts, work.wild);
-        Some(Placed { tree, places, lost })
+        Some(PlacedLinks { tree, places, lost })
     }
 
     /// Where each link's name lands through this tree.
@@ -629,7 +629,7 @@ impl Building {
     }
 
     /// The nodes, each with its children in order of their keys.
-    pub(super) fn finish(self) -> (Vec<Node>, Vec<(Root, u32)>) {
+    pub(super) fn finish(self) -> (Vec<LinkNode>, Vec<(Root, u32)>) {
         let mut children: Vec<Vec<(Box<str>, u32)>> = vec![Vec::new(); self.names.len()];
         for ((parent, key), child) in self.edges {
             children[parent as usize].push((key.into_boxed_str(), child));
@@ -641,7 +641,7 @@ impl Building {
             .zip(self.targets)
             .map(|((name, mut children), target)| {
                 children.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-                Node {
+                LinkNode {
                     name,
                     children: children.into_boxed_slice(),
                     target,

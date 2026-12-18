@@ -102,7 +102,7 @@ The answers only read the line's `Split`. `detect`, `effect` and `explain`
 are handed a `&Split`, and its `&self` methods are all they use. The test
 in `code_map.rs` keeps it so: no file of theirs names `&mut Split` or has an
 `impl Split` block. The file `located/split_ranges.rs` holds steps of
-`Ranges`, the `placing` group. The walk calls them through `Split`'s
+`KeptRanges`, the `placing` group. The walk calls them through `Split`'s
 `launch`, `launch_at`, `place_finding` and `place_unread`, in
 `unit/split/steps/placing.rs`. One kind of code in the answers makes a
 `Split` of its own, in two files:
@@ -378,7 +378,7 @@ is in `unit/split/state/`, in the file named here.
 - `cds` (`cds.rs`): the `cd`s read, and where each is among the units.
 - `zsh_repeat` (`zsh_repeat.rs`): zsh's `repeat` bodies.
 - `effect_only` (`effect_only.rs`): what only `effect` reads.
-- `placing` (`located/ranges.rs`, type `Ranges`): the ranges `locate` asks
+- `placing` (`located/ranges.rs`, type `KeptRanges`): the ranges `locate` asks
   for; empty otherwise.
 - `grammar` (`unit/driver.rs`): whether the grammar read the line cleanly; tests only.
 

@@ -5,6 +5,15 @@ use crate::noise::{paths_for, wide_lines, Lcg, SHELLS};
 use crate::{common, PIECES};
 use milo_guards_shell::{effect, explain, judge, Link, Paths, Protected, Rule, Secret, Shell};
 
+/// The kind of machine a set of hostile paths is spelled for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Machine {
+    /// A POSIX machine, with paths from `/`.
+    Posix,
+    /// A Windows machine, with paths from a drive.
+    Windows,
+}
+
 #[test]
 fn every_case_holds() {
     common::cases::check("robust");
@@ -44,7 +53,8 @@ fn random_lines_never_panic() {
 /// They are the root of the disk, an empty path, a relative one, a share and a
 /// device name. They also include wildcard characters, the home directory
 /// itself, and a path both protected and secret.
-pub(crate) fn hostile_secrets(paths: Paths, windows: bool) -> Vec<Paths> {
+pub(crate) fn hostile_secrets(paths: Paths, machine: Machine) -> Vec<Paths> {
+    let windows = machine == Machine::Windows;
     let home = paths.home.to_string_lossy().into_owned();
     let mut named = vec![
         Secret::folder(if windows { "C:\\" } else { "/" }, "the whole disk"),
@@ -169,9 +179,12 @@ fn random_lines_with_hostile_mounts_never_panic() {
 #[test]
 fn random_lines_with_hostile_named_secrets_never_panic() {
     let machines = [
-        (Shell::Posix, hostile_secrets(posix(), false)),
-        (Shell::PowerShell, hostile_secrets(windows(), true)),
-        (Shell::Cmd, hostile_secrets(windows(), true)),
+        (Shell::Posix, hostile_secrets(posix(), Machine::Posix)),
+        (
+            Shell::PowerShell,
+            hostile_secrets(windows(), Machine::Windows),
+        ),
+        (Shell::Cmd, hostile_secrets(windows(), Machine::Windows)),
     ];
     let mut random = Lcg(11);
     for _ in 0..300 {
@@ -227,7 +240,8 @@ fn random_lines_with_hostile_named_secrets_never_panic() {
 ///
 /// The rest are a mount at the root and a relative one, a Windows home that is
 /// no Windows path, and all at once.
-pub(crate) fn hostile_links(paths: Paths, windows: bool) -> Vec<Paths> {
+pub(crate) fn hostile_links(paths: Paths, machine: Machine) -> Vec<Paths> {
+    let windows = machine == Machine::Windows;
     let (root, at, separator) = if windows {
         ("C:\\", r"C:\Users\me\dev\repo", "\\")
     } else {
@@ -267,9 +281,12 @@ pub(crate) fn hostile_links(paths: Paths, windows: bool) -> Vec<Paths> {
 #[test]
 fn random_lines_with_hostile_links_never_panic() {
     let machines = [
-        (Shell::Posix, hostile_links(posix(), false)),
-        (Shell::PowerShell, hostile_links(windows(), true)),
-        (Shell::Cmd, hostile_links(windows(), true)),
+        (Shell::Posix, hostile_links(posix(), Machine::Posix)),
+        (
+            Shell::PowerShell,
+            hostile_links(windows(), Machine::Windows),
+        ),
+        (Shell::Cmd, hostile_links(windows(), Machine::Windows)),
     ];
     let mut random = Lcg(13);
     for _ in 0..150 {

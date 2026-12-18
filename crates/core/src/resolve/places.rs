@@ -6,7 +6,7 @@ use super::device::through_fd;
 use super::device::{device, parts};
 use super::land::Landed;
 use super::matching::{climbing, pattern_matches};
-use super::mount::{Pattern, Picked};
+use super::mount::{MountPicked, Pattern};
 use super::severity::Severity;
 use super::startup::{runs_on_its_own, STARTUP_WORDS};
 use super::windows::{
@@ -453,7 +453,7 @@ impl Resolver {
     /// one not known.
     fn place_picked(
         &self,
-        picked: Vec<Picked>,
+        picked: Vec<MountPicked>,
         rules: NameRules,
         touch: Touch,
         places: &mut Vec<Placed>,
@@ -730,7 +730,7 @@ impl Resolver {
         cut: &Cut,
         flavour: Flavour,
         hidden: Dotglob,
-    ) -> Vec<Picked> {
+    ) -> Vec<MountPicked> {
         let Some(tail) = cut.tail.as_deref().filter(|_| self.landing) else {
             return Vec::new();
         };
@@ -754,7 +754,7 @@ impl Resolver {
         cut: &Cut,
         flavour: Flavour,
         hidden: Dotglob,
-    ) -> Vec<Picked> {
+    ) -> Vec<MountPicked> {
         let Some(tail) = cut.tail.as_deref().filter(|_| self.landing) else {
             return Vec::new();
         };

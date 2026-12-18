@@ -59,19 +59,25 @@ kinds! {
 mod tests {
     use super::{ANONYMOUS, NAMED};
 
+    /// The `named` argument of `id_for_node_kind` for a named kind.
+    const NAMED_KIND: bool = true;
+
+    /// The `named` argument of `id_for_node_kind` for an anonymous kind.
+    const ANONYMOUS_KIND: bool = false;
+
     #[test]
     fn each_kind_named_is_a_kind_of_the_grammar() {
         let language: tree_sitter::Language = tree_sitter_batch::LANGUAGE.into();
         for kind in NAMED {
             assert_ne!(
-                language.id_for_node_kind(kind, true),
+                language.id_for_node_kind(kind, NAMED_KIND),
                 0,
                 "{kind} is not a named kind"
             );
         }
         for kind in ANONYMOUS {
             assert_ne!(
-                language.id_for_node_kind(kind, false),
+                language.id_for_node_kind(kind, ANONYMOUS_KIND),
                 0,
                 "{kind} is not a token kind"
             );

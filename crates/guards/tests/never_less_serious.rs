@@ -126,28 +126,30 @@ fn machines(on_windows: bool) -> &'static [Paths; 4] {
     static POSIX: std::sync::OnceLock<[Paths; 4]> = std::sync::OnceLock::new();
     static WINDOWS: std::sync::OnceLock<[Paths; 4]> = std::sync::OnceLock::new();
     if on_windows {
-        WINDOWS.get_or_init(|| made(true))
+        WINDOWS.get_or_init(made_windows)
     } else {
-        POSIX.get_or_init(|| made(false))
+        POSIX.get_or_init(made_posix)
     }
 }
 
-fn made(on_windows: bool) -> [Paths; 4] {
-    if on_windows {
-        [
-            windows(),
-            windows().with_links(windows_links()),
-            mounted_windows(),
-            mounted_windows().with_links(windows_links()),
-        ]
-    } else {
-        [
-            posix(),
-            posix().with_links(posix_links()),
-            mounted_posix(),
-            mounted_posix().with_links(posix_links()),
-        ]
-    }
+/// The Windows machines: plain, with links, with drive mounts, and with both.
+fn made_windows() -> [Paths; 4] {
+    [
+        windows(),
+        windows().with_links(windows_links()),
+        mounted_windows(),
+        mounted_windows().with_links(windows_links()),
+    ]
+}
+
+/// The POSIX machines: plain, with links, with drive mounts, and with both.
+fn made_posix() -> [Paths; 4] {
+    [
+        posix(),
+        posix().with_links(posix_links()),
+        mounted_posix(),
+        mounted_posix().with_links(posix_links()),
+    ]
 }
 
 /// The records of every case file of `krate`.

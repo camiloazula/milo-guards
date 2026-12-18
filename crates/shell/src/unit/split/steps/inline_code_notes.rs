@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use milo_guards_core::reasons::UNREAD_FULLY;
 
-use crate::unit::split::{Importing, Runs, Split};
+use crate::unit::split::{Importing, InlineCodeRuns, Split};
 use crate::unit::Arg;
 use crate::{inline_code, Finding, Rule, Shell};
 
@@ -45,7 +45,7 @@ impl Split {
         let place = self.placing.placed_here();
         self.output.importing.push(Importing {
             dir: self.locations.dir.clone(),
-            runs: Runs {
+            runs: InlineCodeRuns {
                 repeated: self.depth.repeats > 0,
                 late: self.depth.bodies > 0,
             },
@@ -62,7 +62,7 @@ impl Split {
     ///
     /// Such a body is a loop, a function or a trap. Whether the code is read
     /// whole is decided once the line is read, by what the line sets (see
-    /// [`Runs::late`]).
+    /// [`InlineCodeRuns::late`]).
     #[cfg_attr(
         not(feature = "inline"),
         allow(dead_code, reason = "only the reader of inline code notes it")
@@ -74,7 +74,7 @@ impl Split {
         let place = self.placing.placed_here();
         self.output.importing.push(Importing {
             dir: self.locations.dir.clone(),
-            runs: Runs {
+            runs: InlineCodeRuns {
                 repeated: self.depth.repeats > 0,
                 late: true,
             },
@@ -104,7 +104,7 @@ impl Split {
         let place = self.placing.placed_here();
         self.output.importing.push(Importing {
             dir: Some(Rc::new(dir)),
-            runs: Runs {
+            runs: InlineCodeRuns {
                 repeated: false,
                 late: false,
             },

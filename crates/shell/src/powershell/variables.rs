@@ -63,7 +63,7 @@ struct SetOnceValue {
 
 /// The variables of a line, read before its commands are judged.
 #[derive(Default)]
-pub(super) struct Variables {
+pub(super) struct LineVariables {
     known: HashMap<String, SetOnceValue>,
     /// Block assignments to a variable that a later part of the line uses.
     ///
@@ -75,7 +75,7 @@ pub(super) struct Variables {
     /// (Get-Variable ExecutionContext).Value` and `$a = $ic`. Any assignment
     /// counts.
     session: HashSet<String>,
-    /// What [`Variables::reaches_session`] found from each link of a chain.
+    /// What [`LineVariables::reaches_session`] found from each link of a chain.
     ///
     /// It is kept by node id and whether the links above it were obscure.
     reached: std::cell::RefCell<HashMap<(usize, bool), bool>>,
@@ -90,7 +90,7 @@ struct Splat {
     scoped: bool,
 }
 
-/// The state of the walk over a line that [`Variables::read`] makes.
+/// The state of the walk over a line that [`LineVariables::read`] makes.
 ///
 /// It has a method per kind of node.
 struct VariableScan<'s> {
@@ -331,10 +331,10 @@ impl<'s> VariableScan<'s> {
     }
 
     /// The variables the line sets once, to a value it shows.
-    fn finish(mut self) -> Variables {
-        let mut variables = Variables {
+    fn finish(mut self) -> LineVariables {
+        let mut variables = LineVariables {
             session: closure(std::mem::take(&mut self.seeds), &self.from),
-            ..Variables::default()
+            ..LineVariables::default()
         };
         self.all &= self.splats_bind_tables();
         if !self.all {
@@ -361,7 +361,7 @@ impl<'s> VariableScan<'s> {
     }
 }
 
-impl Variables {
+impl LineVariables {
     /// Read the variables the line under `root` sets.
     pub(super) fn read(root: Node<'_>, source: &str) -> Self {
         // A line with no variable sets none.
@@ -798,9 +798,9 @@ fn sets_variables(node: Node<'_>, source: &str, piped: bool) -> bool {
 
 /// Whether `node` is a value that cannot be a dynamic script block.
 ///
-/// See [`Variables::inert`]. When given, `variables` reads the variables the
+/// See [`LineVariables::inert`]. When given, `variables` reads the variables the
 /// line sets.
-fn inert(node: Node<'_>, source: &str, variables: Option<&Variables>, depth: usize) -> bool {
+fn inert(node: Node<'_>, source: &str, variables: Option<&LineVariables>, depth: usize) -> bool {
     if depth > MAX_DEPTH {
         return false;
     }
@@ -858,7 +858,7 @@ fn written_out(node: Node<'_>, source: &str, depth: usize) -> bool {
         | node_kinds::COMMAND_PARAMETER
         | node_kinds::COMMAND_ARGUMENT_SEP => true,
         // A splat is held to a table the line writes out once the line is
-        // read (see [`Variables::read`]).
+        // read (see [`LineVariables::read`]).
         node_kinds::VARIABLE => unit::text(&node, source).starts_with('@'),
         node_kinds::STRING_LITERAL => match node.named_child(0) {
             Some(part) if part.kind() == node_kinds::VERBATIM_STRING_CHARACTERS => true,

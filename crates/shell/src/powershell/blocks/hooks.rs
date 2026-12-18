@@ -171,7 +171,7 @@ pub(crate) fn first_string<'tree>(children: &[Node<'tree>]) -> Option<Node<'tree
 /// One link of a chain of members, items and calls, `node`, unwrapped.
 ///
 /// The answer says whether it names a hook as text itself (see
-/// `Walker::names_hook` in `powershell.rs`). It also gives the object it is
+/// `PowerShellWalker::names_hook` in `powershell.rs`). It also gives the object it is
 /// reached from, the next link, when the chain goes on.
 pub(crate) fn hook_link<'tree>(node: Node<'tree>, source: &str) -> (bool, Option<Node<'tree>>) {
     match node.kind() {

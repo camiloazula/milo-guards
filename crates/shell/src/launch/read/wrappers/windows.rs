@@ -156,7 +156,7 @@ pub(crate) fn powershell(args: &[Arg]) -> Launch {
         PowerShellEntry::Launch(launch @ Launch::Script(..)) => in_folder(folder, launch),
         PowerShellEntry::Launch(launch) => launch,
         PowerShellEntry::File(_) => Launch::Itself,
-        PowerShellEntry::Rest(rest, _) => in_folder(
+        PowerShellEntry::Rest { words: rest, .. } => in_folder(
             folder,
             Launch::Script(Shell::PowerShell, join(rest), Source::joined(rest)),
         ),
@@ -171,10 +171,11 @@ pub(crate) fn powershell(args: &[Arg]) -> Launch {
 pub(crate) fn powershell_file(args: &[Arg]) -> Option<Arg> {
     match powershell_entry(args).0 {
         PowerShellEntry::File(file) => Some(file),
-        PowerShellEntry::Rest([first, ..], moved) => {
-            first.known().map(|file| file_arg(file, moved))
-        }
-        PowerShellEntry::Launch(_) | PowerShellEntry::Rest(..) => None,
+        PowerShellEntry::Rest {
+            words: [first, ..],
+            moved,
+        } => first.known().map(|file| file_arg(file, moved)),
+        PowerShellEntry::Launch(_) | PowerShellEntry::Rest { .. } => None,
     }
 }
 
@@ -187,7 +188,12 @@ pub(super) enum PowerShellEntry<'a> {
     /// A first word that is not a parameter, with the words after it.
     ///
     /// They are run as a command.
-    Rest(&'a [Arg], bool),
+    Rest {
+        /// The first word and the words after it.
+        words: &'a [Arg],
+        /// Whether `-WorkingDirectory` moved the folder a file is read from.
+        moved: bool,
+    },
 }
 
 /// [`PowerShellEntry`], with the folder `-WorkingDirectory` (`-wd`) names, the last
@@ -207,7 +213,10 @@ pub(super) fn powershell_entry_in<'a>(
     let mut moved = false;
     while let Some(arg) = args.get(at) {
         let Some(text) = arg.known() else {
-            return PowerShellEntry::Rest(&args[at..], moved);
+            return PowerShellEntry::Rest {
+                words: &args[at..],
+                moved,
+            };
         };
         // pwsh takes `--wd` as `-wd`: a second dash after the first is
         // dropped before the name is matched.
@@ -216,7 +225,10 @@ pub(super) fn powershell_entry_in<'a>(
             .map(|name| name.strip_prefix('-').unwrap_or(name))
             .or_else(|| text.strip_prefix('/'))
         else {
-            return PowerShellEntry::Rest(&args[at..], moved);
+            return PowerShellEntry::Rest {
+                words: &args[at..],
+                moved,
+            };
         };
         // `-File:name`: the value joined to the parameter.
         if let Some((param, value)) = name.split_once(':') {
@@ -234,20 +246,20 @@ pub(super) fn powershell_entry_in<'a>(
         }
         let name = name.trim_end_matches(':').to_ascii_lowercase();
         match parameter(args, at, &name, moved) {
-            Parameter::Skip(taken) => at += taken,
-            Parameter::Folder(named) => {
+            ParameterAction::Skip(taken) => at += taken,
+            ParameterAction::Folder(named) => {
                 moved = true;
                 *folder = named;
                 at += 2;
             }
-            Parameter::Entry(entry) => return entry,
+            ParameterAction::Entry(entry) => return entry,
         }
     }
     PowerShellEntry::Launch(Launch::Reads(InputReader::Shell))
 }
 
 /// What [`powershell_entry_in`] does with one of PowerShell's parameters.
-enum Parameter<'a> {
+enum ParameterAction<'a> {
     /// Skip this many words, the parameter's and its value's.
     Skip(usize),
     /// `-WorkingDirectory`, with the folder it names: skip it and its value.
@@ -260,12 +272,12 @@ enum Parameter<'a> {
 ///
 /// `name` is in lower case, with its dashes off. `moved` says whether
 /// `-WorkingDirectory` has moved the folder a file is read from.
-fn parameter<'a>(args: &'a [Arg], at: usize, name: &str, moved: bool) -> Parameter<'a> {
+fn parameter<'a>(args: &'a [Arg], at: usize, name: &str, moved: bool) -> ParameterAction<'a> {
     if name.is_empty() {
-        return Parameter::Entry(PowerShellEntry::Launch(Launch::Reads(InputReader::Shell)));
+        return ParameterAction::Entry(PowerShellEntry::Launch(Launch::Reads(InputReader::Shell)));
     }
     if matches!(name, "help" | "h" | "?") {
-        return Parameter::Entry(PowerShellEntry::Launch(Launch::Itself));
+        return ParameterAction::Entry(PowerShellEntry::Launch(Launch::Itself));
     }
     // `-Version 2` picks the engine and the command after it still runs;
     // `-Version` alone prints the version.
@@ -275,26 +287,26 @@ fn parameter<'a>(args: &'a [Arg], at: usize, name: &str, moved: bool) -> Paramet
             .and_then(Arg::known)
             .is_some_and(|next| !next.starts_with(['-', '/']));
         return if value {
-            Parameter::Skip(2)
+            ParameterAction::Skip(2)
         } else {
-            Parameter::Entry(PowerShellEntry::Launch(Launch::Itself))
+            ParameterAction::Entry(PowerShellEntry::Launch(Launch::Itself))
         };
     }
     if matches!(name, "ex" | "ep") || (name.len() >= 3 && "executionpolicy".starts_with(name)) {
-        Parameter::Skip(2)
+        ParameterAction::Skip(2)
     } else if name == "e" || name == "ec" || (name.len() >= 2 && "encodedcommand".starts_with(name))
     {
-        Parameter::Entry(PowerShellEntry::Launch(Launch::Encoded))
+        ParameterAction::Entry(PowerShellEntry::Launch(Launch::Encoded))
     } else if "command".starts_with(name) {
-        Parameter::Entry(command_entry(&args[at + 1..]))
+        ParameterAction::Entry(command_entry(&args[at + 1..]))
     } else if "file".starts_with(name) {
-        Parameter::Entry(file_entry(args.get(at + 1), moved))
+        ParameterAction::Entry(file_entry(args.get(at + 1), moved))
     } else if working_directory(name) {
-        Parameter::Folder(args.get(at + 1).cloned())
+        ParameterAction::Folder(args.get(at + 1).cloned())
     } else if takes_a_value(name) {
-        Parameter::Skip(2)
+        ParameterAction::Skip(2)
     } else {
-        Parameter::Skip(1)
+        ParameterAction::Skip(1)
     }
 }
 

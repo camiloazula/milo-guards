@@ -4,7 +4,7 @@
 
 use crate::unit::walk_types::Hidden;
 use crate::unit::Split;
-use crate::words::dotglob::Flag;
+use crate::words::dotglob::DotglobOption;
 
 /// The options of the shell reading the line that change what a word reaches.
 #[derive(Debug, Default)]
@@ -170,10 +170,10 @@ impl ShellOptions {
     }
 
     /// Turn the option of `flag` on for the rest of the shell.
-    pub(in crate::unit::split) fn turn_flag_on(&mut self, flag: Flag) {
+    pub(in crate::unit::split) fn turn_flag_on(&mut self, flag: DotglobOption) {
         match flag {
-            Flag::Bash => self.hidden.bash = true,
-            Flag::Zsh => self.hidden.zsh = true,
+            DotglobOption::Bash => self.hidden.bash = true,
+            DotglobOption::Zsh => self.hidden.zsh = true,
         }
         self.dotglob.ever = true;
     }
@@ -181,7 +181,7 @@ impl ShellOptions {
     /// Turn bash's option on for the rest of the shell: `GLOBIGNORE`,
     /// `BASHOPTS`.
     pub(in crate::unit) fn hide(&mut self) {
-        self.turn_flag_on(Flag::Bash);
+        self.turn_flag_on(DotglobOption::Bash);
     }
 
     /// Turn the option on for a script started with it.

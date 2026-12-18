@@ -47,7 +47,7 @@
 //! | `cds` | the `cd`s read, and where each is among the units | the steps | `ever_moves` |
 //! | `zsh_repeat` | zsh `repeat` bodies and the groups the grammar did not see | `note_open_groups`, `close_group`, `expect_do` and the like | nothing |
 //! | `effect_only` | what only `effect` needs; filled only when the line is read for `effect` | `note_set_for_effect`, `keep_loop_for_effect`, `note_opaque`, `note_wrapper_effect` | `effect_sets`, `effect_loops`, `holds_opaque`, `wrapper_changes` |
-//! | `placing` | what `locate` needs for ranges ([`Ranges`]); `None` unless asked | `enter_located_command`, `leave_located_command`, `keep_word_spot` and the like; `launch`, `place_finding` | `is_locating`, `placing` |
+//! | `placing` | what `locate` needs for ranges ([`KeptRanges`]); `None` unless asked | `enter_located_command`, `leave_located_command`, `keep_word_spot` and the like; `launch`, `place_finding` | `is_locating`, `placing` |
 //! | `grammar` | whether the grammar read the line whole; only with `__testing` | the driver | the crate's tests |
 //!
 //! "The walk" is `posix/`, `powershell/`, `cmd/`, `launch/` and the other
@@ -56,19 +56,20 @@
 
 #[cfg(feature = "__testing")]
 use super::driver::Parsed;
-use crate::located::Ranges;
+use crate::located::KeptRanges;
 
 mod state;
 mod steps;
 
 pub(crate) use state::{
-    ActionCopied, Autocd, Began, Binding, Bodies, Body, BodyStart, Cds, CmdState, Definitions,
-    Depth, EffectOnly, Exit, ExtendedGlob, FunctionRun, Importing, Later, Link, List, Lists,
-    LocationStacks, Locations, Moved, Notice, Notices, Output, Platform, PowerShellState,
-    ProgramEnv, Pwd, ReadingShell, Readings, RedirectRead, Redirections, RepeatBody, Repeating,
-    Repeats, Runs, Saved, SavedLocation, ShellOptions, Stack, Variables, Work, ZshRepeat,
+    ActionCopied, Autocd, Began, Binding, Body, BodyRecords, BodyStart, Cds, CmdState, Definitions,
+    Depth, EffectOnly, Exit, ExtendedGlob, FunctionRun, Importing, InlineCodeRuns, Later, Link,
+    List, Lists, LocationStacks, Locations, Moved, Notice, Notices, Output, Platform,
+    PowerShellState, ProgramEnv, Pwd, ReadingShell, Readings, RedirectRead, Redirections,
+    RepeatBody, Repeating, Repeats, Saved, SavedLocation, ShellOptions, Stack, Variables, Work,
+    ZshRepeat,
 };
-pub(crate) use steps::{Added, FileNaming, LoopStart, OpensBefore, StartRead};
+pub(crate) use steps::{Appended, FileNaming, LoopStart, OpensBefore, StartRead};
 
 /// Everything the walk learns of a line, unit by unit, in groups.
 ///
@@ -136,7 +137,7 @@ pub(crate) struct Split {
     /// The loops, function bodies and later actions the walk has read.
     ///
     /// It also holds what each added.
-    pub(super) bodies: Bodies,
+    pub(super) bodies: BodyRecords,
     /// The `cd`s the walk has read, and where each is among the units.
     pub(super) cds: Cds,
     /// Whether the grammar read the line itself (depth 0) with no error.
@@ -160,5 +161,5 @@ pub(crate) struct Split {
     ///
     /// It keeps it when [`crate::locate`] asks for them. Otherwise it is
     /// `None`, and it keeps nothing (see [`crate::located`]).
-    pub(super) placing: Ranges,
+    pub(super) placing: KeptRanges,
 }

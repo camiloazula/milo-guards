@@ -8,7 +8,7 @@ use tree_sitter::Node;
 
 use super::blocks;
 use super::words::attach_colon;
-use super::Walker;
+use super::PowerShellWalker;
 use crate::powershell::node_kinds;
 use crate::unit::{self, Arg};
 
@@ -110,7 +110,7 @@ pub(crate) struct Params<'a> {
 
 /// What a parameter that takes a value takes as it.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Values {
+enum ParamValues {
     /// The next argument, unless that is a parameter, as a cmdlet binds.
     NotParameters,
     /// The next argument whatever it is, as `Start-Process` binds.
@@ -260,7 +260,7 @@ impl<'a> Params<'a> {
     /// left for a rule to see as something else. A name that fits none
     /// takes no value.
     pub(crate) fn cmdlet(args: &'a [Arg], own: &[Param]) -> Self {
-        Self::bind(args, own, Values::NotParameters)
+        Self::bind(args, own, ParamValues::NotParameters)
     }
 
     /// `Start-Process`'s arguments (see [`START_PROCESS`]).
@@ -270,11 +270,11 @@ impl<'a> Params<'a> {
     /// that starts with a dash (`-ArgumentList '-c x'`) is its value. A
     /// parameter there is an error that stops the command.
     pub(crate) fn start_process(args: &'a [Arg]) -> Self {
-        Self::bind(args, &START_PROCESS, Values::NextArgument)
+        Self::bind(args, &START_PROCESS, ParamValues::NextArgument)
     }
 
-    fn bind(args: &'a [Arg], own: &[Param], values: Values) -> Self {
-        let strict = values == Values::NextArgument;
+    fn bind(args: &'a [Arg], own: &[Param], values: ParamValues) -> Self {
+        let strict = values == ParamValues::NextArgument;
         let mut params = Self::default();
         let mut iter = args.iter().peekable();
         while let Some(arg) = iter.next() {
@@ -583,7 +583,7 @@ pub(super) fn by_position<'a>(
     (first, take(second))
 }
 
-/// A command's arguments as [`Walker::bound_args`] reads them.
+/// A command's arguments as [`PowerShellWalker::bound_args`] reads them.
 #[derive(Debug, Default)]
 pub(super) struct Bound {
     /// Each argument, with a list as one dynamic argument.
@@ -683,7 +683,7 @@ pub(super) fn parameter(arg: &Arg) -> Option<&str> {
         .then_some(name)
 }
 
-impl Walker<'_> {
+impl PowerShellWalker<'_> {
     /// The arguments of a command as `Set-Alias`, `New-Alias` and `Set-Item`
     /// bind them.
     ///

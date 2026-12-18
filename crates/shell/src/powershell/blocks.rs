@@ -54,7 +54,7 @@ pub(super) struct Shape {
 }
 
 /// An argument and its shape.
-struct Item<'a> {
+struct BlockArg<'a> {
     arg: &'a Arg,
     shape: Shape,
 }
@@ -121,10 +121,10 @@ pub(super) fn check(
         return false;
     };
     let mut stops = false;
-    let items: Vec<Item<'_>> = args
+    let items: Vec<BlockArg<'_>> = args
         .iter()
         .zip(shapes)
-        .map(|(arg, shape)| Item { arg, shape: *shape })
+        .map(|(arg, shape)| BlockArg { arg, shape: *shape })
         .collect();
     let mut given = BlockArgs::read(key, cmdlet, &items);
     given.written_out |= given.positional.iter().any(|item| item.shape.block);
@@ -167,16 +167,16 @@ struct BlockArgs<'i, 'a> {
     named_blocks: usize,
     /// The names of the parameters that hold a place by name.
     bound: Vec<String>,
-    positional: Vec<&'i Item<'a>>,
+    positional: Vec<&'i BlockArg<'a>>,
     /// What `ForEach-Object` is given as a member name by `-MemberName`.
     members: Vec<&'a Arg>,
     /// The arguments it is given for the member by `-ArgumentList`.
-    arguments: Vec<&'i Item<'a>>,
+    arguments: Vec<&'i BlockArg<'a>>,
 }
 
 impl<'i, 'a> BlockArgs<'i, 'a> {
     /// Sort the arguments of `cmdlet`, named by `key`, into what they bind.
-    fn read(key: &str, cmdlet: &Cmdlet, items: &'i [Item<'a>]) -> Self {
+    fn read(key: &str, cmdlet: &Cmdlet, items: &'i [BlockArg<'a>]) -> Self {
         let mut given = Self::default();
         let mut iter = items.iter().peekable();
         while let Some(item) = iter.next() {
@@ -206,7 +206,7 @@ impl<'i, 'a> BlockArgs<'i, 'a> {
     fn block_parameter(
         &mut self,
         name: String,
-        iter: &mut Peekable<std::slice::Iter<'i, Item<'a>>>,
+        iter: &mut Peekable<std::slice::Iter<'i, BlockArg<'a>>>,
     ) {
         self.named_blocks += 1;
         self.bound.push(name);
@@ -228,7 +228,7 @@ impl<'i, 'a> BlockArgs<'i, 'a> {
         &mut self,
         key: &str,
         name: String,
-        iter: &mut Peekable<std::slice::Iter<'i, Item<'a>>>,
+        iter: &mut Peekable<std::slice::Iter<'i, BlockArg<'a>>>,
     ) {
         let for_each = key == "foreach-object";
         let list = for_each && (names(&name, &["argumentlist"]) || names(&name, &["args"]));
@@ -262,8 +262,13 @@ impl<'i, 'a> BlockArgs<'i, 'a> {
     /// Whether the arguments by position may hold a dynamic block.
     ///
     /// That is as the cmdlet takes them.
-    fn positional_unread(&self, cmdlet: &Cmdlet, items: &[Item<'_>], member_call: bool) -> bool {
-        let loose = |item: &&Item<'_>| item.arg.known().is_none() && !item.shape.block;
+    fn positional_unread(
+        &self,
+        cmdlet: &Cmdlet,
+        items: &[BlockArg<'_>],
+        member_call: bool,
+    ) -> bool {
+        let loose = |item: &&BlockArg<'_>| item.arg.known().is_none() && !item.shape.block;
         let positional = &self.positional;
         match cmdlet.positional {
             Some(Positional::Every) if member_call => false,
@@ -306,7 +311,7 @@ impl<'i, 'a> BlockArgs<'i, 'a> {
     ///
     /// They are the first word and the rest by position, or what `-MemberName`
     /// left.
-    fn take_member_call(&mut self, first_word: Option<&'i Item<'a>>) {
+    fn take_member_call(&mut self, first_word: Option<&'i BlockArg<'a>>) {
         if self.members.is_empty() {
             if let Some(word) = first_word {
                 self.members.push(word.arg);
@@ -689,7 +694,7 @@ fn type_files(split: &mut Split, args: &[Arg], shapes: &[Shape], command: &str) 
 fn member_names(
     split: &mut Split,
     members: &[&Arg],
-    arguments: &[&Item<'_>],
+    arguments: &[&BlockArg<'_>],
     command: &str,
     depth: usize,
 ) -> bool {
@@ -741,7 +746,7 @@ fn member_names(
 
 /// Judge a member that builds or runs code from text, given `arguments`.
 /// The text, when written out, is read as the call path reads it.
-fn builds_code(split: &mut Split, arguments: &[&Item<'_>], command: &str, depth: usize) {
+fn builds_code(split: &mut Split, arguments: &[&BlockArg<'_>], command: &str, depth: usize) {
     split.problem(
         Rule::Unknown,
         "builds or runs code the guard does not read",

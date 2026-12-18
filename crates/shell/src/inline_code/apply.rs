@@ -71,13 +71,13 @@ pub(crate) fn apply_all(
     // What the code as a whole comes to is placed at its first piece.
     split.launch(unit, code.sources.first().copied().unwrap_or_default());
     match read {
-        None => split.unread_code(pieces.first().map_or("", Arg::text)),
+        WholeReading::No => split.unread_code(pieces.first().map_or("", Arg::text)),
         // JRuby reads the settings of the folder it runs in the same way.
         // Python code looks in the folder it runs in first, for an import,
         // a traceback or a codec. So it is only read whole there when that
         // folder is the workspace's. That is judged with the directories.
-        Some(true) => split.imports(pieces.first().map_or("", Arg::text)),
-        Some(false) => split.reads_later(pieces.first().map_or("", Arg::text)),
+        WholeReading::LoadsFromFolder => split.imports(pieces.first().map_or("", Arg::text)),
+        WholeReading::Yes => split.reads_later(pieces.first().map_or("", Arg::text)),
     }
     split.restore_dir(outer);
 }
@@ -120,12 +120,20 @@ fn decoded_pieces(split: &Split, code: &Code) -> Vec<Arg> {
         .collect()
 }
 
-/// Whether the code may load what its folder holds, once it is read whole.
-///
-/// The code is `pieces` of it in `language`. What the folder holds is an
-/// import, or the folder's settings.
-///
-/// It is `None` when the code is not read whole.
+/// Whether inline code is read whole, and whether it may load what its folder holds.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WholeReading {
+    /// The code is not read whole.
+    No,
+    /// The code is read whole and loads nothing from its folder.
+    Yes,
+    /// The code is read whole and may load what its folder holds.
+    ///
+    /// What the folder holds is an import, or the folder's settings.
+    LoadsFromFolder,
+}
+
+/// Whether `pieces` of code in `language` are read whole, and what they may load.
 ///
 /// Nothing found is only safe for code read whole. It must be written
 /// whole on the line, with no option and no environment around the
@@ -136,7 +144,7 @@ fn whole_reading(
     language: Language,
     code: &Code,
     pieces: &[Arg],
-) -> Option<bool> {
+) -> WholeReading {
     match pieces {
         [Arg::Known(text)] if code.plain && !split.environment_set() => {
             let understood = if code.python2 {
@@ -145,13 +153,14 @@ fn whole_reading(
                 budget(split, text).understand(language, text)
             };
             match understood {
-                reader::Understanding::NotUnderstood => None,
-                reader::Understanding::Understood { imports } => {
-                    Some(imports || code.folder_config)
+                reader::Understanding::NotUnderstood => WholeReading::No,
+                reader::Understanding::Understood { imports } if imports || code.folder_config => {
+                    WholeReading::LoadsFromFolder
                 }
+                reader::Understanding::Understood { .. } => WholeReading::Yes,
             }
         }
-        _ => None,
+        _ => WholeReading::No,
     }
 }
 
@@ -287,27 +296,37 @@ const MAX_PLACES: usize = 12;
 /// built, so many `chdir`s cost no more than their number.
 fn places(budget: &Budget, acts: &[Act], depth: usize) -> Vec<Vec<Arg>> {
     let mut targets = Vec::new();
-    let mut hidden = false;
+    let mut nested = NestedChdir::Never;
     for act in acts {
         match act {
             Act::Chdir(target) => targets.push(arg(target.clone())),
-            Act::Code(language, text) => {
-                hidden |= changes_directory(budget, *language, text, depth + 1);
+            Act::Code(language, text) if changes_directory(budget, *language, text, depth + 1) => {
+                nested = NestedChdir::Maybe;
             }
             _ => {}
         }
     }
-    placed(&targets, hidden)
+    placed(&targets, nested)
+}
+
+/// Whether nested code may change the directory the code is in.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NestedChdir {
+    /// No nested piece of code changes directory.
+    Never,
+    /// A nested piece of code holds a `chdir`, or cannot be read.
+    Maybe,
 }
 
 /// The places of [`places`], for the code's `chdir` targets.
 ///
-/// They also depend on whether nested code may change directory.
-fn placed(targets: &[Arg], hidden: bool) -> Vec<Vec<Arg>> {
-    if targets.is_empty() && !hidden {
+/// They also depend on whether `nested` code may change directory.
+fn placed(targets: &[Arg], nested: NestedChdir) -> Vec<Vec<Arg>> {
+    if targets.is_empty() && nested == NestedChdir::Never {
         return vec![Vec::new()];
     }
-    let (mut absolute, mut below, mut unknown) = (false, false, hidden);
+    let (mut absolute, mut below) = (false, false);
+    let mut unknown = nested == NestedChdir::Maybe;
     for target in targets {
         match target.known() {
             Some(dir) if dir.starts_with(['/', '~']) => absolute = true,
@@ -605,7 +624,7 @@ mod tests {
     fn built_for(count: usize, target: &str) -> (usize, usize) {
         BUILT.with(|built| built.set(0));
         let targets = vec![Arg::Known(target.to_string()); count];
-        let places = placed(&targets, false);
+        let places = placed(&targets, NestedChdir::Never);
         (places.len(), BUILT.with(std::cell::Cell::get))
     }
 
@@ -628,7 +647,7 @@ mod tests {
         assert_eq!(built_for(5, ".."), (2, 0));
         BUILT.with(|built| built.set(0));
         let mixed = [Arg::Known("/a".to_string()), Arg::Known("b".to_string())];
-        assert_eq!(placed(&mixed, false).len(), 2);
+        assert_eq!(placed(&mixed, NestedChdir::Never).len(), 2);
         assert_eq!(BUILT.with(std::cell::Cell::get), 0);
     }
 

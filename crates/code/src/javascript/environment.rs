@@ -5,12 +5,12 @@ use tree_sitter::Node;
 use crate::parse_budget::MAX_TREE_DEPTH;
 use crate::{environment, Act};
 
-use super::args::Args;
+use super::args::JavaScriptArgs;
 use super::call_kinds::BUILTIN_CLASSES;
 use super::node_kinds;
-use super::Reader;
+use super::JavaScriptReader;
 
-impl Reader<'_> {
+impl JavaScriptReader<'_> {
     /// Some assignments change what the modelled calls do, so the reader stops.
     ///
     /// They are an assignment, also augmented, to a member of a module or of a
@@ -56,7 +56,7 @@ impl Reader<'_> {
     ///
     /// It is not when the environment is written out whole: every name and
     /// value known, and no name the shell side judges.
-    pub(super) fn environed(&mut self, args: &Args<'_>, before: usize) {
+    pub(super) fn environed(&mut self, args: &JavaScriptArgs<'_>, before: usize) {
         let mut judged = false;
         for options in args
             .positional
@@ -249,7 +249,7 @@ impl Reader<'_> {
         if !defines {
             return;
         }
-        let args = Args::read(call);
+        let args = JavaScriptArgs::read(call);
         let into_global = match args.positional.first().copied() {
             Some(first) => args.splat_at == Some(0) || self.is_global_object(first, 0),
             None => args.splat,

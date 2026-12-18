@@ -2,7 +2,7 @@
 
 use milo_guards_core::Place;
 
-use super::{flavour, start, Start};
+use super::{flavour, start, PathStart};
 use crate::arg::Arg;
 use crate::Shell;
 
@@ -56,7 +56,7 @@ pub(super) fn on_file_system(dir: &str) -> bool {
     }
     !matches!(
         start(dir, Shell::PowerShell),
-        Start::Provider(..) | Start::Unknown
+        PathStart::Provider(..) | PathStart::Unknown
     )
 }
 

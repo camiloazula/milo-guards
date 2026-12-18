@@ -143,7 +143,7 @@ impl Held {
 
 /// One name of the tree of links.
 #[derive(Debug, Clone)]
-struct Node {
+struct LinkNode {
     /// The name as the caller spelled it, which a pattern is matched against.
     name: Box<str>,
     /// The names below it, by the key [`Tree::key`] gives them, in order of the
@@ -165,7 +165,7 @@ struct Node {
 /// its own.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Tree {
-    nodes: Vec<Node>,
+    nodes: Vec<LinkNode>,
     roots: Vec<(Root, u32)>,
     targets: Vec<Target>,
     /// The machine the links are on.
@@ -174,7 +174,7 @@ pub(super) struct Tree {
     ///
     /// A path at or below where a link lands also has the link's name. That
     /// name counts for what the path means by name (see `Landed::lent`).
-    landed: Vec<Node>,
+    landed: Vec<LinkNode>,
     landed_roots: Vec<(Root, u32)>,
     /// The links each node of `landed` is where they land, by their place.
     aliases: Vec<Vec<Loc>>,
@@ -322,4 +322,4 @@ impl Landed {
 /// It is where the reading lands, and the parts of the pattern still to
 /// match there (`None` when none is left). It is `None` for one that goes
 /// through more links than are followed, or past the budget.
-pub(super) type Picked = Option<(Loc, Option<Vec<String>>)>;
+pub(super) type LinkPicked = Option<(Loc, Option<Vec<String>>)>;

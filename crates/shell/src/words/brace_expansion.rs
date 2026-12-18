@@ -681,14 +681,14 @@ fn expand(
             expand(&word, found, listed, room)
         };
         match group {
-            Group::List(commas) => {
+            BraceGroup::List(commas) => {
                 let mut start = open + 1;
                 for &stop in commas.iter().chain(std::iter::once(&close)) {
                     each(chars.get(start..stop).unwrap_or_default(), found)?;
                     start = stop + 1;
                 }
             }
-            Group::Sequence(text) => {
+            BraceGroup::Sequence(text) => {
                 for made in Sequence::of(&text)?.words(most)? {
                     let piece: Vec<(char, bool)> = made.chars().map(|c| (c, false)).collect();
                     each(&piece, found)?;
@@ -772,14 +772,16 @@ fn approximate(chars: &[(char, bool)], most: usize) -> Option<Vec<String>> {
 
 /// The lists and sequences of `chars` that are not in another. It gives where
 /// each opens and closes, and its commas, all as places in `chars`.
-fn outer_groups(chars: &[(char, bool)]) -> Vec<(usize, usize, Group)> {
+fn outer_groups(chars: &[(char, bool)]) -> Vec<(usize, usize, BraceGroup)> {
     let mut groups = Vec::new();
     let mut at = 0;
     while let Some((open, close, group)) = chars.get(at..).and_then(first_group) {
         // Where the commas are, in `chars`, not in what is left of it.
         let group = match group {
-            Group::List(commas) => Group::List(commas.iter().map(|comma| comma + at).collect()),
-            sequence @ Group::Sequence(_) => sequence,
+            BraceGroup::List(commas) => {
+                BraceGroup::List(commas.iter().map(|comma| comma + at).collect())
+            }
+            sequence @ BraceGroup::Sequence(_) => sequence,
         };
         groups.push((at + open, at + close, group));
         at += close + 1;
@@ -788,11 +790,11 @@ fn outer_groups(chars: &[(char, bool)]) -> Vec<(usize, usize, Group)> {
 }
 
 /// Which of `groups` may make nothing: a list with an empty element.
-fn may_make_nothing(groups: &[(usize, usize, Group)]) -> Vec<bool> {
+fn may_make_nothing(groups: &[(usize, usize, BraceGroup)]) -> Vec<bool> {
     groups
         .iter()
         .map(|(open, close, group)| match group {
-            Group::List(commas) => {
+            BraceGroup::List(commas) => {
                 let mut start = open + 1;
                 commas.iter().chain(std::iter::once(close)).any(|&stop| {
                     let none = start == stop;
@@ -800,7 +802,7 @@ fn may_make_nothing(groups: &[(usize, usize, Group)]) -> Vec<bool> {
                     none
                 })
             }
-            Group::Sequence(_) => false,
+            BraceGroup::Sequence(_) => false,
         })
         .collect()
 }
@@ -810,11 +812,11 @@ fn may_make_nothing(groups: &[(usize, usize, Group)]) -> Vec<bool> {
 fn group_elements(
     chars: &[(char, bool)],
     (open, close): (usize, usize),
-    group: &Group,
+    group: &BraceGroup,
     most: usize,
 ) -> Option<Vec<Vec<(char, bool)>>> {
     Some(match group {
-        Group::List(commas) => {
+        BraceGroup::List(commas) => {
             let mut start = open + 1;
             let mut each = Vec::new();
             for &stop in commas.iter().chain(std::iter::once(&close)) {
@@ -824,7 +826,7 @@ fn group_elements(
             each
         }
         // Numbers are any: a `*`; characters, as many as they are.
-        Group::Sequence(text) => match Sequence::of(text) {
+        BraceGroup::Sequence(text) => match Sequence::of(text) {
             Some(sequence)
                 if !sequence.numeric
                     && sequence.count() <= i128::try_from(MAX_BRACES).unwrap_or(0) =>
@@ -842,7 +844,7 @@ fn group_elements(
 
 /// What a brace is: a list or a sequence expression. A list comes with where
 /// its commas are. A sequence expression comes with what is between its braces.
-enum Group {
+enum BraceGroup {
     List(Vec<usize>),
     Sequence(String),
 }
@@ -852,7 +854,7 @@ enum Group {
 /// A list is a bare `{` that closes with a bare comma between. A sequence
 /// expression is `{1..3}`, `{a..c}` or `{1..9..2}`. It gives where it opens,
 /// where it closes, and what it is.
-fn first_group(chars: &[(char, bool)]) -> Option<(usize, usize, Group)> {
+fn first_group(chars: &[(char, bool)]) -> Option<(usize, usize, BraceGroup)> {
     for (open, _) in chars
         .iter()
         .enumerate()
@@ -870,11 +872,11 @@ fn first_group(chars: &[(char, bool)]) -> Option<(usize, usize, Group)> {
                     if depth == 0 {
                         if commas.is_empty() {
                             if let Some(text) = chars.get(open + 1..at).and_then(sequence_text) {
-                                return Some((open, at, Group::Sequence(text)));
+                                return Some((open, at, BraceGroup::Sequence(text)));
                             }
                             break;
                         }
-                        return Some((open, at, Group::List(commas)));
+                        return Some((open, at, BraceGroup::List(commas)));
                     }
                 }
                 ',' if depth == 1 => commas.push(at),

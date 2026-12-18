@@ -53,8 +53,8 @@ pub(super) fn ansi_c(iter: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Opt
         }
         let e = iter.next()?;
         let decoded = match escape(iter, e) {
-            Escape::Decoded(decoded) => decoded,
-            Escape::AsWritten(after) => {
+            AnsiEscape::Decoded(decoded) => decoded,
+            AnsiEscape::AsWritten(after) => {
                 out.extend(['\\', after]);
                 continue;
             }
@@ -69,7 +69,7 @@ pub(super) fn ansi_c(iter: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Opt
 }
 
 /// What a backslash and the character after it stand for in an ANSI-C string.
-enum Escape {
+enum AnsiEscape {
     /// The character it decodes to, `None` when it decodes to none.
     Decoded(Option<char>),
     /// The backslash and this character, as written.
@@ -78,7 +78,7 @@ enum Escape {
 
 /// Read the escape whose backslash and `e` have been read, taking its digits
 /// from `iter`.
-fn escape(iter: &mut std::iter::Peekable<std::str::Chars<'_>>, e: char) -> Escape {
+fn escape(iter: &mut std::iter::Peekable<std::str::Chars<'_>>, e: char) -> AnsiEscape {
     let decoded = match e {
         'a' => Some('\x07'),
         'b' => Some('\x08'),
@@ -101,16 +101,16 @@ fn escape(iter: &mut std::iter::Peekable<std::str::Chars<'_>>, e: char) -> Escap
             };
             let (value, count) = number(iter, 16, most, None);
             if count == 0 {
-                return Escape::AsWritten(e);
+                return AnsiEscape::AsWritten(e);
             }
             char::from_u32(value)
         }
         'c' => iter
             .next()
             .and_then(|x| char::from_u32(u32::from(x) & 0x1f)),
-        other => return Escape::AsWritten(other),
+        other => return AnsiEscape::AsWritten(other),
     };
-    Escape::Decoded(decoded)
+    AnsiEscape::Decoded(decoded)
 }
 
 /// The number in `radix` that the digits next in `iter` write.

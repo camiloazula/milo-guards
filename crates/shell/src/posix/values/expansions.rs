@@ -6,10 +6,15 @@ use tree_sitter::Node;
 
 use crate::posix::line_continuations::backtick_codes;
 use crate::posix::node_kinds;
-use crate::posix::Walker;
+use crate::posix::PosixWalker;
 use crate::{shell_startup, unit, variable_values, Rule, Shell};
 
-impl Walker<'_> {
+/// The `strips` argument of `backtick_codes` outside a `<<-` body.
+///
+/// Only a `<<-` body has the tabs at the start of its lines taken off.
+const NO_TAB_STRIPPING: bool = false;
+
+impl PosixWalker<'_> {
     /// Whether a `${!…}` lists names or keys, rather than reading a named
     /// variable.
     ///
@@ -153,7 +158,7 @@ impl Walker<'_> {
         if !inner.contains('\\') {
             return false;
         }
-        match backtick_codes(text, &[], false) {
+        match backtick_codes(text, &[], NO_TAB_STRIPPING) {
             Some(codes) if codes.len() == 1 && codes[0] == inner => false,
             Some(codes) => {
                 for code in codes {

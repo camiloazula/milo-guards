@@ -50,7 +50,7 @@ pub(super) fn read(code: &str, budget: &Budget) -> Reading {
         return reading;
     };
     let root = tree.root_node();
-    let mut reader = Reader {
+    let mut reader = RubyReader {
         src: code,
         budget,
         reading,
@@ -238,7 +238,7 @@ enum Receiver {
     Value,
 }
 
-struct Reader<'s, 'b> {
+struct RubyReader<'s, 'b> {
     src: &'s str,
     budget: &'b Budget,
     reading: Reading,
@@ -247,11 +247,11 @@ struct Reader<'s, 'b> {
     /// Whether the code includes `FileUtils`, whose calls it then makes by
     /// their names alone.
     fileutils: bool,
-    /// How deep the evaluation of a string is (see [`Reader::parts`]).
+    /// How deep the evaluation of a string is (see [`RubyReader::parts`]).
     nesting: usize,
 }
 
-impl Reader<'_, '_> {
+impl RubyReader<'_, '_> {
     fn unread(&mut self, node: Node<'_>) {
         let text = self.text(node).to_string();
         self.reading.unread(&text);

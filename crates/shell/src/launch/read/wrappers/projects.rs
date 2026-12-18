@@ -2,7 +2,7 @@
 
 use super::{
     bundle_command, bundle_word, folder_option, gem_file, gemfile_folder, locate, located,
-    packages, rake_values, requires_bundler, uv_run, variable_values, Opts, ShortValue,
+    packages, rake_values, requires_bundler, uv_run, variable_values, RunnerOptions, ShortValue,
     WrapperWord, UV_VALUES,
 };
 use crate::unit::{Arg, ArgMarks, Unit};
@@ -275,9 +275,13 @@ fn uv_project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
         .unwrap_or_default();
     // `uv run` builds the project of the folder it runs in; `uv tool
     // run` runs a tool of its own.
-    let runs = locate(args, &[(Opts::List(&[]), &["run"])], Opts::List(UV_VALUES))
-        .or_else(|| uv_run(args))
-        .is_some();
+    let runs = locate(
+        args,
+        &[(RunnerOptions::List(&[]), &["run"])],
+        RunnerOptions::List(UV_VALUES),
+    )
+    .or_else(|| uv_run(args))
+    .is_some();
     let directory = folder_option(
         own,
         &["--directory"],

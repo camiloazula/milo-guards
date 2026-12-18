@@ -4,11 +4,11 @@ use std::collections::HashSet;
 
 use tree_sitter::Node;
 
-use super::Walker;
+use super::PowerShellWalker;
 use crate::powershell::node_kinds;
 use crate::unit::{self, Between, Listing};
 
-impl Walker<'_> {
+impl PowerShellWalker<'_> {
     /// Mark every node that has a `Get-Process` below it.
     ///
     /// Each climb stops at a node already marked, so the marking is linear in

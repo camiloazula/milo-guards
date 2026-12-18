@@ -5,13 +5,13 @@ use tree_sitter::Node;
 use crate::act_sink::ActSink;
 use crate::{named_path, Act};
 
-use super::args::Args;
+use super::args::JavaScriptArgs;
 use super::call_kinds::DISTINCT;
 use super::node_kinds;
 use super::tables::{GLOBAL_FUNCTIONS, METHODS_OF_TEXT, NAMES_ONLY};
-use super::Reader;
+use super::JavaScriptReader;
 
-impl Reader<'_> {
+impl JavaScriptReader<'_> {
     /// A call the reader does not know.
     ///
     /// Some methods only the file system, `child_process` and the like have
@@ -77,7 +77,7 @@ impl Reader<'_> {
         &mut self,
         function: Node<'_>,
         name: Option<&str>,
-        args: &Args<'_>,
+        args: &JavaScriptArgs<'_>,
         call: Node<'_>,
     ) {
         if self.touches_nothing(function, name) {

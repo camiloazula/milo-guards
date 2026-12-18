@@ -572,7 +572,7 @@ pub(super) fn push_body(stack: &mut Vec<Frame>, document: &Document) {
 }
 
 /// A here-document's delimiter as it is read (see [`delimiter`]).
-pub(super) struct Delimiter {
+pub(super) struct ReadDelimiter {
     pub(super) document: Document,
     /// Where the delimiter ends.
     pub(super) end: usize,
@@ -585,7 +585,7 @@ pub(super) struct Delimiter {
 /// Its quotes and backslashes are taken off. The answer also says where it
 /// ends: at an ASCII space or one of `;&|<>()`, as the grammar reads it. The
 /// grammar is handed no space past ASCII. A quote holds spaces (`<<"E F"`).
-pub(super) fn delimiter(chars: &[char], start: usize, tabs: bool) -> Delimiter {
+pub(super) fn delimiter(chars: &[char], start: usize, tabs: bool) -> ReadDelimiter {
     let mut word = Vec::new();
     let mut quoted = false;
     let mut quote: Option<char> = None;
@@ -618,7 +618,7 @@ pub(super) fn delimiter(chars: &[char], start: usize, tabs: bool) -> Delimiter {
         }
         i += 1;
     }
-    Delimiter {
+    ReadDelimiter {
         document: Document { word, tabs, quoted },
         end: i,
         wide,

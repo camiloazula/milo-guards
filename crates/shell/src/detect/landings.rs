@@ -53,10 +53,9 @@ impl Checker<'_> {
         let hidden = false;
         matches!(
             self.resolver.place(
-                dir,
+                Scope { dir, hidden },
                 &Arg::Known(".".to_string()),
                 code.shell,
-                hidden,
                 Access::Item
             ),
             Place::Inside | Place::Workspace { exact: true }
@@ -71,8 +70,7 @@ impl Checker<'_> {
         arg: &Arg,
         access: Access,
     ) -> Place {
-        self.resolver
-            .place(scope.dir, arg, shell, scope.hidden, access)
+        self.resolver.place(scope, arg, shell, access)
     }
 
     /// The caller's words for a protected path reachable from `folder`.
@@ -131,8 +129,7 @@ impl Checker<'_> {
         arg: &Arg,
         access: Access,
     ) -> Place {
-        self.resolver
-            .place_into(scope.dir, arg, shell, scope.hidden, access)
+        self.resolver.place_into(scope, arg, shell, access)
     }
 
     /// The words of the startup file a write to `arg` lands on, if any.

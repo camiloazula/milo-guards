@@ -33,7 +33,7 @@ pub(in crate::launch) fn fed(unit: &Unit) -> bool {
 /// A loop, a conditional or a function after it is not read (`coproc while …;
 /// do …; done`, also inside a group). The grammar cuts it into pieces, with its
 /// body behind the program `do`.
-pub(crate) fn coproc(words: Operands<'_>) -> Launch {
+pub(crate) fn coproc(words: CommandPrefixArgs<'_>) -> Launch {
     command_after(words, coproc_name(words.args), StartedBy::Other)
 }
 
@@ -94,7 +94,7 @@ pub(in crate::launch) enum StartedBy {
 /// its body behind the program `do`. Nor is a group whose `{` is stuck to a
 /// word (`{rm`), a group zsh runs that the grammar reads as a program.
 pub(in crate::launch) fn command_after(
-    words: Operands<'_>,
+    words: CommandPrefixArgs<'_>,
     mut at: usize,
     started_by: StartedBy,
 ) -> Launch {
@@ -264,7 +264,7 @@ pub(super) fn is_shell_word(wrapper: &str) -> bool {
 /// - whether the word is a program a wrapper runs, one that steps over
 ///   nothing.
 #[derive(Clone, Copy)]
-pub(crate) struct Operands<'a> {
+pub(crate) struct CommandPrefixArgs<'a> {
     args: &'a [Arg],
     unit: Option<&'a Unit>,
     fish: bool,
@@ -333,7 +333,7 @@ pub(crate) fn is_stdin(path: &str) -> bool {
     matches!(path, "-" | "/dev/stdin" | "/dev/fd/0" | "/proc/self/fd/0")
 }
 
-impl<'a> Operands<'a> {
+impl<'a> CommandPrefixArgs<'a> {
     /// The arguments of `unit`, read as fish's when `fish`.
     pub(crate) fn of(unit: &'a Unit, fish: bool) -> Self {
         Self {

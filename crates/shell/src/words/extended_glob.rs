@@ -459,7 +459,7 @@ fn single(chars: &[(char, bool)], (start, end): (usize, usize)) -> Option<(char,
 
 /// What of the part [`WordRead`] reads can be left out.
 #[derive(Clone, Copy)]
-struct Open {
+struct LeftOut {
     /// Whether what the part holds so far can be left out (`x#`, `x#y#`).
     /// Then what follows may start the name.
     now: bool,
@@ -469,10 +469,10 @@ struct Open {
     plain: bool,
 }
 
-impl Open {
+impl LeftOut {
     /// The part has one more element, `last`, which cannot be left out.
     fn next(&mut self, last: LastElement) {
-        *self = Open {
+        *self = LeftOut {
             now: false,
             before: self.now,
             plain: last == LastElement::Plain,
@@ -480,7 +480,7 @@ impl Open {
     }
 }
 
-/// What the last element of a part is, for [`Open::next`].
+/// What the last element of a part is, for [`LeftOut::next`].
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum LastElement {
     /// One plain character.
@@ -515,7 +515,7 @@ struct WordRead<'a> {
     /// Whether a `^` has taken the rest of the part.
     negated: bool,
     /// What of the part can be left out.
-    open: Open,
+    open: LeftOut,
     /// Where the part starts in `chars`.
     part_chars: usize,
     /// The reading of the word with the names that start with a dot.
@@ -543,7 +543,7 @@ impl<'a> WordRead<'a> {
             part: 0,
             last: None,
             negated: false,
-            open: Open {
+            open: LeftOut {
                 now: true,
                 before: true,
                 plain: false,

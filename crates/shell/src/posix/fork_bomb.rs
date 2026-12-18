@@ -22,7 +22,7 @@ use std::rc::Rc;
 
 use tree_sitter::Node;
 
-use super::Walker;
+use super::PosixWalker;
 use crate::launch::{self, Launch};
 use crate::posix::node_kinds;
 use crate::unit::{self, Arg};
@@ -97,7 +97,7 @@ struct FunctionCall {
 }
 
 /// What a command runs, of what the scan follows.
-enum Called<'t> {
+enum ScannedCall<'t> {
     /// A function the line defines, by its index, with the arguments it is
     /// given.
     Function {
@@ -109,7 +109,7 @@ enum Called<'t> {
     Eval { line: String, forks: bool },
 }
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// Find the sets of functions that start copies of themselves without end.
     ///
     /// This runs after the line is read. Each such set is `stop_system`,
@@ -189,7 +189,7 @@ impl Walker<'_> {
         while let Some((node, scope)) = stack.pop() {
             if node.kind() == node_kinds::COMMAND {
                 match self.called(node, index) {
-                    Some(Called::Function { to, forks, args }) => {
+                    Some(ScannedCall::Function { to, forks, args }) => {
                         let edge = Edge {
                             from,
                             to,
@@ -199,7 +199,7 @@ impl Walker<'_> {
                         calls.push(self.placed(&scope, &edge, varies));
                     }
                     // What `eval` runs stands where the `eval` does.
-                    Some(Called::Eval { line, forks }) => {
+                    Some(ScannedCall::Eval { line, forks }) => {
                         let mut scope = scope.clone();
                         scope.forks |= forks;
                         self.eval_calls(&line, scope, caller, calls);
@@ -253,7 +253,7 @@ impl Walker<'_> {
         };
         let root = tree.root_node();
         let varies = varying(root, line);
-        let mut walker = Walker {
+        let mut walker = PosixWalker {
             source: line,
             marks: &[],
             depth: self.depth + 1,
@@ -340,7 +340,11 @@ impl Walker<'_> {
     ///   own.
     /// - the line `eval` runs, also behind `builtin` and `command`, which skip
     ///   functions but not `eval`.
-    fn called<'t>(&self, command: Node<'t>, index: &HashMap<&str, usize>) -> Option<Called<'t>> {
+    fn called<'t>(
+        &self,
+        command: Node<'t>,
+        index: &HashMap<&str, usize>,
+    ) -> Option<ScannedCall<'t>> {
         let mut cursor = command.walk();
         let words: Vec<Node<'t>> = command
             .child_by_field_name("name")
@@ -356,7 +360,7 @@ impl Walker<'_> {
             if functions {
                 if let Some(&to) = index.get(word) {
                     let args = words.get(at + 1..).unwrap_or_default().to_vec();
-                    return Some(Called::Function { to, forks, args });
+                    return Some(ScannedCall::Function { to, forks, args });
                 }
             }
             let rest = args.get(at + 1..).unwrap_or_default();
@@ -367,7 +371,7 @@ impl Walker<'_> {
                         _ => rest,
                     };
                     let line = launch::join(rest);
-                    return line.known().map(|line| Called::Eval {
+                    return line.known().map(|line| ScannedCall::Eval {
                         line: line.to_string(),
                         forks,
                     });
@@ -388,7 +392,8 @@ impl Walker<'_> {
                 }
                 "noglob" | "nocorrect" | "-" if functions => at += 1,
                 "coproc" if functions => {
-                    let Launch::Runs(start) = launch::coproc(launch::Operands::of_values(rest))
+                    let Launch::Runs(start) =
+                        launch::coproc(launch::CommandPrefixArgs::of_values(rest))
                     else {
                         return None;
                     };

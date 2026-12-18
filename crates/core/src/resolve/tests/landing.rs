@@ -206,8 +206,8 @@ fn a_posix_wildcard_reaches_the_repository_history_when_hidden_names_match() {
         "*/objects",
         "????/HEAD",
     ] {
-        assert_eq!(place(path, POSIX, false), Place::Inside, "{path}");
-        assert_eq!(place(path, POSIX, true), hidden, "{path}");
+        assert_eq!(place(path, POSIX, DOTGLOB_OFF), Place::Inside, "{path}");
+        assert_eq!(place(path, POSIX, DOTGLOB_ON), hidden, "{path}");
     }
     // The same picks as without the option: not a name `.git` has, or
     // not directly in the workspace folder.
@@ -219,19 +219,22 @@ fn a_posix_wildcard_reaches_the_repository_history_when_hidden_names_match() {
         "src/*git",
         "src/*/objects",
     ] {
-        assert_eq!(place(path, POSIX, true), Place::Inside, "{path}");
+        assert_eq!(place(path, POSIX, DOTGLOB_ON), Place::Inside, "{path}");
     }
     // A catch-all is the whole folder either way, and a path without a
     // wildcard is not read differently.
-    assert_eq!(place("*", POSIX, true), Place::Workspace { exact: true });
-    assert_eq!(place("src/a.rs", POSIX, true), Place::Inside);
+    assert_eq!(
+        place("*", POSIX, DOTGLOB_ON),
+        Place::Workspace { exact: true }
+    );
+    assert_eq!(place("src/a.rs", POSIX, DOTGLOB_ON), Place::Inside);
     // `place` is the same as `place_hidden` with the flag off, and the
     // flag changes nothing on Windows, whose wildcards always match.
     let windows = testing::windows();
     let resolver = Resolver::new(&windows);
     for path in ["*git", "src\\*git", "*.tmp", "*\\bin"] {
         assert_eq!(
-            resolver.place_hidden(Spelling::Plain(path), WINDOWS, true),
+            resolver.place_hidden(Spelling::Plain(path), WINDOWS, DOTGLOB_ON),
             resolver.place(Spelling::Plain(path), WINDOWS),
             "{path}"
         );

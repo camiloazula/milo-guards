@@ -174,13 +174,8 @@ pub(super) fn pattern_matches(
         if is_plain_pattern(part) && name.is_ascii() {
             return plain_matches(part.as_bytes(), name.as_bytes(), hidden);
         }
-        glob::matches(part, name, flavour, hidden.is_on())
-            || glob::matches(
-                &part.to_lowercase(),
-                &name.to_lowercase(),
-                flavour,
-                hidden.is_on(),
-            )
+        glob::matches_dotglob(part, name, flavour, hidden)
+            || glob::matches_dotglob(&part.to_lowercase(), &name.to_lowercase(), flavour, hidden)
     };
     // A pattern and a name that are not both ASCII are matched as well with
     // the marks of both dropped, as APFS and HFS+ read them. The disk may

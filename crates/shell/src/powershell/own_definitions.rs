@@ -4,10 +4,10 @@
 
 use tree_sitter::Node;
 
-use super::aliases::{Set, Setting, Stands};
+use super::aliases::{AliasSet, Setting, Stands};
 use super::blocks;
 use super::params::{by_position, SET_ALIAS, SET_ITEM};
-use super::{is_splat, Walker};
+use super::{is_splat, PowerShellWalker};
 use crate::powershell::node_kinds;
 use crate::unit::{self, Arg};
 use crate::{Rule, Shell};
@@ -117,7 +117,7 @@ fn unscoped(name: &str) -> &str {
         .unwrap_or(name)
 }
 
-impl Walker<'_> {
+impl PowerShellWalker<'_> {
     /// Read the aliases and functions the line sets, before its commands are
     /// judged.
     ///
@@ -145,7 +145,7 @@ impl Walker<'_> {
                 continue;
             };
             match self.split.powershell_aliases_mut().set(&name, stands) {
-                Set::Noted => {
+                AliasSet::Noted => {
                     // Only a script the line runs can set a name after a
                     // command of that name was judged. That command may run
                     // after it: in a function body, a loop or a trap.
@@ -164,12 +164,12 @@ impl Walker<'_> {
                         );
                     }
                 }
-                Set::Over { first: true } => self.split.problem(
+                AliasSet::Over { first: true } => self.split.problem(
                     Rule::Unknown,
                     "sets more aliases and functions than the guard reads",
                     Some(&text),
                 ),
-                Set::Again | Set::Over { first: false } => {}
+                AliasSet::Again | AliasSet::Over { first: false } => {}
             }
         }
     }

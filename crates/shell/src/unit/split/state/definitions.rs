@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use crate::unit::limits::MAX_BODIES;
 use crate::unit::walk_types::{AliasCommands, Reaching};
-use crate::unit::Names;
+use crate::unit::FunctionNames;
 use crate::unit::Split;
 
 /// The functions and aliases the line defines, and the calls of them.
@@ -48,7 +48,7 @@ pub(crate) struct Definitions {
     /// redirected.
     pub(in crate::unit) reaching: Vec<Reaching>,
     /// Where each of them is by name, and where each name is first called.
-    pub(in crate::unit) names: Names,
+    pub(in crate::unit) names: FunctionNames,
     /// How many definitions of them have a body that moves the line.
     pub(in crate::unit) moving_definitions: usize,
     /// Whether a unit added so far may change what a builtin's name stands for.

@@ -197,10 +197,10 @@ pub fn encode(choice: u8, text: &str) -> Vec<u8> {
     data
 }
 
-/// The choice of a read or a write on the machine `index`.
+/// The choice of `access`, a read or a write, on the machine `index`.
 #[must_use]
-pub fn access_choice(write: bool, index: u8) -> u8 {
-    u8::from(write) | (index << 1)
+pub fn access_choice(access: Access, index: u8) -> u8 {
+    u8::from(access == Access::Write) | (index << 1)
 }
 
 /// The choice of code in `language` on the machine `index`: the language in

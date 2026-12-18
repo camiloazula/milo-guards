@@ -63,36 +63,64 @@ pub(super) enum PythonVersion {
     Three,
 }
 
+/// Whether code is read whole, and whether it may load a module.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum ReadWhole {
+    /// Something in the code is outside the subset above, or its parse stopped.
+    No,
+    /// The code is read whole and loads no module.
+    Yes,
+    /// The code is read whole and may load a module.
+    ///
+    /// A module is looked for in the folder the code runs in first.
+    YesWithImports,
+}
+
 /// Whether `code` is read whole: nothing in it is outside the subset above.
 ///
-/// It is `None` when it is not. When it is, it is `Some(true)` if the code
-/// may load a module, which looks in the folder the code runs in first. All
-/// Python code may, with or without an `import`. The code is parsed within
-/// `budget`: code whose parse is stopped is not read whole.
-pub(super) fn reads_whole(language: Language, code: &str, budget: &Budget) -> Option<bool> {
+/// All Python code that is read whole may load a module, with or without an
+/// `import` (see [`python`]). The code is parsed within `budget`: code whose
+/// parse is stopped is not read whole.
+pub(super) fn reads_whole(language: Language, code: &str, budget: &Budget) -> ReadWhole {
     if has_odd_character(code) {
-        return None;
+        return ReadWhole::No;
     }
-    match language {
-        Language::Python => python(code, PythonVersion::Three, budget),
-        Language::JavaScript => javascript(code, budget).then_some(false),
+    let whole = match language {
+        Language::Python => return python_whole(python(code, PythonVersion::Three, budget)),
+        Language::JavaScript => javascript(code, budget),
         #[cfg(feature = "ruby")]
-        Language::Ruby => ruby(code, budget).then_some(false),
+        Language::Ruby => ruby(code, budget),
         #[cfg(not(feature = "ruby"))]
-        Language::Ruby => None,
+        Language::Ruby => false,
         #[cfg(feature = "perl")]
-        Language::Perl => perl(code, budget).then_some(false),
+        Language::Perl => perl(code, budget),
         #[cfg(not(feature = "perl"))]
-        Language::Perl => None,
+        Language::Perl => false,
+    };
+    if whole {
+        ReadWhole::Yes
+    } else {
+        ReadWhole::No
     }
 }
 
 /// [`reads_whole`] for Python 2, which has fewer modules built in.
-pub(super) fn reads_whole_python2(code: &str, budget: &Budget) -> Option<bool> {
+pub(super) fn reads_whole_python2(code: &str, budget: &Budget) -> ReadWhole {
     if has_odd_character(code) {
-        return None;
+        return ReadWhole::No;
     }
-    python(code, PythonVersion::Two, budget)
+    python_whole(python(code, PythonVersion::Two, budget))
+}
+
+/// The answer for Python code that [`python`] reads whole or not.
+///
+/// Python code read whole always counts as importing a module.
+fn python_whole(whole: bool) -> ReadWhole {
+    if whole {
+        ReadWhole::YesWithImports
+    } else {
+        ReadWhole::No
+    }
 }
 
 /// Whether a node with `above` over it is within [`MAX_TREE_DEPTH`].
@@ -113,10 +141,12 @@ fn has_odd_character(code: &str) -> bool {
     })
 }
 
-/// Whether a name is plain ASCII letters, digits, `_` and `$`. Python reads a
-/// name in its NFKC form (a full-width `＿＿class＿＿` is `__class__`). JavaScript
-/// reads an escape in one (`console`). So a name written any other way is not
-/// the name the checks above see.
+/// Whether a name is plain ASCII letters, digits, `_` and `$`.
+///
+/// Python reads a name in its NFKC form (a full-width `＿＿class＿＿` is
+/// `__class__`). JavaScript reads an escape in one (`\u0063onsole` is
+/// `console`). So a name written any other way is not the name the checks
+/// above see.
 fn plain_name(name: &str) -> bool {
     !name.is_empty()
         && name

@@ -15,8 +15,8 @@ use super::program_steps::{note_stepped_assignments, with_commands, zip_options}
 use super::scripts::{add_plain, add_script, both_readings, fish_launch, Launching};
 use crate::finding_message::Message;
 use crate::launch::read::commands::{
-    assigned_before, command_after, fed, keeps_its_words, runs_variable, starts_command, Operands,
-    StartedBy,
+    assigned_before, command_after, fed, keeps_its_words, runs_variable, starts_command,
+    CommandPrefixArgs, StartedBy,
 };
 use crate::launch::read::families::{launch, Launched};
 use crate::launch::read::fish_files;
@@ -174,7 +174,7 @@ fn read_program(
     // of the `repeat` before it runs the command after it.
     if key == "do" && unit.shell == Shell::Posix && split.take_expected_do() {
         *given = Some(command_after(
-            Operands::of(&unit, split.reads_fish()),
+            CommandPrefixArgs::of(&unit, split.reads_fish()),
             0,
             StartedBy::Repeat,
         ));
@@ -340,11 +340,11 @@ fn note_beside_the_program(split: &mut Split, unit: &Unit, key: &str, depth: usi
     // What fish writes besides: its own output files, and what it keeps for
     // later shells.
     let code = if split.reads_fish() {
-        fish_files::Code::Fish
+        fish_files::LineShell::Fish
     } else if split.reads_known_non_fish() {
-        fish_files::Code::Other
+        fish_files::LineShell::Other
     } else {
-        fish_files::Code::Unknown
+        fish_files::LineShell::Unknown
     };
     for file in fish_files::written(key, &unit.args, unit.shell == Shell::Posix, code) {
         split.write(unit.shell, file);

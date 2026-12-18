@@ -8,9 +8,9 @@ use crate::{parse_budget, path, Act, Language};
 use super::node_kinds;
 use super::strings::arguments;
 use super::tables::MAX_FETCH_ROUNDS;
-use super::{Reader, Receiver};
+use super::{Receiver, RubyReader};
 
-impl Reader<'_, '_> {
+impl RubyReader<'_, '_> {
     /// Note what the walk needs ahead of it.
     ///
     /// That is the names set to a fetch from the network, and an `include

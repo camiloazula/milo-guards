@@ -7,7 +7,7 @@ use tree_sitter::Node;
 
 use super::quoting::variable_word;
 use super::session::place_variable;
-use super::Walker;
+use super::PowerShellWalker;
 use crate::powershell::node_kinds;
 use crate::unit::{self, Arg, Split};
 use crate::words::source_text;
@@ -124,15 +124,15 @@ fn quoted_parameter(source: &str) -> Option<Parameter> {
                 text.extend(next);
             }
             '$' => match expansion(&mut chars)? {
-                Dollar::Itself => {
+                ParameterDollar::Itself => {
                     odd = true;
                     text.push('$');
                 }
-                Dollar::Variable => {
+                ParameterDollar::Variable => {
                     text.push_str("${}");
                     expands = expands.or(Some(false));
                 }
-                Dollar::Runs => {
+                ParameterDollar::Runs => {
                     text.push_str("${}");
                     expands = Some(true);
                 }
@@ -210,13 +210,13 @@ fn read_double_quoted(
             }
             '"' => break,
             '$' => match expansion(chars)? {
-                Dollar::Itself => inner.push('$'),
-                Dollar::Variable => {
+                ParameterDollar::Itself => inner.push('$'),
+                ParameterDollar::Variable => {
                     plain(&mut inner, text, odd);
                     text.push_str("${}");
                     *expands = expands.or(Some(false));
                 }
-                Dollar::Runs => {
+                ParameterDollar::Runs => {
                     plain(&mut inner, text, odd);
                     text.push_str("${}");
                     *expands = Some(true);
@@ -263,7 +263,7 @@ pub(super) fn joined_dollar(whole: &str, split: usize, runs: bool) -> Arg {
 
 /// What a `$` starts in a parameter word.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Dollar {
+pub(super) enum ParameterDollar {
     /// A subexpression (`$(…)`), which runs a command.
     Runs,
     /// A variable: `$q`, `${q}`, `$env:Q`.
@@ -275,7 +275,9 @@ pub(super) enum Dollar {
 /// What the `$` just read starts in a parameter word, read past it.
 ///
 /// The answer is `None` when a subexpression or `${` is never closed.
-pub(super) fn expansion(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Option<Dollar> {
+pub(super) fn expansion(
+    chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
+) -> Option<ParameterDollar> {
     match chars.peek() {
         Some('(') => {
             let mut depth = 0usize;
@@ -285,7 +287,7 @@ pub(super) fn expansion(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) ->
                     ')' => {
                         depth = depth.saturating_sub(1);
                         if depth == 0 {
-                            return Some(Dollar::Runs);
+                            return Some(ParameterDollar::Runs);
                         }
                     }
                     _ => {}
@@ -294,7 +296,7 @@ pub(super) fn expansion(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) ->
         }
         Some('{') => loop {
             if chars.next()? == '}' {
-                return Some(Dollar::Variable);
+                return Some(ParameterDollar::Variable);
             }
         },
         Some(c) if c.is_alphanumeric() || matches!(c, '_' | '?' | '^' | '$') => {
@@ -308,9 +310,9 @@ pub(super) fn expansion(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) ->
                     chars.next();
                 }
             }
-            Some(Dollar::Variable)
+            Some(ParameterDollar::Variable)
         }
-        _ => Some(Dollar::Itself),
+        _ => Some(ParameterDollar::Itself),
     }
 }
 
@@ -488,7 +490,7 @@ pub(super) fn comma_items(source: &str) -> Option<Vec<&str>> {
     Some(items)
 }
 
-impl Walker<'_> {
+impl PowerShellWalker<'_> {
     pub(super) fn name(&self, node: Node<'_>) -> Arg {
         let source = unit::text(&node, self.source);
         match node.kind() {

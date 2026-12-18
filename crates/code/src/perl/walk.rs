@@ -9,9 +9,9 @@ use crate::{parse_budget, path, Act, Ancestor, Language};
 use super::node_kinds;
 use super::tables::{HANDLE_METHODS, POSIX_PURE, SIGNAL_WORDS, SPEC_METHODS};
 use super::values::is_plain_string;
-use super::Reader;
+use super::PerlReader;
 
-impl<'s> Reader<'s, '_> {
+impl<'s> PerlReader<'s, '_> {
     /// Note what the walk needs ahead of it.
     ///
     /// That is the subs the code declares, and whether it can make a call the

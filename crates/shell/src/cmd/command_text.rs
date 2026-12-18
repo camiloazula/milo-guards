@@ -89,7 +89,7 @@ pub(super) fn vbs_read(text: &str) -> Option<String> {
 /// An argument and where it is in the source.
 pub(super) type ArgInSource = (Arg, Range<usize>);
 
-/// One way cmd may read a command's first word (see [`Walker::word`]).
+/// One way cmd may read a command's first word (see [`CmdWalker::word`]).
 ///
 /// It is `written`, a word as written, without the double quotes around it.
 /// That is when it is one plain word or one in a pair of quotes. `None` for

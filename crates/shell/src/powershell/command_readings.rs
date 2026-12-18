@@ -9,13 +9,13 @@ use super::dotnet::process_by_id;
 use super::elements::ElementReader;
 use super::params::Params;
 use super::words::{attach_colon, only_child};
-use super::{is_script_block, names_block, Walker, EVENTS};
+use super::{is_script_block, names_block, PowerShellWalker, EVENTS};
 use crate::launch;
 use crate::powershell::node_kinds;
 use crate::unit::{self, Arg, Listing, Stage, Unit, VariablesMark, WordSpan};
 use crate::{Rule, Shell};
 
-/// How a value uses `$_` (see [`Walker::item_use`]).
+/// How a value uses `$_` (see [`PowerShellWalker::item_use`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ItemUse {
     Absent,
@@ -23,7 +23,7 @@ enum ItemUse {
     Other,
 }
 
-impl Walker<'_> {
+impl PowerShellWalker<'_> {
     /// The programs a command named `program` may run.
     ///
     /// The name itself comes first. Then comes each command the line sets it to

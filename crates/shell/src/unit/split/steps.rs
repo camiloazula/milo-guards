@@ -18,4 +18,4 @@ mod variables;
 
 pub(crate) use opens_from::{FileNaming, OpensBefore, StartRead};
 pub(crate) use redirects::LoopStart;
-pub(crate) use variables::Added;
+pub(crate) use variables::Appended;

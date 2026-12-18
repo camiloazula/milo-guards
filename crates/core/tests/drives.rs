@@ -6,6 +6,7 @@
 //! (`Paths::windows_home`). The cases are in `tests/cases/drives.cases`.
 
 use crate::common;
+use crate::common::flags::{DOTGLOB_OFF, DOTGLOB_ON};
 
 #[test]
 fn a_mounted_drive_is_placed_where_the_drive_lands() {
@@ -29,9 +30,9 @@ fn a_pattern_picks_a_mounts_hidden_folder_for_a_name_only_with_dotglob() {
             hidden,
         )
     };
-    assert_eq!(name(false), Place::Top(TopKind::TopLevel));
+    assert_eq!(name(DOTGLOB_OFF), Place::Top(TopKind::TopLevel));
     assert_eq!(
-        name(true),
+        name(DOTGLOB_ON),
         Place::Sensitive("your SSH keys".into(), Sensitivity::Secret)
     );
 }

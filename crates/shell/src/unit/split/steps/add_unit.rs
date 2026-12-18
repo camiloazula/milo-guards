@@ -8,7 +8,7 @@ use crate::unit::cd_target::{by_cdpath, cdable, makes_physical, moves_to, names_
 use crate::unit::driver::sets_environment;
 use crate::unit::split::Split;
 use crate::unit::{Arg, Unit};
-use crate::words::dotglob::Flag;
+use crate::words::dotglob::DotglobOption;
 use crate::words::extended_glob::{AUTO_CD, EXTENDED_GLOB};
 use crate::{words::dotglob, words::extended_glob, Shell};
 
@@ -70,7 +70,10 @@ impl Split {
             .filter(|_| unit.shell == Shell::Posix)
             .and_then(|key| dotglob::change(&key, &unit.args))
         {
-            for (flag, on) in [(Flag::Bash, change.bash), (Flag::Zsh, change.zsh)] {
+            for (flag, on) in [
+                (DotglobOption::Bash, change.bash),
+                (DotglobOption::Zsh, change.zsh),
+            ] {
                 // Behind `env` or `nohup` a builtin runs in a process of its
                 // own, and behind zsh's `noglob` bash runs nothing.
                 let certain = dotglob::in_shell(&unit.wrappers, flag) && unit.stage.is_none();
@@ -88,7 +91,7 @@ impl Split {
         {
             if on {
                 self.options.extend_glob();
-            } else if dotglob::in_shell(&unit.wrappers, Flag::Zsh)
+            } else if dotglob::in_shell(&unit.wrappers, DotglobOption::Zsh)
                 && unit.stage.is_none()
                 && self.depth.branches == 0
             {

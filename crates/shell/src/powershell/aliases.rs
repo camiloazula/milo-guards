@@ -35,7 +35,7 @@ pub(crate) enum Stands {
 
 /// What [`Aliases::set`] did with a name.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum Set {
+pub(super) enum AliasSet {
     /// It is noted.
     Noted,
     /// The line had set the name to the same before.
@@ -91,7 +91,7 @@ impl Setting {
 /// The aliases and functions a line sets.
 ///
 /// They are read from the whole line before its commands are judged (see
-/// [`super::Walker::define`]). So a command written before the name is set
+/// [`super::PowerShellWalker::define`]). So a command written before the name is set
 /// is judged by it too: in a function body, a loop or a trap.
 #[derive(Debug, Default)]
 pub(crate) struct Aliases {
@@ -119,18 +119,18 @@ impl Aliases {
     }
 
     /// Note that the line sets `name` to stand for `stands`.
-    pub(super) fn set(&mut self, name: &str, stands: Stands) -> Set {
+    pub(super) fn set(&mut self, name: &str, stands: Stands) -> AliasSet {
         let name = name.to_ascii_lowercase();
         if self
             .set
             .iter()
             .any(|set| set.name == name && set.stands == stands)
         {
-            return Set::Again;
+            return AliasSet::Again;
         }
         if self.set.len() >= MAX_SET {
             self.refused += 1;
-            return Set::Over {
+            return AliasSet::Over {
                 first: self.refused == 1,
             };
         }
@@ -140,7 +140,7 @@ impl Aliases {
         };
         self.set.push(AliasEntry { name, stands, key });
         self.resolved.clear();
-        Set::Noted
+        AliasSet::Noted
     }
 
     /// What a command named `name` may run, past the name itself.
@@ -210,9 +210,12 @@ mod tests {
         let mut aliases = Aliases::default();
         assert_eq!(
             aliases.set("x", Stands::Command("Remove-Item".into())),
-            Set::Noted
+            AliasSet::Noted
         );
-        assert_eq!(aliases.set("Y", Stands::Command("X".into())), Set::Noted);
+        assert_eq!(
+            aliases.set("Y", Stands::Command("X".into())),
+            AliasSet::Noted
+        );
         aliases.set("y", Stands::Unknown);
         aliases.set("z", Stands::Command("z".into()));
         let resolved = aliases.resolve("y");
@@ -231,17 +234,20 @@ mod tests {
     fn the_names_set_and_the_readings_are_bounded() {
         let mut aliases = Aliases::default();
         for at in 0..MAX_SET {
-            assert_eq!(aliases.set(&format!("n{at}"), Stands::Function), Set::Noted);
+            assert_eq!(
+                aliases.set(&format!("n{at}"), Stands::Function),
+                AliasSet::Noted
+            );
         }
         // The same name and target again is not one more.
-        assert_eq!(aliases.set("N0", Stands::Function), Set::Again);
+        assert_eq!(aliases.set("N0", Stands::Function), AliasSet::Again);
         assert_eq!(
             aliases.set("m", Stands::Function),
-            Set::Over { first: true }
+            AliasSet::Over { first: true }
         );
         assert_eq!(
             aliases.set("m", Stands::Function),
-            Set::Over { first: false }
+            AliasSet::Over { first: false }
         );
         for _ in 0..MAX_READINGS {
             assert_eq!(aliases.reading(), None);

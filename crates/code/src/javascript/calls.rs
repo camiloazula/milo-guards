@@ -8,26 +8,26 @@ use crate::parse_budget::{Arg, MAX_TREE_DEPTH};
 use crate::{mode, writes, Act, Ancestor, Language};
 
 use super::args::Source;
-use super::args::{require_source, value_used, Args};
-use super::call_kinds::{kind, module, readable_member, Kind};
+use super::args::{require_source, value_used, JavaScriptArgs};
+use super::call_kinds::{kind, module, readable_member, JavaScriptCallKind};
 use super::node_kinds;
 use super::tables::{SHELLS, WRITE_OPTIONS};
-use super::Reader;
+use super::JavaScriptReader;
 
 /// A call being read: its node, its arguments, and what it calls.
 ///
 /// It also holds the dotted name of what it calls, when it has one. It holds
 /// the module it requires, when it is a `require`.
-struct Call<'t> {
+struct JavaScriptCall<'t> {
     node: Node<'t>,
     /// The node of what it calls.
     function: Node<'t>,
-    args: Args<'t>,
+    args: JavaScriptArgs<'t>,
     name: Option<String>,
     requires: Option<Source<'t>>,
 }
 
-impl Reader<'_> {
+impl JavaScriptReader<'_> {
     /// Read a call: what it does to files and what it runs.
     pub(super) fn call<'t>(&mut self, node: Node<'t>, field: Option<&str>, above: &[Ancestor<'t>]) {
         let function = if node.kind() == node_kinds::NEW_EXPRESSION {
@@ -46,7 +46,7 @@ impl Reader<'_> {
         {
             self.reading.unread(self.text(node));
         }
-        let args = Args::read(node);
+        let args = JavaScriptArgs::read(node);
         let name = self.qualified(function, 0);
         self.timer_code(node, name.as_deref());
         self.note_environment(name.as_deref(), &args);
@@ -56,11 +56,11 @@ impl Reader<'_> {
         // calls of `require` too.
         let requires = require_source(name.as_deref(), &args);
         let kind = if requires.is_some() {
-            Some(Kind::Require)
+            Some(JavaScriptCallKind::Require)
         } else {
             name.as_deref().and_then(kind)
         };
-        let call = Call {
+        let call = JavaScriptCall {
             node,
             function,
             args,
@@ -68,10 +68,10 @@ impl Reader<'_> {
             requires,
         };
         let cwd = match kind {
-            Some(Kind::Script) => self.on_script(&call, field, above),
-            Some(Kind::Spawn) => self.spawn(&call.args, node),
-            Some(Kind::DenoCommand) => self.on_deno_command(&call),
-            Some(Kind::Argv) => self.on_argv(&call),
+            Some(JavaScriptCallKind::Script) => self.on_script(&call, field, above),
+            Some(JavaScriptCallKind::Spawn) => self.spawn(&call.args, node),
+            Some(JavaScriptCallKind::DenoCommand) => self.on_deno_command(&call),
+            Some(JavaScriptCallKind::Argv) => self.on_argv(&call),
             _ => {
                 self.on_kind(kind, &call, field, above, before);
                 None
@@ -79,7 +79,13 @@ impl Reader<'_> {
         };
         if matches!(
             kind,
-            Some(Kind::Script | Kind::Spawn | Kind::Fork | Kind::DenoCommand | Kind::Argv)
+            Some(
+                JavaScriptCallKind::Script
+                    | JavaScriptCallKind::Spawn
+                    | JavaScriptCallKind::Fork
+                    | JavaScriptCallKind::DenoCommand
+                    | JavaScriptCallKind::Argv
+            )
         ) {
             self.environed(&call.args, before);
         }
@@ -125,7 +131,7 @@ impl Reader<'_> {
     }
 
     /// A call that changes the environment adds an act for it.
-    fn note_environment(&mut self, name: Option<&str>, args: &Args<'_>) {
+    fn note_environment(&mut self, name: Option<&str>, args: &JavaScriptArgs<'_>) {
         if name == Some("Deno.env.set")
             || (name == Some("Object.assign")
                 && args
@@ -142,22 +148,22 @@ impl Reader<'_> {
     /// The count `before` is how many acts there were before the call.
     fn on_kind<'t>(
         &mut self,
-        kind: Option<Kind>,
-        call: &Call<'t>,
+        kind: Option<JavaScriptCallKind>,
+        call: &JavaScriptCall<'t>,
         field: Option<&str>,
         above: &[Ancestor<'t>],
         before: usize,
     ) {
         match kind {
-            Some(Kind::File(op)) => apply_file_op(self, op, &call.args),
-            Some(Kind::Write) => {
+            Some(JavaScriptCallKind::File(op)) => apply_file_op(self, op, &call.args),
+            Some(JavaScriptCallKind::Write) => {
                 let target = self.target(&call.args, 0);
                 self.act(target.map(Act::Write));
             }
-            Some(Kind::Copy) => self.on_copy(call),
-            Some(Kind::Chmod) => self.on_chmod(call),
-            Some(Kind::Kill) => self.on_kill(call),
-            Some(Kind::Open) => {
+            Some(JavaScriptCallKind::Copy) => self.on_copy(call),
+            Some(JavaScriptCallKind::Chmod) => self.on_chmod(call),
+            Some(JavaScriptCallKind::Kill) => self.on_kill(call),
+            Some(JavaScriptCallKind::Open) => {
                 // No flags reads; dynamic flags may write.
                 let writes_file = match call.args.get(1) {
                     Some(node) => self.literal(node).is_none_or(|flags| writes(Some(&flags))),
@@ -165,14 +171,14 @@ impl Reader<'_> {
                 };
                 self.open_file(&call.args, writes_file);
             }
-            Some(Kind::ReadFile) => {
+            Some(JavaScriptCallKind::ReadFile) => {
                 let writes_file = match call.args.get(1) {
                     Some(node) => self.read_flag_writes(node),
                     None => call.args.splat,
                 };
                 self.open_file(&call.args, writes_file);
             }
-            Some(Kind::DenoOpen) => {
+            Some(JavaScriptCallKind::DenoOpen) => {
                 let writes_file = match call.args.get(1) {
                     Some(node) if node.kind() == node_kinds::OBJECT => self.options_write(node),
                     Some(_) => true,
@@ -180,17 +186,17 @@ impl Reader<'_> {
                 };
                 self.open_file(&call.args, writes_file);
             }
-            Some(Kind::BunWrite) => self.on_bun_write(call),
-            Some(Kind::BunFile) => {
+            Some(JavaScriptCallKind::BunWrite) => self.on_bun_write(call),
+            Some(JavaScriptCallKind::BunFile) => {
                 for source in self.read_target(&call.args, 0) {
                     self.reading.acts.push(Act::Read(source));
                 }
             }
-            Some(Kind::Fork) => self.fork(&call.args, call.node),
-            Some(Kind::Shelljs) => self.on_shelljs(call),
-            Some(Kind::Unread) => self.reading.unread(self.text(call.node)),
-            Some(Kind::Eval) => self.on_eval(call, above),
-            Some(Kind::Require) => self.on_require(call, field, above),
+            Some(JavaScriptCallKind::Fork) => self.fork(&call.args, call.node),
+            Some(JavaScriptCallKind::Shelljs) => self.on_shelljs(call),
+            Some(JavaScriptCallKind::Unread) => self.reading.unread(self.text(call.node)),
+            Some(JavaScriptCallKind::Eval) => self.on_eval(call, above),
+            Some(JavaScriptCallKind::Require) => self.on_require(call, field, above),
             None => {
                 self.method(call.function, call.name.as_deref(), call.node);
                 // A call the reader does not know is given a path.
@@ -198,14 +204,19 @@ impl Reader<'_> {
                     self.unmodeled(call.function, call.name.as_deref(), &call.args, call.node);
                 }
             }
-            Some(Kind::Script | Kind::Spawn | Kind::DenoCommand | Kind::Argv) => {}
+            Some(
+                JavaScriptCallKind::Script
+                | JavaScriptCallKind::Spawn
+                | JavaScriptCallKind::DenoCommand
+                | JavaScriptCallKind::Argv,
+            ) => {}
         }
     }
 
     /// `cp`, `cpSync` and `fs-extra`'s `copy` copy a folder and all in it.
     ///
     /// The source is read and the target written.
-    fn on_copy(&mut self, call: &Call<'_>) {
+    fn on_copy(&mut self, call: &JavaScriptCall<'_>) {
         let function = call.name.as_deref().unwrap_or_default();
         let tree = function.starts_with("fs-extra.copy")
             || matches!(function.rsplit('.').next(), Some("cp" | "cpSync"));
@@ -221,7 +232,7 @@ impl Reader<'_> {
     }
 
     /// `fs.chmod(path, mode)`: the mode is octal when it is a number.
-    fn on_chmod(&mut self, call: &Call<'_>) {
+    fn on_chmod(&mut self, call: &JavaScriptCall<'_>) {
         let path = self.target(&call.args, 0);
         let mode = call.args.get(1).map_or_else(
             || Arg::Unknown("mode".to_string()),
@@ -234,7 +245,7 @@ impl Reader<'_> {
     }
 
     /// `process.kill(pid, signal)` and `Deno.kill(pid, signal)`.
-    fn on_kill(&mut self, call: &Call<'_>) {
+    fn on_kill(&mut self, call: &JavaScriptCall<'_>) {
         match call.args.get(0) {
             // A spread may hold the process id, or come before it.
             _ if call.args.splat => self.reading.unread(self.text(call.node)),
@@ -247,7 +258,7 @@ impl Reader<'_> {
     }
 
     /// `Bun.write(path, data)`: the path may be `Bun.file(path)`.
-    fn on_bun_write(&mut self, call: &Call<'_>) {
+    fn on_bun_write(&mut self, call: &JavaScriptCall<'_>) {
         let target = match call.args.get(0) {
             Some(node) => match self.constructed(node, "Bun.file") {
                 Some(inner) => self.target(&inner, 0),
@@ -261,7 +272,7 @@ impl Reader<'_> {
     /// A command line a script runs, and the folder it runs it in.
     fn on_script<'t>(
         &mut self,
-        call: &Call<'t>,
+        call: &JavaScriptCall<'t>,
         field: Option<&str>,
         above: &[Ancestor<'t>],
     ) -> Option<Arg> {
@@ -278,7 +289,7 @@ impl Reader<'_> {
     }
 
     /// `shell.rm('-rf', path)`: the shell command of the same name.
-    fn on_shelljs(&mut self, call: &Call<'_>) {
+    fn on_shelljs(&mut self, call: &JavaScriptCall<'_>) {
         let program = call
             .name
             .as_deref()
@@ -295,7 +306,7 @@ impl Reader<'_> {
     }
 
     /// `new Deno.Command(command, { args })`, and the folder it runs in.
-    fn on_deno_command(&mut self, call: &Call<'_>) -> Option<Arg> {
+    fn on_deno_command(&mut self, call: &JavaScriptCall<'_>) -> Option<Arg> {
         let args = &call.args;
         if args.splat {
             self.reading.unread(self.text(call.node));
@@ -312,7 +323,7 @@ impl Reader<'_> {
     }
 
     /// `Bun.spawn(argv)`, `Deno.run({ cmd })`, and the folder they run in.
-    fn on_argv(&mut self, call: &Call<'_>) -> Option<Arg> {
+    fn on_argv(&mut self, call: &JavaScriptCall<'_>) -> Option<Arg> {
         let args = &call.args;
         let first = args.get(0);
         let list = match first {
@@ -336,7 +347,7 @@ impl Reader<'_> {
     }
 
     /// `eval(code)`: code of a literal is read again, any other is not read.
-    fn on_eval<'t>(&mut self, call: &Call<'t>, above: &[Ancestor<'t>]) {
+    fn on_eval<'t>(&mut self, call: &JavaScriptCall<'t>, above: &[Ancestor<'t>]) {
         // The value of the code is a module or an object the reader follows,
         // if the call is not a statement of its own, and comes back under no
         // name.
@@ -367,7 +378,12 @@ impl Reader<'_> {
     /// Code from the network or from a file outside the workspace is an act. A
     /// module named by a dynamic value is not read. Nor is one handed on as a
     /// value.
-    fn on_require<'t>(&mut self, call: &Call<'t>, field: Option<&str>, above: &[Ancestor<'t>]) {
+    fn on_require<'t>(
+        &mut self,
+        call: &JavaScriptCall<'t>,
+        field: Option<&str>,
+        above: &[Ancestor<'t>],
+    ) {
         let node = call.node;
         let source = call
             .requires
@@ -428,7 +444,12 @@ impl Reader<'_> {
     /// `import(x)`: a module loaded where the reader cannot follow it.
     ///
     /// That is unless it is awaited, which `qualified` follows.
-    fn dynamic_import<'t>(&mut self, call: &Call<'t>, field: Option<&str>, above: &[Ancestor<'t>]) {
+    fn dynamic_import<'t>(
+        &mut self,
+        call: &JavaScriptCall<'t>,
+        field: Option<&str>,
+        above: &[Ancestor<'t>],
+    ) {
         let node = call.node;
         let awaited = above
             .last()
@@ -548,7 +569,7 @@ impl Reader<'_> {
                 .child_by_field_name("property")
                 .map(|property| self.text(property));
             if method == Some("cwd") {
-                let args = Args::read(outer.node);
+                let args = JavaScriptArgs::read(outer.node);
                 found = Some(match args.get(0) {
                     Some(node) => self.arg(node),
                     None => Arg::Unknown("cwd".to_string()),
@@ -743,7 +764,7 @@ impl Reader<'_> {
     /// - The options name the program (`execPath`) or the options it is run
     ///   with (`execArgv`: `['-e', 'code']`).
     /// - The options are not an object literal that shows what it holds.
-    pub(super) fn fork(&mut self, args: &Args<'_>, call: Node<'_>) {
+    pub(super) fn fork(&mut self, args: &JavaScriptArgs<'_>, call: Node<'_>) {
         let module = args.get(0).and_then(|node| self.value(node, 0));
         // A module outside the workspace is not the workspace's own code.
         if let Some(act) = module
@@ -797,7 +818,7 @@ impl Reader<'_> {
     ///
     /// With `{ shell: … }` the command and its arguments are one command line a
     /// shell reads. It gives the directory its options start it in.
-    pub(super) fn spawn(&mut self, args: &Args<'_>, call: Node<'_>) -> Option<Arg> {
+    pub(super) fn spawn(&mut self, args: &JavaScriptArgs<'_>, call: Node<'_>) -> Option<Arg> {
         // A spread may hold the program, its arguments or the options, and
         // may come before any of them: the call is not read.
         if args.splat {

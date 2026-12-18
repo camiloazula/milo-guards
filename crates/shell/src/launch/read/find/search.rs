@@ -31,6 +31,7 @@ use std::collections::BTreeMap;
 use milo_guards_core::spelling::glob;
 use milo_guards_core::Flavour;
 
+use crate::path::WILDCARD_MATCHES_DOT;
 use crate::unit::{may_split, Arg, Certainty};
 use crate::Shell;
 
@@ -562,9 +563,9 @@ fn exact(raw: &str) -> bool {
 /// A wildcard matches a leading dot. With `fold`, case does not count.
 fn matches(read: &str, subject: &str, fold: bool) -> bool {
     if fold {
-        glob::matches_ignoring_case(read, subject, Flavour::Posix, true)
+        glob::matches_ignoring_case(read, subject, Flavour::Posix, WILDCARD_MATCHES_DOT)
     } else {
-        glob::matches(read, subject, Flavour::Posix, true)
+        glob::matches(read, subject, Flavour::Posix, WILDCARD_MATCHES_DOT)
     }
 }
 
@@ -593,7 +594,7 @@ fn matching(raw: &str, read: &str, subject: &str, fold: bool) -> Tri {
 fn named_answer(raw: &str, read: &str, name: &str, fold: bool) -> Tri {
     if fold {
         matching(raw, read, name, fold)
-    } else if glob::matches_in_any_case(read, name, Flavour::Posix, true) {
+    } else if glob::matches_in_any_case(read, name, Flavour::Posix, WILDCARD_MATCHES_DOT) {
         Tri::Maybe
     } else {
         Tri::False
@@ -652,7 +653,7 @@ struct FindParser<'a> {
 
 /// The expression could not be read.
 #[derive(Debug)]
-struct Unread;
+struct UnreadExpression;
 
 /// Tests and options whose next argument is their value.
 ///
@@ -734,14 +735,14 @@ impl FindParser<'_> {
     }
 
     /// The next argument, as the value of the test before it.
-    fn value(&mut self) -> Result<&Arg, Unread> {
-        let value = self.args.get(self.at).ok_or(Unread)?;
+    fn value(&mut self) -> Result<&Arg, UnreadExpression> {
+        let value = self.args.get(self.at).ok_or(UnreadExpression)?;
         self.at += 1;
         Ok(value)
     }
 
     /// Parts joined by `,`.
-    fn comma(&mut self) -> Result<usize, Unread> {
+    fn comma(&mut self) -> Result<usize, UnreadExpression> {
         let mut parts = vec![self.or()?];
         while self.peek() == Some(",") {
             self.at += 1;
@@ -755,7 +756,7 @@ impl FindParser<'_> {
     }
 
     /// Parts joined by `-o`.
-    fn or(&mut self) -> Result<usize, Unread> {
+    fn or(&mut self) -> Result<usize, UnreadExpression> {
         let mut parts = vec![self.and()?];
         while matches!(self.peek(), Some("-o" | "-or")) {
             self.at += 1;
@@ -769,7 +770,7 @@ impl FindParser<'_> {
     }
 
     /// Parts joined by `-a`, or set side by side.
-    fn and(&mut self) -> Result<usize, Unread> {
+    fn and(&mut self) -> Result<usize, UnreadExpression> {
         let mut parts = vec![self.unary()?];
         loop {
             match self.peek() {
@@ -790,7 +791,7 @@ impl FindParser<'_> {
     }
 
     /// A primary, a bracket, or either after any number of `!`.
-    fn unary(&mut self) -> Result<usize, Unread> {
+    fn unary(&mut self) -> Result<usize, UnreadExpression> {
         let mut negations = 0_usize;
         while matches!(self.peek(), Some("!" | "-not")) {
             self.at += 1;
@@ -800,12 +801,12 @@ impl FindParser<'_> {
             self.at += 1;
             self.nesting += 1;
             if self.nesting > MAX_NESTING {
-                return Err(Unread);
+                return Err(UnreadExpression);
             }
             let inner = self.comma()?;
             self.nesting -= 1;
             if self.peek() != Some(")") {
-                return Err(Unread);
+                return Err(UnreadExpression);
             }
             self.at += 1;
             inner
@@ -820,8 +821,8 @@ impl FindParser<'_> {
     }
 
     /// A test, an action or an option.
-    fn primary(&mut self) -> Result<usize, Unread> {
-        let text = self.peek().ok_or(Unread)?.to_string();
+    fn primary(&mut self) -> Result<usize, UnreadExpression> {
+        let text = self.peek().ok_or(UnreadExpression)?.to_string();
         self.at += 1;
         let node = match text.as_str() {
             "-name" | "-iname" | "-lname" | "-ilname" => self.name_primary(&text)?,
@@ -852,13 +853,13 @@ impl FindParser<'_> {
             // on, as NetBSD's `-printx` does. It is not counted as one, so the
             // `-print` `find` adds when there is none is still read.
             text if text.starts_with('-') && text.len() > 1 => Node::HandOn(Tri::Maybe),
-            _ => return Err(Unread),
+            _ => return Err(UnreadExpression),
         };
         Ok(self.push(node))
     }
 
     /// An action, `text`, with the words it takes.
-    fn action(&mut self, text: &str) -> Result<Node, Unread> {
+    fn action(&mut self, text: &str) -> Result<Node, UnreadExpression> {
         Ok(match text {
             "-delete" => {
                 self.depth_first = true;
@@ -897,14 +898,14 @@ impl FindParser<'_> {
 
     /// A test of a name, `text` (`-name`, `-iname`, `-lname`, `-ilname`),
     /// with its pattern.
-    fn name_primary(&mut self, text: &str) -> Result<Node, Unread> {
+    fn name_primary(&mut self, text: &str) -> Result<Node, UnreadExpression> {
         self.filters = true;
         let fold = text.starts_with("-i");
         Ok(match self.value()?.known().map(str::to_string) {
             Some(raw) => {
                 self.name_bytes += raw.len();
                 if self.name_bytes > MAX_PATTERN_BYTES {
-                    return Err(Unread);
+                    return Err(UnreadExpression);
                 }
                 name_test(
                     &raw,
@@ -922,13 +923,13 @@ impl FindParser<'_> {
 
     /// A test of a whole path, `text` (`-path`, `-ipath`, `-wholename`,
     /// `-iwholename`), with its pattern.
-    fn path_primary(&mut self, text: &str) -> Result<Node, Unread> {
+    fn path_primary(&mut self, text: &str) -> Result<Node, UnreadExpression> {
         self.filters = true;
         let fold = text.starts_with("-i");
         let raw = self.value()?.known().map(str::to_string);
         self.path_bytes += raw.as_ref().map_or(1, String::len).max(1);
         if self.path_bytes > MAX_PATTERN_BYTES {
-            return Err(Unread);
+            return Err(UnreadExpression);
         }
         let read = raw.as_deref().and_then(fnmatch);
         if let Some(read) = &read {

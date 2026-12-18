@@ -2,12 +2,12 @@
 
 use tree_sitter::Node;
 
-use super::{unquoted, unquoted_any, CommandTextScan, Walker};
+use super::{unquoted, unquoted_any, CmdWalker, CommandTextScan};
 use crate::cmd::node_kinds;
 use crate::unit::{Arg, RunsIn, WordSpan};
 use crate::{path, unit, Rule, Shell};
 
-impl Walker<'_> {
+impl CmdWalker<'_> {
     /// Whether the redirects of `node` hand the command an input.
     ///
     /// The input may be a file (`<`, `0<`) or another handle (`0<&3`, `<&3`,

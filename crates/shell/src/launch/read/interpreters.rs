@@ -56,14 +56,14 @@ pub(in crate::launch) use shells::{shell, trap, trap_inherited};
 ///
 /// That is something piped into it, or a file redirected onto it.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Input {
+pub(super) enum InterpreterInput {
     /// It is handed one.
     Handed,
     /// It is not.
     Nothing,
 }
 
-impl Input {
+impl InterpreterInput {
     /// `Handed` when `handed`.
     pub(super) fn of(handed: bool) -> Self {
         if handed {
@@ -87,8 +87,13 @@ impl Input {
 /// input: something piped into it, a file redirected onto it. A line with
 /// nothing to run always reads its input under a shell that is not cmd.
 /// Under cmd it does only when it is handed one.
-pub(super) fn interpreter(key: &str, args: &[Arg], shell: Shell, input: Input) -> Launch {
-    let input = input == Input::Handed;
+pub(super) fn interpreter(
+    key: &str,
+    args: &[Arg],
+    shell: Shell,
+    input: InterpreterInput,
+) -> Launch {
+    let input = input == InterpreterInput::Handed;
     let console = shell != Shell::Cmd || input;
     // `py -0` lists the Pythons it knows; `py -3 …` runs Python 3 with the
     // rest.

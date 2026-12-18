@@ -4,7 +4,7 @@
 
 use milo_guards_core::spelling::glob;
 
-use super::{drive_of, found_below, found_in, is_letter, qualifier, start, whole_of, Start};
+use super::{drive_of, found_below, found_in, is_letter, qualifier, start, whole_of, PathStart};
 use crate::arg::Arg;
 use crate::Shell;
 
@@ -61,7 +61,7 @@ pub(crate) fn within(dir: Option<&Arg>, path: &Arg, shell: Shell) -> Arg {
     if absolute {
         // A path on a drive's own working directory (`C:x`) is not where a
         // `cd` on another drive, or this one, left it.
-        if matches!(start(text, shell), Start::DriveRelative(..)) {
+        if matches!(start(text, shell), PathStart::DriveRelative(..)) {
             return Arg::Unknown(text.clone());
         }
         return path.clone();

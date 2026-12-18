@@ -33,15 +33,16 @@ pub(in crate::launch) use gems::{bundle_note, bundle_opens, gem_opens, rvm_shell
 pub(crate) use gems::{gem_config_files, gem_local_files, rbenv_definition};
 use getopts::ENV_OPTIONS;
 pub(super) use getopts::{
-    folder_option, getopt, in_folder, Getopt, GetoptWord, OptionPlaces, ShortValue, ValuedOption,
+    folder_option, getopt, in_folder, Getopt, GetoptWord, OptionPlaces, ShortValue, Takes,
+    ValuedOption,
 };
 pub(crate) use locate::uv_script;
 use locate::{list_values, located, npm_explore, programs, uv_run};
 pub(in crate::launch) use projects::{project_folders, running, running_package};
 pub(crate) use projects::{ruby_moved, MOST_MOVES};
 use runner_values::{
-    Opts, BUN_X_VALUES, DENO_X_VALUES, GEM_EXEC_VALUES, PIPX_VALUES, PNPM_COMMANDS, PNPM_RECURSIVE,
-    PNPM_VALUES, UV_VALUES, YARN_VALUES,
+    RunnerOptions, BUN_X_VALUES, DENO_X_VALUES, GEM_EXEC_VALUES, PIPX_VALUES, PNPM_COMMANDS,
+    PNPM_RECURSIVE, PNPM_VALUES, UV_VALUES, YARN_VALUES,
 };
 pub(crate) use runner_values::{DELETERS, RUNNERS};
 pub(crate) use runners::rvm_in;

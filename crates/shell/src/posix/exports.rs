@@ -12,18 +12,18 @@ use super::assignments::{
 };
 use super::grammar_cuts::cut_chain;
 use super::words::literal_tilde;
-use super::Walker;
+use super::PosixWalker;
 use crate::launch::{self, ShellFamily};
 use crate::posix::node_kinds;
 use crate::programs::zip_env_options::Names;
 use crate::shell_startup;
-use crate::unit::{self, Added, Arg, Certainty, RunsIn, WordSpan};
+use crate::unit::{self, Appended, Arg, Certainty, RunsIn, WordSpan};
 use crate::variable_values::AssignOp;
 use crate::words::dotglob;
 use crate::words::extended_glob;
 use crate::{Rule, Shell};
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// Whether `assignment` gives a variable a value that turns the option on.
     ///
     /// That is `GLOBIGNORE` not empty, or `BASHOPTS` with `dotglob`.
@@ -482,7 +482,7 @@ impl Walker<'_> {
         }
         // Set on a line of its own, or after `export`: the programs after it
         // have it, so it stays for the rest of the line.
-        self.node_options(node, Assigned::Alone);
+        self.node_options(node, AssignmentPlace::Alone);
         // `BASH_ENV=f` on a line of its own, or after `export`, is the
         // file every shell started from here on runs.
         if let Some(file) = self.startup(node) {
@@ -513,8 +513,8 @@ impl Walker<'_> {
     /// of the values before it for that command. One in front of git itself
     /// (`before_git`) may be written from the folder the command runs in.
     /// Then it is that folder (see [`unit::from_pwd`]).
-    pub(super) fn node_options(&mut self, assignment: Node<'_>, assigned: Assigned) {
-        let scoped = assigned != Assigned::Alone;
+    pub(super) fn node_options(&mut self, assignment: Node<'_>, assigned: AssignmentPlace) {
+        let scoped = assigned != AssignmentPlace::Alone;
         let Some(name) = assignment.child_by_field_name("name") else {
             return;
         };
@@ -572,10 +572,10 @@ impl Walker<'_> {
         assignment: Node<'_>,
         name: &str,
         value: Arg,
-        assigned: Assigned,
+        assigned: AssignmentPlace,
         locked: bool,
     ) {
-        let scoped = assigned != Assigned::Alone;
+        let scoped = assigned != AssignmentPlace::Alone;
         let written = unit::text(&assignment, self.source);
         let appends = written
             .get(name.len()..)
@@ -589,7 +589,7 @@ impl Walker<'_> {
             // A command's own value in front of git, written from the
             // folder the command runs in, is that folder as an
             // absolute path (see [`unit::from_pwd`]).
-            let value = if assigned == Assigned::InFrontOfGit {
+            let value = if assigned == AssignmentPlace::InFrontOfGit {
                 unit::from_pwd(name, value, written)
             } else {
                 value
@@ -602,11 +602,11 @@ impl Walker<'_> {
     /// What an append adds in the shell the line is read in.
     ///
     /// It adds a word of a list in fish, and text elsewhere.
-    fn appended(&self) -> Added {
+    fn appended(&self) -> Appended {
         if self.split.reads_fish() {
-            Added::Word
+            Appended::Word
         } else {
-            Added::Text
+            Appended::Text
         }
     }
 
@@ -881,9 +881,9 @@ impl Walker<'_> {
     }
 }
 
-/// Where an assignment is written, for [`Walker::node_options`].
+/// Where an assignment is written, for [`PosixWalker::node_options`].
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Assigned {
+pub(super) enum AssignmentPlace {
     /// On a line of its own, or one a special builtin makes outlive its command.
     Alone,
     /// In front of a command, as that command's own.

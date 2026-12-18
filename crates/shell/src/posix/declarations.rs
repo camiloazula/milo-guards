@@ -7,15 +7,15 @@ use tree_sitter::Node;
 use super::assignments::{
     declaration_fails, declared_name, effects_of_declaration, plain_name, Declared,
 };
-use super::Walker;
+use super::PosixWalker;
 use crate::posix::node_kinds;
 use crate::programs::zip_env_options::Names;
 use crate::unit::{Arg, Certainty, Stage};
 use crate::words::brace_expansion::BraceSpelling;
-use crate::words::dotglob::Flag;
+use crate::words::dotglob::DotglobOption;
 use crate::{shell_startup, unit, words::brace_expansion, words::dotglob};
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// `unset`, kept out of `node`, which the walk recurses through.
     #[inline(never)]
     pub(super) fn unset_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
@@ -29,7 +29,7 @@ impl Walker<'_> {
             .iter()
             .any(|name| name.starts_with('-') && !name.starts_with("--") && name.contains('f'));
         if !function && names.contains(&dotglob::GLOBIGNORE) {
-            self.split.show(Flag::Bash, stage.is_none());
+            self.split.show(DotglobOption::Bash, stage.is_none());
         }
         if !function {
             self.forget_unset(node);
@@ -233,7 +233,7 @@ impl Walker<'_> {
     }
 }
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// Set the variable `operand` to a dynamic value.
     ///
     /// The `operand` is the left side of an arithmetic assignment, or the

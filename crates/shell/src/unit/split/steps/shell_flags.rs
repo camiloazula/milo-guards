@@ -1,11 +1,11 @@
-//! The flags the walk latches as it goes.
+//! The flags the walk turns on as it goes, for the rest of the line.
 //!
 //! They are hidden commands, extended globbing, `autocd` and renamed builtins.
 
 use crate::unit::cd_target::ZSH_BUILTINS;
 use crate::unit::split::Split;
 use crate::unit::Unit;
-use crate::words::dotglob::Flag;
+use crate::words::dotglob::DotglobOption;
 use crate::Shell;
 
 impl Split {
@@ -55,11 +55,11 @@ impl Split {
     ///
     /// A pipeline stage runs in a subshell, and a branch may not run. So
     /// neither can be counted on to. The other shell's option stays.
-    pub(crate) fn show(&mut self, flag: Flag, certain: bool) {
+    pub(crate) fn show(&mut self, flag: DotglobOption, certain: bool) {
         if certain && self.depth.branches == 0 {
             match flag {
-                Flag::Bash => self.options.hidden.bash = false,
-                Flag::Zsh => self.options.hidden.zsh = false,
+                DotglobOption::Bash => self.options.hidden.bash = false,
+                DotglobOption::Zsh => self.options.hidden.zsh = false,
             }
         }
     }

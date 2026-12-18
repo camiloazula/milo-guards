@@ -3,12 +3,12 @@
 use tree_sitter::Node;
 
 use super::lists::{first_named, is_negated};
-use super::Walker;
+use super::PosixWalker;
 use crate::posix::node_kinds;
 use crate::unit::Arg;
 use crate::{unit, words::dotglob};
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// Whether the `${…}` at `node` gives its variable a value when it has
     /// none.
     ///

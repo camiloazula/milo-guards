@@ -9,13 +9,13 @@ use tree_sitter::Node;
 
 use super::lists::{last_simple, list_ids, piped_heredoc, plain};
 
-use super::{Tail, Walker};
+use super::{PosixWalker, Tail};
 use crate::posix::node_kinds;
 use crate::unit::{FileNaming, OpensBefore, OpensFrom, RedirectForm, Split, Stage, StartRead};
 
 /// What the body of a redirected statement is, as far as its redirects go.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Body {
+enum RedirectedBody {
     /// A plain command.
     Command,
     /// A list, a pipeline or a negation.
@@ -36,7 +36,7 @@ struct PartUnits<'t> {
 
 /// The state of the walk of one redirected statement.
 struct RedirectedRun<'t> {
-    body: Body,
+    body: RedirectedBody,
     /// The node of the body.
     body_id: Option<usize>,
     /// The pipeline the body starts, when a here-document holds the rest of
@@ -79,9 +79,9 @@ impl RedirectedRun<'_> {
     /// pipeline or negation.
     fn mover(&self) -> Range<usize> {
         match self.body {
-            Body::Command => self.own.clone(),
-            Body::LastOfChain => self.placed.clone(),
-            Body::Compound => 0..0,
+            RedirectedBody::Command => self.own.clone(),
+            RedirectedBody::LastOfChain => self.placed.clone(),
+            RedirectedBody::Compound => 0..0,
         }
     }
 
@@ -94,9 +94,9 @@ impl RedirectedRun<'_> {
     /// (`naming`).
     fn opens_from(&self, split: &mut Split, naming: FileNaming) -> OpensFrom {
         match self.body {
-            Body::Command => split.starts_in(self.own.clone(), naming),
-            Body::LastOfChain => split.starts_in(self.placed.clone(), naming),
-            Body::Compound => match &self.tail {
+            RedirectedBody::Command => split.starts_in(self.own.clone(), naming),
+            RedirectedBody::LastOfChain => split.starts_in(self.placed.clone(), naming),
+            RedirectedBody::Compound => match &self.tail {
                 // The last command of a list: after the earlier ones.
                 Some(tail) => split.opens_before(
                     OpensBefore {
@@ -123,7 +123,7 @@ impl RedirectedRun<'_> {
     }
 }
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// Read a statement with redirects, which belong to its body.
     ///
     /// The redirects are the body's input and output. What runs in a
@@ -134,11 +134,11 @@ impl Walker<'_> {
         // command.
         let last = body_node.and_then(last_simple);
         let body = if body_node.is_some_and(|body| body.kind() == node_kinds::COMMAND) {
-            Body::Command
+            RedirectedBody::Command
         } else if last.is_some() {
-            Body::LastOfChain
+            RedirectedBody::LastOfChain
         } else {
-            Body::Compound
+            RedirectedBody::Compound
         };
         let mut cursor = node.walk();
         let parts: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
@@ -181,7 +181,7 @@ impl Walker<'_> {
         run: &mut RedirectedRun<'_>,
     ) {
         let first = self.split.next_unit();
-        let chained = run.body == Body::LastOfChain;
+        let chained = run.body == RedirectedBody::LastOfChain;
         let outer_lists = std::mem::replace(
             &mut self.tail_of,
             if chained { Vec::new() } else { list_ids(body) },
@@ -278,7 +278,7 @@ impl Walker<'_> {
         // group, a loop or a branch, it is read from where the redirect opens
         // its file, before the body runs, wherever the body left the line.
         // Any folder a function it calls may start in counts too.
-        let expanded = (run.body == Body::Compound
+        let expanded = (run.body == RedirectedBody::Compound
             && !plain(part)
             && matches!(
                 part.kind(),
@@ -327,12 +327,12 @@ impl Walker<'_> {
         // written in the command (`3< a cmd 3< b`) are on one command. The
         // shell applies them left to right.
         let on = last
-            .or_else(|| body_node.filter(|_| body == Body::Command))
+            .or_else(|| body_node.filter(|_| body == RedirectedBody::Command))
             .unwrap_or(node);
         // The shell opens them for the last command alone, though they are
         // held on the whole list. So a redirect on an earlier command of it is
         // not one they are narrower than.
-        let opened_on = (body == Body::LastOfChain).then_some(placed);
+        let opened_on = (body == RedirectedBody::LastOfChain).then_some(placed);
         let held = HeldOn {
             on,
             opened_on,
@@ -381,7 +381,7 @@ impl Walker<'_> {
 }
 
 /// What the redirects of a statement are held on, by
-/// [`Walker::hold_redirects`].
+/// [`PosixWalker::hold_redirects`].
 struct HeldOn<'n> {
     /// The command the redirects are on.
     on: Node<'n>,

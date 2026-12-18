@@ -7,7 +7,7 @@ use tree_sitter::Node;
 
 use super::blocks;
 use super::params::{parameter, Param, Params, COMMON, NEW_PSDRIVE};
-use super::{canonical, Walker};
+use super::{canonical, PowerShellWalker};
 use crate::launch;
 use crate::path::MadeDrive;
 use crate::powershell::node_kinds;
@@ -149,7 +149,7 @@ pub(crate) fn names_location(name: &str) -> bool {
     )
 }
 
-impl Walker<'_> {
+impl PowerShellWalker<'_> {
     /// Whether a function definition is named as a location cmdlet.
     ///
     /// Examples are `function Pop-Location { }` and `function global:popd { }`.

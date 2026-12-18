@@ -17,7 +17,7 @@
 //! had not. That is as risky as where it writes, or riskier.
 //!
 //! These files are fish's. Code known to be another shell's is not read for
-//! them: `zsh -c`, `bash -c`, csh and tcsh ([`Code::Other`]). Where the shell
+//! them: `zsh -c`, `bash -c`, csh and tcsh ([`LineShell::Other`]). Where the shell
 //! is not known (the top of a line), a `set` is fish's when it has an option
 //! bash's does not. That option is `-U`: bash has no such option, and `set --
 //! -U x` sets positional parameters, which no option reads past a `--`.
@@ -28,12 +28,12 @@
 //! operand is `NAME=BODY` is zsh's. Inside `fish -c`, either form is a save.
 
 use super::interpreters::{fish_codes, ShellFamily};
-use super::wrappers::OptionPlaces;
+use super::wrappers::{OptionPlaces, Takes};
 use crate::unit::Arg;
 
 /// What is known of the shell that reads the line.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(in crate::launch) enum Code {
+pub(in crate::launch) enum LineShell {
     /// fish's own commands: `fish -c '…'`.
     Fish,
     /// Another shell's: `zsh -c`, `bash -c`, csh and tcsh.
@@ -52,7 +52,7 @@ const FUNCTIONS: &str = "~/.config/fish/functions";
 ///
 /// It holds its short letter (a space for none), its long name, and whether it
 /// takes a value.
-type Opt = (char, &'static str, bool);
+type FishOption = (char, &'static str, Takes);
 
 /// What a command line says of the options in `spec`.
 #[derive(Default)]
@@ -89,7 +89,7 @@ impl Read<'_> {
 ///
 /// It names it exactly, or by being the start of only that one option, as
 /// `getopt_long` reads it.
-fn long_of(spec: &[Opt], name: &str) -> Option<Opt> {
+fn long_of(spec: &[FishOption], name: &str) -> Option<FishOption> {
     if let Some(exact) = spec.iter().find(|(_, long, _)| *long == name) {
         return Some(*exact);
     }
@@ -102,7 +102,7 @@ fn long_of(spec: &[Opt], name: &str) -> Option<Opt> {
 
 /// `args` read by `spec`, with options where `places` says. An option `spec`
 /// does not hold is skipped, and a dynamic word is an operand.
-fn read<'a>(args: &'a [Arg], spec: &[Opt], places: OptionPlaces) -> Read<'a> {
+fn read<'a>(args: &'a [Arg], spec: &[FishOption], places: OptionPlaces) -> Read<'a> {
     let mut found = Read::default();
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -125,7 +125,7 @@ fn read<'a>(args: &'a [Arg], spec: &[Opt], places: OptionPlaces) -> Read<'a> {
             if let Some((_, long, valued)) = long_of(spec, name) {
                 found.flags.push(long);
                 found.longs.push(long);
-                if valued {
+                if valued == Takes::Value {
                     let value = match attached {
                         Some(value) => Some(Arg::Known(value.to_string())),
                         None => iter.next().cloned(),
@@ -140,7 +140,7 @@ fn read<'a>(args: &'a [Arg], spec: &[Opt], places: OptionPlaces) -> Read<'a> {
                     continue;
                 };
                 found.flags.push(long);
-                if *valued {
+                if *valued == Takes::Value {
                     let rest = &letters[at + letter.len_utf8()..];
                     let value = if rest.is_empty() {
                         iter.next().cloned()
@@ -163,72 +163,72 @@ fn read<'a>(args: &'a [Arg], spec: &[Opt], places: OptionPlaces) -> Read<'a> {
 }
 
 /// The options of fish's `set`, none of which takes a value.
-const SET: [Opt; 16] = [
-    ('U', "universal", false),
-    ('e', "erase", false),
-    ('q', "query", false),
-    ('S', "show", false),
-    ('n', "names", false),
-    ('h', "help", false),
-    ('L', "long", false),
-    ('x', "export", false),
-    ('u', "unexport", false),
-    ('g', "global", false),
-    ('l', "local", false),
-    ('f', "function", false),
-    ('a', "append", false),
-    ('p', "prepend", false),
-    (' ', "path", false),
-    (' ', "unpath", false),
+const SET: [FishOption; 16] = [
+    ('U', "universal", Takes::Nothing),
+    ('e', "erase", Takes::Nothing),
+    ('q', "query", Takes::Nothing),
+    ('S', "show", Takes::Nothing),
+    ('n', "names", Takes::Nothing),
+    ('h', "help", Takes::Nothing),
+    ('L', "long", Takes::Nothing),
+    ('x', "export", Takes::Nothing),
+    ('u', "unexport", Takes::Nothing),
+    ('g', "global", Takes::Nothing),
+    ('l', "local", Takes::Nothing),
+    ('f', "function", Takes::Nothing),
+    ('a', "append", Takes::Nothing),
+    ('p', "prepend", Takes::Nothing),
+    (' ', "path", Takes::Nothing),
+    (' ', "unpath", Takes::Nothing),
 ];
 
 /// The options of fish's `abbr` that matter.
 ///
 /// It marks those that take a value (`-f`, `-r`, `--position`), so that their
 /// value is no name.
-const ABBR: [Opt; 14] = [
-    ('a', "add", false),
-    ('e', "erase", false),
-    (' ', "rename", false),
-    ('s', "show", false),
-    ('l', "list", false),
-    ('q', "query", false),
-    ('h', "help", false),
-    ('g', "global", false),
-    ('U', "universal", false),
-    ('f', "function", true),
-    ('r', "regex", true),
-    (' ', "position", true),
-    (' ', "set-cursor", false),
-    (' ', "color", true),
+const ABBR: [FishOption; 14] = [
+    ('a', "add", Takes::Nothing),
+    ('e', "erase", Takes::Nothing),
+    (' ', "rename", Takes::Nothing),
+    ('s', "show", Takes::Nothing),
+    ('l', "list", Takes::Nothing),
+    ('q', "query", Takes::Nothing),
+    ('h', "help", Takes::Nothing),
+    ('g', "global", Takes::Nothing),
+    ('U', "universal", Takes::Nothing),
+    ('f', "function", Takes::Value),
+    ('r', "regex", Takes::Value),
+    (' ', "position", Takes::Value),
+    (' ', "set-cursor", Takes::Nothing),
+    (' ', "color", Takes::Value),
 ];
 
 /// The options of `fish_add_path`, none of which takes a value.
-const ADD_PATH: [Opt; 9] = [
-    ('h', "help", false),
-    ('g', "global", false),
-    ('U', "universal", false),
-    ('P', "path", false),
-    ('a', "append", false),
-    ('p', "prepend", false),
-    ('v', "verbose", false),
-    ('n', "dry-run", false),
-    ('m', "move", false),
+const ADD_PATH: [FishOption; 9] = [
+    ('h', "help", Takes::Nothing),
+    ('g', "global", Takes::Nothing),
+    ('U', "universal", Takes::Nothing),
+    ('P', "path", Takes::Nothing),
+    ('a', "append", Takes::Nothing),
+    ('p', "prepend", Takes::Nothing),
+    ('v', "verbose", Takes::Nothing),
+    ('n', "dry-run", Takes::Nothing),
+    ('m', "move", Takes::Nothing),
 ];
 
-const ALIAS: [Opt; 2] = [('s', "save", false), ('h', "help", false)];
+const ALIAS: [FishOption; 2] = [('s', "save", Takes::Nothing), ('h', "help", Takes::Nothing)];
 
-const FUNCED: [Opt; 4] = [
-    ('e', "editor", true),
-    ('i', "interactive", false),
-    ('s', "save", false),
-    ('h', "help", false),
+const FUNCED: [FishOption; 4] = [
+    ('e', "editor", Takes::Value),
+    ('i', "interactive", Takes::Nothing),
+    ('s', "save", Takes::Nothing),
+    ('h', "help", Takes::Nothing),
 ];
 
-const FUNCSAVE: [Opt; 3] = [
-    ('q', "quiet", false),
-    ('d', "directory", true),
-    ('h', "help", false),
+const FUNCSAVE: [FishOption; 3] = [
+    ('q', "quiet", Takes::Nothing),
+    ('d', "directory", Takes::Value),
+    ('h', "help", Takes::Nothing),
 ];
 
 /// The files that `key`, run with `args`, writes beyond its output.
@@ -237,11 +237,16 @@ const FUNCSAVE: [Opt; 3] = [
 /// cmd. They also come from the builtins and functions above, which only a
 /// POSIX shell (`posix`) runs, and only when the code is not known to be
 /// another shell's.
-pub(in crate::launch) fn written(key: &str, args: &[Arg], posix: bool, code: Code) -> Vec<Arg> {
+pub(in crate::launch) fn written(
+    key: &str,
+    args: &[Arg],
+    posix: bool,
+    code: LineShell,
+) -> Vec<Arg> {
     if ShellFamily::of(key) == Some(ShellFamily::Fish) {
         return fish_codes(args).files;
     }
-    if !posix || code == Code::Other {
+    if !posix || code == LineShell::Other {
         return Vec::new();
     }
     match key {
@@ -345,14 +350,14 @@ fn config(args: &[Arg]) -> Vec<Arg> {
 /// `alias -s` is the same in fish. zsh's suffix alias (`alias -s txt=vim`,
 /// every operand a `NAME=BODY`) saves nothing. Where the shell is not known,
 /// it is read as zsh's.
-fn alias(args: &[Arg], code: Code) -> Vec<Arg> {
+fn alias(args: &[Arg], code: LineShell) -> Vec<Arg> {
     let read = read(args, &ALIAS, OptionPlaces::Anywhere);
     let suffix = !read.operands.is_empty()
         && read
             .operands
             .iter()
             .all(|operand| operand.text().contains('='));
-    if code == Code::Unknown && !read.long("save") && suffix {
+    if code == LineShell::Unknown && !read.long("save") && suffix {
         return Vec::new();
     }
     saved(&read, |read| alias_names(&read.operands))

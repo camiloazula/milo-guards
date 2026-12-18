@@ -3,7 +3,7 @@
 use super::{
     after_options, bundle_console, bundle_word, call_script, folder_option, gemfile_folder,
     in_folder, join, list_values, located, npm_call_readings, npm_explore, packages, prefix_folder,
-    programs, reads_input, running_package, uv_run, uv_script, Launch, Opts, ShortValue,
+    programs, reads_input, running_package, uv_run, uv_script, Launch, RunnerOptions, ShortValue,
     WrapperWord, BUN_VALUES, GEM_EXEC_VALUES, MAX_FORKS, NPM_VALUES, PNPM_RECURSIVE, PNPM_VALUES,
     UV_VALUES, YARN_VALUES,
 };
@@ -114,15 +114,15 @@ pub(crate) fn rvm_in(args: &[Arg]) -> Option<Arg> {
 /// runner's own options start, and the second the program, when there is one.
 pub(super) fn locate(
     args: &[Arg],
-    steps: &[(Opts, &[&str])],
-    own: Opts,
+    steps: &[(RunnerOptions, &[&str])],
+    own: RunnerOptions,
 ) -> Option<(usize, Option<usize>)> {
     let mut from = 0;
     for (opts, words) in steps {
         let rest = args.get(from..)?;
         // A listed runner's options may also take a word its table misses
         // (see [`subcommand`]); npm's and pnpm's are read by their parsers.
-        let at = if let Opts::List(values) = opts {
+        let at = if let RunnerOptions::List(values) = opts {
             listed_subcommand(rest, values, words)?
         } else {
             let at = opts.after(rest)?;
@@ -239,12 +239,12 @@ fn unread_before_do(args: &[Arg]) -> Option<Launch> {
 /// makes the line riskier.
 fn unread_command(key: &str, args: &[Arg]) -> Option<Launch> {
     let options = match key {
-        "npm" => Opts::Npm,
-        "pnpm" => Opts::Pnpm,
-        "yarn" => Opts::List(YARN_VALUES),
-        "uv" => Opts::List(UV_VALUES),
-        "pipx" => Opts::List(&[]),
-        _ => Opts::List(packages::run_values(key)?),
+        "npm" => RunnerOptions::Npm,
+        "pnpm" => RunnerOptions::Pnpm,
+        "yarn" => RunnerOptions::List(YARN_VALUES),
+        "uv" => RunnerOptions::List(UV_VALUES),
+        "pipx" => RunnerOptions::List(&[]),
+        _ => RunnerOptions::List(packages::run_values(key)?),
     };
     let mut at = options.after(args);
     // pnpm's `recursive` is a spelling of `-r`: its command follows.

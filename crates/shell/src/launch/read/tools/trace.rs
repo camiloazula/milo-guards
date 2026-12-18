@@ -2,7 +2,7 @@
 //!
 //! They are `strace`, `ltrace` and `nsenter`.
 
-use super::{after_getopt, after_options_by, getopt, runs, Getopt, Launch, WrapperWord};
+use super::{after_getopt, after_options_by, getopt, runs, Getopt, Launch, Takes, WrapperWord};
 use crate::unit::Arg;
 
 /// The short options of `strace` that take a value.
@@ -196,17 +196,17 @@ pub(super) const LTRACE_OPTIONS: Getopt = Getopt {
         ('x', "symbols"),
     ],
     long: &[
-        ("align", true),
-        ("config", true),
-        ("debug", true),
-        ("demangle", false),
-        ("help", false),
-        ("indent", true),
-        ("library", true),
-        ("no-signals", false),
-        ("output", true),
-        ("version", false),
-        ("where", true),
+        ("align", Takes::Value),
+        ("config", Takes::Value),
+        ("debug", Takes::Value),
+        ("demangle", Takes::Nothing),
+        ("help", Takes::Nothing),
+        ("indent", Takes::Value),
+        ("library", Takes::Value),
+        ("no-signals", Takes::Nothing),
+        ("output", Takes::Value),
+        ("version", Takes::Nothing),
+        ("where", Takes::Value),
     ],
 };
 

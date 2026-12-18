@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use milo_guards_core::Spelling;
 
-use super::{brace_list, device, flavour, in_temp, start, within, ShellResolver, Start};
+use super::{brace_list, device, flavour, in_temp, start, within, PathStart, ShellResolver};
 use crate::arg::Arg;
 use crate::Shell;
 
@@ -70,13 +70,13 @@ impl ShellResolver {
             }
         };
         match start(text, shell) {
-            Start::Plain => ask(Spelling::Plain(text)),
-            Start::Home(rest) => ask(Spelling::Home(rest)),
-            Start::Temp(rest) => ask(Spelling::Home(&in_temp(rest))),
-            Start::DriveRelative(letter, rest) => {
+            PathStart::Plain => ask(Spelling::Plain(text)),
+            PathStart::Home(rest) => ask(Spelling::Home(rest)),
+            PathStart::Temp(rest) => ask(Spelling::Home(&in_temp(rest))),
+            PathStart::DriveRelative(letter, rest) => {
                 ask(Spelling::Plain(self.on_cwd_drive(letter, rest)?))
             }
-            Start::Provider(..) | Start::Unknown => None,
+            PathStart::Provider(..) | PathStart::Unknown => None,
         }
     }
 
@@ -187,13 +187,13 @@ impl ShellResolver {
             None => self.core.holds_protected(spelling, flavour, hidden),
         };
         match start(text, shell) {
-            Start::Plain => ask(Spelling::Plain(text)),
-            Start::Home(rest) => ask(Spelling::Home(rest)),
-            Start::Temp(rest) => ask(Spelling::Home(&in_temp(rest))),
-            Start::DriveRelative(letter, rest) => {
+            PathStart::Plain => ask(Spelling::Plain(text)),
+            PathStart::Home(rest) => ask(Spelling::Home(rest)),
+            PathStart::Temp(rest) => ask(Spelling::Home(&in_temp(rest))),
+            PathStart::DriveRelative(letter, rest) => {
                 ask(Spelling::Plain(self.on_cwd_drive(letter, rest)?))
             }
-            Start::Provider(..) | Start::Unknown => None,
+            PathStart::Provider(..) | PathStart::Unknown => None,
         }
     }
 }

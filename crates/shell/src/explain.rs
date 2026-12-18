@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::detect::Judged;
-use crate::path::{Access, ShellResolver};
+use crate::path::{Access, Scope, ShellResolver};
 use crate::unit::{self, Arg, Split, Unit};
 use crate::{Assessment, Finding, Reading, Shell};
 
@@ -238,7 +238,7 @@ fn redirects(
                 write.shell,
                 write.hidden,
                 resolver,
-                Landing::Written,
+                WordLanding::Written,
             ),
             dir: folder(write.dir.as_ref(), folders),
             findings: findings.clone(),
@@ -248,7 +248,7 @@ fn redirects(
 
 /// What a word is that lands somewhere.
 #[derive(Clone, Copy)]
-enum Landing {
+enum WordLanding {
     /// An argument of a command.
     Argument,
     /// The file a redirect writes into.
@@ -264,12 +264,14 @@ fn resolved(
     shell: Shell,
     hidden: bool,
     resolver: &ShellResolver,
-    landing: Landing,
+    landing: WordLanding,
 ) -> Option<String> {
     arg.known()?;
     let place = match landing {
-        Landing::Written => resolver.place_into(dir, arg, shell, hidden, Access::Item),
-        Landing::Argument => resolver.place(dir, arg, shell, hidden, Access::Item),
+        WordLanding::Written => {
+            resolver.place_into(Scope { dir, hidden }, arg, shell, Access::Item)
+        }
+        WordLanding::Argument => resolver.place(Scope { dir, hidden }, arg, shell, Access::Item),
     };
     Some(place.words().to_string())
 }
@@ -325,7 +327,7 @@ fn of_unit<'a>(
                                 unit.shell,
                                 unit.standing.hidden,
                                 resolver,
-                                Landing::Argument,
+                                WordLanding::Argument,
                             )
                         })
                         .clone()

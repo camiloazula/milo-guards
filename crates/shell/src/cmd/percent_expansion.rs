@@ -55,13 +55,19 @@ pub(super) enum CmdVariables {
 
 /// What stands where a `%…%` was, or a character that was not in one.
 #[derive(Clone, Copy)]
-enum Item {
-    /// A character of the text, at this byte.
+enum PercentItem {
+    /// A character of the text.
     ///
-    /// The flag says whether a part that is nothing was right before it. Such
-    /// a part leaves no item, so a `^` before it escapes the character after
-    /// it.
-    Char(char, usize, bool),
+    /// A part that is nothing leaves no item, so a `^` before it escapes the
+    /// character after it.
+    Char {
+        /// The character.
+        c: char,
+        /// Its byte in the text.
+        byte: usize,
+        /// Whether a part that is nothing was right before it.
+        after_empty: bool,
+    },
     /// The value of a variable, one character of no consequence.
     Value,
     /// A value that may be nothing (`%X:~0,2%`).
@@ -215,9 +221,13 @@ pub(super) fn read(text: &str, found: &[char], variables: CmdVariables) -> Phase
     // Whether a part that is nothing was just read, and no item has come
     // after it: the next one, a character, is marked.
     let mut gap = false;
-    let chars = |items: &mut Vec<Item>, gap: &mut bool, from: usize, to: usize| {
+    let chars = |items: &mut Vec<PercentItem>, gap: &mut bool, from: usize, to: usize| {
         for (at, c) in text[from..to].char_indices() {
-            items.push(Item::Char(c, from + at, std::mem::take(gap)));
+            items.push(PercentItem::Char {
+                c,
+                byte: from + at,
+                after_empty: std::mem::take(gap),
+            });
         }
     };
     let mut at = 0;
@@ -233,22 +243,26 @@ pub(super) fn read(text: &str, found: &[char], variables: CmdVariables) -> Phase
             // This `%` is a character, and the one that closed it starts the
             // next pair.
             PercentName::Empty | PercentName::Not => {
-                items.push(Item::Char('%', open, std::mem::take(&mut gap)));
+                items.push(PercentItem::Char {
+                    c: '%',
+                    byte: open,
+                    after_empty: std::mem::take(&mut gap),
+                });
             }
             kind => {
                 match kind {
                     PercentName::Odd => {
                         uncertain = true;
-                        items.push(Item::Value);
+                        items.push(PercentItem::Value);
                         gap = false;
                     }
                     PercentName::Part { nothing: false } => {
-                        items.push(Item::Maybe);
+                        items.push(PercentItem::Maybe);
                         gap = false;
                     }
                     PercentName::Part { nothing: true } => gap = true,
                     _ => {
-                        items.push(Item::Value);
+                        items.push(PercentItem::Value);
                         gap = false;
                     }
                 }
@@ -264,7 +278,7 @@ pub(super) fn read(text: &str, found: &[char], variables: CmdVariables) -> Phase
 }
 
 /// Read `items` for the carets, the quotes and `found`.
-fn scan(items: &[Item], found: &[char]) -> Phase {
+fn scan(items: &[PercentItem], found: &[char]) -> Phase {
     let mut phase = Phase {
         first: None,
         unquoted: None,
@@ -278,7 +292,10 @@ fn scan(items: &[Item], found: &[char]) -> Phase {
     let mut at = 0;
     while let Some(item) = items.get(at) {
         at += 1;
-        let Item::Char(c, offset, _) = *item else {
+        let PercentItem::Char {
+            c, byte: offset, ..
+        } = *item
+        else {
             continue;
         };
         if found.contains(&c) {
@@ -301,46 +318,67 @@ fn scan(items: &[Item], found: &[char]) -> Phase {
 ///
 /// It notes the line break the caret joins and the character it escapes. The
 /// answer is where reading goes on.
-fn caret(phase: &mut Phase, items: &[Item], at: usize, found: &[char]) -> usize {
+fn caret(phase: &mut Phase, items: &[PercentItem], at: usize, found: &[char]) -> usize {
     let mut at = at;
     // A caret before a line break, `\r\n` or `\n`, joins the next
     // line, and escapes the first character of it.
     let first = at;
     let before = phase.joined.len();
     for line_break in ['\r', '\n'] {
-        if let Some(Item::Char(c, offset, _)) = items.get(at) {
+        if let Some(PercentItem::Char {
+            c, byte: offset, ..
+        }) = items.get(at)
+        {
             if *c == line_break {
                 phase.joined.push(*offset);
                 at += 1;
             }
         }
     }
-    phase.escaped_break |=
-        phase.joined.len() > before && matches!(items.get(at), Some(Item::Char('\r' | '\n', ..)));
+    phase.escaped_break |= phase.joined.len() > before
+        && matches!(
+            items.get(at),
+            Some(PercentItem::Char { c: '\r' | '\n', .. })
+        );
     // A part that is nothing right after the caret, or after the
     // line break it joins, and then a quote, a caret, an operator
     // or a line break. Such text is read as written only where the
     // variable is defined. Command extensions off make that not
     // so. The registry sets them, and no line shows it.
     for place in [first, at] {
-        if matches!(items.get(place), Some(Item::Char(_, _, true))) && special(items.get(place)) {
+        if matches!(
+            items.get(place),
+            Some(PercentItem::Char {
+                after_empty: true,
+                ..
+            })
+        ) && special(items.get(place))
+        {
             phase.uncertain = true;
             phase.extensions = true;
         }
     }
     match items.get(at) {
-        Some(Item::Char('"', quote, _)) => phase.escaped.push(*quote),
-        Some(Item::Char(escaped, offset, _)) if found.contains(escaped) => {
+        Some(PercentItem::Char {
+            c: '"',
+            byte: quote,
+            ..
+        }) => phase.escaped.push(*quote),
+        Some(PercentItem::Char {
+            c: escaped,
+            byte: offset,
+            ..
+        }) if found.contains(escaped) => {
             phase.first.get_or_insert(*offset);
         }
         // The caret escapes a value that may be nothing, or, if
         // that is, the next one, and so on to the character
         // after them.
-        Some(Item::Maybe) => {
+        Some(PercentItem::Maybe) => {
             let rest = &items[at..];
             let run = rest
                 .iter()
-                .take_while(|item| matches!(item, Item::Maybe))
+                .take_while(|item| matches!(item, PercentItem::Maybe))
                 .count();
             phase.uncertain |= special(rest.get(run));
         }
@@ -352,9 +390,9 @@ fn caret(phase: &mut Phase, items: &[Item], at: usize, found: &[char]) -> usize 
 /// Whether `item` is a character cmd reads as special.
 ///
 /// Special characters are an operator, a quote, a caret and a line break.
-fn special(item: Option<&Item>) -> bool {
+fn special(item: Option<&PercentItem>) -> bool {
     match item {
-        Some(Item::Char(c, ..)) => SPECIAL.contains(c) || matches!(c, '\r' | '\n'),
+        Some(PercentItem::Char { c, .. }) => SPECIAL.contains(c) || matches!(c, '\r' | '\n'),
         _ => false,
     }
 }
@@ -362,6 +400,14 @@ fn special(item: Option<&Item>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The `dynamic` argument of `name` with command extensions on.
+    ///
+    /// Then the variables cmd defines itself are defined.
+    const EXTENSIONS_ON: bool = true;
+
+    /// The `dynamic` argument of `name` with command extensions off.
+    const EXTENSIONS_OFF: bool = false;
 
     #[test]
     fn a_length_of_nothing_is_the_only_part_that_is_nothing() {
@@ -384,28 +430,31 @@ mod tests {
 
     #[test]
     fn a_name_is_read_by_what_it_may_bring() {
-        assert!(matches!(name("", true), PercentName::Empty));
-        assert!(matches!(name("a b", true), PercentName::Not));
-        assert!(matches!(name(":x", true), PercentName::Not));
-        assert!(matches!(name("CD", true), PercentName::Plain));
-        assert!(matches!(name("a\"b", true), PercentName::Odd));
-        assert!(matches!(name("CMDCMDLINE", true), PercentName::Brings));
-        assert!(matches!(name("CD:\"=", true), PercentName::Brings));
-        assert!(matches!(name("X:a=&", true), PercentName::Brings));
+        assert!(matches!(name("", EXTENSIONS_ON), PercentName::Empty));
+        assert!(matches!(name("a b", EXTENSIONS_ON), PercentName::Not));
+        assert!(matches!(name(":x", EXTENSIONS_ON), PercentName::Not));
+        assert!(matches!(name("CD", EXTENSIONS_ON), PercentName::Plain));
+        assert!(matches!(name("a\"b", EXTENSIONS_ON), PercentName::Odd));
         assert!(matches!(
-            name("CD:~0,0", true),
+            name("CMDCMDLINE", EXTENSIONS_ON),
+            PercentName::Brings
+        ));
+        assert!(matches!(name("CD:\"=", EXTENSIONS_ON), PercentName::Brings));
+        assert!(matches!(name("X:a=&", EXTENSIONS_ON), PercentName::Brings));
+        assert!(matches!(
+            name("CD:~0,0", EXTENSIONS_ON),
             PercentName::Part { nothing: true }
         ));
         assert!(matches!(
-            name("cd:~0,0", true),
+            name("cd:~0,0", EXTENSIONS_ON),
             PercentName::Part { nothing: true }
         ));
         assert!(matches!(
-            name("NOPE:~0,0", true),
+            name("NOPE:~0,0", EXTENSIONS_ON),
             PercentName::Part { nothing: false }
         ));
         assert!(matches!(
-            name("CD:~0,2", true),
+            name("CD:~0,2", EXTENSIONS_ON),
             PercentName::Part { nothing: false }
         ));
     }
@@ -414,12 +463,12 @@ mod tests {
     fn an_ordinary_variable_may_not_be_defined_and_a_dynamic_one_is_not_with_extensions_off() {
         for ordinary in ["PATH", "HOMEDRIVE", "USERPROFILE", "TEMP", "COMSPEC", "OS"] {
             assert!(matches!(
-                name(&format!("{ordinary}:~0,0"), true),
+                name(&format!("{ordinary}:~0,0"), EXTENSIONS_ON),
                 PercentName::Part { nothing: false }
             ));
         }
         assert!(matches!(
-            name("CD:~0,0", false),
+            name("CD:~0,0", EXTENSIONS_OFF),
             PercentName::Part { nothing: false }
         ));
     }

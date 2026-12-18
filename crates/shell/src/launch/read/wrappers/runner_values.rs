@@ -175,7 +175,7 @@ pub(crate) const DELETERS: [&str; 5] = ["rimraf", "del", "del-cli", "premove", "
 ///
 /// They take the next argument. They are its own string and number settings,
 /// `exec`'s `--resume-from` and `dlx`'s `--allow-build`. It also reads npm's
-/// settings as options (see [`Opts::Pnpm`]).
+/// settings as options (see [`RunnerOptions::Pnpm`]).
 pub(super) const PNPM_VALUES: &[&str] = &[
     "-C",
     "--dir",
@@ -330,7 +330,7 @@ pub(super) const PIPX_VALUES: &[&str] = &[
 
 /// How a runner reads the options in front of its program.
 #[derive(Clone, Copy)]
-pub(super) enum Opts {
+pub(super) enum RunnerOptions {
     /// The options listed take the next argument; any other option does not.
     List(&'static [&'static str]),
     /// `npx`: its own pass over the words, then npm's, see [`npx_start`].
@@ -341,14 +341,14 @@ pub(super) enum Opts {
     Pnpm,
 }
 
-impl Opts {
+impl RunnerOptions {
     /// The index of the first argument that is not an option.
     pub(super) fn after(self, args: &[Arg]) -> Option<usize> {
         match self {
-            Opts::List(values) => after_options(args, values),
-            Opts::Npx => npx_start(args),
-            Opts::Npm => after_options_by(args, npm_word),
-            Opts::Pnpm => after_options_by(args, |text, _| pnpm_word(text)),
+            RunnerOptions::List(values) => after_options(args, values),
+            RunnerOptions::Npx => npx_start(args),
+            RunnerOptions::Npm => after_options_by(args, npm_word),
+            RunnerOptions::Pnpm => after_options_by(args, |text, _| pnpm_word(text)),
         }
     }
 }

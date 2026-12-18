@@ -3,12 +3,12 @@
 use tree_sitter::Node;
 
 use super::assignments::assigns_in_test;
-use super::Walker;
+use super::PosixWalker;
 use crate::posix::node_kinds;
 use crate::unit::Stage;
 use crate::{unit, words::dotglob, Rule};
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// An arithmetic or test expression of two operands.
     ///
     /// It is kept out of `node`, which the walk recurses through.
@@ -36,7 +36,7 @@ impl Walker<'_> {
     }
 }
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// A `${…}` expansion, kept out of `node`, which the walk recurses through.
     #[inline(never)]
     pub(super) fn expansion_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {

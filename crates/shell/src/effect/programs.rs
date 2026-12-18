@@ -274,7 +274,7 @@ pub(super) fn git(args: &[Arg]) -> OptionKind {
 /// They are split into what only lists, what takes a value, and what writes. An
 /// operand names the thing to create, unless the subcommand is listing
 /// (`--list` takes patterns).
-pub(super) struct Listing {
+pub(super) struct GitListing {
     pub(super) flags: &'static [&'static str],
     pub(super) valued: &'static [&'static str],
     pub(super) writes: &'static [&'static str],
@@ -284,7 +284,7 @@ pub(super) struct Listing {
     pub(super) writing: &'static str,
 }
 
-pub(super) const BRANCH: Listing = Listing {
+pub(super) const BRANCH: GitListing = GitListing {
     flags: &[
         "--all",
         "--remotes",
@@ -325,7 +325,7 @@ pub(super) const BRANCH: Listing = Listing {
     writing: "dDmMcCfut",
 };
 
-pub(super) const TAG: Listing = Listing {
+pub(super) const TAG: GitListing = GitListing {
     flags: &[
         "--list",
         "--color",
@@ -363,7 +363,7 @@ pub(super) const TAG: Listing = Listing {
 /// That is when every flag is one that lists and there is no operand to create
 /// (`git branch topic` makes one). Patterns after `--list` are not operands to
 /// create.
-pub(super) fn listing(args: &[Arg], spec: &Listing) -> OptionKind {
+pub(super) fn listing(args: &[Arg], spec: &GitListing) -> OptionKind {
     let (mut changes, mut unknown, mut operand, mut list) = (false, false, false, false);
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {

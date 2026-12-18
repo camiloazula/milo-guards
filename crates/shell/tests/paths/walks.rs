@@ -1,6 +1,6 @@
 //! How each entry says it is read, and walks that stay out of links.
 
-use crate::common::{exact, glob, lists, posix, walk, windows};
+use crate::common::{exact, glob, lists, posix, walk, walk_through_links, windows};
 use crate::ROOT;
 use milo_guards_shell::{effect_paths, How, ReadPath, Shell};
 
@@ -56,96 +56,102 @@ fn each_entry_says_how_it_is_read() {
             ],
         ),
         // A walk that stays out of links.
-        ("rg TODO src", vec![walk("/home/me/work/repo/src", false)]),
-        ("rg TODO", vec![walk(ROOT, false)]),
-        ("grep -r x src", vec![walk("/home/me/work/repo/src", false)]),
-        (
-            "find src -name x",
-            vec![walk("/home/me/work/repo/src", false)],
-        ),
-        ("find . -name '*.rs'", vec![walk(ROOT, false)]),
-        ("ls -R", vec![walk(ROOT, false)]),
-        ("ls -R src", vec![walk("/home/me/work/repo/src", false)]),
-        ("fd -e rs", vec![walk(ROOT, false)]),
-        (
-            "du -sh target",
-            vec![walk("/home/me/work/repo/target", false)],
-        ),
-        ("git status", vec![walk(ROOT, false)]),
-        (
-            "git -C a -C b log",
-            vec![walk("/home/me/work/repo/a/b", false)],
-        ),
+        ("rg TODO src", vec![walk("/home/me/work/repo/src")]),
+        ("rg TODO", vec![walk(ROOT)]),
+        ("grep -r x src", vec![walk("/home/me/work/repo/src")]),
+        ("find src -name x", vec![walk("/home/me/work/repo/src")]),
+        ("find . -name '*.rs'", vec![walk(ROOT)]),
+        ("ls -R", vec![walk(ROOT)]),
+        ("ls -R src", vec![walk("/home/me/work/repo/src")]),
+        ("fd -e rs", vec![walk(ROOT)]),
+        ("du -sh target", vec![walk("/home/me/work/repo/target")]),
+        ("git status", vec![walk(ROOT)]),
+        ("git -C a -C b log", vec![walk("/home/me/work/repo/a/b")]),
         // A walk that opens what it finds through links.
-        ("grep -R x src", vec![walk("/home/me/work/repo/src", true)]),
-        ("grep -rR x src", vec![walk("/home/me/work/repo/src", true)]),
+        (
+            "grep -R x src",
+            vec![walk_through_links("/home/me/work/repo/src")],
+        ),
+        (
+            "grep -rR x src",
+            vec![walk_through_links("/home/me/work/repo/src")],
+        ),
         (
             "grep --dereference-recursive x src",
-            vec![walk("/home/me/work/repo/src", true)],
+            vec![walk_through_links("/home/me/work/repo/src")],
         ),
-        ("rg -L x src", vec![walk("/home/me/work/repo/src", true)]),
+        (
+            "rg -L x src",
+            vec![walk_through_links("/home/me/work/repo/src")],
+        ),
         (
             "rg --follow x src",
-            vec![walk("/home/me/work/repo/src", true)],
+            vec![walk_through_links("/home/me/work/repo/src")],
         ),
-        ("rg -nL x src", vec![walk("/home/me/work/repo/src", true)]),
-        ("fd -L x src", vec![walk("/home/me/work/repo/src", true)]),
-        ("find -L src", vec![walk("/home/me/work/repo/src", true)]),
+        (
+            "rg -nL x src",
+            vec![walk_through_links("/home/me/work/repo/src")],
+        ),
+        (
+            "fd -L x src",
+            vec![walk_through_links("/home/me/work/repo/src")],
+        ),
+        (
+            "find -L src",
+            vec![walk_through_links("/home/me/work/repo/src")],
+        ),
         (
             "find src -follow",
-            vec![walk("/home/me/work/repo/src", true)],
+            vec![walk_through_links("/home/me/work/repo/src")],
         ),
         (
             "find src -exec cat {} +",
-            vec![walk("/home/me/work/repo/src", true)],
+            vec![walk_through_links("/home/me/work/repo/src")],
         ),
         (
             r"find src -execdir cat {} \;",
-            vec![walk("/home/me/work/repo/src", true)],
+            vec![walk_through_links("/home/me/work/repo/src")],
         ),
         (
             "diff -r a b",
             vec![
-                walk("/home/me/work/repo/a", true),
-                walk("/home/me/work/repo/b", true),
+                walk_through_links("/home/me/work/repo/a"),
+                walk_through_links("/home/me/work/repo/b"),
             ],
         ),
         // What a lister hands to a program that opens the names.
         (
             "ls src | xargs cat",
-            vec![walk("/home/me/work/repo/src", true)],
+            vec![walk_through_links("/home/me/work/repo/src")],
         ),
-        ("ls | xargs cat", vec![walk(ROOT, true)]),
-        ("ls | sort | xargs cat", vec![walk(ROOT, true)]),
-        ("git ls-files | xargs cat", vec![walk(ROOT, true)]),
-        ("fd -e rs | xargs cat", vec![walk(ROOT, true)]),
+        ("ls | xargs cat", vec![walk_through_links(ROOT)]),
+        ("ls | sort | xargs cat", vec![walk_through_links(ROOT)]),
+        ("git ls-files | xargs cat", vec![walk_through_links(ROOT)]),
+        ("fd -e rs | xargs cat", vec![walk_through_links(ROOT)]),
         (
             "find src -name '*.rs' | xargs cat",
-            vec![walk("/home/me/work/repo/src", true)],
+            vec![walk_through_links("/home/me/work/repo/src")],
         ),
         (
             "find src -print0 | xargs -0 grep x",
-            vec![walk("/home/me/work/repo/src", true)],
+            vec![walk_through_links("/home/me/work/repo/src")],
         ),
         (
             "ls src/* | xargs cat",
-            vec![walk("/home/me/work/repo/src", true)],
+            vec![walk_through_links("/home/me/work/repo/src")],
         ),
         // A lister whose names nothing opens is only read.
         ("ls src | head -n 5", vec![exact("/home/me/work/repo/src")]),
         ("ls src | wc -l", vec![exact("/home/me/work/repo/src")]),
         // The same folder read two ways keeps the stronger.
-        (
-            "cat src; rg x src",
-            vec![walk("/home/me/work/repo/src", false)],
-        ),
+        ("cat src; rg x src", vec![walk("/home/me/work/repo/src")]),
         (
             "rg x src; grep -R y src",
-            vec![walk("/home/me/work/repo/src", true)],
+            vec![walk_through_links("/home/me/work/repo/src")],
         ),
         (
             "rg x src; ls src | xargs cat",
-            vec![walk("/home/me/work/repo/src", true)],
+            vec![walk_through_links("/home/me/work/repo/src")],
         ),
     ];
     lists(Shell::Posix, &posix(), rows);
@@ -366,9 +372,13 @@ fn powershell_and_cmd_walks_are_taken_to_follow_links() {
         (
             Shell::PowerShell,
             "Get-ChildItem -Recurse src",
-            vec![walk(&format!(r"{root}\src"), true)],
+            vec![walk_through_links(&format!(r"{root}\src"))],
         ),
-        (Shell::PowerShell, "gci -Rec", vec![walk(root, true)]),
+        (
+            Shell::PowerShell,
+            "gci -Rec",
+            vec![walk_through_links(root)],
+        ),
         (
             Shell::PowerShell,
             "Get-ChildItem src",
@@ -377,7 +387,7 @@ fn powershell_and_cmd_walks_are_taken_to_follow_links() {
         (
             Shell::PowerShell,
             "Get-ChildItem src | Get-Content",
-            vec![walk(&format!(r"{root}\src"), true)],
+            vec![walk_through_links(&format!(r"{root}\src"))],
         ),
         (
             Shell::PowerShell,
@@ -393,7 +403,7 @@ fn powershell_and_cmd_walks_are_taken_to_follow_links() {
         (
             Shell::Cmd,
             "dir /s src",
-            vec![walk(&format!(r"{root}\src"), true)],
+            vec![walk_through_links(&format!(r"{root}\src"))],
         ),
         (
             Shell::Cmd,

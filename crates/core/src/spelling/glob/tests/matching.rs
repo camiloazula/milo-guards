@@ -16,13 +16,13 @@ fn a_name_in_any_case_is_matched_with_case_for_each_of_its_cases() {
         "*.MD",
     ] {
         assert!(
-            matches_in_any_case(pattern, "rules.md", Flavour::Posix, true),
+            matches_in_any_case(pattern, "rules.md", Flavour::Posix, DOTGLOB_ON),
             "{pattern}"
         );
     }
     for pattern in ["*.log", "rules", "[!Rr]ules.md", "[!a-zA-Z]ules.md", "x*"] {
         assert!(
-            !matches_in_any_case(pattern, "rules.md", Flavour::Posix, true),
+            !matches_in_any_case(pattern, "rules.md", Flavour::Posix, DOTGLOB_ON),
             "{pattern}"
         );
     }
@@ -30,7 +30,7 @@ fn a_name_in_any_case_is_matched_with_case_for_each_of_its_cases() {
         "[!R]ules.md",
         "rules.md",
         Flavour::Posix,
-        true
+        DOTGLOB_ON
     ));
 }
 
@@ -39,27 +39,27 @@ fn a_name_is_matched_in_any_case_part_for_part() {
     let any = |pattern, name, hidden| matches_in_any_case(pattern, name, Flavour::Posix, hidden);
     // Each of the name's cases is tried: as written, its lower case, its
     // upper case.
-    assert!(any("a", "A", false));
-    assert!(any("A", "a", false));
-    assert!(any("[!R]ules.md", "Rules.md", false));
-    assert!(!any("x", "A", false));
+    assert!(any("a", "A", DOTGLOB_OFF));
+    assert!(any("A", "a", DOTGLOB_OFF));
+    assert!(any("[!R]ules.md", "Rules.md", DOTGLOB_OFF));
+    assert!(!any("x", "A", DOTGLOB_OFF));
     // A star takes as many characters as it needs, and the rest must follow.
-    assert!(any("*ab", "aab", false));
-    assert!(any("*ab", "AAB", false));
-    assert!(!any("*ab", "aac", false));
-    assert!(any("a*b*c", "axxbyyc", false));
-    assert!(!any("a*b*c", "axxbyy", false));
-    assert!(any("a*", "A", false));
-    assert!(any("*a*", "xAx", false));
-    assert!(any("?b", "Ab", false));
-    assert!(!any("x*", "ab", false));
-    assert!(any("**a", "ba", false));
+    assert!(any("*ab", "aab", DOTGLOB_OFF));
+    assert!(any("*ab", "AAB", DOTGLOB_OFF));
+    assert!(!any("*ab", "aac", DOTGLOB_OFF));
+    assert!(any("a*b*c", "axxbyyc", DOTGLOB_OFF));
+    assert!(!any("a*b*c", "axxbyy", DOTGLOB_OFF));
+    assert!(any("a*", "A", DOTGLOB_OFF));
+    assert!(any("*a*", "xAx", DOTGLOB_OFF));
+    assert!(any("?b", "Ab", DOTGLOB_OFF));
+    assert!(!any("x*", "ab", DOTGLOB_OFF));
+    assert!(any("**a", "ba", DOTGLOB_OFF));
     // A leading dot is matched only by a pattern that starts with one, or
     // with `hidden`.
-    assert!(!any("*.md", ".md", false));
-    assert!(any("*.md", ".md", true));
-    assert!(any(".*", ".x", false));
-    assert!(!any("*", ".x", false));
+    assert!(!any("*.md", ".md", DOTGLOB_OFF));
+    assert!(any("*.md", ".md", DOTGLOB_ON));
+    assert!(any(".*", ".x", DOTGLOB_OFF));
+    assert!(!any("*", ".x", DOTGLOB_OFF));
 }
 
 #[test]
@@ -76,16 +76,16 @@ fn a_class_element_is_a_short_name_between_its_marks() {
         "[[:aaaaaaaaaaaaaaaaaaaaaaaa:]]x",
         "bx",
         posix,
-        false
+        DOTGLOB_OFF
     ));
     assert!(matches(
         "[[:aaaaaaaaaaaaaaaaaaaaaaaa:]]x",
         "a]x",
         posix,
-        false
+        DOTGLOB_OFF
     ));
     // A short one is, and one that names no class matches anything.
-    assert!(matches("[[:zzz:]]x", "bx", posix, false));
+    assert!(matches("[[:zzz:]]x", "bx", posix, DOTGLOB_OFF));
 }
 
 #[test]
@@ -182,25 +182,25 @@ fn a_bracket_after_a_failed_scan_is_still_read() {
     let posix = Flavour::Posix;
     // The first `[` fails: its only `]` closes an element. It is a plain
     // `[`, and the `[` of the element opens a bracket of its own.
-    assert!(matches("[[:a:]", "[a", posix, false));
-    assert!(matches("[[:a:]", "[:", posix, false));
-    assert!(!matches("[[:a:]", "[b", posix, false));
-    assert!(matches("[a[:a:]", "[aa", posix, false));
-    assert!(matches("[a[:a:]", "[a:", posix, false));
-    assert!(!matches("[a[:a:]", "[ab", posix, false));
+    assert!(matches("[[:a:]", "[a", posix, DOTGLOB_OFF));
+    assert!(matches("[[:a:]", "[:", posix, DOTGLOB_OFF));
+    assert!(!matches("[[:a:]", "[b", posix, DOTGLOB_OFF));
+    assert!(matches("[a[:a:]", "[aa", posix, DOTGLOB_OFF));
+    assert!(matches("[a[:a:]", "[a:", posix, DOTGLOB_OFF));
+    assert!(!matches("[a[:a:]", "[ab", posix, DOTGLOB_OFF));
 }
 
 #[test]
 fn stars_backtrack() {
     let posix = Flavour::Posix;
-    assert!(matches("a*b*c", "aXbYbc", posix, false));
-    assert!(matches("a**c", "ac", posix, false));
-    assert!(matches("*b", "abb", posix, false));
-    assert!(!matches("a*b", "abc", posix, false));
-    assert!(!matches("a?", "a", posix, false));
-    assert!(matches("*", "", posix, false));
-    assert!(matches("", "", posix, false));
-    assert!(!matches("", "a", posix, false));
+    assert!(matches("a*b*c", "aXbYbc", posix, DOTGLOB_OFF));
+    assert!(matches("a**c", "ac", posix, DOTGLOB_OFF));
+    assert!(matches("*b", "abb", posix, DOTGLOB_OFF));
+    assert!(!matches("a*b", "abc", posix, DOTGLOB_OFF));
+    assert!(!matches("a?", "a", posix, DOTGLOB_OFF));
+    assert!(matches("*", "", posix, DOTGLOB_OFF));
+    assert!(matches("", "", posix, DOTGLOB_OFF));
+    assert!(!matches("", "a", posix, DOTGLOB_OFF));
 }
 
 #[test]

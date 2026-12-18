@@ -91,6 +91,7 @@ pub(crate) use self::literals::{
     mode, writes,
 };
 pub use self::literals::{is_data_url, is_foreign_module};
+use self::read_whole::ReadWhole;
 pub(crate) use self::reader::reader;
 pub(crate) use self::source::{named_path, path, read_path, shorten, walk, Ancestor, Parts};
 pub use parse_budget::{Arg, Budget, MAX_DEPTH, MAX_LEN, MAX_TREE_DEPTH};
@@ -260,18 +261,26 @@ impl Budget {
     /// Code whose reading is stopped is not understood.
     #[must_use]
     pub fn understand(&self, language: Language, code: &str) -> Understanding {
-        match read_whole::reads_whole(language, code, self) {
-            Some(imports) if !self.is_spent() => Understanding::Understood { imports },
-            _ => Understanding::NotUnderstood,
-        }
+        self.understanding(read_whole::reads_whole(language, code, self))
     }
 
     /// [`understand_python2`] `code`, within what is left of this budget.
     #[must_use]
     pub fn understand_python2(&self, code: &str) -> Understanding {
-        match read_whole::reads_whole_python2(code, self) {
-            Some(imports) if !self.is_spent() => Understanding::Understood { imports },
-            _ => Understanding::NotUnderstood,
+        self.understanding(read_whole::reads_whole_python2(code, self))
+    }
+
+    /// The answer of `understand` for code read as `whole`.
+    ///
+    /// Code is not understood once a reading within this budget was stopped.
+    fn understanding(&self, whole: ReadWhole) -> Understanding {
+        if self.is_spent() {
+            return Understanding::NotUnderstood;
+        }
+        match whole {
+            ReadWhole::No => Understanding::NotUnderstood,
+            ReadWhole::Yes => Understanding::Understood { imports: false },
+            ReadWhole::YesWithImports => Understanding::Understood { imports: true },
         }
     }
 

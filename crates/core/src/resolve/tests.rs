@@ -4,6 +4,14 @@ use super::windows::short_form;
 use super::*;
 use crate::{Paths, Place};
 
+/// The `hidden` argument that lets a wildcard match a leading dot.
+const DOTGLOB_ON: bool = true;
+
+/// The `hidden` argument for the POSIX rule on a leading dot.
+///
+/// Under it only a literal `.` at the start of a pattern matches one.
+const DOTGLOB_OFF: bool = false;
+
 fn unix(path: &str) -> Loc {
     Loc {
         root: Root::Unix,

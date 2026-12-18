@@ -373,7 +373,7 @@ pub(super) fn short_code_is_read_whole() {
         (Python, "x = 1"),
         (JavaScript, ""),
     ] {
-        let (_, work) = check(language, code, false, code);
+        let (_, work) = check(language, code, code);
         assert!(work.reports <= MAX_QUIET, "{code:?}: {work:?}");
     }
 }
@@ -391,7 +391,7 @@ pub(super) fn dense_code_at_the_length_limit_is_read_whole() {
     for (language, head, unit, tail) in rows {
         let code = fit(head, unit, tail, MAX_LEN);
         let at = format!("{language:?} {unit:?}");
-        let (read, asked) = check(language, &code, false, &at);
+        let (read, asked) = check(language, &code, &at);
         for work in [read, asked] {
             assert!(work.tangled <= 16, "{at}: {work:?}");
             assert_eq!(work.errors, 0, "{at}: {work:?}");
@@ -406,7 +406,7 @@ pub(super) fn code_nested_as_deep_as_the_walk_reads_is_not_stopped() {
     for (language, open, close) in [(Python, "(", ")"), (JavaScript, "[", "]")] {
         let code = format!("x = {}1{}\n", open.repeat(390), close.repeat(390));
         let at = format!("{language:?} {open}");
-        let _ = check(language, &code, false, &at);
+        let _ = check(language, &code, &at);
     }
 }
 

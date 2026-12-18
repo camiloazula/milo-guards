@@ -10,7 +10,7 @@ use crate::located::LinePart;
 use crate::unit::cd_target::{moves_to, Dir};
 use crate::unit::split::{Began, Later};
 use crate::unit::variables::{RubyValue, MOST_GRANTED, MOST_RUBY_VALUES};
-use crate::unit::walk_types::{referenced, Assigned, Nested};
+use crate::unit::walk_types::{referenced, Assigned, NestedUnits};
 use crate::unit::Split;
 use crate::unit::{Arg, Stage, Unit, Write};
 use crate::{Finding, Shell};
@@ -50,7 +50,7 @@ pub(crate) struct Importing {
     /// The folder the line had moved to when the code ran.
     pub(crate) dir: Dir,
     /// When the code runs, which no one fact settles.
-    pub(crate) runs: Runs,
+    pub(crate) runs: InlineCodeRuns,
     /// What it comes to when that folder is not the workspace's.
     pub(crate) finding: Finding,
     /// As [`Unit::line_part`]: the code.
@@ -74,7 +74,7 @@ pub(crate) struct Importing {
 /// When inline code runs, besides where the line has it. Each flag says one
 /// thing, and neither follows from the other.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Runs {
+pub(crate) struct InlineCodeRuns {
     /// Whether the code sits in a function body or a loop.
     ///
     /// Such a body runs again after any `cd` of the line.
@@ -108,7 +108,7 @@ pub(crate) struct Output {
     /// The files redirected from (`< file`), where the line was.
     pub(in crate::unit) reads: Vec<RedirectRead>,
     /// What runs for a command inside its own arguments.
-    pub(in crate::unit) nested: Vec<Nested>,
+    pub(in crate::unit) nested: Vec<NestedUnits>,
     /// The variables set from a substitution.
     pub(in crate::unit) assigned: Vec<Assigned>,
     /// The `for` loops over words written out, whose variable the body does not
@@ -194,7 +194,7 @@ impl Output {
     }
 
     /// What runs for a command inside its own arguments.
-    pub(in crate::unit) fn nested(&self) -> &[Nested] {
+    pub(in crate::unit) fn nested(&self) -> &[NestedUnits] {
         &self.nested
     }
 
@@ -494,7 +494,7 @@ impl Output {
     /// The command's own units are `command`.
     pub(in crate::unit) fn nest(&mut self, command: Range<usize>, inside: Range<usize>) {
         if !inside.is_empty() && !command.is_empty() {
-            self.nested.push(Nested { command, inside });
+            self.nested.push(NestedUnits { command, inside });
         }
     }
 
@@ -563,7 +563,7 @@ impl Split {
     }
 
     /// What runs for a command inside its own arguments.
-    pub(crate) fn nested_runs(&self) -> &[Nested] {
+    pub(crate) fn nested_runs(&self) -> &[NestedUnits] {
         self.output.nested()
     }
 

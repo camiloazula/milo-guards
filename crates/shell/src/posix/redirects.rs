@@ -10,7 +10,7 @@ use super::grammar_cuts::{cut_chain, is_descriptor, lost_in};
 use super::line_continuations::backtick_codes;
 use super::lists::last_simple;
 use super::words::{heredoc_fed, literal_tilde, literal_user_tilde, runs_command, Delimiter, Tabs};
-use super::{Walker, DOWNLOADED_INPUT};
+use super::{PosixWalker, DOWNLOADED_INPUT};
 use crate::posix::node_kinds;
 use crate::unit::{self, Arg, OpensFrom, RedirectForm, Stage, Unit, WordSpan};
 use crate::words::source_text;
@@ -49,7 +49,7 @@ pub(super) struct Redirected {
     pub(super) range: Range<usize>,
 }
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// What redirects the input of the command at `node`.
     ///
     /// A here-document or here-string gives its text. Any other redirect of
@@ -465,7 +465,7 @@ impl Walker<'_> {
         }
     }
 
-    /// The word kept for the file of `redirect` (see [`Walker::files`]).
+    /// The word kept for the file of `redirect` (see [`PosixWalker::files`]).
     pub(super) fn file_word(&self, redirect: Node<'_>) -> Option<usize> {
         let destination = redirect.child_by_field_name("destination")?;
         self.files.get(&destination.id()).copied()

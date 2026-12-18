@@ -8,12 +8,12 @@ use crate::constants::{Bindings, CodeScope};
 use crate::parse_budget::Parsed;
 use crate::{parse_budget, MAX_ROUNDS};
 
-use super::args::{is_function, Args};
-use super::call_kinds::{kind, Kind, GLOBAL, THIS};
+use super::args::{is_function, JavaScriptArgs};
+use super::call_kinds::{kind, JavaScriptCallKind, GLOBAL, THIS};
 use super::node_kinds;
-use super::{end_hashbang, parse, Reader};
+use super::{end_hashbang, parse, JavaScriptReader};
 
-/// The names one node binds, for [`Reader::bindings`].
+/// The names one node binds, for [`JavaScriptReader::bindings`].
 #[derive(Default)]
 struct Bound {
     names: Vec<String>,
@@ -24,15 +24,15 @@ struct Bound {
 }
 
 /// What a declaration, an assignment or a loop sets a name to, for
-/// [`Reader::note_round`].
-struct ValuesSet {
+/// [`JavaScriptReader::note_round`].
+struct JavaScriptValuesSet {
     /// The strings, each in turn for a loop.
     values: Vec<String>,
     /// Whether every value is a string the reader gives whole.
     whole: bool,
 }
 
-impl Reader<'_> {
+impl JavaScriptReader<'_> {
     /// Note each string a name is set to anywhere in the code.
     ///
     /// The strings are for the reads of files ([`Self::read_target`]). A name
@@ -146,8 +146,8 @@ impl Reader<'_> {
 
     /// The strings `value` sets a name to. For a loop (`for (const f of
     /// ['a', 'b'])`) these are each in turn.
-    fn values_set(&mut self, value: Node<'_>, looped: bool) -> ValuesSet {
-        let mut set = ValuesSet {
+    fn values_set(&mut self, value: Node<'_>, looped: bool) -> JavaScriptValuesSet {
+        let mut set = JavaScriptValuesSet {
             values: Vec::new(),
             whole: true,
         };
@@ -400,7 +400,7 @@ impl Reader<'_> {
         self.nested_bindings(node, bindings);
         // The global object handed to a call (`Object.assign(
         // globalThis, {…})`) may have any name set on it.
-        let args = Args::read(node);
+        let args = JavaScriptArgs::read(node);
         for argument in args.positional {
             bindings.too_deep |= self
                 .qualified(argument, 0)
@@ -431,7 +431,7 @@ impl Reader<'_> {
             // Code that does not parse raises before it runs a thing.
             Parsed::Error | Parsed::Failed => return,
         };
-        let mut inner = Reader::new(
+        let mut inner = JavaScriptReader::new(
             &ended,
             self.budget,
             self.cache.aliases.clone(),
@@ -449,10 +449,10 @@ impl Reader<'_> {
     fn eval_text(&mut self, node: Node<'_>) -> Option<String> {
         let function = node.child_by_field_name("function")?;
         let name = self.qualified(function, 0);
-        if name.as_deref().and_then(kind) != Some(Kind::Eval) {
+        if name.as_deref().and_then(kind) != Some(JavaScriptCallKind::Eval) {
             return None;
         }
-        let args = Args::read(node);
+        let args = JavaScriptArgs::read(node);
         let piece = args
             .get(0)
             .filter(|piece| piece.kind() == node_kinds::STRING)?;

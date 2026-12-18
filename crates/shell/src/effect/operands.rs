@@ -13,7 +13,7 @@ use std::collections::{BTreeSet, HashMap};
 use super::paths::Landed;
 use super::reach::{self, Manner};
 use super::{git, git_subcommand, OptionKind};
-use crate::path::{Access, Place, ShellResolver};
+use crate::path::{Access, Place, Scope, ShellResolver};
 use crate::unit::{Arg, Stage, Unit};
 use crate::Shell;
 
@@ -24,9 +24,9 @@ use self::listed_paths::path_args;
 pub(crate) use self::listed_paths::path_places;
 pub(super) use self::listed_paths::Opened;
 use self::specs::{
-    none, Spec, ARCHIVE, AWK, BASE64, BAT, CMP, CUT, DF, DIFF, DU, EXPAND, FD, FILE, FOLD, GPG,
-    GREP, HEAD, HEXDUMP, LESS, LS, NL, NONE, OD, PASTE, REALPATH, RG, SED, SORT, STAT, STRINGS,
-    TAC, TAIL, TAR, UNIQ, WC, XXD, ZIP,
+    none, OperandSpec, ARCHIVE, AWK, BASE64, BAT, CMP, CUT, DF, DIFF, DU, EXPAND, FD, FILE, FOLD,
+    GPG, GREP, HEAD, HEXDUMP, LESS, LS, NL, NONE, OD, PASTE, REALPATH, RG, SED, SORT, STAT,
+    STRINGS, TAC, TAIL, TAR, UNIQ, WC, XXD, ZIP,
 };
 use crate::arg::{dashed, shape};
 use crate::words::expansions::expansions;
@@ -105,7 +105,7 @@ pub(super) fn entered(
     } else {
         context
             .resolver
-            .place(dir, target, shell, hidden, Access::Item)
+            .place(Scope { dir, hidden }, target, shell, Access::Item)
     };
     context.entered.borrow_mut().insert(key, place.clone());
     place
@@ -185,7 +185,7 @@ pub(super) fn place_kind(
     {
         return (OptionKind::Unknown, None);
     }
-    let place = resolver.place(dir, arg, shell, hidden, Access::Item);
+    let place = resolver.place(Scope { dir, hidden }, arg, shell, Access::Item);
     if matches!(place, Place::Unknown) || resolver.other_home(text, shell) {
         (OptionKind::Unknown, Some(Place::Unknown))
     } else {
@@ -466,7 +466,7 @@ fn fed_by_listing(unit: &Unit, context: &Context<'_>, handed: Handed) -> bool {
 /// their archive first.
 pub(crate) fn extra_paths<'a>(unit: &'a Unit, key: &str) -> Option<Vec<Cow<'a, Arg>>> {
     let args = unit.args.as_slice();
-    let spec: &Spec = match (unit.shell, key) {
+    let spec: &OperandSpec = match (unit.shell, key) {
         (Shell::Posix, "tac") => &TAC,
         (Shell::Posix, "rev" | "more" | "most" | "comm") => &NONE,
         (Shell::Posix, "nl") => &NL,
@@ -563,7 +563,7 @@ pub(crate) fn git_reads(args: &[Arg]) -> Vec<Cow<'_, Arg>> {
 /// That value is left out when it is known or its expansions are quoted. An
 /// unquoted one could split into more arguments, options among them, and
 /// counts as an operand.
-fn paths_of<'a>(args: &'a [Arg], spec: &Spec) -> Opened<'a> {
+fn paths_of<'a>(args: &'a [Arg], spec: &OperandSpec) -> Opened<'a> {
     let mut paths: Vec<Cow<'a, Arg>> = Vec::new();
     let mut operands: Vec<&Arg> = Vec::new();
     let mut given = false;
@@ -621,7 +621,7 @@ fn long_option_paths<'a>(
     arg: &'a Arg,
     head: &str,
     tail: bool,
-    spec: &Spec,
+    spec: &OperandSpec,
     iter: &mut std::slice::Iter<'a, Arg>,
     paths: &mut Vec<Cow<'a, Arg>>,
 ) -> Option<bool> {
@@ -644,14 +644,14 @@ fn long_option_paths<'a>(
             // is judged as the place it is.
             Some(_) if tail => paths.push(Cow::Borrowed(arg)),
             Some(value) => paths.push(known_place(value)),
-            None => paths.extend(taken(iter.next(), OptionValue::File)),
+            None => paths.extend(taken(iter.next(), NextWordValue::File)),
         }
     } else if value.is_some() {
         if tail && !inert(arg) {
             paths.push(Cow::Borrowed(arg));
         }
     } else if spec.valued_longs.contains(&name) {
-        paths.extend(taken(iter.next(), OptionValue::Other));
+        paths.extend(taken(iter.next(), NextWordValue::Other));
     }
     Some(given)
 }
@@ -664,7 +664,7 @@ fn bundle_paths<'a>(
     arg: &'a Arg,
     head: &str,
     tail: bool,
-    spec: &Spec,
+    spec: &OperandSpec,
     iter: &mut std::slice::Iter<'a, Arg>,
     paths: &mut Vec<Cow<'a, Arg>>,
 ) -> bool {
@@ -687,7 +687,7 @@ fn bundle_paths<'a>(
             } else if attached {
                 paths.push(known_place(rest));
             } else {
-                paths.extend(taken(iter.next(), OptionValue::File));
+                paths.extend(taken(iter.next(), NextWordValue::File));
             }
             break;
         }
@@ -697,7 +697,7 @@ fn bundle_paths<'a>(
                     paths.push(Cow::Borrowed(arg));
                 }
             } else {
-                paths.extend(taken(iter.next(), OptionValue::Other));
+                paths.extend(taken(iter.next(), NextWordValue::Other));
             }
             break;
         }
@@ -739,19 +739,19 @@ pub(super) fn unquoted(text: &str) -> String {
 /// What an option takes from the next word, as a place to judge.
 ///
 /// It takes nothing when the word is data that is known or quoted, unless
-/// it is the value of an option that names a file ([`OptionValue::File`]).
+/// it is the value of an option that names a file ([`NextWordValue::File`]).
 /// It takes an unreadable place when the word starts with `-`.
-fn taken(next: Option<&Arg>, value_of: OptionValue) -> Option<Cow<'_, Arg>> {
+fn taken(next: Option<&Arg>, value_of: NextWordValue) -> Option<Cow<'_, Arg>> {
     let value = next?;
     if dashed(value) {
         return Some(Cow::Owned(Arg::Unknown(value.text().to_string())));
     }
-    (value_of == OptionValue::File || !inert(value)).then_some(Cow::Borrowed(value))
+    (value_of == NextWordValue::File || !inert(value)).then_some(Cow::Borrowed(value))
 }
 
 /// What the value an option takes from the next word is.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum OptionValue {
+enum NextWordValue {
     /// The name of a file it reads.
     File,
     /// Anything else, which is a place only when it is not plain data.

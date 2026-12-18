@@ -22,7 +22,8 @@ use milo_guards_core::Flavour;
 use tree_sitter::Node;
 
 use super::session::{session_drive, Session};
-use super::{blocks, canonical, is_cmdlet, variables, Param, Params, Walker};
+use super::{blocks, canonical, is_cmdlet, variables, Param, Params, PowerShellWalker};
+use crate::path::WILDCARD_MATCHES_DOT;
 use crate::powershell::node_kinds;
 use crate::unit::{self, Arg};
 use crate::Rule;
@@ -186,7 +187,7 @@ fn names_table(pattern: &str) -> bool {
         .find_map(|scope| lower.strip_prefix(scope))
         .unwrap_or(&lower);
     if name.contains(['*', '?', '[']) {
-        glob::matches(name, VARIABLE, Flavour::Windows, true)
+        glob::matches(name, VARIABLE, Flavour::Windows, WILDCARD_MATCHES_DOT)
     } else {
         name == VARIABLE
     }
@@ -246,7 +247,7 @@ fn chain(kind: &str) -> bool {
     ) || blocks::WRAPPERS.contains(&kind)
 }
 
-impl Walker<'_> {
+impl PowerShellWalker<'_> {
     /// Read the defaults the tree under `root` sets, and add them to the
     /// session's.
     ///
@@ -681,7 +682,7 @@ impl Walker<'_> {
 
 /// The defaults that `defaults` gives the cmdlet `name`, after its own `args`.
 ///
-/// Each comes with the shape of its word (see [`Walker::give_defaults`]).
+/// Each comes with the shape of its word (see [`PowerShellWalker::give_defaults`]).
 fn defaults_for(defaults: &Defaults, name: &str, args: &[Arg]) -> Vec<(blocks::Shape, Arg)> {
     let named = |parameter: &str| {
         args.iter().any(|arg| {
@@ -698,10 +699,9 @@ fn defaults_for(defaults: &Defaults, name: &str, args: &[Arg]) -> Vec<(blocks::S
     };
     let mut given = Vec::new();
     for entry in &defaults.entries {
-        let matches = entry
-            .cmdlet
-            .as_deref()
-            .is_none_or(|cmdlet| glob::matches(cmdlet, name, Flavour::Windows, true));
+        let matches = entry.cmdlet.as_deref().is_none_or(|cmdlet| {
+            glob::matches(cmdlet, name, Flavour::Windows, WILDCARD_MATCHES_DOT)
+        });
         if !matches {
             continue;
         }

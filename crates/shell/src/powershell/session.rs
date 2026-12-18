@@ -12,8 +12,9 @@ use super::blocks;
 use super::locations::names_location;
 use super::params::{Param, Params, NEW_ITEM, START_PROCESS};
 use super::variables;
-use super::Walker;
+use super::PowerShellWalker;
 use crate::launch;
+use crate::path::WILDCARD_MATCHES_DOT;
 use crate::powershell::node_kinds;
 use crate::programs::zip_env_options::Names;
 use crate::shell_startup;
@@ -65,7 +66,7 @@ impl Session {
 }
 
 /// The place variables a line changes through the session's drives. Each
-/// drive's are changed all at once (see [`Walker::session_changes`]).
+/// drive's are changed all at once (see [`PowerShellWalker::session_changes`]).
 #[derive(Default)]
 struct SessionChanges {
     /// Whether every one of a drive's has been changed.
@@ -99,7 +100,9 @@ impl SessionChanges {
         }
         let pattern = glob::has_wildcard(name);
         for place in drive.places() {
-            if *place == name || (pattern && glob::matches(name, place, Flavour::Windows, true)) {
+            if *place == name
+                || (pattern && glob::matches(name, place, Flavour::Windows, WILDCARD_MATCHES_DOT))
+            {
                 reassign(split, drive, place);
             }
         }
@@ -116,7 +119,7 @@ fn reassign(split: &mut Split, drive: Session, name: &str) {
 }
 
 /// How an item or content cmdlet changes the items its words name (see
-/// [`Walker::session_changes`]).
+/// [`PowerShellWalker::session_changes`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ItemChange {
     /// `Set-Item`, `Set-Content` and `Add-Content`: the first position is
@@ -206,7 +209,7 @@ pub(super) fn place_variable(name: &str) -> Option<&'static str> {
     })
 }
 
-impl Walker<'_> {
+impl PowerShellWalker<'_> {
     /// Read an assignment to an environment variable, like `$env:TF_CLI_ARGS =
     /// '-destroy'`.
     ///
@@ -393,7 +396,7 @@ impl Walker<'_> {
         let is = |special: &str| {
             unknown
                 || special.eq_ignore_ascii_case(name)
-                || (pattern && glob::matches(name, special, Flavour::Windows, true))
+                || (pattern && glob::matches(name, special, Flavour::Windows, WILDCARD_MATCHES_DOT))
         };
         let mut argument = unit::argument_variable(name);
         if argument.is_none() && (unknown || pattern) {
@@ -572,7 +575,7 @@ impl Walker<'_> {
     /// (`cd Env:`). It is one too when the cmdlet moves an item of it
     /// (`Rename-Item Env:FOO TEMP`). A location cmdlet's folder on one of
     /// them puts the line there. There a plain name may also set what a
-    /// program reads as its arguments (see [`Walker::env_item`]).
+    /// program reads as its arguments (see [`PowerShellWalker::env_item`]).
     pub(super) fn session_changes(&mut self, root: Node<'_>) {
         let mut commands = Vec::new();
         let mut chains = Vec::new();
@@ -720,7 +723,7 @@ impl Walker<'_> {
     /// The keys of the commands that `node` may run.
     ///
     /// These are its own, and each the line sets its name to stand for (see
-    /// [`Walker::readings`]).
+    /// [`PowerShellWalker::readings`]).
     pub(super) fn session_keys(&mut self, node: Node<'_>) -> Vec<String> {
         let Some(name) = node.child_by_field_name("command_name") else {
             return Vec::new();

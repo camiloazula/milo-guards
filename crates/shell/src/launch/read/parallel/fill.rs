@@ -8,16 +8,16 @@ use super::{shell_word, JobValue, MAX_JOBS, MAX_SOURCES, TOO_LONG, UNREAD};
 ///
 /// That is one value, or all of them for the job that stands for every job at
 /// once.
-pub(super) type Job<'a> = Vec<Vec<&'a JobValue>>;
+pub(super) type ParallelJob<'a> = Vec<Vec<&'a JobValue>>;
 
 /// Every job: one value from each source, each source in turn.
 ///
 /// It is `None` past [`MAX_JOBS`] or [`MAX_SOURCES`].
-pub(super) fn jobs(sources: &[Vec<JobValue>]) -> Option<Vec<Job<'_>>> {
+pub(super) fn jobs(sources: &[Vec<JobValue>]) -> Option<Vec<ParallelJob<'_>>> {
     if sources.len() > MAX_SOURCES {
         return None;
     }
-    let mut jobs: Vec<Job<'_>> = vec![Vec::new()];
+    let mut jobs: Vec<ParallelJob<'_>> = vec![Vec::new()];
     for source in sources {
         if jobs.len().checked_mul(source.len().max(1))? > MAX_JOBS {
             return None;

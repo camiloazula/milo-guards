@@ -4,7 +4,7 @@
 
 use std::ops::Range;
 
-use super::Walker;
+use super::PosixWalker;
 use crate::unit::{OpensFrom, Split, StartRead, VariablesMark};
 
 /// Which reading of a command the units being added are.
@@ -94,7 +94,7 @@ impl CommandScope {
     }
 }
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// Run `body` with `count` more redirects that may fail open.
     pub(super) fn with_failing<R>(&mut self, count: usize, body: impl FnOnce(&mut Self) -> R) -> R {
         self.split.enter_failing(count);
@@ -146,7 +146,7 @@ impl Walker<'_> {
     }
 }
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// Run `body` reading from the folders `from` names, or where `units`
     /// start.
     ///
