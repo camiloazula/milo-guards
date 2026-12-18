@@ -393,7 +393,7 @@ fn config_file(rest: &[Arg]) -> Vec<Arg> {
 fn clone_folders(rest: &[Arg]) -> Vec<Arg> {
     let rest = whole(rest, &["separate-git-dir"]);
     let mut folders = option_values(&rest, "", &["separate-git-dir"], "");
-    let valued = [
+    let value_options = [
         "-o",
         "-b",
         "-c",
@@ -417,7 +417,7 @@ fn clone_folders(rest: &[Arg]) -> Vec<Arg> {
         "--revision",
         "--ref-format",
     ];
-    folders.extend(operands(&rest, &valued).into_iter().skip(1).cloned());
+    folders.extend(operands(&rest, &value_options).into_iter().skip(1).cloned());
     folders
 }
 

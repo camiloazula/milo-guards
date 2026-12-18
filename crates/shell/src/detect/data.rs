@@ -281,7 +281,7 @@ impl Checker<'_> {
     /// ([`Self::note_client_program_writes`]). A client in a container or on another
     /// machine writes nothing here.
     pub(super) fn files_client_writes(&mut self, at: usize, unit: &Unit) -> Vec<ClientWrite> {
-        if self.data.behind > 0 {
+        if self.database_cache.behind > 0 {
             return Vec::new();
         }
         let Some(key) = unit.key() else {
@@ -319,7 +319,7 @@ impl Checker<'_> {
             acts.add_acts(read_text(language, statement).acts);
         }
         for key in stages {
-            for reading in self.stage_readings(key, language).iter() {
+            for reading in self.stage_output_findings(key, language).iter() {
                 acts.add_acts(reading.acts.clone());
             }
         }
@@ -379,7 +379,7 @@ impl Checker<'_> {
             self.judge_statements(&SqlFindings::UNSEEN, Some(file), DatabaseOwner::Other);
         }
         // The files its options tell it to write its output to.
-        if self.data.behind == 0 {
+        if self.database_cache.behind == 0 {
             for output in &given.outputs {
                 self.judge_content_write(unit.shell, unit.scope(), output, "writes to");
             }
@@ -422,7 +422,7 @@ impl Checker<'_> {
     /// They feed it statements in `language`. What they write and run is added to
     /// `acts`.
     ///
-    /// What the stage before it says is judged once: every client of the same
+    /// What the stage before it prints is judged once: every client of the same
     /// language finds the same. What it writes and runs is judged where each
     /// client runs.
     fn judge_client_input_stages(
@@ -433,18 +433,18 @@ impl Checker<'_> {
         acts: &mut SqlFindings,
     ) {
         for &key in stages {
-            let readings = self.stage_readings(key, language);
+            let readings = self.stage_output_findings(key, language);
             for reading in readings.iter() {
                 acts.add_acts(reading.acts.clone());
             }
-            if !self.data.judged.insert((key, language)) {
+            if !self.database_cache.judged.insert((key, language)) {
                 continue;
             }
-            let said = self.stage_output(key);
-            for (statement, reading) in said.iter().zip(readings.iter()) {
+            let printed = self.stage_output(key);
+            for (statement, reading) in printed.iter().zip(readings.iter()) {
                 self.judge_statements(reading, Some(statement), DatabaseOwner::Other);
             }
-            if self.stage_hands_on_unseen(key) {
+            if self.stage_prints_unseen_text(key) {
                 self.judge_statements(
                     &SqlFindings::UNSEEN,
                     Some(&unit.program),
@@ -480,7 +480,7 @@ impl Checker<'_> {
         };
         for written in &acts.writes {
             let target = Arg::Known(written.name.clone());
-            if self.data.behind > 0 {
+            if self.database_cache.behind > 0 {
                 if written.database {
                     self.add_finding(
                         Rule::DropData,
@@ -513,17 +513,17 @@ impl Checker<'_> {
     /// Any other, and one past the line's budget, is `unknown`.
     fn judge_client_program(&mut self, unit: &Unit, program: &Program, acts: &Acts) {
         let here = self.reads_client_program(unit, acts);
-        if here && self.data.ran.contains(program) {
+        if here && self.database_cache.ran.contains(program) {
             return;
         }
         let text = program.text();
-        if !here || !self.data.nest.take(text.len()) {
+        if !here || !self.database_cache.nest.take(text.len()) {
             self.add_finding(Rule::Unknown, PROGRAM, Some(&Arg::Known(text)));
             return;
         }
-        self.data.ran.insert(program.clone());
+        self.database_cache.ran.insert(program.clone());
         let split = program_split(program);
-        let found = super::nested(&split, self, self.data.nest.deeper());
+        let found = super::nested(&split, self, self.database_cache.nest.deeper());
         self.found.extend(found);
     }
 
@@ -532,7 +532,7 @@ impl Checker<'_> {
     /// The client is that of `unit`, and the program runs after what its
     /// statements do (`acts`). See [`Self::judge_client_program`].
     fn reads_client_program(&self, unit: &Unit, acts: &Acts) -> bool {
-        self.data.behind == 0
+        self.database_cache.behind == 0
             && unit.shell == Shell::Posix
             && unit.dir.is_none()
             && unit.elsewhere.is_empty()
@@ -551,16 +551,18 @@ impl Checker<'_> {
     /// as theirs, and one past it may write any file. A program that is not
     /// read is `unknown` already.
     fn note_client_program_writes(&mut self, unit: &Unit, program: &Program, acts: &Acts) {
-        if !self.reads_client_program(unit, acts) || !self.data.gathered.insert(program.clone()) {
+        if !self.reads_client_program(unit, acts)
+            || !self.database_cache.gathered.insert(program.clone())
+        {
             return;
         }
-        if !self.data.nest.take_gathered(program.text().len()) {
+        if !self.database_cache.nest.take_gathered(program.text().len()) {
             self.line_writes.note_any_file();
             return;
         }
         let split = program_split(program);
         let mut checker = Checker::new(&split, self.resolver);
-        checker.data.nest = self.data.nest.deeper();
+        checker.database_cache.nest = self.database_cache.nest.deeper();
         checker.note_writes();
         self.take_writes_from(checker);
     }

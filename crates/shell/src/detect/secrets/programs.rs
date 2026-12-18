@@ -402,6 +402,8 @@ pub(super) fn file_url(text: &str, shell: Shell) -> Option<String> {
     })
 }
 
+/// Returns the operands of cmd's `copy`, split at `,`, `;`, `=` and `+`.
+///
 /// cmd's `copy` ends an operand at `,`, `;` and `=`, and joins files with `+`.
 fn split_operands<'a>(args: &[&'a Arg]) -> Vec<Cow<'a, Arg>> {
     args.iter()

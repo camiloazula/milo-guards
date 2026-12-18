@@ -267,16 +267,16 @@ impl Checker<'_> {
     /// Says what the line's flow comes to when it gave up.
     ///
     /// The finding is the line's, whichever unit says it first.
-    fn say_flow_limits(&mut self) {
-        if self.flow.unfollowed {
-            self.flow.unfollowed = false;
+    fn say_where_flow_gave_up(&mut self) {
+        if self.secret_flow.unfollowed {
+            self.secret_flow.unfollowed = false;
             self.add_line_finding(
                 Rule::Unreadable,
                 "writes a secret into files too many times to follow",
             );
         }
-        if self.flow.unlisted {
-            self.flow.unlisted = false;
+        if self.secret_flow.unlisted {
+            self.secret_flow.unlisted = false;
             self.add_line_finding(Rule::Unreadable, "names too many paths to read");
         }
     }
@@ -293,7 +293,7 @@ impl Checker<'_> {
                         glob: file.word,
                     },
                 ) {
-                    self.say_secret_sent(&self.hit_as_written(unit, hit));
+                    self.say_secret_sent(&self.hit_named_as_written(unit, hit));
                 }
             }
         }
@@ -308,10 +308,10 @@ impl Checker<'_> {
     /// - a program that sends what it is piped or redirected
     /// - a sender handed one by a substitution
     pub(super) fn judge_secrets_sent(&mut self, at: usize, unit: &Unit, key: &str) {
-        if !self.flow.active {
+        if !self.secret_flow.active {
             return;
         }
-        self.say_flow_limits();
+        self.say_where_flow_gave_up();
         // A call of a function or an alias sends what it is given when its body
         // sends. A use of an alias with words of its own is followed by the
         // command it runs. That is the alias's last command with the words
@@ -340,7 +340,12 @@ impl Checker<'_> {
             self.judge_remote_copy(unit, key);
         }
         let network = NETWORK.contains(&key);
-        let to_network = self.flow.to_network.get(at).copied().unwrap_or(false);
+        let to_network = self
+            .secret_flow
+            .to_network
+            .get(at)
+            .copied()
+            .unwrap_or(false);
         self.judge_input_sent(at, unit, key, to_network);
         // `ls ~/.ssh/* | xargs -I{} curl -T {} url`: the names the stage
         // before lists are the files it is handed.
@@ -370,7 +375,7 @@ impl Checker<'_> {
             }
         }
         if network {
-            if let Some(hit) = self.flow.fed(at).cloned() {
+            if let Some(hit) = self.secret_flow.fed(at).cloned() {
                 self.say_secret_sent(&hit);
             }
         }
@@ -420,15 +425,15 @@ impl Checker<'_> {
             takes_input(unit, key) || to_network || (network && unit.args.contains(&Arg::Input));
         if sink {
             let piped = self
-                .flow
+                .secret_flow
                 .stage_of(at)
-                .and_then(|stage| self.flow.piped(stage));
+                .and_then(|stage| self.secret_flow.piped(stage));
             let own = if to_network {
-                self.flow.own(at).or(self.flow.fed(at))
+                self.secret_flow.own(at).or(self.secret_flow.fed(at))
             } else {
                 None
             };
-            let hit = piped.or(self.flow.stdin(at)).or(own).cloned();
+            let hit = piped.or(self.secret_flow.stdin(at)).or(own).cloned();
             if let Some(hit) = hit {
                 self.say_secret_sent(&hit);
             }
@@ -443,19 +448,19 @@ impl Checker<'_> {
     /// - has it piped in (`cat .env | f`);
     /// - has it redirected onto its input (`f < .env`).
     fn judge_sending_call(&mut self, at: usize) {
-        let Some(call) = self.flow.calls.get(&at).filter(|call| call.sends) else {
+        let Some(call) = self.secret_flow.calls.get(&at).filter(|call| call.sends) else {
             return;
         };
         let hit = call
             .given
             .as_ref()
-            .or_else(|| self.flow.fed(at))
+            .or_else(|| self.secret_flow.fed(at))
             .or_else(|| {
-                self.flow
+                self.secret_flow
                     .stage_of(at)
-                    .and_then(|stage| self.flow.piped(stage))
+                    .and_then(|stage| self.secret_flow.piped(stage))
             })
-            .or_else(|| self.flow.stdin(at))
+            .or_else(|| self.secret_flow.stdin(at))
             .cloned();
         if let Some(hit) = hit {
             self.say_secret_sent(&hit);

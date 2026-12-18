@@ -266,10 +266,10 @@ impl Matcher {
         if self.needed > part + suffix.chars().count() {
             return false;
         }
-        let spread = |at: &mut [bool]| {
+        let spread = |reached: &mut [bool]| {
             for index in 0..end {
-                if at[index] && matches!(pieces[index], NamePiece::Star) {
-                    at[index + 1] = true;
+                if reached[index] && matches!(pieces[index], NamePiece::Star) {
+                    reached[index + 1] = true;
                 }
             }
         };
@@ -484,23 +484,23 @@ fn wildcard_matches(pieces: &[NamePiece], name: &[char]) -> bool {
     if needed > name.len() || (needed == pieces.len() && needed != name.len()) {
         return false;
     }
-    // The positions in `pieces` the matching can be at, after the name so
+    // The positions in `pieces` the matching has reached, after the name so
     // far; a star can also match nothing.
-    let spread = |at: &mut [bool]| {
+    let spread = |reached: &mut [bool]| {
         for index in 0..pieces.len() {
-            if at[index] && matches!(pieces[index], NamePiece::Star) {
-                at[index + 1] = true;
+            if reached[index] && matches!(pieces[index], NamePiece::Star) {
+                reached[index + 1] = true;
             }
         }
     };
-    let mut at = vec![false; pieces.len() + 1];
+    let mut reached = vec![false; pieces.len() + 1];
     let mut next = vec![false; pieces.len() + 1];
-    at[0] = true;
-    spread(&mut at);
+    reached[0] = true;
+    spread(&mut reached);
     for &c in name {
         next.fill(false);
         for (index, piece) in pieces.iter().enumerate() {
-            if !at[index] {
+            if !reached[index] {
                 continue;
             }
             match piece {
@@ -510,9 +510,9 @@ fn wildcard_matches(pieces: &[NamePiece], name: &[char]) -> bool {
             }
         }
         spread(&mut next);
-        std::mem::swap(&mut at, &mut next);
+        std::mem::swap(&mut reached, &mut next);
     }
-    at[pieces.len()]
+    reached[pieces.len()]
 }
 
 /// Returns whether a wildcard holds a letter or digit outside its `[…]` sets.

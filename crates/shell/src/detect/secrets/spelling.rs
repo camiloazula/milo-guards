@@ -122,7 +122,11 @@ pub(super) fn partial_folder(arg: &Arg, shell: Shell) -> Option<Arg> {
 ///
 /// With `wild_links`, a link the caller names has a brace in its name. A word
 /// is then also the name it spells.
-pub(super) fn spelled_args(unit: &Unit, split: &Split, wild_links: bool) -> Option<Vec<Arg>> {
+pub(super) fn brace_expanded_args(
+    unit: &Unit,
+    split: &Split,
+    wild_links: bool,
+) -> Option<Vec<Arg>> {
     let braced = |arg: &Arg| match arg {
         Arg::Known(text) => text.contains('{'),
         Arg::Unknown(source) => source.contains(['{', '\'']),

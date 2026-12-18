@@ -1,4 +1,4 @@
-//! What a piped `echo`, `printf` or `Write-Output` says to the client after it.
+//! What a piped `echo`, `printf` or `Write-Output` prints to the client after it.
 //!
 //! It is read as each shell reads its escapes.
 
@@ -6,21 +6,21 @@ use super::options::{attached, runs, statement_text, Holes};
 use crate::unit::{Arg, Unit};
 use crate::Shell;
 
-/// How many readings of what a program says are kept.
+/// How many readings of what a program prints are kept.
 ///
 /// One is as written. The others are as each shell that decodes differently
 /// prints it.
 pub(super) const READINGS: usize = 4;
 
-/// What a piped `echo`, `printf` or `Write-Output` says.
+/// What a piped `echo`, `printf` or `Write-Output` prints.
 ///
 /// The first text is its words as they are written. The others are as each
 /// shell prints it (see [`SHELLS`]).
-pub(super) struct Said {
+pub(super) struct ProducerOutput {
     pub(super) texts: [Arg; READINGS],
     /// Whether it ends the text with a newline.
     pub(super) newline: bool,
-    /// Whether it says more than the stage may: the text is not read.
+    /// Whether it prints more than the stage may: the text is not read.
     pub(super) over: bool,
     /// Whether a word of it runs a command substitution.
     ///
@@ -30,7 +30,7 @@ pub(super) struct Said {
 
 /// What a shell decodes where shells differ.
 ///
-/// A line is read as every one of them says it: it is not known which shell
+/// A line is read as every one of them prints it: it is not known which shell
 /// runs the line.
 #[derive(Clone, Copy)]
 pub(super) struct Quirks {
@@ -75,7 +75,7 @@ pub(super) const NOTHING_KNOWN: Arg = Arg::Unknown(String::new());
 /// A larger group is `unknown`.
 pub(super) const MAX_PRODUCERS: usize = 256;
 
-/// The most text a stage is read to say, written and printed together.
+/// The most text a stage is read to print, written and printed together.
 ///
 /// More is `unknown`.
 pub(super) const TEXT_LIMIT: usize = 1 << 18;
@@ -250,7 +250,7 @@ pub(super) enum Printed {
 ///
 /// It reads the format's escapes, and fills `%s`, `%b`, `%d` and `%%` from the
 /// arguments. The format is used again while arguments are left. It stops as
-/// soon as it prints more than `left`, the text the stage may still say.
+/// soon as it prints more than `left`, the text the stage may still print.
 fn printed(format: &str, args: &[&str], shell: Quirks, left: usize) -> Printed {
     let mut out = String::new();
     let mut used = 0;
@@ -350,11 +350,11 @@ fn echo_option(text: &str) -> bool {
         .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| matches!(c, 'n' | 'e' | 'E')))
 }
 
-/// Returns what a piped `echo` says.
+/// Returns what a piped `echo` prints.
 ///
 /// A POSIX `echo` may decode escapes (`sh`, `zsh`, `echo -e`), so the text is
 /// read as written and as each shell decodes it.
-pub(super) fn echo_said(unit: &Unit) -> Said {
+pub(super) fn echo_output(unit: &Unit) -> ProducerOutput {
     let mut newline = true;
     let mut rest = unit.args.as_slice();
     while let Some((first, tail)) = rest.split_first() {
@@ -372,7 +372,7 @@ pub(super) fn echo_said(unit: &Unit) -> Said {
         has_expansions,
     }) = joined(&words, ' ')
     else {
-        return Said {
+        return ProducerOutput {
             texts: [NOTHING_KNOWN; READINGS],
             newline,
             over: false,
@@ -389,7 +389,7 @@ pub(super) fn echo_said(unit: &Unit) -> Said {
         Some(shell) if unit.shell == Shell::Posix => attached(&echoed(&text, *shell).text, holes),
         _ => written.clone(),
     };
-    Said {
+    ProducerOutput {
         texts: [
             written.clone(),
             decoded(SHELLS.first()),
@@ -402,16 +402,16 @@ pub(super) fn echo_said(unit: &Unit) -> Said {
     }
 }
 
-/// Returns what a piped `printf` says.
+/// Returns what a piped `printf` prints.
 ///
 /// It is its format filled from its arguments, as far as `left` of the
 /// stage's text allows.
-pub(super) fn printf_said(unit: &Unit, left: usize) -> Said {
+pub(super) fn printf_output(unit: &Unit, left: usize) -> ProducerOutput {
     let mut rest = unit.args.iter();
     let format = printf_format(&mut rest);
     let rest: Vec<&Arg> = rest.collect();
     let mut over = false;
-    let said = format.and_then(|format| {
+    let filled = format.and_then(|format| {
         let format = statement_text(format)?;
         let mut args = Vec::new();
         let mut holey = format.has_expansions;
@@ -441,13 +441,13 @@ pub(super) fn printf_said(unit: &Unit, left: usize) -> Said {
         }
         Some(texts)
     });
-    let said = match (said, format) {
+    let texts = match (filled, format) {
         (None, Some(_)) => vec![NOTHING_KNOWN; SHELLS.len()],
         (None, None) => vec![attached("", Holes::default()); SHELLS.len()],
-        (Some(said), _) => said,
+        (Some(filled), _) => filled,
     };
-    let text = |at: usize| said.get(at).cloned().unwrap_or(NOTHING_KNOWN);
-    Said {
+    let text = |at: usize| texts.get(at).cloned().unwrap_or(NOTHING_KNOWN);
+    ProducerOutput {
         texts: [text(0), text(0), text(1), text(2)],
         newline: false,
         over,
@@ -473,18 +473,18 @@ fn printf_format<'a>(rest: &mut std::slice::Iter<'a, Arg>) -> Option<&'a Arg> {
     None
 }
 
-/// Returns what a piped `Write-Output` says: its words, as written.
+/// Returns what a piped `Write-Output` prints: its words, as written.
 ///
 /// PowerShell sends each argument to a program as a line of its own, and
-/// `cmd`'s `echo` says them with a space between.
-pub(super) fn output_said(unit: &Unit) -> Said {
+/// `cmd`'s `echo` prints them with a space between.
+pub(super) fn write_output_text(unit: &Unit) -> ProducerOutput {
     let words: Vec<&Arg> = unit.args.iter().collect();
     let separator = if unit.shell == Shell::PowerShell {
         '\n'
     } else {
         ' '
     };
-    let said = joined(&words, separator).map_or(NOTHING_KNOWN, |joined| {
+    let printed = joined(&words, separator).map_or(NOTHING_KNOWN, |joined| {
         attached(
             &joined.text,
             Holes {
@@ -493,8 +493,8 @@ pub(super) fn output_said(unit: &Unit) -> Said {
             },
         )
     });
-    Said {
-        texts: [said.clone(), said.clone(), said.clone(), said],
+    ProducerOutput {
+        texts: [printed.clone(), printed.clone(), printed.clone(), printed],
         newline: true,
         over: false,
         runs: unit.args.iter().any(runs),
@@ -502,20 +502,20 @@ pub(super) fn output_said(unit: &Unit) -> Said {
 }
 
 /// One program's text, as [`together`] joins it to the next.
-pub(super) struct SaidText<'a> {
-    /// The text the program said.
+pub(super) struct OutputPiece<'a> {
+    /// The text the program printed.
     pub(super) text: &'a Arg,
     /// Whether the program ended it with a newline.
     pub(super) newline: bool,
 }
 
-/// Returns what several programs said one after the other, as one statement text.
+/// Returns what several programs printed one after the other, as one statement text.
 ///
-/// For example, `echo -n DR; echo -n OP TABLE t` says `DROP TABLE t`.
-pub(super) fn together<'a>(said: impl Iterator<Item = SaidText<'a>>) -> Arg {
+/// For example, `echo -n DR; echo -n OP TABLE t` prints `DROP TABLE t`.
+pub(super) fn together<'a>(printed: impl Iterator<Item = OutputPiece<'a>>) -> Arg {
     let mut text = String::new();
     let mut holes = false;
-    for SaidText { text: arg, newline } in said {
+    for OutputPiece { text: arg, newline } in printed {
         let Some(word) = statement_text(arg) else {
             return NOTHING_KNOWN;
         };

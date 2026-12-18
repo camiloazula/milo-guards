@@ -26,8 +26,8 @@ mod mounts;
 use build::build_options;
 pub(super) use copy::container_copy;
 use mounts::{
-    first_field, is_name_char, mount_source, plain_temporary, scanned_mounts, scanned_options,
-    spelled_option, starts_as_option, value_of, volume_source, MountedBy,
+    dynamic_option_text, first_field, is_name_char, mount_source, plain_temporary, scanned_mounts,
+    scanned_options, starts_as_option, value_of, volume_source, MountedBy,
 };
 
 /// The short options of `docker run` that take a value.
@@ -233,8 +233,8 @@ impl Checker<'_> {
 
     /// Returns what a container is given by `--device` (`/dev/sda:/dev/xvda:rwm`).
     ///
-    /// It is said for a disk of this machine and for a device that shows its
-    /// memory. It is also said for a dynamic device.
+    /// It is `Some` for a disk of this machine and for a device that shows its
+    /// memory. It is also `Some` for a dynamic device.
     fn device_reach(&self, unit: &Unit, value: &Arg) -> Option<&'static str> {
         let Some(text) = value.known() else {
             return Some("is given a device only known when it runs");
@@ -390,7 +390,7 @@ fn given_mounts(unit: &Unit, options: &[Arg]) -> Vec<MountOption> {
             let kept = arg.known().is_none();
             let option = arg
                 .known()
-                .or_else(|| spelled_option(arg, unit.shell).filter(|_| !rootfs));
+                .or_else(|| dynamic_option_text(arg, unit.shell).filter(|_| !rootfs));
             let Some(text) = option else {
                 // A dynamic word, where an option or the image stands, may be
                 // several options and the image, or no more than the image.

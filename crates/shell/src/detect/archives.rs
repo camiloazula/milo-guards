@@ -175,7 +175,7 @@ struct Archiving {
     unread: bool,
     /// Whether it writes the archives only with a dynamic mode or command.
     ///
-    /// An example is `7z "$c" x.7z`. Each write is then said as what it may do.
+    /// An example is `7z "$c" x.7z`. Each write is then worded as what it may do.
     may_write: bool,
     /// The same for the unpack (`atool "$m" a.zip`).
     may_unpack: bool,

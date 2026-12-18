@@ -2,7 +2,7 @@
 //!
 //! That is its context, its extra contexts and its secrets.
 
-use super::mounts::{spelled_option, starts_as_option, unknown_source, value_of};
+use super::mounts::{dynamic_option_text, starts_as_option, unknown_source, value_of};
 use crate::detect::resources::{self, ENGINE_VALUES};
 use crate::detect::Checker;
 use crate::unit::{may_split, Arg, Unit};
@@ -251,7 +251,7 @@ fn sent_to_build(unit: &Unit, options: &[Arg]) -> Vec<Sent> {
 /// `--ssh="$X"` and `--file="$F"` are the option and the value written with
 /// it. Any other option written so is a mount's to read.
 fn unknown_sent(unit: &Unit, arg: &Arg) -> Option<Sent> {
-    match spelled_long(arg, unit.shell) {
+    match dynamic_long_option(arg, unit.shell) {
         Some(("ssh", _)) => Some(Sent::Ssh(arg.clone())),
         Some(("file", Some(value))) => Some(Sent::Dockerfile(Arg::Unknown(value.to_string()))),
         Some(_) => None,
@@ -299,7 +299,7 @@ fn bundle_sent(
     sent: &mut Vec<Sent>,
 ) -> usize {
     // `-v` first, as the mounts read a cluster: its value is theirs.
-    let valued = bundle
+    let value_letter = bundle
         .char_indices()
         .find(|(_, letter)| *letter == 'v')
         .or_else(|| {
@@ -307,7 +307,7 @@ fn bundle_sent(
                 .char_indices()
                 .find(|(_, letter)| BUILD_VALUED_SHORT.contains(*letter))
         });
-    let Some((index, letter)) = valued else {
+    let Some((index, letter)) = value_letter else {
         return 0;
     };
     let rest = &bundle[index + letter.len_utf8()..];
@@ -352,8 +352,8 @@ fn split_value(unit: &Unit, value: Arg) -> Option<Sent> {
 /// The name of the long option a dynamic word spells, and the value with it.
 ///
 /// The value is as it is written (`--ssh="$X"`).
-pub(super) fn spelled_long(arg: &Arg, shell: Shell) -> Option<(&str, Option<&str>)> {
-    let long = spelled_option(arg, shell)?.strip_prefix("--")?;
+pub(super) fn dynamic_long_option(arg: &Arg, shell: Shell) -> Option<(&str, Option<&str>)> {
+    let long = dynamic_option_text(arg, shell)?.strip_prefix("--")?;
     Some(
         long.split_once('=')
             .map_or((long, None), |(name, value)| (name, Some(value))),

@@ -31,7 +31,7 @@ pub(super) use fetchers::{curl_kind, curl_variable_files, option_files, Via};
 use programs::{opened, opens};
 use reaches::{lists_down, recursive, ReadOrigin, WalkReach};
 pub(super) use spelling::brace_words;
-use spelling::{candidates, lister, one_path, partial_folder, spelled_args};
+use spelling::{brace_expanded_args, candidates, lister, one_path, partial_folder};
 
 impl Checker<'_> {
     /// A file a `<` redirect reads: `base64 < ~/.ssh/id_rsa`, `< file`.
@@ -120,11 +120,11 @@ impl Checker<'_> {
                 self.judge_secret_in(&scope, &unit.program, &unit.program, WalkReach::default());
             }
             // A bare `$HOME\.ssh\id_rsa`, which the grammar cannot read into,
-            // spelled out.
+            // read as the path it names.
             Arg::Unknown(source) => {
                 if let Some(path) = crate::powershell::bare_path(source, self.split) {
-                    let spelled = Arg::Known(path);
-                    self.judge_secret_in(&scope, &spelled, &unit.program, WalkReach::default());
+                    let named = Arg::Known(path);
+                    self.judge_secret_in(&scope, &named, &unit.program, WalkReach::default());
                 }
             }
             _ => {}
@@ -192,14 +192,14 @@ impl Checker<'_> {
         // As the program receives them (PowerShell takes quotes off a word,
         // a POSIX shell spells a brace list out into more words).
         let unit = received(unit);
-        let spelled;
-        let unit: &Unit = match spelled_args(&unit, self.split, self.resolver.wild_links()) {
+        let expanded;
+        let unit: &Unit = match brace_expanded_args(&unit, self.split, self.resolver.wild_links()) {
             Some(args) => {
-                spelled = Unit {
+                expanded = Unit {
                     args,
                     ..Unit::clone(&unit)
                 };
-                &spelled
+                &expanded
             }
             None => &unit,
         };
@@ -346,12 +346,12 @@ impl Checker<'_> {
         reach: WalkReach,
     ) -> bool {
         // Most words are one path as written.
-        let spelled;
+        let candidates;
         let each: &[Arg] = if one_path(arg, scope.shell) {
             std::slice::from_ref(arg)
         } else {
-            spelled = self.spelled_candidates(arg, scope.shell);
-            &spelled
+            candidates = self.path_candidates(arg, scope.shell);
+            &candidates
         };
         for candidate in each {
             let words = self
@@ -380,17 +380,17 @@ impl Checker<'_> {
     }
 
     /// Returns the paths a word that is not one path as written may be.
-    fn spelled_candidates(&self, arg: &Arg, shell: Shell) -> Vec<Arg> {
-        let mut spelled = candidates(arg, shell, self.split);
+    fn path_candidates(&self, arg: &Arg, shell: Shell) -> Vec<Arg> {
+        let mut paths = candidates(arg, shell, self.split);
         // A link the caller named may be named with braces, and a quoted word
         // is that name.
         if self.resolver.wild_links()
             && arg.known().is_some_and(|text| text.contains('{'))
-            && !spelled.contains(arg)
+            && !paths.contains(arg)
         {
-            spelled.push(arg.clone());
+            paths.push(arg.clone());
         }
-        spelled
+        paths
     }
 
     /// Reports a secret in the folder `candidate`, read all the way down.

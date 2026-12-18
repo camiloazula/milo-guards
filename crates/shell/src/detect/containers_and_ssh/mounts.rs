@@ -3,7 +3,7 @@
 //! This reads the value of `-v` and `--mount`, and whether its source is a
 //! path of this machine.
 
-use super::build::{build_options, spelled_long};
+use super::build::{build_options, dynamic_long_option};
 use super::{FolderWrites, MountOption};
 use crate::detect::resources::{self, ENGINE_VALUES};
 use crate::unit::{may_split, option_start, written_option, Arg, Unit};
@@ -51,7 +51,7 @@ pub(super) fn scanned_mounts(unit: &Unit, options: &[Arg], build: bool) -> Vec<M
         let Some(text) = arg.known() else {
             let sent = build
                 && (!starts_as_option(arg, unit.shell)
-                    || spelled_long(arg, unit.shell)
+                    || dynamic_long_option(arg, unit.shell)
                         .is_some_and(|(name, _)| matches!(name, "ssh" | "file")));
             if !sent && (may_split(arg, unit.shell) || starts_as_option(arg, unit.shell)) {
                 given.push(MountOption::Unread(arg.clone()));
@@ -100,7 +100,7 @@ pub(super) fn is_name_char(c: char) -> bool {
 ///
 /// See [`written_option`]. `None` for a word that may be several (see
 /// [`may_split`]), and for one that is not written so.
-pub(super) fn spelled_option(arg: &Arg, shell: Shell) -> Option<&str> {
+pub(super) fn dynamic_option_text(arg: &Arg, shell: Shell) -> Option<&str> {
     written_option(arg).filter(|_| !may_split(arg, shell))
 }
 

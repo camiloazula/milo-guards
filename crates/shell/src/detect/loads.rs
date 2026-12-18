@@ -232,12 +232,12 @@ impl Checker<'_> {
     ///
     /// It is asked only of a call to a function.
     fn has_templates(&self) -> bool {
-        self.templates.get().unwrap_or_else(|| {
+        self.runs_template_task.get().unwrap_or_else(|| {
             let found = self.split.units().iter().any(|unit| {
                 unit.key()
                     .is_some_and(|key| crate::launch::runs_template(&key, &unit.args))
             });
-            self.templates.set(Some(found));
+            self.runs_template_task.set(Some(found));
             found
         })
     }

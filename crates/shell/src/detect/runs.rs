@@ -123,8 +123,8 @@ fn split_list(list: Arg, separator: char) -> Vec<Arg> {
 
 /// What a script run by its path from outside the workspace is held to.
 ///
-/// It holds whether a temporary folder is outside too, what is said of the
-/// script, and what the path names.
+/// It holds whether a temporary folder is outside too, the reason a finding
+/// gives for the script, and what the path names.
 #[derive(Clone, Copy)]
 struct Outside {
     temp: TempFolders,
@@ -489,14 +489,14 @@ impl Checker<'_> {
         }
     }
 
-    /// A script run by its path from outside every workspace and temporary folder.
+    /// Judges a script run by its path from outside every workspace and temporary folder.
     ///
     /// A shell or an interpreter runs it (`bash ~/.ssh/x`, `python3
     /// /opt/x.py`). It is not the workspace's own code, which a script file in
-    /// the workspace is, and the guard does not read it. A dynamic path is said
-    /// so elsewhere. A library a Ruby is told to load first (`ruby -r /tmp/x`)
-    /// is code the line does not show wherever it is. That includes a temporary
-    /// folder (`temp` is `Refused`).
+    /// the workspace is, and the guard does not read it. Another rule reports
+    /// a dynamic path. A library a Ruby is told to load first (`ruby -r
+    /// /tmp/x`) is code the line does not show wherever it is. That includes a
+    /// temporary folder (`temp` is `Refused`).
     pub(super) fn judge_runs_outside(
         &mut self,
         unit: &Unit,
@@ -509,11 +509,11 @@ impl Checker<'_> {
         self.judge_runs_outside_from(unit, unit.scope(), script, outside);
     }
 
-    /// Runs [`Self::judge_runs_outside`] for a path read from another folder.
+    /// Judges a script run from outside the workspace, read from the folder `scope` says.
     ///
-    /// That is the folder `scope` says, not the one `unit` runs in. Such a path
-    /// is a file a redirect opens. The shell opens it before its command moves
-    /// the line to another folder.
+    /// [`Self::judge_runs_outside`] calls it with the folder `unit` runs in.
+    /// Another folder is for a file a redirect opens. The shell opens it before
+    /// its command moves the line to another folder.
     fn judge_runs_outside_from(
         &mut self,
         unit: &Unit,
@@ -673,7 +673,7 @@ impl Checker<'_> {
     pub(super) fn judge_startup_then_run(&mut self, at: usize, unit: &Unit, key: Option<&str>) {
         if (unit.startup.is_empty() && self.split.startup_files().is_empty())
             || key.is_some_and(|key| STARTS_NOTHING.contains(&key))
-            || (!self.respelled && starts_no_shell(unit))
+            || (!self.may_change_programs && starts_no_shell(unit))
         {
             return;
         }

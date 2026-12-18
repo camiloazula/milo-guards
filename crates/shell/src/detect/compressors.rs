@@ -437,15 +437,15 @@ enum CompressMode {
 )]
 #[derive(Default)]
 struct CompressRun {
-    /// Decompress (`-d`), as the name or the last of `-d` and `-z` says.
+    /// Whether it decompresses (`-d`), as the name or the last of `-d` and `-z` says.
     decompress: bool,
     /// A dynamic argument may be `-d`.
     maybe_decompress: bool,
-    /// Write to the screen (`-c`).
+    /// Whether it writes to the screen (`-c`).
     screen: bool,
-    /// Keep the files (`-k`).
+    /// Whether it keeps the files (`-k`).
     keep: bool,
-    /// Delete the files, for one that keeps them by default (`--rm`).
+    /// Whether it deletes the files, for one that keeps them by default (`--rm`).
     remove: bool,
     /// A dynamic argument may be the option that deletes them.
     maybe_remove: bool,

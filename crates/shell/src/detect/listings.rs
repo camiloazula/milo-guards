@@ -313,7 +313,7 @@ pub(super) fn listed(unit: &Unit) -> Option<Vec<Arg>> {
 /// - `Where-Object`
 /// - `Sort-Object`
 /// - a `Select-Object` that only picks (see [`Between::select`])
-/// - `Get-Unique` (see [`Checker::source_stage`])
+/// - `Get-Unique` (see [`Checker::feeding_stage`])
 pub(super) fn passes_on(split: &Split, stage_units: &[usize]) -> bool {
     let [only] = stage_units else {
         return false;
@@ -434,7 +434,7 @@ impl Checker<'_> {
     ///
     /// `Get-Item` hands on the items it names, not what is in them.
     fn is_handed_by_get_item(&self, unit: &Unit) -> bool {
-        self.source_stage(unit)
+        self.feeding_stage(unit)
             .and_then(|stage| self.pipeline_index.first_unit_at(stage))
             .and_then(|first| self.split.unit(first))
             .and_then(Unit::key)

@@ -106,15 +106,15 @@ fn shell_script<'a>(key: &str, args: &'a [Arg]) -> Option<Cow<'a, Arg>> {
     let mut leading = true;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
-        let spelled;
+        let long_text;
         let dashed = match arg.known() {
             Some(text) if leading => single_dash(key, text),
             _ => Dashed::No,
         };
         let text = match (arg.known(), dashed) {
             (_, Dashed::Long(long)) => {
-                spelled = long;
-                Some(spelled.as_str())
+                long_text = long;
+                Some(long_text.as_str())
             }
             // The word may be a flag or an option: no script is named.
             (_, Dashed::Either) => return None,
