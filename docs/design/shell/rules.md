@@ -23,7 +23,7 @@ It never reads the raw text.
 | Wire name | What it finds |
 | --- | --- |
 | `delete` | Deletes files beyond the workspace, the workspace itself, a sensitive or protected file, or a path known only when it runs, also what a search finds in a folder that holds a protected path (`find . -name x -delete`), by Sysinternals' `sdelete` and `sdelete64` of the operands that are no option (`-s`, `-r`, `-q`, `-a`, `-p PASSES`, and the same with a `/`), judged as `Remove-Item -Recurse` judges them; archives such files with an option that deletes what it archives, or compresses them in place (`gzip ~/.bashrc`). |
-| `wipe_disk` | Formats, repartitions or writes over a disk, or over its free space (`cipher /w:C:\`, `sdelete -z C:`, `-c`), "wipes the free space of a disk"; `dd` writes to a file only known when it runs ([below](unknown-values.md#values-only-known-when-they-run)). |
+| `wipe_disk` | Formats, repartitions or writes over a disk, or over its free space (`cipher /w:C:\`, `sdelete -z C:`, `-c`), "wipes the free space of a disk"; `dd` writes to a dynamic file ([below](unknown-values.md#values-only-known-when-they-run)). |
 | `overwrite` | Writes into a file beyond the workspace, or a sensitive or protected one, or one a tool runs on its own, also through a database client (`\o`, `.output`, `COPY … TO`); unpacks an archive into such a folder (or copies files into one, `cpio -p`, `pax -rw`, `ditto`), or to the absolute paths stored in it (`tar -xP`, `cpio --absolute-filenames`, `jar xP`, `unrar -ep3`, and by default GNU `cpio -i`, `pax -r` and `python -m tarfile -e` without `--filter`) or renamed as it runs (`pax -s`); writes an archive or a compressed file to such a file (`tar -cf ~/.bashrc src`, `gzip -d ~/.bashrc.gz`); applies a patch, checks out paths, moves a branch, copies recursively or unpacks in a folder that holds a protected path, the workspace itself included (`git apply p.diff`, `git pull`, `cp -r tmpl/. .`). |
 | `git_discard` | Throws away work git cannot give back: uncommitted changes, untracked files, stashes, unmerged branches, tags deleted or moved, a submodule's changes. |
 | `git_remote` | Rewrites or deletes branches on a remote. |
@@ -35,7 +35,7 @@ It never reads the raw text.
 | `run_downloaded` | Runs a script it downloads, through a pipe, `Invoke-Expression`, or code built from it (`[scriptblock]::Create((iwr …))`). |
 | `run_input` | Runs commands read from its input (a pipe, a here-document), which the line does not show. |
 | `stop_system` | Shuts the computer down, restarts it, or stops every process, or one the system needs: a stop whose target the guard reads for sure. |
-| `stop_unknown` | Stops processes the guard cannot name for sure: an id or a name only known when it runs, a listing, a substitution, a filter or an object it does not follow. It may be any process, the system's included. |
+| `stop_unknown` | Stops processes the guard cannot name for sure: an id or a dynamic name, a listing, a substitution, a filter or an object it does not follow. It may be any process, the system's included. |
 | `send_secret` | Sends a key, a credential or the environment off the machine. |
 | `drop_data` | Deletes data in a database, or runs database statements the line does not show (a file, a stage it does not read). |
 | `destroy_resources` | Deletes containers, cluster objects, cloud resources, a hosted repository or an infrastructure stack. |
@@ -59,7 +59,7 @@ A rule states it beside its reason, in one place: `Message` in `src/finding_mess
 | What is found | `instead` |
 | --- | --- |
 | `git reset --hard`; a `checkout`, `restore` or `switch` that throws changes to files away | "stash the changes first (`git stash`)" |
-| `git clean` that deletes | "list what would go first (`git clean -n`)", with the `-d`, `-x` and `-X` it is given after the `n`: `git clean -fdx` gives `git clean -ndx`. Where the dry run cannot be spelled from the line, because git's own options move it to another repository (`-C`, `--git-dir`, `--work-tree`) or an argument before `--` is only known when it runs (`git clean $OPTS`, `-fdx"$X"`), it is said in words: "list what would go first with `git clean -n` and the same options". The advice never quotes the line |
+| `git clean` that deletes | "list what would go first (`git clean -n`)", with the `-d`, `-x` and `-X` it is given after the `n`: `git clean -fdx` gives `git clean -ndx`. Where the dry run cannot be spelled from the line, because git's own options move it to another repository (`-C`, `--git-dir`, `--work-tree`) or an argument before `--` is dynamic (`git clean $OPTS`, `-fdx"$X"`), it is said in words: "list what would go first with `git clean -n` and the same options". The advice never quotes the line |
 | `git branch -D` | "use `git branch -d`, which keeps a branch that is not merged" |
 | `git push` that forces (`-f`, `--force`, a `+` refspec), with no lease written and nothing that deletes (`--delete`, `--mirror`, `--prune`, a `:` refspec) | "use `git push --force-with-lease`" |
 | a delete of a place beyond the workspace: the home directory, a top-level or system folder, a folder holding the workspace, anywhere else outside it | "delete inside the workspace, or ask the user" |
@@ -71,7 +71,7 @@ Everything else has none:
 - a line that runs as root (`sudo …`) has no safe general advice;
 - nor does a delete of the workspace itself;
 - nor does a delete of a sensitive or protected path, which may sit inside the workspace;
-- nor does a delete of a path only known when it runs.
+- nor does a delete of a dynamic path.
 
 Some reasons keep their `instead`:
 
@@ -87,8 +87,8 @@ It has no `instead`, with `--force-if-includes` too.
 It is read as a plain force beside any of these:
 
 - anything that forces or deletes: `-f`, `--force`, a `+` or `:` refspec, `--delete`, `--mirror`, `--prune`;
-- an argument only known when it runs that may be `--force`;
-- a refspec only known when it runs.
+- a dynamic argument that may be `--force`;
+- a dynamic refspec.
 
 Then the reason is `rewrites or deletes branches on the remote`, with no `instead`, since the lease is already written.
 A forced push that also deletes has none either: leasing a delete still deletes.
@@ -156,7 +156,7 @@ The inline calls `os.kill`, `os.killpg`, `process.kill` and `Deno.kill` read the
 
 Some ids may be any of them, so they are `stop_unknown`:
 
-- an id only known when it runs (`kill $pid`, `kill $(pgrep x)`, `xargs kill`);
+- a dynamic id (`kill $pid`, `kill $(pgrep x)`, `xargs kill`);
 - an id too long for a process id (`kill 99999999999999999999`), or `kill '*'`;
 - a negative expansion such as `kill -- -$$`, which is the caller's own group only when the shell leads it;
 - `$PPID`, the program that ran the line.
@@ -212,7 +212,7 @@ The form `killall -c name` is a name too, judged as the operands are (`killall -
 **Every process a selection picks.** `pkill` given no pattern stops whatever its selection picks.
 These selections are risky:
 
-- `-P`/`--parent`, `-s`/`--session` and `-g`/`--pgroup` of 0 or 1, or of a value only known when it runs;
+- `-P`/`--parent`, `-s`/`--session` and `-g`/`--pgroup` of 0 or 1, or of a dynamic value;
 - `-O`/`--older`, `-r`/`--runstates`, `--cgroup`, `--ns`, `--nslist`, `--env` and `-t`/`--terminal`, with any value (`pkill --older 1`, `pkill -t ttys000`).
 
 For the first group, examples are these:
@@ -330,7 +330,7 @@ These are `stop_system`:
 - `service … stop` of them;
 - `launchctl kill` or `stop` of a label that has such a name in it (`system/com.apple.WindowServer`, `com.apple.cfprefsd.xpc.daemon`).
 
-A `launchctl kill` or `stop` whose target is only known when it runs is `stop_unknown`.
+A `launchctl kill` or `stop` whose target is dynamic is `stop_unknown`.
 The target of any other label (`gui/501/com.me.worker`) is the user's own.
 `systemctl restart` is not a stop, and stays safe.
 
@@ -341,7 +341,7 @@ Some stops are `system_settings` (see [Machine settings on macOS and Linux](mach
 
 ### Names and listings only known when they run
 
-**A name only known when it runs (`stop_unknown`).** Examples are `killall $NAME`, `pkill "$PATTERN"` and `xargs pkill`.
+**A dynamic name (`stop_unknown`).** Examples are `killall $NAME`, `pkill "$PATTERN"` and `xargs pkill`.
 
 #### A listing into `Stop-Process`
 
@@ -372,7 +372,7 @@ A `-match` pattern written out is a regular expression searched for in each name
 It is read as `pkill` reads one, except where .NET differs (below).
 So `-match 'node'` is `-like '*node*'`.
 `-match 'explorer'`, `'.*'`, `''` and `'x|.*$|'` are `stop_system`.
-A pattern only known when it runs, and `-notmatch`, are `stop_unknown`.
+A dynamic pattern, and `-notmatch`, are `stop_unknown`.
 
 #### .NET patterns
 
@@ -467,7 +467,7 @@ An id is safe when it is written out in digits:
 - `Get-Process -Id 1234 | Stop-Process`;
 - `$PID`, the shell that runs the line.
 
-Anything else is a process only known when it runs.
+Anything else is a dynamic process.
 It may be any process the system needs, so it is `stop_unknown`:
 
 - a variable (`Stop-Process -Id $id`, `-InputObject $p`);
@@ -520,7 +520,7 @@ They stop the processes an instance or a `where` clause picks:
 - `wmic process where name="node.exe" call terminate` is the name `node.exe`;
 - `where processid=1234` is an id;
 - no `where` stops every process, and is `stop_system`;
-- a `like`, a second condition, or a value only known when it runs is `stop_unknown`.
+- a `like`, a second condition, or a dynamic value is `stop_unknown`.
 
 In PowerShell, a word of the clause that holds a `$` or a backtick is such a value (`wmic process where name=$n call terminate`).
 In cmd a `$` is a character of the name.
@@ -554,7 +554,7 @@ zsh's `noglob`, `nocorrect` and `-` come off the call.
 
 `eval`, also behind `builtin`, `command` or `--`, has its words joined, and read as a line of its own with the grammar.
 Each command in it is at its own place there (`eval 'f|f'`, `eval "f &"`), and the whole is where the `eval` stands.
-Words only known when it runs are not read here, and the walk says they are `unknown`.
+Dynamic words are not read here, and the walk says they are `unknown`.
 
 Functions that call each other in a cycle are one set (`f() { g & }; g() { f & }`).
 A function defined inside another is judged by its own name.
@@ -654,10 +654,10 @@ Any other word with a dash there is taken as one, so the command is read past it
 
 The command runs in each submodule's folder, which the line does not say.
 So it is read as after a `cd` to an unknown place.
-So `rm -rf *` there is a delete of what is only known when it runs.
+So `rm -rf *` there is a delete of what is dynamic.
 So is a write (`git submodule foreach 'git log > log.txt'`).
 
-A command only known when it runs (`"$cmd"`) is `unknown`.
+A dynamic command (`"$cmd"`) is `unknown`.
 One that only reads (`git submodule foreach git status`) is safe.
 It is read under PowerShell and cmd too, as a POSIX line, since git runs it with `sh` there as well.
 
@@ -724,12 +724,12 @@ Nothing narrows it when all of these hold:
 - a `protocol=` that reaches every service;
 - not `enable=no`.
 
-An operand only known when it runs may narrow it, as for `iptables`.
+A dynamic operand may narrow it, as for `iptables`.
 The same line is judged the same in cmd and in PowerShell.
 
-A command word only known when it runs may be one that changes the machine.
+A dynamic command word may be one that changes the machine.
 So `reg %verb% HKLM\x` and `sc %verb% x` are risky.
-So is any `bcdedit` argument only known when it runs (`bcdedit $x`).
+So is any dynamic `bcdedit` argument (`bcdedit $x`).
 `reg query`, `sc query` and `bcdedit /enum` stay safe.
 
 ## The rule enum is exhaustive on purpose

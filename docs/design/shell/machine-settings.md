@@ -7,6 +7,21 @@ not show. Those are security switches, boot settings, the firewall, the
 services the system runs, backups and machine-wide preferences. The guard
 keeps to what is system-wide or turns protection off.
 
+## Read this first
+
+This page is long: it is the reference for `system_settings` on macOS and Linux, family by family.
+Each row says whether a newcomer reads the section in the first hour, or keeps it as reference for a change that touches its subject.
+
+| Section | What it holds | Read |
+| --- | --- | --- |
+| [Security switches and boot settings](#security-switches-and-boot-settings) | The switches that turn a protection off, boot settings, and an option that is dynamic | First hour |
+| [The firewall](#the-firewall) | Rules flushed or opened, a ruleset loaded whole, a rule that lets everything in | Reference |
+| [Services the system runs](#services-the-system-runs) | Disabling a service, and the `systemctl` verbs that change many units | First hour |
+| [Stopping a service](#stopping-a-service) | Which stops are safe, patterns of units, the units that protect the machine | Reference |
+| [Other service managers](#other-service-managers) | `rcctl`, `sysrc`, s6, dinit, `insserv`, runlevel folders, Homebrew and `nsenter` | Reference |
+| [Backups and machine-wide preferences](#backups-and-machine-wide-preferences) | `tmutil` backups, `defaults`, `pmset` and other machine-wide preferences, these programs in each shell, and arguments that may be options | Reference |
+| [Environment variables of later sessions](#environment-variables-of-later-sessions) | `setx`, `launchctl setenv` and the variables every later program starts with | Reference |
+
 Contents:
 
 - [Security switches and boot settings](#security-switches-and-boot-settings)
@@ -50,7 +65,7 @@ SELinux's config files are `/etc/selinux/config` and
 
 - any write, whatever the program: a redirect, `tee`, `sed -i`, `cp`;
 - a file copied or moved into their folder at their name: `cp config
-  /etc/selinux/`, or a name that is a pattern or only known when it runs;
+  /etc/selinux/`, or a name that is a pattern or dynamic;
 - a folder copied whole that lands on one of those folders: `cp -r selinux
   /etc/`, `cp -r etc /`;
 - a folder's contents among them: `cp -r . /etc/selinux`, whose names may be
@@ -70,7 +85,7 @@ policy. But `semanage … -l` and `export` read it, and `semodule -l` lists.
 - `-d` and `-W`, which delete a rule or a watch;
 - `-R`, which loads rules from a file the line does not show.
 
-A value only known when it runs is risky.
+A dynamic value is risky.
 
 These are safe:
 
@@ -105,8 +120,8 @@ Each of these is `changes how the computer starts`:
 
 ### An option only known when it runs
 
-Every program these rules read may take an argument only known when it
-runs, which may be an option. That is read as a change, since it may be the
+Every program these rules read may take a dynamic argument, which may be an
+option. That is read as a change, since it may be the
 option that turns a protection off. Examples are `spctl $x`, `iptables
 $flag`, `auditctl $flag`, `firewall-cmd $x`, `pfctl $x`, `socketfilterfw
 $x`, `networksetup $x`, `scutil $x`. The finding says what it may do: `may change the firewall
@@ -130,14 +145,14 @@ Only an option known to take a value takes one. Never one written with `=`
   -getinfo "$service"` are safe.
 
 `iptables` refuses a second command. So once the line names one (`-A`, `-L`,
-`-P`), an argument only known when it runs cannot add one. Thus `iptables -A
+`-P`), a dynamic argument cannot add one. Thus `iptables -A
 INPUT "$x" -j DROP` is safe, but `iptables -t nat $x` is not. A rule added
 with no target may take it from such an argument (`-jACCEPT`). So `iptables
 -I INPUT $x` lets everything through, as `-j ACCEPT` would.
 
-The programs whose command word comes first read an argument only known
-when it runs as their command word: `systemctl $verb x`, `defaults $verb x`.
-A `systemctl --user` with an argument only known when it runs that may be an
+The programs whose command word comes first read a dynamic argument as their
+command word: `systemctl $verb x`, `defaults $verb x`.
+A `systemctl --user` with a dynamic argument that may be an
 option is read as system-wide, since that argument may be `--system`.
 
 ## The firewall
@@ -155,7 +170,7 @@ They are risky with any of these:
 - `-F`/`--flush`, and `ebtables --init-table` too;
 - `-X`/`--delete-chain`;
 - a default policy of ACCEPT (`-P chain ACCEPT`, `--policy`) for `INPUT`,
-  `FORWARD`, or a chain only known when it runs.
+  `FORWARD`, or a dynamic chain.
 
 The chain may be attached (`-PINPUT`, `-nPINPUT`, `--policy=INPUT`). Then
 the policy is the next argument. `OUTPUT` accepting is the default, so it is
@@ -169,7 +184,7 @@ argument it is in. `nft 'flush ruleset'` is read as well. These are risky:
 - `delete|destroy table|chain`;
 - a `flush`, `delete` or `destroy` of an object not known to be a set, map,
   rule or the like: `nft flush $what`;
-- a command word only known when it runs.
+- a dynamic command word.
 
 `-d` and `--debug` take a level, as `-f` and `-I` take a value. Under `-j`
 or `--json` the operands are JSON, which is not read. That holds for a
@@ -182,8 +197,8 @@ Other firewalls are risky with these:
   direction (which means incoming), or an unknown one. `ufw default allow
   outgoing` is ufw's stock default, and is safe.
 - `firewall-cmd --panic-on` and `--set-default-zone`;
-- `pfctl -d`, and `-F` with `all`, `rules` or `nat`, or with a modifier only
-  known when it runs. The modifier may be abbreviated (`-F a`), and attached
+- `pfctl -d`, and `-F` with `all`, `rules` or `nat`, or with a dynamic
+  modifier. The modifier may be abbreviated (`-F a`), and attached
   (`-Fa`, `-qFrules`).
 - `socketfilterfw --setglobalstate off`.
 
@@ -225,7 +240,7 @@ The load stays safe only when the text adds nothing:
 These are risky:
 
 - a file redirected onto it: `iptables-restore < rules.v4`;
-- a text only known when it runs;
+- a dynamic text;
 - any other program before it: `cat rules.nft | nft -f -`, `curl … |
   iptables-restore`;
 - an input the line does not show at all: `iptables-restore` alone, whose
@@ -247,9 +262,8 @@ does: `lets everything through the firewall`.
 **iptables** (and `ebtables`, `arptables`). A rule is such a rule when all
 of these hold:
 
-- it is added with `-A`, `-I` or `-R` to `INPUT`, `FORWARD`, or a chain only
-  known when it runs;
-- its target (`-j`) is `ACCEPT` (in any case), or only known when it runs;
+- it is added with `-A`, `-I` or `-R` to `INPUT`, `FORWARD`, or a dynamic chain;
+- its target (`-j`) is `ACCEPT` (in any case), or dynamic;
 - it matches everything.
 
 A rule matches everything when it has no match at all, or only these:
@@ -270,7 +284,7 @@ before the mask:
 - `any` and `anywhere`.
 
 Any other match narrows the rule: `-i lo`, `-i eth+`, `--dport 22`, `-m
-conntrack`, `-p icmp`, `!`. So does an argument only known when it runs
+conntrack`, `-p icmp`, `!`. So does a dynamic argument
 (`-s "$ip"`), as for the other values of a rule. Outside quotes it may split
 into an option (see below). `-D`, `-C`, `-g` and `OUTPUT` are not read.
 
@@ -280,23 +294,23 @@ other rules that drop.
 
 **firewall-cmd.** These let everything in:
 
-- a zone or policy whose target is set to `ACCEPT`, or to a target only
-  known when it runs (`--set-target`);
-- a source of anywhere, or one only known when it runs (`--add-source`),
-  added to the `trusted` zone or to a zone only known when it runs.
+- a zone or policy whose target is set to `ACCEPT`, or to a dynamic target
+  (`--set-target`);
+- a source of anywhere, or a dynamic one (`--add-source`),
+  added to the `trusted` zone or to a dynamic zone.
 
 A source added to another zone, or to the default zone (no `--zone`), only
 moves it between zones.
 
 **nft.** These let everything in:
 
-- `policy accept` (or a policy only known when it runs) in a chain whose
+- `policy accept` (or a dynamic policy) in a chain whose
   hook is not `output` or `postrouting`, and whose type is not `nat` or
   `route`. Those do not filter. So `nft add chain ip nat prerouting '{ type
   nat hook prerouting priority -100; policy accept; }'` is safe.
 - a rule added with `add`, `insert` or `replace rule [FAMILY] TABLE CHAIN`,
-  to a chain named `input` or `forward` (in any case) or only known when it
-  runs. Its statements must be `accept` and only these: `counter`, `log`, a
+  to a chain named `input` or `forward` (in any case) or dynamic. Its
+  statements must be `accept` and only these: `counter`, `log`, a
   `comment`, an address match of anywhere (`ip saddr 0.0.0.0/0`), and where
   it goes (`handle N`, `position N`, `index N`).
 
@@ -307,7 +321,7 @@ the line.
 
 So `nft insert rule inet filter input accept` is risky, and `nft add rule
 inet filter input tcp dport 22 accept` is safe. Any other statement narrows
-the rule, and so does a word only known when it runs. A rule written inside
+the rule, and so does a dynamic word. A rule written inside
 a chain's braces in a table's definition is not read.
 
 **ufw.** `allow` lets everything in, also after `insert N`, `prepend` or
@@ -315,8 +329,8 @@ a chain's braces in a table's definition is not read.
 
 - `in`;
 - a `from` and `to` of anywhere (`any`, or a mask that keeps none of the
-  address, as for `iptables`), or only known when it runs;
-- `proto` of every service, or only known when it runs;
+  address, as for `iptables`), or dynamic;
+- `proto` of every service, or dynamic;
 - `log` and `comment`.
 
 A port, an interface, an application or `out` narrows it: `ufw allow 22`,
@@ -354,7 +368,7 @@ are safe. These are not:
 - `bootout system/…`;
 - any plist in `/Library/LaunchDaemons` or `~/Library/LaunchAgents`.
 
-A domain only known when it runs is a user's when what it starts with says
+A dynamic domain is a user's when what it starts with says
 so: `gui/$UID`, `user/$(id -u)`. Otherwise (`$domain`) it may be `system`.
 
 `launchctl config system|user KEY VALUE` sets what launchd starts services
@@ -370,7 +384,7 @@ and `launchctl export` only read.
 `launchctl unload -D domain` unloads every plist in that search path (`-D
 system`, `-D all`). So it is risky whatever the domain.
 
-A command word only known when it runs (`systemctl $verb x`) is risky.
+A dynamic command word (`systemctl $verb x`) is risky.
 
 Some `systemctl` options take a value: `-t`, `--message`, `--capsule`,
 `--what`, `--timestamp`, `--image`, `--legend` and the like, also
@@ -383,7 +397,7 @@ value the same way.
 The other init systems are read the same way. These take a service out of
 what starts at boot, as `systemctl disable` does, whatever the service:
 
-- `rc-update del`, or `delete`, or a verb only known when it runs;
+- `rc-update del`, or `delete`, or a dynamic verb;
 - `update-rc.d name disable` or `remove`;
 - `chkconfig name off`, or `chkconfig --del name` (`-d` on SUSE), with
   `--level` skipped.
@@ -402,11 +416,11 @@ name on`, are safe.
 - `set-default` changes what the computer boots into. It is risky to a
   target other than `graphical`, `multi-user`, or the runlevels that alias
   them (`runlevel2` to `runlevel5`), with or without `.target`. It is risky
-  to one only known when it runs too.
+  to a dynamic one too.
 - `preset-all` enables and disables units by the preset files.
 - `edit`, `revert` and `preset` change how a protection runs. That holds for
-  a unit that protects the machine (below), a pattern, or a unit only known
-  when it runs. Of any other unit (`systemctl edit nginx`) they are safe, as
+  a unit that protects the machine (below), a pattern, or a dynamic unit. Of
+  any other unit (`systemctl edit nginx`) they are safe, as
   is `get-default`.
 
 These follow `--user` as `disable` does. So `systemctl --user isolate
@@ -488,14 +502,14 @@ That holds alone, or after a prefix `rc.subr` reads: `one`, `force`, `fast`,
 `rc.conf`, as `sysrc sshd_enable=NO` does. `delete` removes it, as `sysrc -x` does. So
 either is `system_settings` whatever the service, as `systemctl disable` is.
 
-For `service name action`, an action only known when it runs may be a stop
+For `service name action`, a dynamic action may be a stop
 or a disable. So it is `system_settings`: `service nginx $action`, `changes
 a system service only known when it runs`. It is also what a stop of that
 name is, so `service sshd $action` is `stop_system` too.
 
 FreeBSD's `-j jail` and `-E var=value` take a value. So the name and the
 action are the words after it: `service -j jail sshd onedisable`, `service
--jjail sshd onedisable`. A word only known when it runs before them may be
+-jjail sshd onedisable`. A dynamic word before them may be
 such an option, and the word after it its value. So the name and the action
 may be the words after either: `service $opt sshd onedisable`.
 
@@ -533,14 +547,14 @@ of these:
 - `stop`, `shutdown`, `force-stop`, `force-shutdown`;
 - a command that starts with the letters `sv` reads as down, exit or pause:
   `d`, `D`, `x`, `X`, `e`, `E`, `p`;
-- a command only known when it runs.
+- a dynamic command.
 
 A service given as a folder (`/etc/service/ufw`) is the last part. A folder
 named from inside it (`.`, `..`, `./`, `sshd/.`) is placed where it lands,
 from where the line is. The service is that folder's last part. So `cd
-/etc/service/sshd && sv down .` is `sv down sshd`. From a folder only known
-when it runs (`cd $dir && sv down .`), the service is only known when it
-runs too. The `s6-svc` of s6 names its folders the same way.
+/etc/service/sshd && sv down .` is `sv down sshd`. From a dynamic folder
+(`cd $dir && sv down .`), the service is dynamic too. The `s6-svc` of s6
+names its folders the same way.
 
 `/etc/init.d/nginx restart`, `rc-service docker stop` and `sv down nginx`
 are safe. `/etc/init.d/ssh stop` and `sv down sshd` are `stop_system`.
@@ -609,7 +623,7 @@ A `kill` whose ids come from a substitution (`kill $(pidof auditd)`) is
 
 - A stop is a stop of each service it names, judged by the names above. One
   that protects the machine is `system_settings`. One the system needs is
-  `stop_system`. One only known when it runs is `system_settings`. Any other
+  `stop_system`. A dynamic one is `system_settings`. Any other
   is safe.
 - Taking a service out of what starts at boot is `system_settings`, whatever
   the service, as `systemctl disable` is.
@@ -618,8 +632,7 @@ A `kill` whose ids come from a substitution (`kill $(pidof auditd)`) is
 
 - `rcctl stop` stops each daemon.
 - `rcctl disable`, and `rcctl set daemon status off`, disable it.
-- A command, a variable, or a value of `set status` only known when it runs
-  may be either.
+- A dynamic command, variable or value of `set status` may be either.
 - `start`, `restart`, `check`, `ls`, `get` and `enable` are safe. So is
   `rcctl set daemon flags NO`, which `rcctl` refuses.
 
@@ -632,14 +645,14 @@ A `kill` whose ids come from a substitution (`kill $(pidof auditd)`) is
 - it changes one with `+=` or `-=`;
 - it removes one: `-x`, `-X`.
 
-A word only known when it runs may be such an assignment, unless what is
-known of it names another variable. An option only known when it runs may be
+A dynamic word may be such an assignment, unless what is
+known of it names another variable. A dynamic option may be
 `-x`.
 
 `sysrc -c` only checks. `sysrc -f FILE` of a file in the workspace is the
 workspace's own. These are not:
 
-- a file elsewhere, or only known when it runs;
+- a file elsewhere, or a dynamic one;
 - any file under `-R` or `-j`, where `sysrc` runs again in that root or jail
   and reads the file there.
 
@@ -649,7 +662,7 @@ s6's `s6-svc` stops each service folder under these options:
 
 - `-d` or `-D`;
 - `-p`, `-P` or `-s STOP`. A pause freezes it, as runit's `sv pause` does.
-- an option only known when it runs.
+- a dynamic option.
 
 `-u`, `-r`, `-l`, and the signals that end the process, are safe, since s6
 starts it again. But `-O`, `-o` or `-Q` says not to start it again. Then a
@@ -675,19 +688,18 @@ system's instance instead:
 - a later `-s` (`--system`);
 - a socket (`-p`, `--socket-path`), which `dinitctl` uses whatever `-u`
   says;
-- an argument only known when it runs.
+- a dynamic argument.
 
 ### insserv and the legacy update-rc.d
 
 `insserv -r` takes a script out of the boot sequence, unless `-n` makes it a
-dry run. That holds for `--remove` or a prefix of it, or an option only known
-when it runs.
+dry run. That holds for `--remove` or a prefix of it, or a dynamic option.
 
 The legacy `update-rc.d name stop NN runlevel... .` disables the service in
 these cases:
 
 - a stop group names a runlevel the system runs in: `2` to `5`, or `S`;
-- a stop group names one only known when it runs;
+- a stop group names a dynamic one;
 - it names none: `update-rc.d ssh stop`.
 
 Stopping it in `0`, `1` and `6`, as the old default did, is safe.
@@ -703,14 +715,14 @@ already a write to a system folder.
 
 ### Homebrew
 
-Homebrew's `brew services stop` and `kill` (or a command only known when it
-runs) stop each formula's service. Its `--all` stops every one it runs, any
+Homebrew's `brew services stop` and `kill` (or a dynamic command) stop each
+formula's service. Its `--all` stops every one it runs, any
 of which may protect the machine.
 
 - `brew services stop postgresql` is safe.
 - `brew services stop fail2ban` and `brew services stop --all` are not.
 
-A subcommand only known when it runs may be `services`, and what follows it
+A dynamic subcommand may be `services`, and what follows it
 its command and formulas. So `brew $cmd services stop postgresql` (and any
 `brew $cmd`) `changes a system service only known when it runs`.
 
@@ -754,8 +766,7 @@ safe.
 A key that keeps a protection on is not an application's own.
 `LSQuarantine` of `com.apple.LaunchServices` (or its file) has Gatekeeper
 check what is downloaded. Writing, deleting or renaming it is risky:
-`changes the quarantine of downloaded files`. So is a key only known when it
-runs there.
+`changes the quarantine of downloaded files`. So is a dynamic key there.
 
 These are safe:
 
@@ -782,7 +793,7 @@ whatever the verb: `defaults delete ./Info.plist`, `defaults import
 
 ### Arguments that may be options
 
-An argument of any of these programs may be only known when it runs, and may
+An argument of any of these programs may be dynamic, and may
 be an option (see [Values only known when they
 run](unknown-values.md#values-only-known-when-they-run)). Then it may be the
 option that changes a setting. So a line in which the program's own reading

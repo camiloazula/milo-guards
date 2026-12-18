@@ -1,8 +1,14 @@
-//! No more long comment sentences than each crate and tool holds today.
+//! No crate or tool holds more long or compressed comment sentences than today.
 //!
 //! Two counts are kept per crate, over the comments of `crates/<name>/src`:
 //! - sentences over 40 words, which no comment should hold;
 //! - sentences over 30 words, past the guideline's limit.
+//!
+//! Two more counts are kept per crate, over the same comments:
+//! - doc comments without a short summary: their first sentence is over 15
+//!   words, or they open with no sentence at all;
+//! - compressed sentences: a link followed by at most five words, or a
+//!   sentence that holds "is that one".
 //!
 //! One more count is kept for test and tool code: sentences over 30 words.
 //! It is kept per folder: each crate's `tests` and `examples`, and each
@@ -225,9 +231,9 @@ fn long_sentences(source: &str, most: usize) -> usize {
         .count()
 }
 
-/// The count of comment sentences over `most` words in `folder`, a path under
-/// the repository with `/` for separators. Frozen files are not counted.
-fn count_of(root: &Path, folder: &str, most: usize) -> Result<usize, String> {
+/// The sum of `count` over the files of `folder`, a path under the
+/// repository with `/` for separators. Frozen files are not counted.
+fn count_of(root: &Path, folder: &str, count: impl Fn(&str) -> usize) -> Result<usize, String> {
     let mut files = Vec::new();
     sources(&root.join(folder), &mut files)?;
     let mut total = 0;
@@ -242,7 +248,7 @@ fn count_of(root: &Path, folder: &str, most: usize) -> Result<usize, String> {
         }
         let source = fs::read_to_string(&file)
             .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
-        total += long_sentences(&source, most);
+        total += count(&source);
     }
     Ok(total)
 }
@@ -260,7 +266,7 @@ fn over_ceilings(
     let mut problems = Vec::new();
     for &(name, ceiling) in ceilings {
         let folder = folder(name);
-        let count = count_of(root, &folder, most)?;
+        let count = count_of(root, &folder, |source| long_sentences(source, most))?;
         if count > ceiling {
             problems.push(format!(
                 "{folder} has {count} comment sentences over {most} words, \
@@ -415,4 +421,286 @@ fn every_frozen_path_exists() {
             "`{frozen}` in FROZEN does not exist: drop it, or name the file's new path"
         );
     }
+}
+
+/// The most words the guideline allows the summary of a doc comment.
+const SUMMARY_WORDS: usize = 15;
+
+/// The most doc comments each crate may hold without a short summary.
+///
+/// A doc comment is a block of `///` lines or of `//!` lines. It lacks a short
+/// summary when its first sentence is over [`SUMMARY_WORDS`] words, or when it
+/// opens with no sentence at all. The count is of today: lower a ceiling when
+/// a change brings its count down.
+const SUMMARY_CEILINGS: [(&str, usize); 8] = [
+    ("code", 382),
+    ("core", 267),
+    ("file", 8),
+    ("guards", 2),
+    ("script", 45),
+    ("secrets", 60),
+    ("shell", 2750),
+    ("url", 20),
+];
+
+/// The most compressed comment sentences each crate may hold.
+///
+/// [`compressed_sentences`] says which sentences are compressed. The count
+/// is of today: lower a ceiling when a change brings its count down.
+const COMPRESSED_CEILINGS: [(&str, usize); 8] = [
+    ("code", 6),
+    ("core", 6),
+    ("file", 2),
+    ("guards", 0),
+    ("script", 1),
+    ("secrets", 1),
+    ("shell", 32),
+    ("url", 1),
+];
+
+/// The most words of a sentence that starts with a link and is still
+/// compressed: one that short rarely names what it says of the link.
+const MOST_LINK_WORDS: usize = 6;
+
+/// The doc comments of `source`, each as the text of its lines.
+///
+/// A doc comment is a run of lines that all start with `///`, or all with
+/// `//!`. A line that starts with `////` is a plain comment, so it ends a run.
+/// Each line's text has the marker and the white space around it removed.
+fn doc_blocks(source: &str) -> Vec<Vec<&str>> {
+    let mut blocks = Vec::new();
+    let mut current: Vec<&str> = Vec::new();
+    let mut marker = "";
+    for line in source.lines() {
+        let trimmed = line.trim_start();
+        let found = ["///", "//!"]
+            .into_iter()
+            .find(|mark| trimmed.starts_with(mark) && !trimmed.starts_with("////"));
+        match found {
+            Some(mark) if mark == marker || current.is_empty() => {
+                marker = mark;
+                current.push(trimmed[mark.len()..].trim());
+            }
+            Some(mark) => {
+                blocks.push(std::mem::take(&mut current));
+                marker = mark;
+                current.push(trimmed[mark.len()..].trim());
+            }
+            None if !current.is_empty() => blocks.push(std::mem::take(&mut current)),
+            None => {}
+        }
+    }
+    if !current.is_empty() {
+        blocks.push(current);
+    }
+    blocks
+}
+
+/// The first sentence of a doc comment, or `None` when it opens with no
+/// sentence.
+///
+/// The summary is cut from the first paragraph: the lines before the first
+/// blank line, list item, table row or fenced block. A comment that opens
+/// with one of those, or with a heading, has no summary sentence.
+fn summary<'a>(block: &[&'a str]) -> Option<String> {
+    let opens_with_prose = block.first().is_some_and(|first| {
+        !first.is_empty()
+            && !first.starts_with("```")
+            && !first.starts_with('#')
+            && !starts_a_case(first)
+    });
+    if !opens_with_prose {
+        return None;
+    }
+    let paragraph: Vec<&'a str> = block
+        .iter()
+        .enumerate()
+        .take_while(|&(at, line)| {
+            !line.is_empty() && !line.starts_with("```") && (at == 0 || !starts_a_case(line))
+        })
+        .map(|(_, line)| *line)
+        .collect();
+    let text = paragraph.join(" ");
+    sentences(&text)
+        .first()
+        .map(|sentence| (*sentence).to_string())
+}
+
+/// How many doc comments of `source` lack a short summary: their first
+/// sentence is over [`SUMMARY_WORDS`] words, or they open with none.
+fn long_summaries(source: &str) -> usize {
+    doc_blocks(source)
+        .iter()
+        .filter(|block| {
+            summary(block)
+                .is_none_or(|sentence| sentence.split_whitespace().count() > SUMMARY_WORDS)
+        })
+        .count()
+}
+
+/// How many comment sentences of `source` are compressed past easy reading.
+///
+/// A sentence is compressed in two cases:
+/// - It starts with a link and has at most [`MOST_LINK_WORDS`] words. An
+///   example is ``[`split_on`] a host with no drives``. It has no verb, so the
+///   reader must guess what it says of the link.
+/// - It holds "is that one", which points back at something the reader must
+///   find. An example is "the same finding is that one".
+///
+/// A link reference definition, such as ``[`Place`]: core::Place``, is not a
+/// sentence.
+fn compressed_sentences(source: &str) -> usize {
+    comment_runs(source)
+        .iter()
+        .flat_map(|run| {
+            sentences(run)
+                .into_iter()
+                .flat_map(cut_before_links)
+                .collect::<Vec<_>>()
+        })
+        .filter(|sentence| is_compressed(sentence))
+        .count()
+}
+
+/// The parts of `sentence`, cut where a full stop and a space come before a
+/// link.
+///
+/// [`sentences`] cuts only before a capital letter, so a sentence that starts
+/// with a link stays joined to the one before it. This cuts it off.
+fn cut_before_links(sentence: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut rest = sentence;
+    while let Some(at) = rest.find(". [") {
+        parts.push(rest[..=at].to_string());
+        rest = &rest[at + 2..];
+    }
+    parts.push(rest.to_string());
+    parts
+}
+
+/// Whether one sentence is compressed, as [`compressed_sentences`] says.
+fn is_compressed(sentence: &str) -> bool {
+    let short_link = sentence.starts_with('[')
+        && !is_link_definition(sentence)
+        && sentence.split_whitespace().count() <= MOST_LINK_WORDS;
+    short_link || sentence.to_lowercase().contains("is that one")
+}
+
+/// Whether `text` is a link reference definition, `[name]: target`.
+fn is_link_definition(text: &str) -> bool {
+    text.split_once(']')
+        .is_some_and(|(_, rest)| rest.starts_with(':'))
+}
+
+/// The entries of `ceilings` whose count, by `count` over the crate's `src`,
+/// is above their ceiling, each as a line that says so and what to do.
+fn over_source_ceilings(
+    ceilings: &[(&str, usize)],
+    count: fn(&str) -> usize,
+    what: &str,
+) -> Result<Vec<String>, String> {
+    let root = root();
+    let mut problems = Vec::new();
+    for &(name, ceiling) in ceilings {
+        let folder = source_folder(name);
+        let found = count_of(&root, &folder, count)?;
+        if found > ceiling {
+            problems.push(format!(
+                "{folder} has {found} {what}, above its ceiling of {ceiling}"
+            ));
+        }
+    }
+    Ok(problems)
+}
+
+#[test]
+fn no_crate_holds_more_doc_comments_without_a_short_summary_than_its_ceiling() -> Result<(), String>
+{
+    let problems = over_source_ceilings(
+        &SUMMARY_CEILINGS,
+        long_summaries,
+        "doc comments whose summary is missing or over 15 words: \
+         open the new one with a short sentence of what the item is or does",
+    )?;
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    Ok(())
+}
+
+#[test]
+fn no_crate_holds_more_compressed_sentences_than_its_ceiling() -> Result<(), String> {
+    let problems = over_source_ceilings(
+        &COMPRESSED_CEILINGS,
+        compressed_sentences,
+        "compressed comment sentences (a link and at most 5 more words, or \
+         \"is that one\"): give the new one a subject, a verb and an object",
+    )?;
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    Ok(())
+}
+
+#[test]
+fn every_crate_has_a_summary_and_a_compressed_ceiling() -> Result<(), String> {
+    let folders = packages(&root().join("crates"))?;
+    for (table, ceilings) in [
+        ("SUMMARY_CEILINGS", &SUMMARY_CEILINGS),
+        ("COMPRESSED_CEILINGS", &COMPRESSED_CEILINGS),
+    ] {
+        let named: Vec<&str> = ceilings.iter().map(|(name, _)| *name).collect();
+        assert_eq!(folders, named, "{table} names each crate under `crates/`");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_summary_is_short_only_up_to_fifteen_words() {
+    let fifteen = "word ".repeat(15);
+    let source = format!(
+        "/// {}.\n///\n/// {fifteen}{fifteen}.\n",
+        fifteen.trim_end()
+    );
+    assert_eq!(long_summaries(&source), 0);
+    let source = format!("/// {fifteen}more.\nfn f() {{}}\n");
+    assert_eq!(long_summaries(&source), 1);
+    // A summary may wrap over lines: it is the first sentence of them.
+    let eight = "word ".repeat(8);
+    let source = format!("/// {eight}\n/// {eight}.\n");
+    assert_eq!(long_summaries(&source), 1);
+    let source = format!("/// {}. Then\n/// {eight}{eight}.\n", eight.trim_end());
+    assert_eq!(long_summaries(&source), 0);
+}
+
+#[test]
+fn a_doc_comment_that_opens_with_no_sentence_has_no_summary() {
+    assert_eq!(long_summaries("/// - a case.\n/// - another.\n"), 1);
+    assert_eq!(long_summaries("/// ```\n/// code\n/// ```\n"), 1);
+    assert_eq!(long_summaries("/// # Errors\n///\n/// When.\n"), 1);
+    assert_eq!(long_summaries("///\n/// Late.\n"), 1);
+    // A list after the summary is not part of it.
+    let item = "word ".repeat(20);
+    assert_eq!(long_summaries(&format!("/// Cases:\n/// - {item}\n")), 0);
+}
+
+#[test]
+fn doc_comments_are_blocks_of_one_marker() {
+    let source =
+        "//! Module.\n/// Item.\nfn f() {}\n/// One.\n/// Two.\n//// Not a doc.\n// Plain.\n";
+    assert_eq!(
+        doc_blocks(source),
+        vec![vec!["Module."], vec!["Item."], vec!["One.", "Two."]]
+    );
+}
+
+#[test]
+fn a_short_sentence_that_opens_with_a_link_or_points_back_is_compressed() {
+    assert!(is_compressed("[`split_on`] a host with no drives."));
+    assert!(is_compressed(
+        "From another folder, the same finding is that one."
+    ));
+    assert!(!is_compressed(
+        "[`split_on`] splits a line for a host with no drives."
+    ));
+    assert!(!is_compressed("[`Place`]: core::Place"));
+    assert!(!is_compressed("See [`split_on`]."));
+    let source = "/// Splits it.\n/// [`split_on`] a host.\n/// [`Place`]: x\n";
+    assert_eq!(compressed_sentences(source), 1);
 }

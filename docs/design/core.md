@@ -1173,7 +1173,7 @@ them:
 - a key or a protected path;
 - the home directory, or a folder holding it;
 - the root of a disk;
-- a place only known when it runs;
+- a dynamic place;
 - a place that, read all the way down, reaches a key.
 
 A guard asks it only for such a tool:
@@ -1251,7 +1251,7 @@ The build has bounds of its own, counted as the list is read:
 | links held | `MOST_LINKS` | 262,144 |
 | parts of their names and targets in all, a part counting once more for each 64 bytes in it | `MOST_LINK_PARTS` | 1,048,576 |
 
-Past any bound no link is held, and every path is only known when it runs,
+Past any bound no link is held, and every path is dynamic,
 whatever the order of the list.
 
 The work bounds the time of a build, and the parts bound what it keeps. The
@@ -1296,7 +1296,7 @@ mount's folder is also on the drive.
 - a long honest list, to the same answers in any order;
 - a list past the build's budget or the most links, to no link held, in any
   order;
-- links nested deeper than the rounds, to a path only known when it runs, in
+- links nested deeper than the rounds, to a dynamic path, in
   any order.
 
 Without a link named, nothing of this runs, and every answer is what it was.
@@ -1467,7 +1467,7 @@ them changes `place`, so the shell guard's verdicts stay what they were.
 
   What the search acts on is the guard's to read.
 - `any_protected()` is the words of the first protected path, or `None` when
-  nothing is protected. It is for a folder only known when it runs, which may
+  nothing is protected. It is for a dynamic folder, which may
   hold any of them.
 - `named_secret(path, flavour)` is `Some(words)`, the caller's, for a secret
   it named that `path` is or is under, whatever `place` answers:
@@ -1487,7 +1487,7 @@ them changes `place`, so the shell guard's verdicts stay what they were.
   device, and a path known only when it runs.
 - `named_secret_in_unknown_folder(rest, flavour, hidden)` is `Some(words)`
   for a secret the caller named that `rest` can name. Here `rest` is a
-  relative path written from a folder only known when it runs, as after `cd "$x"`. It
+  relative path written from a dynamic folder, as after `cd "$x"`. It
   counts wherever that folder is:
   - `rest` spells, or as a pattern can pick, the named path's last names part
     for part. For `.../deploy/token.json` that is `token.json` and
@@ -1497,7 +1497,7 @@ them changes `place`, so the shell guard's verdicts stay what they were.
     counted, such as `signing.pem` alone for a folder `keys`. The folder
     would have to be that one.
   - `.` and `..` are applied first. A `..` above the first name is dropped,
-    since it climbs to another folder only known when it runs.
+    since it climbs to another dynamic folder.
 
   It is `None` for a path with a root, a drive or a `~`.
 - `named_protected(path, flavour)` is `Some(words)` for a protected path

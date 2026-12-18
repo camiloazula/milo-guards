@@ -15,22 +15,22 @@ Each row says whether a newcomer reads the section in the first hour, or keeps i
 | Section | What it holds | Read |
 | --- | --- | --- |
 | [What a value may hide](#what-a-value-may-hide) | How a rule takes the worst a value may be: the words and options it may make | First hour |
-| [Values in git commands](#values-in-git-commands) | A git subcommand or setting only known when it runs | Reference |
+| [Values in git commands](#values-in-git-commands) | A dynamic git subcommand or setting | Reference |
 | [What the finding says](#what-the-finding-says) | The words of a finding that only such a value turns on | First hour |
 | [What cannot be read is risky](#what-cannot-be-read-is-risky) | The characters, programs, scripts and PowerShell code the guard cannot read | Reference |
 
 ## What a value may hide
 
-A value only known when it runs can hide an operand or an option the line
+A dynamic value can hide an operand or an option the line
 does not show. A rule takes the worst it may be:
 
 ### An output of `dd`
 
 **An output of `dd`.** Each of these may name a disk:
 
-- an `of=` whose value is only known when it runs: `of=$DISK`,
+- an `of=` whose value is dynamic: `of=$DISK`,
   `of="$DISK"`, `of=$(…)`, PowerShell's `of=$d`;
-- an operand wholly only known then: `dd if=a "$OUT"`;
+- an operand that is wholly dynamic: `dd if=a "$OUT"`;
 - one that may split into words: `bs=$B`.
 
 So each is `wipe_disk`, "writes over a disk or file only known when it
@@ -40,7 +40,7 @@ runs", as an unknown output of `cp` is `overwrite`. So are these:
 - one in another user's home directory (`of=~user/x`), which a system may
   keep anywhere.
 
-An `of=` below a folder only known when it runs is read as a read of a key
+An `of=` below a dynamic folder is read as a read of a key
 is: `of=$X/.bashrc`, PowerShell's `of=$X\.bashrc`, cmd's `of=%X%\.bashrc`.
 The folder may be the home directory, or one that holds it or sits below it.
 So a key or a startup file that name picks there is `overwrite`, in the words
@@ -89,7 +89,7 @@ known value are one word.
 
 Some commands remove what they handle: a delete, a move, or an archive that
 removes what it packs. Among their operands, the value of an option that
-splits is an operand too, a path only known when it runs:
+splits is an operand too, a dynamic path:
 
 - `tar -cf $A src --remove-files`, and `A='x.tar /etc'; tar -cf $A
   --remove-files`;
@@ -102,7 +102,7 @@ splits is an operand too, a path only known when it runs:
 
 ### A word that starts as an option
 
-One word only known when it runs is an option, whatever it holds, when the
+One dynamic word is an option, whatever it holds, when the
 text it is sure to start with is one. The function is `option_start` in
 `arg/readers.rs`. That text may be:
 
@@ -111,8 +111,7 @@ text it is sure to start with is one. The function is `option_start` in
 - the value a default or an alternate writes out, which is the word when the
   variable is unset or empty: `"${X:---force}"`, `"${X:+--force}"`,
   `"--${M:-hard}"`;
-- an ANSI-C or locale quote: `$'--force'`, `$"-f"`. The reader keeps it as
-  only known when it runs. It is read here to its text, or to any option
+- an ANSI-C or locale quote: `$'--force'`, `$"-f"`. The reader keeps it as dynamic. It is read here to its text, or to any option
   when an escape starts it.
 
 Some commands read a word by where it stands:
@@ -125,8 +124,7 @@ Some commands read a word by where it stands:
   `+main` does.
 - A word that starts as an option is no member of an archive.
 - `cp`, `install`, `mv` and `ln` read `--target-directory=$T`,
-  `--target-directory="$T"`, and `-t` in a bundle (`-rt"$T"`), as a folder
-  only known when it runs, as `-t $T` is.
+  `--target-directory="$T"`, and `-t` in a bundle (`-rt"$T"`), as a dynamic folder, as `-t $T` is.
 
 ### An option that destroys
 
@@ -184,7 +182,7 @@ a value, and are judged as usual.
 ### A git subcommand
 
 **A git subcommand.** git's first word after its own options names what it
-does. So one only known when it runs may be any subcommand, those that throw
+does. So a dynamic one may be any subcommand, those that throw
 work away among them: `clean -fdx`, `reset --hard`, `push --force`. These
 are `unknown`, "runs a git command only known when it runs":
 
@@ -198,8 +196,7 @@ empty string git refuses as a subcommand.
 A long option of git's own with its value joined to it is one of its
 options, whatever the value holds. The subcommand comes after it. So `git
 --git-dir="$D" status` and `git --work-tree="$W" status` stay safe, and `git
---git-dir="$D" clean -fdx` is a `git_discard`. An option whose name is only
-known when it runs (`git --$o status`) may take the next word as its value.
+--git-dir="$D" clean -fdx` is a `git_discard`. An option whose name is dynamic (`git --$o status`) may take the next word as its value.
 So what comes after it is `unknown`.
 
 ### git config on the line
@@ -208,7 +205,7 @@ So what comes after it is `unknown`.
 `core.pager=!cmd`, `alias.status=!cmd`, `core.fsmonitor=…`. These may set
 such a key:
 
-- a `-c` value only known when it runs;
+- a dynamic `-c` value;
 - any `--config-env` (`git --config-env core.pager=PAGER log`), whose value
   git takes from the environment.
 
@@ -254,12 +251,12 @@ GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0='rm -rf ~' git log` is
 
 These are `unknown`, "gives git config only known when it runs":
 
-- a `GIT_CONFIG_PARAMETERS` or a count only known when it runs:
+- a `GIT_CONFIG_PARAMETERS` or a dynamic count:
   `GIT_CONFIG_PARAMETERS="$x" git status`;
 - one git would not read;
-- a key only known when it runs;
+- a dynamic key;
 - a pair the line gives no key, since the environment may;
-- a value only known when it runs, of a key not in the list above.
+- a dynamic value, of a key not in the list above.
 
 A count the line sets reads the pairs below it alone. With none, every pair
 the line sets is read, since the count may be in the environment.
@@ -275,8 +272,7 @@ without the branch:
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0='rm -rf ~'; if c; then GIT_CONFIG_COUNT=0; fi; git log
 ```
 
-At most 64 values of a variable, and 64 pairs, are read one by one. More is
-config only known when it runs. A value the line surely gives hides those
+At most 64 values of a variable, and 64 pairs, are read one by one. More is dynamic config. A value the line surely gives hides those
 before it. A harmless key stays so in every branch.
 
 ### Files of config git reads
@@ -293,7 +289,7 @@ settings git takes from where the line points it. What is in them runs as
 They count when set in front of git, with `env`, or for the rest of the
 line, as the variables above are.
 
-A value outside the workspace, or only known when it runs, makes the line
+A value outside the workspace, or a dynamic one, makes the line
 `unknown`, "takes git config from a file the guard does not read". Examples
 are `GIT_CONFIG_GLOBAL=/tmp/x git status`, `HOME=/tmp/x git status` and
 `HOME=$(mktemp -d) git init`. That is as `HOME=/tmp/x curl` is for curl's
@@ -338,8 +334,7 @@ The walk keeps such a value as a template of the path, and what it was
 written from (`unit::from_pwd`). The path is relative to the command's own
 folder.
 
-A `$PWD` written any other way is a relative value like any other, only
-known when it runs. That covers three cases:
+A `$PWD` written any other way is a relative value like any other, and dynamic. That covers three cases:
 
 - one handed by `env`, `command` or `sudo`;
 - one set for the commands after it (`export HOME=$PWD`, cmd's `set HOME=%CD%`);
@@ -356,7 +351,7 @@ Such a value is `unknown`. That is a cautious answer where the folder is the
 workspace's: `export HOME=$PWD; git status`.
 
 Such a value is one more the variable may hold. A value the line gives after
-it is another, not the same again. A value only known when it runs is not
+it is another, not the same again. A dynamic value is not
 added after another of the name, as the readers count every value. A
 template of a folder is not one of those. So `HOME=$PWD HOME=$(mktemp -d)
 git status` is `unknown`.
@@ -391,8 +386,7 @@ Each program is judged against the values of those variables only. They are
 found by a chain of them kept with the values, as the loaders Ruby reads and
 the libraries a program loads are. So a line that sets one at every `git`
 costs the same at each. No more than sixteen of them, the last given, are
-judged. Past that, where the config is read from is only known when it
-runs, `unknown`.
+judged. Past that, where the config is read from is dynamic, `unknown`.
 
 A descriptor is not the null device: `GIT_CONFIG_GLOBAL=/dev/fd/3 git status
 3< ~/x`, `/dev/stdin`, `/dev/stderr`. It holds what the line opened on it,
@@ -405,7 +399,7 @@ cargo.
 ### Included config, repositories and git's own programs
 
 Git may read code from three more places. Each is code the guard does not
-read, when it is outside the workspace or only known when it runs.
+read, when it is outside the workspace or dynamic.
 
 - **Included config.** A `-c` setting of `include.path` or
   `includeIf.<condition>.path` makes git read the config of that file, as
@@ -415,12 +409,10 @@ read, when it is outside the workspace or only known when it runs.
   `GIT_CONFIG_VALUE_<n>`. It is judged as `GIT_CONFIG_GLOBAL` is, "takes git
   config from a file the guard does not read": `git -c include.path=/tmp/x
   status`. A path in the workspace is the project's own. A relative path is
-  never the workspace's, and an empty one is none. A value only known when it
-  runs is "gives git config only known when it runs", as for any key that is
+  never the workspace's, and an empty one is none. A dynamic value is "gives git config only known when it runs", as for any key that is
   not harmless. `--config-env` is that for every key.
 - **The repository git works in.** It is `unknown`, "takes git config from a
-  repository the guard does not read", when outside the workspace or only
-  known when it runs. It is named by these:
+  repository the guard does not read", when outside the workspace or dynamic. It is named by these:
   - where the `-C` options move git to, each read from the one before. An
     empty one moves nothing.
   - the places `--git-dir`, `--work-tree`, `GIT_DIR` and `GIT_WORK_TREE`
@@ -431,8 +423,7 @@ read, when it is outside the workspace or only known when it runs.
   the value `$PWD` stands for, are the workspace's.
 - **git's own programs.** `GIT_EXEC_PATH`, or `git --exec-path=DIR`, names
   the folder git runs its programs from. The value must be joined to the
-  option: a bare `--exec-path` only prints it. Outside the workspace, or only
-  known when it runs, it is `unknown`. The reason is "runs git programs from
+  option: a bare `--exec-path` only prints it. Outside the workspace, or dynamic, it is `unknown`. The reason is "runs git programs from
   a folder the guard does not read", as for `GIT_EXEC_PATH=/tmp/x git fetch`. `fetch` starts
   `git-remote-https` and `git-upload-pack` from there. A relative path is
   never the workspace's, as for config. An empty one is git's own folder.
@@ -450,13 +441,12 @@ variables of these too.
 
 ### git config set on the line
 
-`git config KEY VALUE` (and `git config set`) keeps an argument only known
-when it runs in its place.
+`git config KEY VALUE` (and `git config set`) keeps a dynamic argument in its place.
 
-- A key only known when it runs may be any key: `git config "$k" '!rm -rf
+- A dynamic key may be any key: `git config "$k" '!rm -rf
   ~'` is `unknown`, "sets git config only known when it runs". Alone it is
   read, unless it splits.
-- A value only known when it runs is judged by its key. A key whose value git
+- A dynamic value is judged by its key. A key whose value git
   runs is `system_settings`, as its known form is: `git config core.pager
   "$p"`.
 - An alias is `unknown`, unless its body is sure to start with a git
@@ -485,12 +475,12 @@ For an option that may change a machine setting, see [Machine settings on macOS 
 Linux](machine-settings.md#machine-settings-on-macos-and-linux).
 
 A value the reader cannot place as a word at all is still judged where it
-stands. `rm $n` deletes a path only known when it runs. And `cp a $n` and
+stands. `rm $n` deletes a dynamic path. And `cp a $n` and
 `tee $n` write one.
 
 PowerShell puts a variable's value in a bare word in argument mode, as in a
 double-quoted string. So the reader takes a bare word that holds `$name`,
-`${…}` or `$(…)` as only known when it runs. That is not so after a backtick,
+`${…}` or `$(…)` as dynamic. That is not so after a backtick,
 nor inside single quotes. So `dd if=/dev/zero of=$d` is `wipe_disk`, `rm -r
 x$d` a `delete`, and `cp a x$d` an `overwrite`.
 
@@ -667,7 +657,7 @@ PowerShell and cmd lines are read as they are; a lone `\r` there is already unre
   - Code for xonsh, a shell whose language is Python and its own (`xonsh -c 'rm -rf ~'`, `echo … | xonsh`). See the xonsh notes below.
   - Any code piped into an interpreter, or read from a file it is redirected from.
   - Code from a here-document after an option that took the next word (`perl -I lib <<'PL'`).
-- A script only known when it runs (`python3 $F`, `node <(…)`).
+- A dynamic script (`python3 $F`, `node <(…)`).
 - A module that runs what it is given (`python3 -m timeit CODE`).
 - `NODE_OPTIONS` that load a module in front of a program (see [Inline code](inline-code.md#inline-code)).
 
@@ -701,7 +691,7 @@ A .NET call that deletes, writes or starts a program is risky.
 
 #### Command names set at run time
 
-A PowerShell command is risky when the line sets its name to something only known when it runs:
+A PowerShell command is risky when the line sets its name to something dynamic:
 
 - an alias to a command not written out (`Set-Alias x $t; x`);
 - a function whose body is not a block written out (`$function:f = $b; f`);
@@ -734,7 +724,7 @@ A method name quoted (`.'InvokeScript'(…)`) is the same method.
 
 #### Methods and members named at run time
 
-A method called by a name only known when it runs may be any method.
+A method called by a dynamic name may be any method.
 Examples are `.$m('…')`, `.($m)('…')` and `."Invoke$x"('…')`.
 It may be `InvokeScript` or `Delete`, so it is risky.
 A property read (`$row.$col`) has no call, and is not risky.
@@ -774,7 +764,7 @@ It is `unknown` unless its block is written out, which then runs later.
 
 #### Create, Invoke and downloads
 
-A `::Create` on a type only known when it runs may be `[scriptblock]::Create`, and is read as it is.
+A `::Create` on a dynamic type may be `[scriptblock]::Create`, and is read as it is.
 Examples are `$t::Create(…)` and `([type]'scriptblock')::Create(…)`.
 
 Code built or run from text with a download in its arguments is also `run_downloaded`.
@@ -824,7 +814,7 @@ The same rules hold for these:
 - `Use-Transaction -TransactedScript`, also by position;
 - `.Where(…)` and `.ForEach(…)`, whose argument may be a block.
 
-A script file only known when it runs is `unknown` too.
+A dynamic script file is `unknown` too.
 That is `-FilePath $f`, and also `-LiteralPath` on `Start-Job`.
 It counts when given to `Invoke-Command`, `Start-Job`, `Start-ThreadJob` or `Register-ScheduledJob`.
 
@@ -847,7 +837,7 @@ That holds for a later `Set-Location ~; Invoke-Command` too.
 
 #### Properties that may be script blocks
 
-A PowerShell property may be a script block only known when it runs.
+A PowerShell property may be a dynamic script block.
 These cmdlets take a property that may be a block:
 
 - `Sort-Object`, `Group-Object`, `Select-Object`, `Measure-Object`, `ConvertTo-Html`, `Join-String` and the `Format-` cmdlets. They take it as `-Property` and first by position. The `Format-` cmdlets also take `-GroupBy`;
@@ -875,7 +865,7 @@ A table is read at most 16 deep.
 
 #### Script members
 
-A PowerShell script member may be only known when it runs.
+A PowerShell script member may be dynamic.
 `Add-Member` and `Update-TypeData` add a member.
 For a `ScriptMethod` or a `ScriptProperty`, its value runs as a block whenever the member is used.
 
@@ -892,7 +882,7 @@ The second is `Add-Member` given `-NotePropertyName`, `-NotePropertyValue` or `-
 
 These are `unknown` as well, since they may hold script members:
 
-- a type only known when it runs;
+- a dynamic type;
 - a splat;
 - `Update-TypeData -TypeData`.
 
@@ -934,7 +924,7 @@ Examples are `'a' -split $b` and `'a,b' -split $b, 2`.
 
 #### Default values that may be blocks
 
-A PowerShell default parameter value may be a script block only known when it runs.
+A PowerShell default parameter value may be a dynamic script block.
 An entry of `$PSDefaultParameterValues` set to one is `unknown`, as the cmdlet it names runs it.
 These set one:
 
@@ -963,15 +953,15 @@ Examples:
 | Line | What it does |
 | --- | --- |
 | `$PSDefaultParameterValues['Remove-Item:Path'] = '~'; Remove-Item -Recurse` | deletes the home directory |
-| `'Remove-Item:Path' = $p` | deletes a path only known when it runs |
+| `'Remove-Item:Path' = $p` | deletes a dynamic path |
 | `'Update-TypeData:AppendPath' = 'x.ps1xml'` | loads a type file |
 | `$PSDefaultParameterValues['Get-ChildItem:Force'] = $true; Get-ChildItem` | stays safe |
 
 A value written out as text is that text.
 A block written out is a block, read where it is set.
-Any other value is only known when it runs.
+Any other value is dynamic.
 That covers a variable, `$true` and an expression, whose result PowerShell takes as the value.
-A key only known when it runs, or one whose parameter part holds a wildcard, gives the value by position instead.
+A dynamic key, or one whose parameter part holds a wildcard, gives the value by position instead.
 
 The defaults are the session's:
 
@@ -982,11 +972,11 @@ The defaults are the session's:
 #### Defaults the guard does not read
 
 A line may set defaults the guard does not read.
-Then every cmdlet gets an argument only known when it runs, so its paths are only known when it runs.
+Then every cmdlet gets a dynamic argument, so its paths are dynamic.
 These set defaults the guard does not read:
 
-- the whole table set to a value only known when it runs;
-- a method only known when it runs;
+- the whole table set to a dynamic value;
+- a dynamic method;
 - the variable reached any other way (`$d = $PSDefaultParameterValues`);
 - more than 16 entries;
 - the variable got, set or made by its name.
@@ -995,7 +985,7 @@ The variable is got, set or made by its name in these ways:
 
 - `Get-Variable`, `Set-Variable` and `New-Variable` (by name or alias) given its name;
 - the same given a wildcard that matches it (`Get-Variable PSDefaultP* -ValueOnly`);
-- the same given a name only known when it runs (`Set-Variable -Name ('PSDefault' + 'ParameterValues')`, `-Name $n`);
+- the same given a dynamic name (`Set-Variable -Name ('PSDefault' + 'ParameterValues')`, `-Name $n`);
 - `Get-Variable` given no name, which gets every variable;
 - any cmdlet given a path on the `Variable:` drive that may name it, the drive itself among them (`Get-Item Variable:PSDefaultP*`, `New-Item -Path Variable: -Name …`);
 - a plain name that may name it after the line went to the drive (`cd Variable:`);
@@ -1025,7 +1015,7 @@ The guard still applies it: an accepted false alarm.
 
 #### Variables the guard reads
 
-A PowerShell variable is only known when it runs, unless the line shows what it holds for certain.
+A PowerShell variable is dynamic, unless the line shows what it holds for certain.
 `powershell/variables.rs` reads the line once for this, before its commands are judged.
 
 A variable holds a known value where the line uses it after the assignment, when all of these hold:
@@ -1066,7 +1056,7 @@ These may set one:
 - `Update-List`;
 - an alias the line sets;
 - `New-PSDrive`;
-- a command whose name is only known when it runs (`& $c`, `& ('Set-' + 'Variable')`);
+- a command whose name is dynamic (`& $c`, `& ('Set-' + 'Variable')`);
 - `Set-Item`, `New-Item`, `Rename-Item`, `Copy-Item`, `Move-Item`, `Set-Content` or `Add-Content`, with a path not written out or piped to it;
 - a splat, but not one of a table the line holds (below);
 - a `-OutVariable` or another common parameter that stores into a variable;
@@ -1074,7 +1064,7 @@ These may set one:
 - `[ref]`;
 - a `data` section;
 - a `trap`, which may run before an assignment ahead of it;
-- a member name only known when it runs;
+- a dynamic member name;
 - a member set named `Value`;
 - the members `PSVariable`, `GetFrameVariables`, `SetVariable`, `set_Value` and `SetValue`. That holds however their names are quoted, and also as a member name `ForEach-Object` is given.
 
@@ -1122,12 +1112,12 @@ In cmd, `<` is the program's input (`sort < x.txt`, `python 0<&3`).
 ### Other values and lines that cannot be read
 
 - A database statement known only when it runs: `psql -c "$Q"`.
-- A value only known when it runs that may hide one of these (see [Values only known when they run](#values-only-known-when-they-run)):
+- A dynamic value that may hide one of these (see [Values only known when they run](#values-only-known-when-they-run)):
   - an output of `dd`;
   - an operand of a delete;
   - an option that destroys or changes a machine setting.
 - A path built at run time or by a brace list.
-- A value only known when it runs where bash reads a value again as code: arithmetic, `${!x}` and `${x@P}` (see [Values read again as code](run-later.md#values-read-again-as-code)).
+- A dynamic value where bash reads a value again as code: arithmetic, `${!x}` and `${x@P}` (see [Values read again as code](run-later.md#values-read-again-as-code)).
 - A program named by a brace list or a wildcard (`r{m,x} -rf ~`, `./* -rf /`).
 - Words the grammar cuts up:
   - a loop, a conditional or a `{` stuck to a word after `time`, `!`, `coproc` or zsh's `repeat` (`time for …; do …; done`, `! {rm -rf ~;}`);

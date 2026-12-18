@@ -8,6 +8,23 @@ the line, and a later relative path is judged from where it moved to. When a
 each is judged. The page also covers wrappers that start a command in a
 folder, redirects on a `cd`, PowerShell's locations, and devices.
 
+## Read this first
+
+This page is long: it is the reference for how a line moves between folders.
+Each row says whether a newcomer reads the section in the first hour, or keeps it as reference for a change that touches its subject.
+The text before the first section says which `cd`s reach the rest of the line: read it first.
+
+| Section | What it holds | Read |
+| --- | --- | --- |
+| [A `cd` that may not run, or may fail](#a-cd-that-may-not-run-or-may-fail) | How a line in more than one folder is judged from each of them | First hour |
+| [CDPATH and cdable_vars](#cdpath-and-cdable_vars) | A relative `cd` that looks its name up in other folders | Reference |
+| [autocd](#autocd) | A command of one word that zsh or bash runs as a `cd` | Reference |
+| [Devices in any folder](#devices-in-any-folder) | The names that are devices wherever the line is | Reference |
+| [Wrappers that start a command in a folder](#wrappers-that-start-a-command-in-a-folder) | `env -C` and the like, their options, and redirects on a `cd` or a group | First hour |
+| [A function whose body moves the line](#a-function-whose-body-moves-the-line) | A call to a function that runs a `cd`, and a folder that is not certain | Reference |
+| [Locations in PowerShell, and pushd](#locations-in-powershell-and-pushd) | Location history and stacks, jobs, and `pushd` in a POSIX shell | Reference |
+| [Devices, drives and variables that name a place](#devices-drives-and-variables-that-name-a-place) | PowerShell's devices by drive, rooted paths and drives | Reference |
+
 A `cd` (or `pushd`, or `Set-Location`) moves the rest of the line. A later
 relative path is judged from where it moved to.
 
@@ -118,7 +135,7 @@ These are placed the same way:
 Each later `cd` moves every one of those folders on. So `cd src; cd ..; ls`
 may list the folder above the workspace.
 
-Past eight folders, the line is also in a folder only known when it runs,
+Past eight folders, the line is also in a dynamic folder,
 and every relative path after it is unknown. See the limits above: the
 folders double with each plain `cd`.
 
@@ -137,11 +154,9 @@ writes and then runs" below.
 The line may set `CDPATH`: an assignment, `export`, or one in front of the
 `cd`, wherever it is in the line. Then a POSIX `cd` or `pushd` to a relative
 name looks the name up in each folder `CDPATH` names first. That holds for a
-name that does not start with `.` or `..`. So it goes to a place only known
-when it runs:
+name that does not start with `.` or `..`. So it goes to a dynamic place:
 
-- `CDPATH=/; cd etc; rm -rf passwd` is a `delete` of a path only known when
-  it runs;
+- `CDPATH=/; cd etc; rm -rf passwd` is a `delete` of a dynamic path;
 - so is `export CDPATH=~; cd .ssh; rm -rf id_rsa`;
 - `CDPATH=/; cd ./sub && rm -rf build` stays safe.
 
@@ -151,15 +166,14 @@ However the line sets `CDPATH` counts:
 - `${CDPATH:=…}`;
 - zsh's `cdpath[1]=`;
 - `mapfile` and `readarray`, `getopts`;
-- a nameref: `declare -n r=CDPATH`, or one whose name is only known when it
-  runs, which may name `CDPATH`.
+- a nameref: `declare -n r=CDPATH`, or one whose name is dynamic, which may
+  name `CDPATH`.
 
 bash's `cdable_vars` and zsh's `cdablevars` count too, when the line turns
 them on. That is `shopt -s cdable_vars`, `setopt CDABLE_VARS`, a word that
-names it however zsh spells it, or an option only known when it runs. Then
+names it however zsh spells it, or a dynamic option. Then
 `cd x` goes to the folder `$x` holds when there is no folder `x`. So `shopt
--s cdable_vars; x=/etc; cd x && rm -rf passwd` is a `delete` of a path only
-known when it runs.
+-s cdable_vars; x=/etc; cd x && rm -rf passwd` is a `delete` of a dynamic path.
 
 ## autocd
 
@@ -189,7 +203,7 @@ And `setopt autocd; ~/.ssh; cat id_rsa` reads a key.
 
 The `cd` looks through `CDPATH` and `cdable_vars`, as a written one does. So
 `CDPATH=/; setopt autocd; etc; rm -rf passwd` and `setopt autocd cdablevars;
-x=/etc; x; rm -rf passwd` are a `delete` of a path only known when it runs.
+x=/etc; x; rm -rf passwd` are a `delete` of a dynamic path.
 
 It counts however the line turns it on. That is read as `extendedglob` is
 (`extended_glob::AUTO_CD`):
@@ -197,10 +211,9 @@ It counts however the line turns it on. That is read as `extendedglob` is
 - `setopt autocd`, `AUTO_CD` or `auto_cd`, `unsetopt noautocd`;
 - the letter `-J`: `set -J`, `setopt -J`, `unsetopt +J`;
 - `set -o autocd`, `emulate zsh -o autocd`, `options[autocd]=on`;
-- an option only known when it runs: `setopt $opt`;
+- a dynamic option: `setopt $opt`;
 - `source`, whose file the guard does not read;
-- bash's `shopt -s autocd`, and `shopt -s` with a name only known when it
-  runs (`shopt -s $o`);
+- bash's `shopt -s autocd`, and `shopt -s` with a dynamic name (`shopt -s $o`);
 - an `eval`, a `trap` or an alias that does, since they run in this shell;
 - a shell started with it, which runs its script so: `zsh -o autocd -c`,
   `zsh -J -c`, `zsh --auto-cd -c`, `bash -O autocd -c`.
@@ -238,14 +251,14 @@ A device is the same in any folder. These names are devices:
 
 So a device is read as written, before the path is joined to where a `cd`
 moved. So `cd $dir; python x.py > $null` and `cd $dir; python x.py > AUX`
-write nothing. But `> out.txt` stays an overwrite of a file only known when
-it runs. So do `> COM10` and `> AUX.txt`, which are files.
+write nothing. But `> out.txt` stays an overwrite of a dynamic file. So do
+`> COM10` and `> AUX.txt`, which are files.
 
 `\\.\NUL`, in any case, is the null device too. Anything else in the `\\.\`
 namespace (`\\.\PhysicalDrive0`) stays a disk.
 
 `$null` is the device only in PowerShell, and only as the null value itself.
-In a POSIX shell it is the variable `null`, only known when it runs. In cmd,
+In a POSIX shell it is the variable `null`, which is dynamic. In cmd,
 and quoted in PowerShell (`'$null'`), it is a file name like any other,
 joined to where the `cd` went.
 
@@ -275,8 +288,8 @@ So `env -C ~ rm -rf .ssh`, `pnpm --dir ~ exec rimraf .ssh` and `start /d
 C:\Windows cmd /c rd /s /q System32` are `delete`. But `env -C sub make` and
 `start /d build cmd /c del x.obj` are safe.
 
-When an option is given more than once, the last counts. A folder only known
-when it runs makes the command's relative paths known only when they run.
+When an option is given more than once, the last counts. A dynamic folder
+makes the command's relative paths known only when they run.
 
 ### How each wrapper reads its options
 
@@ -294,8 +307,8 @@ words, as `env` does. It reads them again as its own arguments, in its
 place. So `env -S '-C / rm -rf etc'` is `delete`.
 
 A `${NAME}` in the string, outside single quotes, is filled in from `env`'s
-environment. So the word it stands in is only known when it runs: `env -S
-'rm -rf ${HOME}'` deletes a path only known when it runs.
+environment. So the word it stands in is dynamic: `env -S
+'rm -rf ${HOME}'` deletes a dynamic path.
 
 `env` refuses some strings: any other `$`, an escape it does not know, or a
 quote left open. Such a string runs nothing, since GNU's and BSD's `env`
@@ -346,7 +359,7 @@ gets the usual answer.
 folder they run in: its `Rakefile` and `rakelib`, or the application. They
 set up the project of `.`, as a runner with no option does. So `cd /tmp &&
 rake` and `cd ~ && rails s` are `unknown` too. So they are after the `cd` of
-a place only known when it runs. A Ruby's `-C` moves the folder: `ruby -C
+a dynamic place. A Ruby's `-C` moves the folder: `ruby -C
 /work/app bin/rake` is the project of `/work/app`.
 
 The commands of `rails` that load no application set none up: `new`,
@@ -511,7 +524,7 @@ hold:
 - the function was not called before;
 - the line was surely where the definition was read.
 
-Otherwise the folder is only known when it runs. The line is then `unknown`
+Otherwise the folder is dynamic. The line is then `unknown`
 for a name relative to the folder. Such cases are:
 
 - `f() { cd sub; cat; }; cd x; f < ../../../.ssh/id_rsa`;
@@ -624,9 +637,9 @@ last pass left the line:
   `function`.
 
 The guard does not count a loop's passes. So a loop whose `cd` goes on from
-where it is also opens the redirect from a folder only known when it runs,
+where it is also opens the redirect from a dynamic folder,
 as in "Function bodies and loops" above. So `for i in 1 2; do cd sub >
-out.txt; done` is an `overwrite` of a file only known when it runs.
+out.txt; done` is an `overwrite` of a dynamic file.
 
 **An earlier `cd` may not have moved the line.** That `cd` ran in one of
 these places:
@@ -648,14 +661,14 @@ follows a plain `cd` and `;` is placed from where the line is.
 ## Locations in PowerShell, and pushd
 
 In PowerShell, `cd -` and `cd +` go back or forward in location history. So
-the place is only known when it runs.
+the place is dynamic.
 
 A PowerShell session has one location, whatever scope a block runs in. Some
 of what moves it is not a `cd` the line shows. Then the place, and every
-relative or rooted path after it, is only known when it runs. That is so
+relative or rooted path after it, is dynamic. That is so
 after these:
 
-- a script block or a script run by a name only known when it runs: `& $b`,
+- a script block or a script run by a dynamic name: `& $b`,
   `. $b`, `& (Get-Command f)`. A block written out (`& { … }`) is read where
   it stands.
 - an `Invoke-Expression` of a string not written out: `iex $s`, `iex "cd
@@ -672,7 +685,7 @@ for, read with the string it is given:
   stack steps below.
 
 Called on anything else, such as a variable that may hold the paths, the
-place and the stack are only known when it runs.
+place and the stack are dynamic.
 
 ### The location stacks
 
@@ -688,7 +701,7 @@ to every other folder the line may have been in then. So `Push-Location src;
 Pop-Location; Remove-Item -Recurse build` deletes `<cwd>\build`.
 
 Only a step the line is certain to take, in order, is kept. A `Pop-Location`
-goes to a place only known when it runs after any of these:
+goes to a dynamic place after any of these:
 
 - a step that may not run, or may run again. That is a step in a branch, a
   loop or a function body, or on the right of `&&` or `||`. It is also one
@@ -697,7 +710,7 @@ goes to a place only known when it runs after any of these:
   $b`, `iex $s`), which may save or take a folder too;
 - a `Pop-Location` of a stack the line did not fill, which holds what the
   session saved before the line;
-- a `Pop-Location` of a stack only known when it runs;
+- a `Pop-Location` of a dynamic stack;
 - a location cmdlet in a later stage of a pipeline. It runs once for each
   item, and may take its folder and its stack from each: `Import-Csv s.csv |
   Pop-Location`.
@@ -707,13 +720,13 @@ goes to a place only known when it runs after any of these:
   parameter with no value, more folders than it takes, or a splat.
 - a function or an alias the line defines named as one of them (`function
   Pop-Location { }`, `Set-Alias popd Get-Date`);
-- an alias whose name is only known when it runs (`Set-Alias $n …`,
+- an alias whose name is dynamic (`Set-Alias $n …`,
   `Import-Alias`), which may stand in for one of them.
 
 A process or a runspace of its own starts with empty stacks. That is a
 job's block, a thread job's, a `ForEach-Object -Parallel` block, or a nested
 `pwsh -Command`. So a `Pop-Location` there takes nothing the line saved, and
-goes to a place only known when it runs. So `Push-Location C:\Windows;
+goes to a dynamic place. So `Push-Location C:\Windows;
 Start-Job { Pop-Location; Remove-Item -Recurse System32 }` deletes
 `C:\Windows\System32`. The line's stacks are as they were after it.
 
@@ -731,7 +744,7 @@ command's arguments and redirects before the job starts.
 
 A job may have more than one block, and one of them may move. Which runs
 first is not read. `-InitializationScript` runs before the block, wherever
-it is written. So every path in them is only known when it runs.
+it is written. So every path in them is dynamic.
 
 ### pushd in a POSIX shell
 
@@ -744,13 +757,13 @@ none of them is the folder:
   cat id_rsa` reads `<cwd>/id_rsa`, and lists no option as a path.
 - `--` ends the options.
 
-Where a `pushd` goes is only known when it runs in these cases, and every
+Where a `pushd` goes is dynamic in these cases, and every
 relative path after it is unknown too:
 
 - it has no folder: `pushd` alone swaps the top of the stack;
 - a stack index: `+1`, `-1`;
 - `-`, the folder before;
-- a word only known when the line runs, before the folder;
+- a dynamic word, before the folder;
 - an option the guard does not know: `-q`, `--help`.
 
 ## Devices, drives and variables that name a place
@@ -761,7 +774,7 @@ name. That is after a `cd` to one of these:
 
 - the registry, `Env:`, `Variable:`, `Function:` or `Cert:`;
 - a drive the line makes with `New-PSDrive`;
-- a place only known when it runs, which may be a registry key.
+- a dynamic place, which may be a registry key.
 
 There, deleting, moving or changing it changes the item of that name:
 `Remove-Item NUL`, `Move-Item NUL x`, `Set-ItemProperty NUL`, `New-Item
@@ -793,11 +806,11 @@ the drive or share of the folder before it:
 
 `\\?\UNC\server\share\x` and `\\?\C:\x` are read for the share and the drive
 they name. Another `\\?\` or `\\.\` folder has no root the guard reads, so
-the path is only known when it runs.
+the path is dynamic.
 
 A rooted path is on the file system only when the folder before it is: a
-disk, a share, or no earlier `cd` at all. When that folder is only known
-when it runs, so is the rooted path. So it is when the folder is a provider
+disk, a share, or no earlier `cd` at all. When that folder is dynamic, so is
+the rooted path. So it is when the folder is a provider
 path with no drive (`Registry::HKEY_CURRENT_USER\...`).
 
 `~` is the home of the provider the folder is in, and only the file system
@@ -806,9 +819,9 @@ where it was:
 
 - the registry or `Function:`;
 - a provider path;
-- a place only known when it runs.
+- a dynamic place.
 
-There a path starting with `~` is only known when it runs, and so is a `cd`
+There a path starting with `~` is dynamic, and so is a `cd`
 with no path. A `Set-Location` or `Push-Location` that is not the first
 stage of its pipeline gets its path from the pipeline, not from home.
 
@@ -817,7 +830,7 @@ wildcard (`my_reg:`). So any such name before a colon, other than one
 letter, is a drive that is not a disk. The line may make a drive
 (`New-PSDrive`, `ndr`, `mount`) anywhere in its text, even after the `cd`
 (a function body, a loop). Then a single letter in a `cd` (`cd X:`) may be
-that drive and not a disk, so the place is only known when it runs. Without
+that drive and not a disk, so the place is dynamic. Without
 one, a letter is a disk.
 
 After a `cd` to a known place on the file system, the device is read as

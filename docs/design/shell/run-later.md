@@ -115,7 +115,7 @@ It is also a `cd` in a loop that may leave the line, once the body has run, in a
 That is a folder the line may not have been in when the loop began.
 In this shell, one in a subshell moves no later pass.
 
-So these are a `delete` or an `overwrite` of a path only known when it runs:
+So these are a `delete` or an `overwrite` of a dynamic path:
 
 - `f() { rm -rf build; }; cd /; f`;
 - `f() { rm -rf build; cd /; }; f; f`;
@@ -123,7 +123,7 @@ So these are a `delete` or an `overwrite` of a path only known when it runs:
 
 A loop whose every `cd` goes to a whole path the line writes out (`/srv/app`, `~/app`, `C:\app`) is an exception.
 It starts each pass in a folder its first pass may end in.
-So it is not read from one only known when it runs.
+So it is not read from a dynamic one.
 
 ### Every folder a body may run from
 
@@ -241,11 +241,11 @@ An alias's value is a body too.
 zsh and bash run it in this shell where the name is used, so it is judged as a function body is:
 
 - from where each use is made;
-- once a `cd` comes after the definition, from a folder only known when it runs.
+- once a `cd` comes after the definition, from a dynamic folder.
 
 A `cd` in it moves the line as one in a body does.
 
-- `alias x='rm -rf build'; cd /; x` is a `delete` of a path only known when it runs.
+- `alias x='rm -rf build'; cd /; x` is a `delete` of a dynamic path.
 - `alias x='cat id_rsa'; cd ~/.ssh; x` reads a key.
 - `alias
   x='cd /'; x; rm -rf etc` is a `delete`.
@@ -303,7 +303,7 @@ These commands may call a function:
 - one known only when it runs;
 - a builtin that runs code: `eval`, `command`, `builtin`, `exec`, `trap`, `alias`,
   `fc`, and zsh's `sched`, `autoload`, `add-zsh-hook` and `zle`;
-- one given a word that names a function the line defines, or is only known when it runs.
+- one given a word that names a function the line defines, or is dynamic.
   A builtin may call a function by a name it is given (`mapfile -C f`, `compgen -F f`, `complete -F f`, `bind -x '"\C-x": f'`).
 
 Every call is then made before the `cd`, from where the walk has it.
@@ -353,16 +353,15 @@ A loop is read once, with every `cd` in it one that may not have run.
 So one whose `cd`s come back (`cd crates/shell; …; cd ../..`) is still read from where a `cd` that failed or was skipped leaves it.
 It is read as the same commands written out twice are.
 
-So `for x in a b; do cd sub && cargo test > log; cd -; done` stays an `overwrite` of a file only known when it runs.
+So `for x in a b; do cd sub && cargo test > log; cd -; done` stays an `overwrite` of a dynamic file.
 The `cd sub` may not have run.
-And `cd -` goes back to a folder the guard does not follow: the shell's
-`OLDPWD`, only known when it runs.
+And `cd -` goes back to a folder the guard does not follow: the shell's `OLDPWD`, which is dynamic.
 So a later pass may start anywhere.
 The same loop with the `cd` in a subshell, `(cd sub && cargo test > log)`, is safe.
 
-A function body is read from a folder only known when it runs, even when every call is placed.
+A function body is read from a dynamic folder, even when every call is placed.
 So `build() { cargo build > build.log;
-}; cd crates/shell; build` is an `overwrite` of a file only known when it runs.
+}; cd crates/shell; build` is an `overwrite` of a dynamic file.
 A call may come from a script the line runs, or a second call from where the first left the line.
 
 Each command and redirect is judged once more from each folder, however many loops and bodies hold it.
@@ -397,7 +396,7 @@ export PS4=…` only says what `export` is, and sets nothing.
 The name of the variable is the word the shell makes of it.
 So `export "npm_config_call"=x`
 and `export npm\_config_call=x` set `npm_config_call`.
-A name only known when it runs, `export "$N"=x`, may be any variable and is `unknown`.
+A dynamic name, `export "$N"=x`, may be any variable and is `unknown`.
 
 ### Code in the value
 
@@ -441,7 +440,7 @@ So `PS4='\044(rm -rf ~)'` and `PS4='\140rm -rf
 
 ### Values only known when they run
 
-A value only known when it runs (`PS4=$x`, `PS4="+ $(date) "`, `BASH_ENV=$f`, `$'…'`) is `unknown`.
+A dynamic value (`PS4=$x`, `PS4="+ $(date) "`, `BASH_ENV=$f`, `$'…'`) is `unknown`.
 Its reason is `sets a variable the shell runs later to a value only known when it
 runs`.
 The shell expands it again and runs whatever it finds.
@@ -507,7 +506,7 @@ The commands `read PS4`, `mapfile BASH_ENV` and
     `PROMPT_COMMAND[1]=…` and `PROMPT_COMMAND+='; rm -rf ~'` are a `delete`.
   - One with an expansion in it (`PROMPT_COMMAND="$PROMPT_COMMAND;
     history -a"`) is `unknown`.
-    So is an array (`PROMPT_COMMAND=(…)`), or a value only known when it runs.
+    So is an array (`PROMPT_COMMAND=(…)`), or a dynamic value.
     The reason is "sets a variable the shell runs later to a value only
     known when it runs".
 
@@ -539,7 +538,7 @@ So is any program that may start a bash, not only a shell:
 - `./build.sh`, with a `#!/bin/bash` line;
 - `npm test`;
 - `git commit`, through its hooks;
-- a program only known when it runs;
+- a dynamic program;
 - a shell reached through
   `find -exec`, `npx` and the other wrappers.
 
@@ -610,7 +609,7 @@ That covers `dash`, `ash`, `ksh`, `mksh`, `yash`, `posh` and the like too.
 It is interactive when given `-i`, or given no `-c`, no script and no input of a file, as `sh` and `sh -s` are.
 
 - So `ENV=x.sh sh -i` and `ENV=x.sh sh` are
-  `unknown`, as is one with a value only known when it runs.
+  `unknown`, as is one with a dynamic value.
 - But
   `ENV=x.sh sh -c true`, `ENV=staging sh ./deploy.sh` and
   `NODE_ENV=production ENV=prod sh -c 'npm run build'` stay safe.
@@ -628,19 +627,19 @@ PowerShell gives the variable to the programs it starts in the same way, by any 
 - `$env:BASH_ENV = …`, in any case of the name, as on Windows.
   `$null` removes it;
 - `Set-Item Env:BASH_ENV …`;
-- `New-Item` on the drive itself, `New-Item -Path Env: -Name BASH_ENV`, with the name `-Name` gives, or a name only known when it runs;
+- `New-Item` on the drive itself, `New-Item -Path Env: -Name BASH_ENV`, with the name `-Name` gives, or a dynamic name;
 - `[Environment]::SetEnvironmentVariable`.
-  A name only known when it runs may be `BASH_ENV`.
+  A dynamic name may be `BASH_ENV`.
 
 `Start-Process -Environment @{
 BASH_ENV = 'x.sh' }` (PowerShell 7.4) gives it to the program it starts alone.
-A table not written out, or a key only known when it runs, may hold it.
+A table not written out, or a dynamic key, may hold it.
 
 cmd gives it by any of these:
 
 - `set BASH_ENV=…`;
 - `set /a BASH_ENV=1`, a number, which still names a file;
-- a name only known when it runs (`set
+- a dynamic name (`set
   %n%=x.sh`).
 
 There a program that is not a cmdlet or a built-in command may start a bash.
@@ -763,20 +762,20 @@ The arguments are bound as PowerShell binds them (`Walker::bound_args`):
 In an assignment to several targets (`$alias:x, $y = 'Remove-Item', 1`), each target takes the value in its place.
 The last one takes what is left.
 Some targets cannot be paired so: the value is not a list written out, or its items are not one for each target.
-Such a target is set to something only known when it runs.
+Such a target is set to something dynamic.
 
 A target may be in parentheses (`($alias:x) = …`,
 `($alias:x, $y) = …`), as PowerShell takes one.
 Take any other variable of the
 `Alias:` or `Function:` drive on the left side that is not read as a target.
-It sets its name to what is only known when it runs.
+It sets its name to what is dynamic.
 So a spelling the guard does not read fails closed.
 
 Other writes to the `Alias:` and `Function:` drives (`New-Item`,
 `Set-Content`, a path after `cd Alias:`) are not read as names.
 They are that `overwrite`.
 
-**A function whose body is only known when it runs** is set by an assignment to
+**A function whose body is dynamic** is set by an assignment to
 `$function:f` or `${function:f}`.
 A scope in front, `$function:global:f`, is taken off.
 The assigned value is anything but a block written out: `$b`, or a string, which PowerShell turns into a block.
@@ -837,15 +836,15 @@ It is rare, and fails closed.
 
 These are `unknown`, as what cannot be read:
 
-- an alias to a command only known when it runs.
+- an alias to a dynamic command.
   Examples are `Set-Alias x $t`, `Set-Item
   Alias:x $t`, `$alias:x = $t`, and a splat that may hold the value.
   A command of the name is `runs an alias the line sets to a command only known when it
   runs`;
-- a function whose body is only known when it runs.
+- a function whose body is dynamic.
   A command of the name is
   `runs a function the line sets to a block only known when it runs`;
-- an alias whose name is only known when it runs (`Set-Alias $n Remove-Item`,
+- an alias whose name is dynamic (`Set-Alias $n Remove-Item`,
   `Set-Alias @p`), or not given at all.
   The reason is `sets an alias whose name is only known when
   it runs`.
@@ -856,7 +855,7 @@ These are `unknown`, as what cannot be read:
     An example is `'x,Remove-Item' | Set-Content a.csv; Import-Alias
     a.csv; x -Recurse -Force ~`.
 
-A name set to something only known when it runs, with no command of that name, is safe.
+A name set to something dynamic, with no command of that name, is safe.
 So `Set-Alias x $t` alone runs nothing.
 
 ### Limits
@@ -982,7 +981,7 @@ So `cargo build; rc=$?; [[ $rc -eq 0 ]]`,
 
 ### Values only known when they run
 
-A value only known when it runs is `unknown`, at each place that reads it so.
+A dynamic value is `unknown`, at each place that reads it so.
 The reason is `may run code a
 variable holds that is only known when it runs`.
 These are such values:

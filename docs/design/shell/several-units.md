@@ -281,7 +281,7 @@ same reason, when the line writes the file:
 
 `powershell -File scripts\build.ps1` with nothing written first stays safe.
 After `-WorkingDirectory` the file is read from a folder the line gives. So
-it counts as only known when it runs: `unknown` once the line writes any
+it counts as dynamic: `unknown` once the line writes any
 file. `pwsh -File i.ps1` from a POSIX shell is read the same way.
 
 ### PowerShell writes
@@ -323,7 +323,7 @@ again adds nothing. A line that writes by more patterns, or by a longer one,
 writes any file, so every script it runs is `unknown`. So is the run of a
 name longer than 255 bytes, when the line writes by any pattern.
 
-A file named by something only known when it runs is a write the guard
+A file named by something dynamic is a write the guard
 cannot place. A write cmdlet's path or name may be one, first or later in a
 list: `Set-Content $f x`, `Set-Content a.txt,$x y`, `New-Item -Path
 a.txt,$x`. That writes any file, so every script the line runs is
@@ -344,15 +344,15 @@ A `New-Item` of more than 64 paths and names together is read the same way.
 - **Git config that makes git run a command.** These are risky: `-c
   alias.x=!...`, `core.pager`, `core.sshCommand`, the same given through
   git's environment (`GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_KEY_<n>`), and
-  `git config` setting them. So are a `-c` value only known when it runs,
-  `--config-env`, and a key or value of either only known when it runs. The
+  `git config` setting them. So are a dynamic `-c` value,
+  `--config-env`, and a dynamic key or value of either. The
   exception is a key written out that git only records (see [Values only
   known when they run](unknown-values.md#values-only-known-when-they-run)).
   Reading them is fine.
 - **A template of hooks.** `git clone` and `git init` may be given a
   template folder: `--template`, `GIT_TEMPLATE_DIR`, `-c init.templateDir`.
   Then git copies its hooks into the new repository, and runs them. So a folder
-  outside the workspace, or one only known when it runs, is risky.
+  outside the workspace, or a dynamic one, is risky.
 - **In-place edits.** `perl -pi -e` is an edit like `sed -i`, judged by the
   files it edits. That holds when its code is only substitutions that run
   nothing: `s/a/b/g`, `tr/.../.../`. An `/e` flag, `@{[...]}`, backticks or
@@ -451,7 +451,7 @@ But `find . -path ./.git -prune -o -name HEAD -exec rm {} +` is safe.
 
 These expressions are taken to act on every folder they search, whole:
 
-- one with an argument only known when it runs, where a test or an action
+- one with a dynamic argument, where a test or an action
   stands;
 - one with a word that may split into more when it runs: `-mtime $N`, which
   may hold `-o`, or a `;` that ends an `-exec`;

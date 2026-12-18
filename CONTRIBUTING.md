@@ -61,9 +61,10 @@ these in order:
    `crates/shell/tests/cases/read_secret.cases`.
 
 The other design pages are reference. Open one when your change touches
-its subject. Each page over about 800 lines starts with a "Read this first"
-section. It says which of its sections to read first, and which to keep
-for later.
+its subject. Each page over 800 lines starts with a "Read this first"
+section, and `tools/repo-check/tests/doc_style.rs` checks it. The section
+says which of the page's sections to read first, and which to keep for
+later.
 
 ## Contents
 
@@ -492,8 +493,8 @@ How to read it:
   program reads it as a path. In the example, `reset` is a git subcommand,
   not a file. The note only says where a file of that name would be. The
   rules decide which arguments are paths.
-- **No "as a path"** means the argument is an option (`-rf`), a value only
-  known when the line runs (`$X`), or what a pipeline hands on.
+- **No "as a path"** means the argument is an option (`-rf`), a dynamic
+  value (`$X`), or what a pipeline hands on.
 - **findings** under a unit are what the rules found in it. Findings at the
   end, outside any unit, are about the line itself: a part that cannot be
   read, or a limit hit.
