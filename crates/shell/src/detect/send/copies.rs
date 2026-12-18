@@ -38,7 +38,7 @@ impl Checker<'_> {
     /// prints. A process substitution it reads (`-b <(echo …)`, `< <(echo
     /// …)`) is read as well. A `put -r` of a folder that holds the workspace
     /// sends it.
-    pub(super) fn sftp_batch(&mut self, at: usize, unit: &Unit) {
+    pub(super) fn judge_sftp_batch(&mut self, at: usize, unit: &Unit) {
         let mut batches = Vec::new();
         if let Some(Arg::Known(text)) = &unit.stdin {
             batches.push(text.clone());
@@ -58,7 +58,7 @@ impl Checker<'_> {
                 .is_some_and(|file| named(file, UploadName::InWord).arg.known() == Some("-"))
         });
         if from_input {
-            batches.extend(self.printed_before(unit));
+            batches.extend(self.text_printed_before(unit));
         }
         for nested in self
             .split
@@ -75,11 +75,13 @@ impl Checker<'_> {
         for text in batches {
             for (file, recursive) in sftp_puts(&text) {
                 let file = Arg::Known(file);
-                let hit = self.secret_named(unit, &file, Lookup::FOLDER).or_else(|| {
-                    recursive
-                        .then(|| self.workspace_holder(unit, &file))
-                        .flatten()
-                });
+                let hit = self
+                    .secret_named_by(unit, &file, Lookup::FOLDER)
+                    .or_else(|| {
+                        recursive
+                            .then(|| self.workspace_holder(unit, &file))
+                            .flatten()
+                    });
                 if let Some(hit) = hit {
                     self.say_secret_sent(&hit);
                 }
@@ -91,7 +93,7 @@ impl Checker<'_> {
     ///
     /// It is given when its words are known. It is the lines a program reading
     /// its input is given.
-    fn printed_before(&self, unit: &Unit) -> Option<String> {
+    fn text_printed_before(&self, unit: &Unit) -> Option<String> {
         let stage = unit.stage.filter(|stage| stage.index > 0)?;
         let at = *self.producers.get(&(stage.pipeline, stage.index - 1))?;
         printed(self.split.unit(at)?)
@@ -147,11 +149,11 @@ impl Checker<'_> {
         if !to_other_machine(destination, unknown, unit.shell) {
             return;
         }
-        self.send_copied_sources(unit, sources, whole);
+        self.judge_copied_sources_sent(unit, sources, whole);
         // `gsutil cp -I` and `gcloud storage cp -I` upload the files their
         // input names, which are not on the line.
         if from_input {
-            self.input_sources(unit);
+            self.judge_input_sources(unit);
         }
     }
 
@@ -160,7 +162,7 @@ impl Checker<'_> {
     /// - a secret it names
     /// - the workspace, when `whole` copies a folder that holds it
     /// - a secret a search found
-    fn send_copied_sources(&mut self, unit: &Unit, sources: &[Cow<'_, Arg>], whole: bool) {
+    fn judge_copied_sources_sent(&mut self, unit: &Unit, sources: &[Cow<'_, Arg>], whole: bool) {
         self.follows.set(Some(
             unit.key()
                 .is_some_and(|key| crate::effect::follows_links(unit, &key)),
@@ -170,9 +172,9 @@ impl Checker<'_> {
                 continue;
             }
             let hit = self
-                .secret_named(unit, source, Lookup::FOLDER)
+                .secret_named_by(unit, source, Lookup::FOLDER)
                 .or_else(|| whole.then(|| self.workspace_holder(unit, source)).flatten())
-                .or_else(|| self.found_secret(unit, source));
+                .or_else(|| self.secret_found_by_find(unit, source));
             if let Some(hit) = hit {
                 self.say_secret_sent(&hit);
             }
@@ -194,9 +196,9 @@ impl Checker<'_> {
         lookup: Lookup,
         dotfiles: Dotfiles,
     ) -> Option<Hit> {
-        self.secret_named(unit, file, lookup).or_else(|| {
+        self.secret_named_by(unit, file, lookup).or_else(|| {
             let root = Arg::Known(whole_folder(file.known()?)?.to_string());
-            self.secret_named(unit, &root, lookup).or_else(|| {
+            self.secret_named_by(unit, &root, lookup).or_else(|| {
                 (dotfiles == Dotfiles::Listed)
                     .then(|| self.workspace_holder(unit, &root))
                     .flatten()
@@ -210,7 +212,7 @@ impl Checker<'_> {
     /// `find ..`), the folder holds the workspace and its `.env` file, as
     /// `find` lists names that start with a dot. A secret named as that folder
     /// (`find .env`) is the unit's own read, for the senders that read one.
-    pub(super) fn found_workspace(&self, unit: &Unit, file: &Arg) -> Option<Hit> {
+    pub(super) fn workspace_found_by_find(&self, unit: &Unit, file: &Arg) -> Option<Hit> {
         let root = Arg::Known(whole_folder(file.known()?)?.to_string());
         runs_for_find(unit).then(|| self.workspace_holder(unit, &root))?
     }
@@ -220,7 +222,7 @@ impl Checker<'_> {
     /// It is for a copier that names that file in its sources. It is the listing
     /// the piped form is (see [`Self::listed_secret`]), with the names that
     /// start with a dot.
-    fn found_secret(&self, unit: &Unit, file: &Arg) -> Option<Hit> {
+    fn secret_found_by_find(&self, unit: &Unit, file: &Arg) -> Option<Hit> {
         runs_for_find(unit)
             .then(|| self.listed_secret(unit, file, Lookup::FOLDER, Dotfiles::Listed))
             .flatten()
@@ -251,14 +253,14 @@ impl Checker<'_> {
     /// They are the ones the stage before it lists, as for `xargs`. A secret
     /// among them is sent, a folder that holds the home directory included. A
     /// dynamic list may hold any.
-    fn input_sources(&mut self, unit: &Unit) {
+    fn judge_input_sources(&mut self, unit: &Unit) {
         let (listed, _) = self.pipeline_places(unit, &Arg::Input);
         let dotfiles = self.lists_dotfiles(unit);
         for file in &listed {
             if let Some(hit) = self.listed_secret(unit, file, Lookup::FOLDER, dotfiles) {
                 self.say_secret_sent(&hit);
             } else if file.known().is_none() {
-                self.add(Rule::Unknown, "uploads the files its input names", None);
+                self.add_finding(Rule::Unknown, "uploads the files its input names", None);
             }
         }
     }

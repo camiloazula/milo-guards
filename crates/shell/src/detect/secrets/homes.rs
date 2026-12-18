@@ -43,7 +43,7 @@ impl Checker<'_> {
         // [`Self::home_places`]). The word is that path, with its name as
         // written, which names a file in that folder.
         if matches!(via, Via::Plain) {
-            if let Some(home) = self.partly_homed(arg, &partly, shell, hidden) {
+            if let Some(home) = self.first_name_in_secret_folder(arg, &partly, shell, hidden) {
                 return Some(Arg::Known(format!("{prefix}{home}")));
             }
         }
@@ -71,7 +71,7 @@ impl Checker<'_> {
     /// `partly` are the paths in the home directory `arg` may be whose name
     /// is only partly known (see [`Self::home_path_of`]). Each expansion in it is as
     /// `arg` spells it (`~/.ssh/id_$U`).
-    fn partly_homed(
+    fn first_name_in_secret_folder(
         &self,
         arg: &Arg,
         partly: &[String],
@@ -114,7 +114,7 @@ impl Checker<'_> {
     ///
     /// Each such word becomes the path in the home directory it may be (see
     /// [`Self::home_path_of`]).
-    pub(crate) fn homed_unit<'u>(&self, unit: &'u Unit) -> Cow<'u, Unit> {
+    pub(crate) fn unit_with_homes_placed<'u>(&self, unit: &'u Unit) -> Cow<'u, Unit> {
         let curl = unit.key().as_deref() == Some("curl");
         let homes: Vec<Option<Arg>> = unit
             .args

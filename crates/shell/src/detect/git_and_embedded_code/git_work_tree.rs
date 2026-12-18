@@ -21,10 +21,10 @@ impl Checker<'_> {
     ///   holds below them.
     ///
     /// Each may change a protected path the folder holds (see
-    /// [`Checker::changes_in`]). The folder git runs in is `-C`'s, or the one
+    /// [`Checker::judge_changes_in`]). The folder git runs in is `-C`'s, or the one
     /// the line is in. The top of the work tree is the workspace folder that
     /// holds it. It is dynamic outside every workspace folder.
-    pub(super) fn git_work_tree(&mut self, unit: &Unit) {
+    pub(super) fn judge_git_work_tree(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         let Global { at, repository, .. } = git_global(args);
@@ -40,15 +40,15 @@ impl Checker<'_> {
         // in the work tree; it is not a write to the folder git runs in.
         let before = self.found.len();
         if moves_branch(sub, rest) {
-            self.changes_in(shell, scope, &top);
+            self.judge_changes_in(shell, scope, &top);
         }
         // What the move may change holds what its paths may.
         let moved_found = self.found.len() > before;
         if anywhere {
             let before = self.found.len();
-            self.write_folder(shell, scope, &folder, "patches files in");
+            self.judge_folder_write(shell, scope, &folder, "patches files in");
             if self.found.len() == before {
-                self.changes_in(shell, scope, &top);
+                self.judge_changes_in(shell, scope, &top);
             }
             return;
         }
@@ -63,7 +63,7 @@ impl Checker<'_> {
                             || flag(None, Some("numstat"))
                             || flag(None, Some("summary")))) =>
             {
-                self.write_folder(shell, scope, &folder, "patches files in");
+                self.judge_folder_write(shell, scope, &folder, "patches files in");
             }
             "checkout" | "restore" => {
                 if sub == "restore"
@@ -75,7 +75,7 @@ impl Checker<'_> {
                 // Paths read from a file or the input may be any in the
                 // work tree, `:/` among them.
                 if flag(None, Some("pathspec-from-file")) {
-                    self.changes_in(shell, scope, &top);
+                    self.judge_changes_in(shell, scope, &top);
                     return;
                 }
                 if moved_found {
@@ -83,7 +83,7 @@ impl Checker<'_> {
                 }
                 for (path, from_top) in pathspecs(sub, rest) {
                     let path = within(Some(if from_top { &top } else { &folder }), &path, shell);
-                    self.changes_in(shell, scope, &path);
+                    self.judge_changes_in(shell, scope, &path);
                 }
             }
             _ => {}

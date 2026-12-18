@@ -67,7 +67,7 @@ impl Checker<'_> {
                 // A folder that cannot be placed (a pattern in it too) is
                 // any folder.
                 let folder = self.resolver.file_key(dir, &Arg::Known(folder), shell);
-                self.add_pattern(WrittenPattern {
+                self.note_written_pattern(WrittenPattern {
                     folder,
                     name: name.to_string(),
                     shell,
@@ -81,7 +81,7 @@ impl Checker<'_> {
     /// That is the folder when a later run is read (see
     /// [`Split::unsure_writes`]). A script of that name, in any folder, may be
     /// that file.
-    pub(super) fn written_anywhere(&mut self, target: &Arg, shell: Shell) {
+    pub(super) fn note_written_anywhere(&mut self, target: &Arg, shell: Shell) {
         let Arg::Known(text) = target else {
             return;
         };
@@ -90,7 +90,7 @@ impl Checker<'_> {
             return;
         }
         if glob::has_wildcard(name) {
-            self.add_pattern(WrittenPattern {
+            self.note_written_pattern(WrittenPattern {
                 folder: None,
                 name: name.to_string(),
                 shell,
@@ -104,7 +104,7 @@ impl Checker<'_> {
     ///
     /// The same pattern again adds nothing. Too many, or one too long to match
     /// cheaply, is any file.
-    pub(super) fn add_pattern(&mut self, pattern: WrittenPattern) {
+    pub(super) fn note_written_pattern(&mut self, pattern: WrittenPattern) {
         if pattern.name.len() > MAX_PATTERN_LEN {
             self.anywhere = true;
         } else if !self.patterns.contains(&pattern) {
@@ -128,7 +128,12 @@ impl Checker<'_> {
     /// Each call costs a bounded amount: at most [`MAX_PATTERNS`] matches of
     /// at most [`MAX_PATTERN_LEN`] bytes against a name of at most
     /// [`MAX_NAME_LEN`].
-    pub(super) fn pattern_written(&self, dir: Option<&Arg>, script: &str, shell: Shell) -> bool {
+    pub(super) fn may_write_by_pattern(
+        &self,
+        dir: Option<&Arg>,
+        script: &str,
+        shell: Shell,
+    ) -> bool {
         if self.anywhere {
             return true;
         }

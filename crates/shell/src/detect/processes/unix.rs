@@ -26,19 +26,19 @@ enum OneDash {
 
 impl Checker<'_> {
     /// `killall`: names as written, or regular expressions with `-r`.
-    pub(crate) fn killall(&mut self, args: &[Arg]) {
+    pub(crate) fn judge_killall(&mut self, args: &[Arg]) {
         // psmisc's `killall` also takes its long options with one dash (`-user
         // me`, `-ignore-case`, `-context x`). The BSD one reads those as
         // letters, so a line is read both ways and the riskier counts.
         let letters = KillOptions::read(args, "suyoZctn", &KILLALL_LONGS, OneDash::Letters);
         let words = KillOptions::read(args, "suyoZctn", &KILLALL_LONGS, OneDash::LongFirst);
-        self.killall_options(&letters);
+        self.judge_killall_options(&letters);
         if words != letters {
-            self.killall_options(&words);
+            self.judge_killall_options(&words);
         }
     }
 
-    fn killall_options(&mut self, options: &KillOptions<'_>) {
+    fn judge_killall_options(&mut self, options: &KillOptions<'_>) {
         let kind = if options.has("r") || options.has("m") || options.has("regexp") {
             ProcessNames::Regex {
                 exact: false,
@@ -63,17 +63,17 @@ impl Checker<'_> {
         } else {
             None
         };
-        self.stop_all(&names, kind, picks);
+        self.judge_stop_all(&names, kind, picks);
     }
 
     /// `pkill`: regular expressions, searched for in each name.
-    pub(crate) fn pkill(&mut self, args: &[Arg]) {
+    pub(crate) fn judge_pkill(&mut self, args: &[Arg]) {
         let options = KillOptions::read(args, "uUGgPstFjMNqrO", &PKILL_LONGS, OneDash::Letters);
         if options.has("v") || options.has("inverse") {
             // Everything but what matches. What a pattern or a selection names
             // (`-P 1234`, `-F pids.txt`, `-t tty`) is the only thing left
             // running. With neither, the program is an error.
-            self.add(
+            self.add_finding(
                 Rule::StopSystem,
                 "stops every process but the ones it names",
                 options.operands.first().copied(),
@@ -99,28 +99,28 @@ impl Checker<'_> {
         } else {
             None
         };
-        self.stop_all(&options.operands, kind, picks);
+        self.judge_stop_all(&options.operands, kind, picks);
     }
 
     /// Judges the names a stop is given, or what a nameless selection stops.
     ///
     /// `picks` says what the selection picks.
-    fn stop_all(&mut self, names: &[&Arg], kind: ProcessNames, picks: Option<&str>) {
+    fn judge_stop_all(&mut self, names: &[&Arg], kind: ProcessNames, picks: Option<&str>) {
         if names.is_empty() {
             if let Some(reason) = picks {
-                self.add(Rule::StopSystem, reason, None);
+                self.add_finding(Rule::StopSystem, reason, None);
             }
             return;
         }
         for name in names {
-            self.stop_named(name, kind);
+            self.judge_stop_named(name, kind);
         }
     }
 
     /// One name or pattern a stop is given.
-    pub(super) fn stop_named(&mut self, name: &Arg, kind: ProcessNames) {
+    pub(super) fn judge_stop_named(&mut self, name: &Arg, kind: ProcessNames) {
         let Some(text) = name.known() else {
-            self.add(
+            self.add_finding(
                 Rule::StopUnknown,
                 "stops processes named only when it runs",
                 Some(name),
@@ -133,7 +133,7 @@ impl Checker<'_> {
             ProcessNames::Wildcard => !wildcard_needs_literal(&process_name(text)),
         };
         if everything {
-            self.add(Rule::StopSystem, "stops every process", Some(name));
+            self.add_finding(Rule::StopSystem, "stops every process", Some(name));
             return;
         }
         let [system, protecting] = names_process(
@@ -145,14 +145,14 @@ impl Checker<'_> {
             ],
         );
         if system {
-            self.add(
+            self.add_finding(
                 Rule::StopSystem,
                 "stops a process the system needs",
                 Some(name),
             );
         }
         if protecting {
-            self.add(
+            self.add_finding(
                 Rule::SystemSettings,
                 "stops a service that protects the system",
                 Some(name),

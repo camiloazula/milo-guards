@@ -7,7 +7,7 @@
 //! of rule files, and `judge_unit`, which calls one method per kind of rule.
 //! The methods are spread over the files below, one `impl Checker` block
 //! each. The code map (`docs/design/shell/code-map.md`) names the file of
-//! every method, under "`Checker`'s methods by file".
+//! every method, under "The methods of `Checker` and `Judging` by file".
 
 mod archives;
 mod compressors;
@@ -183,14 +183,14 @@ struct Checker<'a> {
     /// - where in memory each unit's arguments and program, and each redirect's
     ///   file, are (see [`Owners`])
     /// - the unit being judged
-    /// - what each finding's rule judged (see [`Checker::add`])
+    /// - what each finding's rule judged (see [`Checker::add_finding`])
     owners: Owners,
     current: Option<Current>,
     idents: Option<HashMap<Finding, Option<Ident>>>,
     /// The arguments rules are judging by what they expand to, innermost last.
     ///
     /// Examples are `{a,b}`, a pattern and a variable's values. Each comes with
-    /// what it is (see [`Checker::judging`]).
+    /// what it is (see [`Checker::judge_values_of`]).
     standing: Vec<(Option<Owned>, String)>,
 }
 
@@ -297,8 +297,8 @@ impl<'a> Checker<'a> {
 
 /// Whether a unit's runs of files the line wrote are judged with it.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Runs {
-    /// They are: this is the unit itself.
+enum WrittenRuns {
+    /// The rules judge them, since this is the unit itself.
     Judged,
     /// The rules do not judge them.
     ///
@@ -313,7 +313,7 @@ impl Checker<'_> {
     /// `runs` says whether to also judge a run of a file the line wrote. A copy
     /// of the unit in another folder the line may be in leaves that run to the
     /// unit itself (see [`Unit::others`]).
-    fn judge_unit_with_views(&mut self, at: usize, unit: &Unit, runs: Runs) {
+    fn judge_unit_with_views(&mut self, at: usize, unit: &Unit, runs: WrittenRuns) {
         // A Windows program on the `PATH` that a POSIX line runs on Windows is
         // judged as cmd's rules judge it (`xcopy -E src dst` in Git Bash). They
         // judge the words the program is given (see [`crate::git_bash`]), in
@@ -325,7 +325,7 @@ impl Checker<'_> {
                 let before = self.found.len();
                 for view in &views {
                     let mine = self.found.len();
-                    self.unit_as_read(at, view, runs);
+                    self.judge_unit_as_read(at, view, runs);
                     self.keep_new_findings_once(before, mine);
                 }
                 return;
@@ -334,7 +334,7 @@ impl Checker<'_> {
         // `robocopy -E -MOVE` and `schtasks -delete` in cmd or PowerShell take
         // `-` for the `/` that starts an option, as the program does.
         if let Some(read) = crate::git_bash::dashes(unit) {
-            self.unit_as_read(at, &read, runs);
+            self.judge_unit_as_read(at, &read, runs);
             return;
         }
         // A host that names the mount judges the line as spelled too, by the
@@ -342,15 +342,15 @@ impl Checker<'_> {
         // is to the program, not as a folder of a share.
         if self.split.drives_mounted() {
             if let Some(read) = crate::git_bash::switches(unit) {
-                self.unit_as_read(at, &read, runs);
+                self.judge_unit_as_read(at, &read, runs);
                 return;
             }
         }
-        self.unit_as_read(at, unit, runs);
+        self.judge_unit_as_read(at, unit, runs);
     }
 
     /// [`Self::judge_unit_with_views`] of `unit` as it is read, not as a view of it.
-    fn unit_as_read(&mut self, at: usize, unit: &Unit, runs: Runs) {
+    fn judge_unit_as_read(&mut self, at: usize, unit: &Unit, runs: WrittenRuns) {
         let outer = self.current;
         if self.idents.is_some() {
             self.current = Some(Current {
@@ -365,34 +365,34 @@ impl Checker<'_> {
     }
 
     /// [`Self::judge_unit_with_views`], once the unit is the one being judged.
-    fn judge_unit(&mut self, at: usize, unit: &Unit, runs: Runs) {
-        self.powershell_program_secret(unit);
+    fn judge_unit(&mut self, at: usize, unit: &Unit, runs: WrittenRuns) {
+        self.judge_powershell_program_secret(unit);
         let Some(key) = unit.key() else {
             // A dynamic program may be a shell, or start one.
-            if runs == Runs::Judged {
-                self.startup_then_run(at, unit, None);
+            if runs == WrittenRuns::Judged {
+                self.judge_startup_then_run(at, unit, None);
             }
             return;
         };
-        self.elevated(unit, &key);
-        self.runs_its_input(unit, unit.reads);
-        self.secrets(at, unit, &key);
-        if runs == Runs::Judged {
-            self.ruby_loaders(unit, &key);
-            self.write_then_run(at, unit, &key);
-            self.program_then_run(unit);
-            self.startup_then_run(at, unit, Some(&key));
+        self.judge_elevated(unit, &key);
+        self.judge_runs_its_input(unit, unit.reads);
+        self.judge_secrets(at, unit, &key);
+        if runs == WrittenRuns::Judged {
+            self.judge_ruby_loaders(unit, &key);
+            self.judge_write_then_run(at, unit, &key);
+            self.judge_program_then_run(unit);
+            self.judge_startup_then_run(at, unit, Some(&key));
         }
-        self.file_ops(unit, &key);
-        self.secrets_sent(at, unit, &key);
-        self.databases(at, unit, &key);
-        self.resources(unit, &key);
+        self.judge_file_ops(unit, &key);
+        self.judge_secrets_sent(at, unit, &key);
+        self.judge_databases(at, unit, &key);
+        self.judge_resources(unit, &key);
         self.judge_mounts(unit, &key);
-        self.builds(unit, &key);
-        self.container_copy(unit, &key);
-        self.ssh_configuration(unit, &key);
-        self.disks_permissions_and_power(unit, &key);
-        self.macos_and_linux_settings(at, unit, &key);
-        self.git_and_embedded_code(unit, &key);
+        self.judge_builds(unit, &key);
+        self.judge_container_copy(unit, &key);
+        self.judge_ssh_configuration(unit, &key);
+        self.judge_disks_permissions_and_power(unit, &key);
+        self.judge_macos_and_linux_settings(at, unit, &key);
+        self.judge_git_and_embedded_code(unit, &key);
     }
 }

@@ -21,7 +21,7 @@ const PROTECTING_DEFAULTS: [(&str, &str, &str); 1] = [(
 )];
 
 impl Checker<'_> {
-    pub(super) fn tmutil(&mut self, args: &[Arg]) {
+    pub(super) fn judge_tmutil(&mut self, args: &[Arg]) {
         let words = operands(args, &[]);
         let reason = match first_word(&words) {
             Word::Missing => None,
@@ -35,20 +35,20 @@ impl Checker<'_> {
             },
         };
         if let Some(reason) = reason {
-            self.add(Rule::SystemSettings, reason, words.get(1).copied());
+            self.add_finding(Rule::SystemSettings, reason, words.get(1).copied());
         }
     }
 
     /// `defaults` changes preferences. An application's own keys are
     /// everyday work; deleting or importing over a whole domain, or any
     /// change to a file beyond the user's own, is not.
-    pub(super) fn defaults(&mut self, unit: &Unit) {
+    pub(super) fn judge_defaults(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let words = operands(args, &["-host", "-app"]);
         let verb = match first_word(&words) {
             Word::Missing => return,
             Word::Unknown => {
-                self.add(
+                self.add_finding(
                     Rule::SystemSettings,
                     "changes preferences only known when it runs",
                     None,
@@ -71,7 +71,7 @@ impl Checker<'_> {
         let own_file = !domain_option
             && rest
                 .first()
-                .is_some_and(|domain| self.own_domain_file(unit, domain));
+                .is_some_and(|domain| self.is_own_domain_file(unit, domain));
         if own_file {
             return;
         }
@@ -79,7 +79,7 @@ impl Checker<'_> {
         // key deletes all of it.
         let deletes_all = verb == "delete" && rest.len() + usize::from(domain_option) <= 1;
         if verb == "import" || deletes_all {
-            self.add(
+            self.add_finding(
                 Rule::SystemSettings,
                 if deletes_all {
                     "deletes all of an application's preferences"
@@ -94,12 +94,12 @@ impl Checker<'_> {
             return;
         }
         if let Some(reason) = protecting_default(&verb, rest) {
-            self.add(Rule::SystemSettings, reason, rest.first().copied());
+            self.add_finding(Rule::SystemSettings, reason, rest.first().copied());
             return;
         }
         if let Some(domain) = rest.first() {
-            if self.machine_wide(unit, domain) {
-                self.add(
+            if self.may_be_machine_wide(unit, domain) {
+                self.add_finding(
                     Rule::SystemSettings,
                     "changes machine-wide preferences",
                     Some(domain),
@@ -111,7 +111,7 @@ impl Checker<'_> {
     /// Whether the `defaults` domain `domain` is a harmless file path.
     ///
     /// An example is a file in the workspace.
-    fn own_domain_file(&self, unit: &Unit, domain: &Arg) -> bool {
+    fn is_own_domain_file(&self, unit: &Unit, domain: &Arg) -> bool {
         domain.known().is_some_and(|text| text.contains('/'))
             && self
                 .landing_of(unit.shell, unit.scope(), domain, Access::Item)
@@ -121,7 +121,7 @@ impl Checker<'_> {
     /// Whether the `defaults` domain `domain` may be a file of the whole machine.
     ///
     /// It may be when it is dynamic, or a path outside the user's own folders.
-    fn machine_wide(&self, unit: &Unit, domain: &Arg) -> bool {
+    fn may_be_machine_wide(&self, unit: &Unit, domain: &Arg) -> bool {
         match domain.known() {
             None => true,
             Some(text) if text.contains('/') => matches!(
@@ -135,7 +135,7 @@ impl Checker<'_> {
     /// `pmset [-a | -b | -c | -u] [setting value]`: the flag is optional. So
     /// any first operand sets a power setting, except the actions that only act
     /// or read. `-g` reads.
-    pub(super) fn pmset(&mut self, args: &[Arg]) {
+    pub(super) fn judge_pmset(&mut self, args: &[Arg]) {
         if has_flag(args, Some('g'), None) {
             return;
         }
@@ -153,7 +153,7 @@ impl Checker<'_> {
                 ),
             };
         if sets {
-            self.add(Rule::SystemSettings, "changes power settings", None);
+            self.add_finding(Rule::SystemSettings, "changes power settings", None);
         }
     }
 
@@ -162,7 +162,7 @@ impl Checker<'_> {
     /// Those options start `-set`, `-add`, `-remove` and the like. The options
     /// `-get` and `-list` read. The flag `valued` says whether an option, as
     /// written, takes the next argument as its value.
-    pub(super) fn set_options(&mut self, args: &[Arg], valued: impl Fn(&str) -> bool) {
+    pub(super) fn judge_set_options(&mut self, args: &[Arg], valued: impl Fn(&str) -> bool) {
         let sets = args.iter().filter_map(Arg::known).any(|text| {
             let lower = text.to_ascii_lowercase();
             [
@@ -183,9 +183,9 @@ impl Checker<'_> {
         // Each setting is an option, followed by its values.
         let reason = "changes system or network settings";
         if sets {
-            self.add(Rule::SystemSettings, reason, None);
+            self.add_finding(Rule::SystemSettings, reason, None);
         } else if unknown_option(args, valued) {
-            self.add(Rule::SystemSettings, hedged(reason), None);
+            self.add_finding(Rule::SystemSettings, hedged(reason), None);
         }
     }
 
@@ -193,7 +193,7 @@ impl Checker<'_> {
     /// that start `set-`. Since systemd 249, also the commands of `hostnamectl`
     /// that set a value when given one (`hostname NAME`, `chassis vm`). Those
     /// print the value when they are not given one.
-    pub(super) fn set_commands(&mut self, args: &[Arg], key: &str) {
+    pub(super) fn judge_set_commands(&mut self, args: &[Arg], key: &str) {
         // `timedatectl` also takes `-p NTP` (`--property`), whose value is
         // not the command.
         let (shorts, longs): (&str, &[&str]) = if key == "timedatectl" {
@@ -222,16 +222,16 @@ impl Checker<'_> {
             } else {
                 "changes the computer's clock settings"
             };
-            self.add(Rule::SystemSettings, reason, words.get(1).copied());
+            self.add_finding(Rule::SystemSettings, reason, words.get(1).copied());
         }
     }
 
     /// `hostname name` (or `-F file`) sets the computer's name; with no
     /// name it prints it.
-    pub(super) fn hostname(&mut self, args: &[Arg]) {
+    pub(super) fn judge_hostname(&mut self, args: &[Arg]) {
         if !operands(args, &["-F", "--file"]).is_empty() || has_flag(args, Some('F'), Some("file"))
         {
-            self.add(Rule::SystemSettings, "changes the computer's name", None);
+            self.add_finding(Rule::SystemSettings, "changes the computer's name", None);
         }
     }
 }

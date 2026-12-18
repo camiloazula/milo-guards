@@ -17,7 +17,7 @@ impl Checker<'_> {
     /// agent `--ssh` gives the build. The context and the file are judged as a
     /// mount of them is: `unreadable` beyond the workspace, or when dynamic.
     /// The `--ssh` option is judged as a mount of the SSH keys.
-    pub(crate) fn builds(&mut self, unit: &Unit, key: &str) {
+    pub(crate) fn judge_builds(&mut self, unit: &Unit, key: &str) {
         let Some(options) = build_options(resources::read_as(key), &unit.args) else {
             return;
         };
@@ -25,7 +25,7 @@ impl Checker<'_> {
         for sent in sent_to_build(unit, options) {
             let (word, say): (Arg, &dyn Fn(&str) -> String) = match sent {
                 Sent::Ssh(word) => {
-                    self.add(
+                    self.add_finding(
                         Rule::Unreadable,
                         "gives a build your SSH keys".to_string(),
                         Some(&word),
@@ -44,8 +44,8 @@ impl Checker<'_> {
             } else {
                 word
             };
-            if let Some(place) = self.beyond_workspace(unit, &word) {
-                self.add(Rule::Unreadable, say(place.words()), Some(&word));
+            if let Some(place) = self.place_beyond_workspace(unit, &word) {
+                self.add_finding(Rule::Unreadable, say(place.words()), Some(&word));
             }
         }
     }

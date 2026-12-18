@@ -28,7 +28,7 @@ impl Checker<'_> {
     /// origin main`, `git push "-$F" origin main`, see [`may_be_option`]). It
     /// is taken as given, and the finding says it may (see [`hedged`]). An
     /// option that keeps work is taken only as written.
-    pub(super) fn git(&mut self, unit: &Unit) {
+    pub(super) fn judge_git(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let global = git_global(args);
         // The config the line gives git through its environment, as `-c`
@@ -41,7 +41,7 @@ impl Checker<'_> {
             .copied()
             .chain(environment.configs.iter().map(String::as_str))
             .collect();
-        self.git_global_config(unit, &global, &environment, &configs);
+        self.judge_git_global_config(unit, &global, &environment, &configs);
         let Some(sub) = self.git_subcommand(args, global.at) else {
             return;
         };
@@ -51,7 +51,7 @@ impl Checker<'_> {
         // repository, which the clone itself already uses (its
         // `core.sshCommand`), as `git -c` does.
         if sub == "clone" {
-            self.clone_config(rest, unit.shell);
+            self.judge_clone_config(rest, unit.shell);
         }
         // Both copy a template folder, hooks included, into the repository
         // they make.
@@ -64,7 +64,7 @@ impl Checker<'_> {
                 given,
                 environment,
             };
-            self.template_hooks(unit, clone_or_init);
+            self.judge_template_hooks(unit, clone_or_init);
         }
         let command = Subcommand {
             name: sub,
@@ -79,13 +79,13 @@ impl Checker<'_> {
             }),
         };
         if let Some((rule, said)) = command.judge(UnknownWords::Operands) {
-            self.add(rule, said, repository);
+            self.add_finding(rule, said, repository);
         } else if let Some((rule, said)) = command.judge(UnknownWords::MayBeOptions) {
             let said = Message {
                 reason: hedged(&said.reason),
                 ..said
             };
-            self.add(rule, said, repository);
+            self.add_finding(rule, said, repository);
         }
     }
 
@@ -94,7 +94,7 @@ impl Checker<'_> {
     /// - a setting that makes it run a command
     /// - the files, repository and programs folder it is pointed at
     /// - a dynamic setting
-    fn git_global_config(
+    fn judge_git_global_config(
         &mut self,
         unit: &Unit,
         global: &Global<'_>,
@@ -105,16 +105,16 @@ impl Checker<'_> {
         // alias body starting `!`, or a program git calls (pager, editor,
         // ssh, hooks).
         if configs.iter().any(|config| config_executes(config)) {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "runs a command through git config",
                 global.repository,
             );
         }
-        self.git_config_files(unit);
-        self.git_config_includes(unit, configs);
-        self.git_repository(unit, &global.folders, &global.places);
-        self.git_exec_path(unit, &global.exec_paths);
+        self.judge_git_config_files(unit);
+        self.judge_git_config_includes(unit, configs);
+        self.judge_git_repository(unit, &global.folders, &global.places);
+        self.judge_git_exec_path(unit, &global.exec_paths);
         // A setting whose value is dynamic may be any of those, unless what is
         // written of it names a key whose value git never runs.
         let unread_setting = global
@@ -124,7 +124,7 @@ impl Checker<'_> {
             .map(|setting| setting.arg)
             .or(environment.unread.as_ref());
         if let Some(setting) = unread_setting {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "gives git config only known when it runs",
                 Some(setting),
@@ -140,7 +140,7 @@ impl Checker<'_> {
         let sub = args.get(at).filter(|arg| !matches!(arg, Arg::Null))?;
         let known = sub.known();
         if known.is_none() {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "runs a git command only known when it runs",
                 args.get(at),

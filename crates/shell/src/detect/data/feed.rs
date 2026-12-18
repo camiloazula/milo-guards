@@ -103,7 +103,7 @@ pub(crate) struct Nest {
     /// How many programs have been read, and how many bytes of them.
     pub(super) used: Rc<std::cell::Cell<(usize, usize)>>,
     /// The same, for the programs read for the files they write (see
-    /// [`Checker::program_writes`]).
+    /// [`Checker::note_client_program_writes`]).
     pub(super) gathered: Rc<std::cell::Cell<(usize, usize)>>,
 }
 
@@ -403,7 +403,7 @@ impl Checker<'_> {
                 Producer::Passes { changes, files } => {
                     passes += 1;
                     unseen |= changes || files;
-                    let (texts, hidden) = self.passed_on(producer);
+                    let (texts, hidden) = self.input_passed_through(producer);
                     found.extend(texts);
                     unseen |= hidden;
                     continue;
@@ -443,7 +443,7 @@ impl Checker<'_> {
     ///
     /// It is the text fed to it, and what the stage before it says. This also
     /// gives whether that is more than the line shows.
-    pub(super) fn passed_on(&mut self, producer: usize) -> (Vec<Arg>, bool) {
+    pub(super) fn input_passed_through(&mut self, producer: usize) -> (Vec<Arg>, bool) {
         let mut texts: Vec<Arg> = self.split.text_fed_to(producer).cloned().collect();
         let up = self.input_source(producer);
         texts.extend(up.texts);
@@ -477,7 +477,7 @@ impl Checker<'_> {
     }
 
     /// Whether the stage `key` hands on what the line does not show.
-    pub(super) fn stage_unseen(&mut self, key: StageKey) -> bool {
+    pub(super) fn stage_hands_on_unseen(&mut self, key: StageKey) -> bool {
         self.stage_output(key);
         self.data.unseen.contains(&key)
     }
@@ -509,7 +509,7 @@ impl Checker<'_> {
     }
 
     /// Whether a file is redirected onto the input of the unit at `at`.
-    fn file_fed(&mut self, at: usize) -> bool {
+    fn is_fed_a_file(&mut self, at: usize) -> bool {
         let split = self.split;
         let fed = self.data.files_in.get_or_insert_with(|| {
             let mut fed = vec![false; split.units().len()];
@@ -600,7 +600,7 @@ impl Checker<'_> {
     /// The input of the line at the unit at `at`, which reads it. It is what an
     /// `exec` before it redirected, or what the command that runs this line in
     /// a container or on another machine is given.
-    fn line_input(&mut self, at: usize, up: &mut Upstream) {
+    fn add_line_input(&mut self, at: usize, up: &mut Upstream) {
         let execs: Vec<usize> = self
             .input_redirecting_execs()
             .iter()
@@ -608,7 +608,7 @@ impl Checker<'_> {
             .take_while(|exec| *exec < at)
             .collect();
         for exec in execs {
-            up.unseen |= self.file_fed(exec);
+            up.unseen |= self.is_fed_a_file(exec);
             up.texts.extend(self.split.text_fed_to(exec).cloned());
         }
         if let Some(inherited) = &self.data.inherited {
@@ -640,7 +640,7 @@ impl Checker<'_> {
                     up.unseen = true;
                     return up;
                 }
-                if self.file_fed(current) {
+                if self.is_fed_a_file(current) {
                     up.unseen = true;
                 }
                 if current != at {
@@ -676,7 +676,7 @@ impl Checker<'_> {
                 }
                 let callers = self.body_callers(current);
                 if callers.is_empty() {
-                    self.line_input(current, &mut up);
+                    self.add_line_input(current, &mut up);
                 }
                 for caller in callers {
                     if seen.insert(caller) {

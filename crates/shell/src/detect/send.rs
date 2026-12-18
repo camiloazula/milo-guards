@@ -80,7 +80,7 @@ struct Hit {
     /// The argument of the line that names it, told by where it is in memory.
     ///
     /// It is told while the argument is there to be told (see
-    /// [`Checker::add_from`]). None when no argument of the line names it, or
+    /// [`Checker::add_finding_read_from`]). None when no argument of the line names it, or
     /// the one that does is a copy made to judge it.
     from: Option<Owned>,
 }
@@ -223,14 +223,14 @@ impl Checker<'_> {
             return Flow::default();
         }
         let (copies, unlisted) = self.all_copies();
-        let mut written = self.with_copied_secrets(&copies, HashMap::new());
-        let mut flow = self.trace_with(written.clone());
+        let mut written = self.writes_with_copied_secrets(&copies, HashMap::new());
+        let mut flow = self.trace_secrets_once(written.clone());
         for pass in 1..=MAX_PASSES {
             let before = written.len();
             for (key, hit) in self.secret_writes(&flow) {
                 written.entry(key).or_insert(hit);
             }
-            written = self.with_copied_secrets(&copies, written);
+            written = self.writes_with_copied_secrets(&copies, written);
             if written.len() == before {
                 break;
             }
@@ -238,7 +238,7 @@ impl Checker<'_> {
                 flow.unfollowed = true;
                 break;
             }
-            flow = self.trace_with(written.clone());
+            flow = self.trace_secrets_once(written.clone());
         }
         flow.unlisted = unlisted;
         flow
@@ -250,7 +250,7 @@ impl Checker<'_> {
         } else {
             format!("sends {} off the machine", hit.words)
         };
-        self.add_from(
+        self.add_finding_read_from(
             Rule::SendSecret,
             reason,
             &Arg::Known(hit.target.clone()),
@@ -264,22 +264,22 @@ impl Checker<'_> {
     fn say_flow_limits(&mut self) {
         if self.flow.unfollowed {
             self.flow.unfollowed = false;
-            self.add_whole(
+            self.add_line_finding(
                 Rule::Unreadable,
                 "writes a secret into files too many times to follow",
             );
         }
         if self.flow.unlisted {
             self.flow.unlisted = false;
-            self.add_whole(Rule::Unreadable, "names too many paths to read");
+            self.add_line_finding(Rule::Unreadable, "names too many paths to read");
         }
     }
 
     /// Send a file named with a value that may be empty when it runs.
-    fn send_emptied(&mut self, unit: &Unit, key: &str) {
-        if let Some(emptied) = Self::emptied(unit) {
+    fn judge_emptied_names_sent(&mut self, unit: &Unit, key: &str) {
+        if let Some(emptied) = Self::unit_with_empty_values_dropped(unit) {
             for file in uploads(&emptied, key) {
-                if let Some(hit) = self.secret_named(
+                if let Some(hit) = self.secret_named_by(
                     &emptied,
                     &file.arg,
                     Lookup {
@@ -299,7 +299,7 @@ impl Checker<'_> {
     /// - a copy to another machine
     /// - a program that sends what it is piped or redirected
     /// - a sender handed one by a substitution
-    pub(super) fn secrets_sent(&mut self, at: usize, unit: &Unit, key: &str) {
+    pub(super) fn judge_secrets_sent(&mut self, at: usize, unit: &Unit, key: &str) {
         if !self.flow.active {
             return;
         }
@@ -311,7 +311,7 @@ impl Checker<'_> {
         self.judge_sending_call(at);
         // A file named under a dynamic folder is sent by its name (`curl -T
         // "$PWD/.env"`).
-        let named = self.named_send(unit);
+        let named = self.unit_with_unknown_folders_named(unit);
         let unit: &Unit = &named;
         // A `for` over words written out sends each word in place of its
         // variable (`for f in ~/.ssh/id_rsa x; do curl -T "$f" …; done`). The
@@ -323,17 +323,17 @@ impl Checker<'_> {
             .filter(|binding| binding.units.contains(&at))
             .collect();
         let copies = crate::variable_values::substituted(unit, &enclosing).unwrap_or_default();
-        self.send_emptied(unit, key);
-        self.send_uploads(unit, key, &copies);
+        self.judge_emptied_names_sent(unit, key);
+        self.judge_uploads_sent(unit, key, &copies);
         if key == "sftp" {
-            self.sftp_batch(at, unit);
+            self.judge_sftp_batch(at, unit);
         }
         for unit in std::iter::once(unit).chain(&copies) {
             self.judge_remote_copy(unit, key);
         }
         let network = NETWORK.contains(&key);
         let to_network = self.flow.to_network.get(at).copied().unwrap_or(false);
-        self.send_input(at, unit, key, to_network);
+        self.judge_input_sent(at, unit, key, to_network);
         // `ls ~/.ssh/* | xargs -I{} curl -T {} url`: the names the stage
         // before lists are the files it is handed.
         if network
@@ -356,7 +356,7 @@ impl Checker<'_> {
             let hit = unit
                 .args
                 .iter()
-                .find_map(|arg| self.found_workspace(unit, arg));
+                .find_map(|arg| self.workspace_found_by_find(unit, arg));
             if let Some(hit) = hit {
                 self.say_secret_sent(&hit);
             }
@@ -371,10 +371,10 @@ impl Checker<'_> {
     /// Send each file `unit` uploads that is a secret. That holds in `unit` and
     /// in each of its `copies`, with a loop's words put in. A dynamic file may
     /// be any secret.
-    fn send_uploads(&mut self, unit: &Unit, key: &str, copies: &[Unit]) {
+    fn judge_uploads_sent(&mut self, unit: &Unit, key: &str, copies: &[Unit]) {
         for (index, unit) in std::iter::once(unit).chain(copies).enumerate() {
             for file in uploads(unit, key) {
-                if let Some(hit) = self.secret_named(
+                if let Some(hit) = self.secret_named_by(
                     unit,
                     &file.arg,
                     Lookup {
@@ -394,7 +394,7 @@ impl Checker<'_> {
                     // A dynamic file, or one the value of an `--expand-…`
                     // option names where it runs, to send: any of them may be a
                     // secret.
-                    self.add(
+                    self.add_finding(
                         Rule::Unknown,
                         "sends a file only known when it runs",
                         Some(&file.arg),
@@ -405,7 +405,7 @@ impl Checker<'_> {
     }
 
     /// Send what `unit` is handed on its input, when it sends its input.
-    fn send_input(&mut self, at: usize, unit: &Unit, key: &str, to_network: bool) {
+    fn judge_input_sent(&mut self, at: usize, unit: &Unit, key: &str, to_network: bool) {
         let network = NETWORK.contains(&key);
         let sink =
             takes_input(unit, key) || to_network || (network && unit.args.contains(&Arg::Input));
@@ -426,7 +426,7 @@ impl Checker<'_> {
         }
     }
 
-    /// A call of a function or an alias whose body sends (see [`Self::follow_calls`]).
+    /// A call of a function or an alias whose body sends (see [`Self::trace_calls`]).
     ///
     /// A secret may leave when the call:
     /// - names it in its words (`f .env`, which the body reads as `$1`);

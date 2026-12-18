@@ -9,8 +9,10 @@
 //! The shell guard's map is also checked in four more ways:
 //! - each module is in one row of "The layers", and its files name only what
 //!   that row allows;
-//! - "`Checker`'s methods by file" names every method of each `impl Checker`
-//!   block under `detect/`, and no other;
+//! - "The methods of `Checker` and `Judging` by file" names every method of
+//!   each `impl` block, under `detect/`, of each type it names, and no other;
+//! - the two tables of "The rules' entry points" name methods that exist,
+//!   and the second names every rule method `judge_unit` calls;
 //! - no file of `launch/read/` names `Split`;
 //! - no file of the answers writes the line's `Split` or adds methods to it.
 
@@ -528,14 +530,35 @@ fn layers_and_the_paths_files_name_are_read() {
     );
 }
 
-/// The methods of each `impl Checker` block in `text`: the `fn`s one level
-/// inside a block whose line starts with `impl` and names `Checker<`.
-fn checker_methods(text: &str) -> Vec<String> {
+/// The type an `impl` line opens a block of, when it is no trait's impl.
+///
+/// `impl<'a> Checker<'a> {` gives `Checker`, and `impl Debug for X {` gives
+/// `None`.
+fn impl_type(line: &str) -> Option<&str> {
+    let rest = line.strip_prefix("impl")?;
+    if !line.ends_with('{') || line.contains(" for ") {
+        return None;
+    }
+    let rest = match rest.strip_prefix('<') {
+        Some(generics) => generics.split_once('>')?.1,
+        None => rest,
+    };
+    let rest = rest.trim_start();
+    let end = rest
+        .find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .unwrap_or(rest.len());
+    rest.get(..end).filter(|name| !name.is_empty())
+}
+
+/// The methods of each `impl` block of the type `type_name` in `text`.
+///
+/// A method is a `fn` one level inside the block.
+fn impl_methods(text: &str, type_name: &str) -> Vec<String> {
     let mut inside = false;
     let mut methods = Vec::new();
     for line in text.lines() {
-        if line.starts_with("impl") && line.contains(" Checker<") && line.ends_with('{') {
-            inside = true;
+        if line.starts_with("impl") {
+            inside = impl_type(line) == Some(type_name);
             continue;
         }
         if line == "}" {
@@ -564,57 +587,181 @@ fn checker_methods(text: &str) -> Vec<String> {
     methods
 }
 
-#[test]
-fn the_index_of_checker_methods_names_each_method_in_its_file() -> Result<(), String> {
+/// The heading of the table of methods by file in the shell's code map.
+const METHODS_HEADING: &str = "## The methods of `Checker` and `Judging` by file";
+
+/// The shell's code map, and each file of `detect` by its path under `src`.
+fn detect_sources() -> Result<(String, BTreeMap<String, String>), String> {
     let root = root();
     let src = root.join("crates/shell/src");
     let mut files = vec![src.join("detect.rs")];
     sources(&src.join("detect"), &mut files)?;
-    let mut found: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut texts = BTreeMap::new();
     for file in &files {
         let text = fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
-        let methods = checker_methods(&text);
-        if !methods.is_empty() {
-            let relative = file.strip_prefix(&src).map_err(|e| e.to_string())?;
-            let name = relative.to_string_lossy().replace('\\', "/");
-            found.insert(name, methods.into_iter().collect());
-        }
+        let relative = file.strip_prefix(&src).map_err(|e| e.to_string())?;
+        texts.insert(relative.to_string_lossy().replace('\\', "/"), text);
     }
-    assert!(
-        found.len() > 10,
-        "too few files with `impl Checker`: is it read right?"
-    );
     let page = fs::read_to_string(root.join("docs/design/shell/code-map.md"))
         .map_err(|e| format!("cannot read the code map: {e}"))?;
-    let indexed: BTreeMap<String, BTreeSet<String>> =
-        table_rows(&page, "## `Checker`'s methods by file")
-            .into_iter()
-            .filter_map(|cells| {
-                let file = backticked(cells.first()?).into_iter().next()?;
-                Some((file, backticked(cells.get(1)?).into_iter().collect()))
-            })
-            .collect();
+    Ok((page, texts))
+}
+
+/// The methods of `type_name` in each file of `texts` that has an `impl` of it.
+fn methods_by_file(
+    texts: &BTreeMap<String, String>,
+    type_name: &str,
+) -> BTreeMap<String, BTreeSet<String>> {
+    texts
+        .iter()
+        .filter_map(|(file, text)| {
+            let methods = impl_methods(text, type_name);
+            (!methods.is_empty()).then(|| (file.clone(), methods.into_iter().collect()))
+        })
+        .collect()
+}
+
+#[test]
+fn the_index_of_methods_names_each_method_in_its_file() -> Result<(), String> {
+    let (page, texts) = detect_sources()?;
+    let mut indexed: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
+    for cells in table_rows(&page, METHODS_HEADING) {
+        let (Some(file), Some(type_name), Some(methods)) = (
+            cells
+                .first()
+                .and_then(|cell| backticked(cell).into_iter().next()),
+            cells
+                .get(1)
+                .and_then(|cell| backticked(cell).into_iter().next()),
+            cells.get(2),
+        ) else {
+            continue;
+        };
+        indexed
+            .entry((file, type_name))
+            .or_default()
+            .extend(backticked(methods));
+    }
+    let types: BTreeSet<&String> = indexed.keys().map(|(_, type_name)| type_name).collect();
+    assert!(
+        types.len() > 1 && indexed.len() > 10,
+        "few rows under {METHODS_HEADING}: is it read right?"
+    );
+    let mut found = BTreeMap::new();
+    for type_name in types {
+        for (file, methods) in methods_by_file(&texts, type_name) {
+            found.insert((file, type_name.clone()), methods);
+        }
+    }
     if indexed != found {
         let rows: Vec<String> = found
             .iter()
-            .map(|(file, methods)| {
+            .map(|((file, type_name), methods)| {
                 let methods: Vec<String> = methods.iter().map(|m| format!("`{m}`")).collect();
-                format!("| `{file}` | {} |", methods.join(", "))
+                format!("| `{file}` | `{type_name}` | {} |", methods.join(", "))
             })
             .collect();
         return Err(format!(
-            "docs/design/shell/code-map.md, under the heading on `Checker`'s methods, is out of \
-             date. Its rows should be:\n{}",
+            "docs/design/shell/code-map.md, under {METHODS_HEADING}, is out of date. Its rows \
+             should be:\n{}",
             rows.join("\n")
         ));
     }
     Ok(())
 }
 
+/// The methods `self` calls in the body of the method `name` of `text`.
+fn called_in(text: &str, name: &str) -> BTreeSet<String> {
+    let opening = format!("fn {name}(");
+    let Some(start) = text.find(&opening) else {
+        return BTreeSet::new();
+    };
+    let body = text.get(start..).unwrap_or_default();
+    let end = body.find("\n    }\n").unwrap_or(body.len());
+    let body = body.get(..end).unwrap_or_default();
+    body.match_indices("self.")
+        .filter_map(|(at, _)| {
+            let rest = body.get(at + "self.".len()..)?;
+            let end = rest.find(|c: char| !c.is_ascii_alphanumeric() && c != '_')?;
+            let (name, after) = rest.split_at(end);
+            after.starts_with('(').then(|| name.to_string())
+        })
+        .collect()
+}
+
 #[test]
-fn checker_methods_are_read() {
+fn the_entry_points_name_methods_that_exist() -> Result<(), String> {
+    let (page, texts) = detect_sources()?;
+    let has = |file: &str, type_name: &str, method: &str| {
+        texts
+            .get(file)
+            .is_some_and(|text| impl_methods(text, type_name).iter().any(|m| m == method))
+    };
+    let mut wrong = Vec::new();
+    let steps = table_rows(&page, "### The steps of `findings`");
+    assert!(
+        steps.len() > 4,
+        "few steps of `findings`: is it read right?"
+    );
+    for cells in steps {
+        let words: Vec<String> = cells.iter().take(3).flat_map(|c| backticked(c)).collect();
+        if let [method, type_name, file] = words.as_slice() {
+            if !has(file, type_name, method) {
+                wrong.push(format!("`{type_name}::{method}` is not in `{file}`"));
+            }
+        }
+    }
+    let rules = table_rows(&page, "### The rules `judge_unit` calls");
+    let mut listed = BTreeSet::new();
+    for cells in &rules {
+        let words: Vec<String> = cells.iter().take(2).flat_map(|c| backticked(c)).collect();
+        if let [method, file] = words.as_slice() {
+            if !has(file, "Checker", method) {
+                wrong.push(format!("`Checker::{method}` is not in `{file}`"));
+            }
+            listed.insert(method.clone());
+        }
+    }
+    let called = texts
+        .get("detect.rs")
+        .map(|text| called_in(text, "judge_unit"))
+        .unwrap_or_default();
+    assert!(
+        called.len() > 10,
+        "`judge_unit` calls few methods: is it read right?"
+    );
+    for method in called.difference(&listed) {
+        wrong.push(format!(
+            "`judge_unit` calls `{method}`, which the table leaves out"
+        ));
+    }
+    for method in listed.difference(&called) {
+        wrong.push(format!(
+            "the table names `{method}`, which `judge_unit` does not call"
+        ));
+    }
+    assert!(
+        wrong.is_empty(),
+        "docs/design/shell/code-map.md, under \"The rules' entry points\": {wrong:#?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn impl_methods_are_read() {
     let text = "impl Checker<'_> {\n    /// doc\n    pub(super) fn a(&self) {\n        \
                 fn inner() {}\n    }\n\n    fn b(&self) {}\n    pub(crate) const fn c() {}\n}\n\
-                impl Other {\n    fn d(&self) {}\n}\nimpl<'a> Checker<'a> {\n    fn e() {}\n}\n";
-    assert_eq!(checker_methods(text), ["a", "b", "c", "e"]);
+                impl Other {\n    fn d(&self) {}\n}\nimpl<'a> Checker<'a> {\n    fn e() {}\n}\n\
+                impl Debug for Checker<'_> {\n    fn fmt() {}\n}\n";
+    assert_eq!(impl_methods(text, "Checker"), ["a", "b", "c", "e"]);
+    assert_eq!(impl_methods(text, "Other"), ["d"]);
+    assert_eq!(impl_type("impl<'a> Judging<'a> {"), Some("Judging"));
+    assert_eq!(impl_type("impl Owners {"), Some("Owners"));
+    assert_eq!(impl_type("impl Debug for Owners {"), None);
+    let body = "    fn judge_unit(&mut self) {\n        self.a(1);\n        self.b.c();\n        \
+                self.d(\n    }\n    fn other(&self) {\n        self.e();\n    }\n";
+    assert_eq!(
+        called_in(body, "judge_unit"),
+        ["a", "d"].map(String::from).into()
+    );
 }

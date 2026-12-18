@@ -81,7 +81,7 @@ pub(crate) struct Line<'a> {
 /// in ex mode, and typed keys otherwise. It does not when that input is the
 /// text it edits (`vim -`), or when `-s` gives the keys. Nor does it in ex mode
 /// from a here-document of plain text. Those commands are read as `-c`'s are
-/// (see `Checker::editor` in `detect/editors.rs`).
+/// (see `Checker::judge_editor` in `detect/editors.rs`).
 pub(crate) fn reads_input(unit: &Unit, key: &str) -> bool {
     let line = editor_line(unit, key);
     if line.ex {

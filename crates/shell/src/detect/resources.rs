@@ -97,14 +97,16 @@ impl Say<'_> {
 impl Checker<'_> {
     /// Containers, clusters, infrastructure stacks and cloud resources.
     #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
-    pub(super) fn resources(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_resources(&mut self, unit: &Unit, key: &str) {
         if unit.shell == Shell::PowerShell && !has_extension(unit) {
             if let Some((flagged, reason)) =
                 cloud_cmdlet(key, &unit.args, self.split.sets_defaults())
             {
                 match flagged {
-                    Flagged::Written => self.add(Rule::DestroyResources, reason, None),
-                    Flagged::Unread => self.add(Rule::DestroyResources, hedged(reason), None),
+                    Flagged::Written => self.add_finding(Rule::DestroyResources, reason, None),
+                    Flagged::Unread => {
+                        self.add_finding(Rule::DestroyResources, hedged(reason), None);
+                    }
                     Flagged::Absent => {}
                 }
                 return;
@@ -300,10 +302,10 @@ impl Checker<'_> {
         let said = said.or_else(|| scaled(key, args, &values));
         match said {
             Safe => {}
-            Destroys(reason, target) => self.add(Rule::DestroyResources, reason, target),
-            May(reason, target) => self.add(Rule::DestroyResources, hedged(reason), target),
-            Unread(Some(reason)) => self.add(Rule::Unknown, reason, None),
-            Unread(None) => self.add(
+            Destroys(reason, target) => self.add_finding(Rule::DestroyResources, reason, target),
+            May(reason, target) => self.add_finding(Rule::DestroyResources, hedged(reason), target),
+            Unread(Some(reason)) => self.add_finding(Rule::Unknown, reason, None),
+            Unread(None) => self.add_finding(
                 Rule::Unknown,
                 format!(
                     "runs {} {key} command only known when it runs",

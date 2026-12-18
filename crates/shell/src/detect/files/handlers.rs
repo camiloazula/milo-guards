@@ -34,17 +34,17 @@ impl Checker<'_> {
     ///
     /// Sysinternals' secure delete overwrites what it deletes, and
     /// with `-z` or `-c` the free space of a drive.
-    pub(super) fn secure_delete(&mut self, unit: &Unit) {
+    pub(super) fn judge_sdelete(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let (targets, free) = sdelete(args);
         if free {
-            self.add(
+            self.add_finding(
                 Rule::WipeDisk,
                 crate::detect::system::FREE_SPACE,
                 targets.first().copied(),
             );
         } else {
-            self.delete(unit, &targets, "deletes");
+            self.judge_delete(unit, &targets, "deletes");
         }
     }
 
@@ -55,7 +55,7 @@ impl Checker<'_> {
     /// as given, and the finding says it may. These are one that may split into
     /// words, one that starts with `-`, and in find's expression any that is
     /// not a test's value.
-    pub(super) fn find_deletes(&mut self, unit: &Unit) {
+    pub(super) fn judge_find_deletes(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         let flagged = Flagged::written(args.iter().any(|arg| arg.known() == Some("-delete")))
@@ -63,10 +63,10 @@ impl Checker<'_> {
         // `-delete` removes a file or an empty folder, never what a
         // folder holds: a protected file whose name the search never
         // acts on is not among what it deletes.
-        self.when_flagged(flagged, |checker| {
+        self.judge_when_flagged(flagged, |checker| {
             let found = find_targets(args);
             let picks = find_may_act_on(args);
-            checker.delete_found(unit, &found.iter().collect::<Vec<_>>(), "deletes", &picks);
+            checker.judge_delete_found(unit, &found.iter().collect::<Vec<_>>(), "deletes", &picks);
         });
         // `find -L` follows the links it meets: what `-delete`
         // removes below a folder includes what the links the caller
@@ -77,43 +77,43 @@ impl Checker<'_> {
         if follows && args.iter().any(|arg| arg.known() == Some("-delete")) {
             for target in &crate::launch::find_starts(args) {
                 if let Some(words) = self.resolver.linked(unit.dir.as_deref(), target, shell) {
-                    self.add(Rule::Delete, format!("deletes {words}"), Some(target));
+                    self.add_finding(Rule::Delete, format!("deletes {words}"), Some(target));
                 }
             }
         }
         // `-fprint FILE` and its kin write the file as `>` would,
         // and `-fprintf FILE FORMAT` writes any text it is given.
         for file in find_outputs(args) {
-            self.write(shell, unit.scope(), file, "writes to");
+            self.judge_content_write(shell, unit.scope(), file, "writes to");
         }
     }
 
     /// cmd's `del` and `erase`: delete the files named.
-    pub(super) fn cmd_delete(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_cmd_del(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let targets = builtin(key, args);
         let search = has_switch(args, "s");
         for target in &targets {
             let before = self.found.len();
-            self.delete(unit, &[target.as_ref()], "deletes");
+            self.judge_delete(unit, &[target.as_ref()], "deletes");
             // `/s` deletes the names that match in every folder
             // below too, as a search finds them (`del /s *.yaml`).
             if search && self.found.len() == before {
                 if let Some(text) = target.known() {
                     let at = text.rfind(['/', '\\', ':']).map_or(0, |at| at + 1);
                     let found = path::found_in(&folder_of(&text[..at]));
-                    self.delete(unit, &[&Arg::Known(found)], "deletes");
+                    self.judge_delete(unit, &[&Arg::Known(found)], "deletes");
                 }
             }
         }
         if search {
             let targets: Vec<Arg> = targets.into_iter().map(Cow::into_owned).collect();
-            self.search_deletes(unit, &targets);
+            self.judge_del_search(unit, &targets);
         }
     }
 
     /// `Remove-Item`: delete the items its parameters or the pipeline name.
-    pub(super) fn remove_item(&mut self, unit: &Unit) {
+    pub(super) fn judge_remove_item(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let params = Params::read(args);
         let mut targets: Vec<&Arg> = params
@@ -123,7 +123,7 @@ impl Checker<'_> {
             .collect();
         targets.extend(free(unit, &params));
         if targets.is_empty() && from_pipe(unit) {
-            self.delete(unit, &[&Arg::Input], "deletes");
+            self.judge_delete(unit, &[&Arg::Input], "deletes");
         } else {
             let mut targets = narrowed(unit, &params, dedup(targets));
             // With `-Recurse`, a wildcard path's last part matches in
@@ -142,22 +142,22 @@ impl Checker<'_> {
                 targets.extend(below.into_iter().map(Cow::Owned));
             }
             let targets: Vec<&Arg> = targets.iter().map(AsRef::as_ref).collect();
-            self.delete(unit, &targets, "deletes");
+            self.judge_delete(unit, &targets, "deletes");
         }
     }
 
     /// `mv`: move what is named away, and write where it lands.
-    pub(super) fn move_files(&mut self, unit: &Unit) {
+    pub(super) fn judge_mv(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         let (sources, destination) = sources_and_destination(args, &["-S", "--suffix"], shell);
         if shell == Shell::Posix {
-            self.move_link(unit, &sources, "moves");
+            self.judge_move_link(unit, &sources, "moves");
         } else {
-            self.move_away(unit, &sources, "moves");
+            self.judge_move_away(unit, &sources, "moves");
         }
         if let Some(destination) = destination {
-            self.copy_to(
+            self.judge_copy_to(
                 shell,
                 unit.scope(),
                 &leaves(unit, &sources),
@@ -168,7 +168,7 @@ impl Checker<'_> {
     }
 
     /// `cp` and `install`: write where each source lands.
-    pub(super) fn copy_files(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_cp(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         let recursive = key == "cp"
@@ -177,7 +177,7 @@ impl Checker<'_> {
                 || has_flag(args, Some('a'), Some("archive")));
         if let (sources, Some(destination)) = sources_and_destination(args, &COPY_VALUED, shell) {
             let leaves = leaves(unit, &sources);
-            self.copy_to(
+            self.judge_copy_to(
                 shell,
                 unit.scope(),
                 &leaves,
@@ -188,7 +188,7 @@ impl Checker<'_> {
     }
 
     /// `ln`: reach each target through the link, and write the link.
-    pub(super) fn link_files(&mut self, unit: &Unit) {
+    pub(super) fn judge_ln(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         // A link reaches its target through a name inside the
@@ -196,10 +196,10 @@ impl Checker<'_> {
         // whatever it points at.
         let (sources, destination) = sources_and_destination(args, &["-S", "--suffix"], shell);
         for source in &sources {
-            self.links_to(shell, unit.scope(), source);
+            self.judge_link_to(shell, unit.scope(), source);
         }
         if let Some(destination) = destination {
-            self.copy_to(
+            self.judge_copy_to(
                 shell,
                 unit.scope(),
                 &leaves(unit, &sources),
@@ -210,7 +210,7 @@ impl Checker<'_> {
     }
 
     /// cmd's `copy`, `xcopy` and `move`: write where each source lands.
-    pub(super) fn cmd_copy(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_cmd_copy(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         // `xcopy /exclude:list.txt` names a file of strings to skip,
@@ -221,7 +221,7 @@ impl Checker<'_> {
         let operands = builtin(key, kept);
         let mut operands: Vec<&Arg> = operands.iter().map(AsRef::as_ref).collect();
         if key == "move" && operands.len() >= 2 {
-            self.move_away(unit, &operands[..operands.len() - 1], "moves");
+            self.judge_move_away(unit, &operands[..operands.len() - 1], "moves");
         }
         // `copy` and `xcopy` given only a source copy it into the
         // folder the line is in.
@@ -234,7 +234,7 @@ impl Checker<'_> {
                 let recursive = key == "xcopy" && (has_switch(args, "s") || has_switch(args, "e"));
                 let sources = &operands[..operands.len() - 1];
                 let leaves = leaves(unit, sources);
-                self.copy_to(
+                self.judge_copy_to(
                     shell,
                     unit.scope(),
                     &leaves,
@@ -250,7 +250,7 @@ impl Checker<'_> {
     /// A log or a job file it writes, and a job file it reads, are switches
     /// with a value, not folders or files to copy. A dynamic value (`/LOG:%X%`)
     /// is a write to a dynamic place.
-    fn robocopy_files(&mut self, unit: &Unit) {
+    fn judge_robocopy_files(&mut self, unit: &Unit) {
         for arg in &unit.args {
             let Some(text) = written(arg) else {
                 continue;
@@ -266,24 +266,24 @@ impl Checker<'_> {
             };
             if let Some(value) = switch_value(text, &ROBOCOPY_LOGS) {
                 let log = file(value.to_string());
-                self.write(unit.shell, unit.scope(), &log, "writes a log to");
+                self.judge_content_write(unit.shell, unit.scope(), &log, "writes a log to");
             }
             if let Some(value) = switch_value(text, &["save"]) {
                 let job = file(format!("{value}.rcj"));
-                self.write(unit.shell, unit.scope(), &job, "writes to");
+                self.judge_content_write(unit.shell, unit.scope(), &job, "writes to");
             }
         }
     }
 
     /// `robocopy`: copy folders, and write the log and job files it names.
-    pub(super) fn robocopy(&mut self, unit: &Unit) {
+    pub(super) fn judge_robocopy(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
-        self.robocopy_files(unit);
+        self.judge_robocopy_files(unit);
         // A job file holds folders and switches of its own, which the
         // guard never sees.
         if let Some(job) = args.iter().find(|arg| valued(arg, &["job"])) {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "copies by a job file the guard does not read",
                 Some(job),
@@ -296,13 +296,13 @@ impl Checker<'_> {
         if let Some(destination) = operands.get(1) {
             let flagged = Flagged::written(has_switch(args, "mir") || has_switch(args, "purge"))
                 .or_unread(unread_option(args, shell));
-            self.when_flagged(flagged, |checker| {
-                checker.delete(unit, &[destination], "deletes files in");
+            self.judge_when_flagged(flagged, |checker| {
+                checker.judge_delete(unit, &[destination], "deletes files in");
             });
             // `/MOV` and `/MOVE` delete each file of the first folder
             // once it is copied.
             if has_switch(args, "mov") || has_switch(args, "move") {
-                self.move_away(unit, &operands[..1], "moves");
+                self.judge_move_away(unit, &operands[..1], "moves");
             }
             // What it names after the two folders is what it copies;
             // with none, every file of the first.
@@ -317,7 +317,7 @@ impl Checker<'_> {
             };
             let recursive =
                 has_switch(args, "e") || has_switch(args, "s") || has_switch(args, "mir");
-            self.copy_to(
+            self.judge_copy_to(
                 shell,
                 unit.scope(),
                 &leaves,
@@ -328,7 +328,7 @@ impl Checker<'_> {
     }
 
     /// `rsync`: write and delete what it copies, here or on another machine.
-    pub(super) fn rsync(&mut self, unit: &Unit) {
+    pub(super) fn judge_rsync(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         let operands = rsync_operands(args);
@@ -346,13 +346,13 @@ impl Checker<'_> {
             let (away, here): (Vec<&Arg>, Vec<&Arg>) =
                 sources.iter().copied().partition(|source| remote(source));
             for source in away {
-                self.add(
+                self.add_finding(
                     Rule::Delete,
                     "deletes files on another machine",
                     Some(source),
                 );
             }
-            self.delete(unit, &here, "deletes");
+            self.judge_delete(unit, &here, "deletes");
         }
         if operands.len() >= 2 {
             if let Some(destination) = operands.last().filter(|destination| !remote(destination)) {
@@ -363,14 +363,14 @@ impl Checker<'_> {
                 .or_unread(may_be_option(args, shell, |start| {
                     could_be(start, None, Some("delete")) || start.starts_with("--delete")
                 }));
-                self.when_flagged(flagged, |checker| {
-                    checker.delete(unit, &[destination], "deletes files in");
+                self.judge_when_flagged(flagged, |checker| {
+                    checker.judge_delete(unit, &[destination], "deletes files in");
                 });
                 let recursive = has_flag(args, Some('r'), Some("recursive"))
                     || has_flag(args, Some('a'), Some("archive"));
                 let sources = &operands[..operands.len() - 1];
                 let leaves = leaves(unit, sources);
-                self.copy_to(
+                self.judge_copy_to(
                     shell,
                     unit.scope(),
                     &leaves,
@@ -385,7 +385,7 @@ impl Checker<'_> {
     ///
     /// Renaming: the new name is a name in the source's folder, and
     /// that is where the file lands.
-    pub(super) fn rename_item(&mut self, unit: &Unit) {
+    pub(super) fn judge_rename_item(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         // `-NewName` (and what abbreviates it) is read as `-Name`,
@@ -418,7 +418,7 @@ impl Checker<'_> {
                 .map(|(_, arg)| arg),
         );
         let items = self.listed_paths(unit, paths);
-        self.move_away(unit, &items.iter().collect::<Vec<_>>(), "renames");
+        self.judge_move_away(unit, &items.iter().collect::<Vec<_>>(), "renames");
         let mut sources = params.values(&["path", "literalpath"]);
         let mut positional = params.positional.iter().copied();
         if sources.is_empty() {
@@ -432,14 +432,14 @@ impl Checker<'_> {
             .first()
             .copied()
             .or_else(|| positional.next());
-        self.renamed_to(unit, &sources, name);
+        self.judge_renamed_to(unit, &sources, name);
         // The new name is a name, not a path; one that holds a
         // separator is also a place the item is moved to.
         if let Some(name) = name.filter(|name| {
             name.known()
                 .is_some_and(|name| name.contains(['\\', '/', ':']))
         }) {
-            self.write_as(shell, unit.scope(), name, "renames to", Access::Item);
+            self.judge_write_as(shell, unit.scope(), name, "renames to", Access::Item);
         }
     }
 
@@ -447,7 +447,7 @@ impl Checker<'_> {
     ///
     /// A registry key or an item of another provider: judged by where
     /// its path lands, as `Remove-Item` is.
-    pub(super) fn item_content(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_item_content(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         let verb = if key == "clear-item" {
@@ -471,10 +471,10 @@ impl Checker<'_> {
         let targets = if session {
             self.listed_paths(unit, items)
         } else {
-            self.list_items(unit, &params)
+            self.items_of_list_cmdlet(unit, &params)
         };
         for target in targets {
-            self.write_as(shell, unit.scope(), &target, verb, Access::Item);
+            self.judge_write_as(shell, unit.scope(), &target, verb, Access::Item);
         }
     }
 
@@ -482,7 +482,7 @@ impl Checker<'_> {
     ///
     /// Creating a file or folder beyond the workspace: `touch
     /// ~/.hushlogin` changes what login does.
-    pub(super) fn make_files(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_make_files(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         for target in operands(
@@ -490,21 +490,21 @@ impl Checker<'_> {
             &["-m", "--mode", "-r", "--reference", "-d", "--date", "-t"],
         ) {
             if key == "mkdir" {
-                self.make_folder(shell, unit.scope(), target, Access::Content);
+                self.judge_make_folder(shell, unit.scope(), target, Access::Content);
             } else {
-                self.write(shell, unit.scope(), target, "creates");
+                self.judge_content_write(shell, unit.scope(), target, "creates");
             }
         }
     }
 
     /// `sed`: edit the files `-i` names, and run what its script runs.
-    pub(super) fn sed_edits(&mut self, unit: &Unit) {
+    pub(super) fn judge_sed(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         let flagged = flagged(args, shell, Some('i'), Some("in-place"));
-        self.when_flagged(flagged, |checker| {
+        self.judge_when_flagged(flagged, |checker| {
             for file in sed_files(args) {
-                checker.write(shell, unit.scope(), file, "edits");
+                checker.judge_content_write(shell, unit.scope(), file, "edits");
             }
         });
         // The commands of the script that run a program or write a
@@ -512,28 +512,28 @@ impl Checker<'_> {
         let script_args = self.sed_script_args(shell, args);
         let acts = crate::programs::sed_script::read(&script_args);
         if let Some(script) = acts.runs {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "runs a command the guard does not read",
                 Some(script),
             );
         }
         if let Some(file) = acts.script_file {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "runs a sed script the guard does not read",
                 Some(file),
             );
         }
         if let Some(script) = acts.unread {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "runs a sed script the guard cannot read",
                 Some(script),
             );
         }
         for file in &acts.writes {
-            self.write(shell, unit.scope(), file, "writes to");
+            self.judge_content_write(shell, unit.scope(), file, "writes to");
         }
     }
 
@@ -569,7 +569,7 @@ impl Checker<'_> {
     }
 
     /// The cmdlets that write content into items or make them, such as `Set-Content` and `New-Item`.
-    pub(super) fn write_content(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_write_content(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         let params = Params::cmdlet(args, content_params(key));
@@ -599,9 +599,9 @@ impl Checker<'_> {
             && kind.is_some_and(|kind| kind.to_ascii_lowercase().starts_with('d'));
         for target in &targets {
             if folder {
-                self.make_folder(shell, unit.scope(), target, access);
+                self.judge_make_folder(shell, unit.scope(), target, access);
             } else {
-                self.write_as(shell, unit.scope(), target, verb, access);
+                self.judge_write_as(shell, unit.scope(), target, verb, access);
             }
         }
         // A link reaches what it names, as `ln` does. A dynamic type may be a
@@ -621,13 +621,13 @@ impl Checker<'_> {
                 values.into_iter().cloned().collect()
             };
             for value in &handed {
-                self.links_to(shell, unit.scope(), value);
+                self.judge_link_to(shell, unit.scope(), value);
             }
         }
     }
 
     /// The cmdlets that write the properties of an item, such as `Set-ItemProperty`.
-    pub(super) fn set_item_property(&mut self, unit: &Unit) {
+    pub(super) fn judge_set_item_property(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         let params = Params::read_property(args);
@@ -649,7 +649,7 @@ impl Checker<'_> {
         );
         // With no path, the items the stage before hands on.
         for target in self.listed_paths(unit, targets) {
-            self.write_as(shell, unit.scope(), &target, "changes", Access::Item);
+            self.judge_write_as(shell, unit.scope(), &target, "changes", Access::Item);
         }
     }
 
@@ -657,23 +657,23 @@ impl Checker<'_> {
     ///
     /// A dynamic output may be a disk: an unknown output of `cp` is a write,
     /// and one of `dd` writes over a disk.
-    pub(super) fn dd_writes(&mut self, unit: &Unit) {
+    pub(super) fn judge_dd(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         for file in dd_outputs(args, shell) {
-            if self.written_in_home(shell, unit.scope(), &file) {
+            if self.judge_write_in_home(shell, unit.scope(), &file) {
                 continue;
             }
-            let place = self.place_into(shell, unit.scope(), &file, Access::Content);
+            let place = self.write_landing_of(shell, unit.scope(), &file, Access::Content);
             // Another user's home directory may be kept anywhere, in
             // `/dev` too.
             let other = file
                 .known()
                 .is_some_and(|text| self.resolver.other_home(text, shell));
             if file.known().is_some() && place != Place::Unknown && !other {
-                self.write(shell, unit.scope(), &file, "writes to");
+                self.judge_content_write(shell, unit.scope(), &file, "writes to");
             } else {
-                self.add(
+                self.add_finding(
                     Rule::WipeDisk,
                     "writes over a disk or file only known when it runs",
                     Some(&file),
@@ -686,16 +686,16 @@ impl Checker<'_> {
     ///
     /// In PowerShell the key is `curl` only for the program itself
     /// (`curl.exe`): a bare `curl` is `Invoke-WebRequest`.
-    pub(super) fn download_files(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_downloader_files(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         for file in downloads_to(key, args) {
-            self.write(shell, unit.scope(), &file, "writes to");
+            self.judge_content_write(shell, unit.scope(), &file, "writes to");
         }
         // And the files they log to and keep state in: curl's
         // `-D` and `-c`, wget's `-o` and `-a`.
         for file in logged_to(key, args, shell) {
-            self.write(shell, unit.scope(), &file, "writes to");
+            self.judge_content_write(shell, unit.scope(), &file, "writes to");
         }
         // curl's `-K` and wget's `--config` hold options the line
         // does not show: a file to upload, one to write, a URL. So
@@ -709,7 +709,7 @@ impl Checker<'_> {
             .or_else(|| formats_from_files(key, args).into_iter().next())
             .or_else(|| self.settings_from_variable(key, unit, shell));
         if let Some(file) = options {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "takes options from a file the guard does not read",
                 Some(&file),
@@ -719,14 +719,14 @@ impl Checker<'_> {
             .then(|| crate::programs::downloaders::plugin_option(args))
             .flatten()
         {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "loads a plugin the guard does not read",
                 Some(&plugin),
             );
         }
         if let Some(command) = (key == "wget").then(|| unread_wget_command(args)).flatten() {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "runs a wgetrc command the guard does not read",
                 Some(&command),
@@ -738,7 +738,7 @@ impl Checker<'_> {
     ///
     /// The pieces `split` and `csplit` cut a file into are written
     /// by the prefix and a suffix.
-    pub(super) fn split_files(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_split(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         for name in crate::launch::pieces_names(key, args) {
@@ -748,7 +748,7 @@ impl Checker<'_> {
             } else {
                 "writes to"
             };
-            self.write(shell, unit.scope(), &name, verb);
+            self.judge_content_write(shell, unit.scope(), &name, verb);
         }
     }
 
@@ -756,16 +756,16 @@ impl Checker<'_> {
     ///
     /// A copy from another machine writes where it lands on this one,
     /// as `cp` and `rsync` do.
-    pub(super) fn remote_copies(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_remote_copies(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         for file in outfiles(key, args) {
-            self.write(shell, unit.scope(), &file, "writes to");
+            self.judge_content_write(shell, unit.scope(), &file, "writes to");
         }
         if let Some(copy) = fetched(key, args) {
             let sources: Vec<&Arg> = copy.sources.iter().collect();
             let leaves = leaves(unit, &sources);
-            self.copy_to_each(
+            self.judge_copy_to_each(
                 shell,
                 unit.scope(),
                 &leaves,
@@ -776,11 +776,11 @@ impl Checker<'_> {
     }
 
     /// `aria2c`, `http`, `xh` and the BITS tools: write the files they save.
-    pub(super) fn other_downloads(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_other_downloads(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         for file in saved_to(key, args) {
-            self.write(shell, unit.scope(), &file, "writes to");
+            self.judge_content_write(shell, unit.scope(), &file, "writes to");
         }
         // aria2c's `--conf-path` and `-i` hold options the line does not show,
         // and the lines of the second may carry options of their own. So does
@@ -796,7 +796,7 @@ impl Checker<'_> {
                         .flatten()
                 });
             if let Some(file) = options {
-                self.add(
+                self.add_finding(
                     Rule::Unknown,
                     "takes options from a file the guard does not read",
                     Some(&file),
@@ -806,7 +806,7 @@ impl Checker<'_> {
     }
 
     /// `Export-Csv` and `Export-Clixml`: write the file they name.
-    pub(super) fn export_files(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_export_files(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         let own: &[Param] = if key == "export-csv" {
@@ -816,7 +816,7 @@ impl Checker<'_> {
         };
         let params = Params::cmdlet(args, own);
         for file in item_paths(unit, &params, &["path", "literalpath"]) {
-            self.write(shell, unit.scope(), file, "writes to");
+            self.judge_content_write(shell, unit.scope(), file, "writes to");
         }
     }
 
@@ -828,7 +828,7 @@ impl Checker<'_> {
     ///   `Sort-Object`, and only `sort.exe` is the program.
     /// - git's `archive -o` and `clone`.
     /// - A copy out of a bucket or a pod.
-    pub(super) fn named_outputs(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_named_outputs(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         // `git config --file` given a workspace repository's own
@@ -846,7 +846,7 @@ impl Checker<'_> {
             {
                 continue;
             }
-            self.write(shell, unit.scope(), &file, "writes to");
+            self.judge_content_write(shell, unit.scope(), &file, "writes to");
         }
     }
 }

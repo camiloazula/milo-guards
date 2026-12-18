@@ -141,7 +141,7 @@ pub(super) fn process_name(name: &str) -> String {
     lower.strip_suffix(".exe").unwrap_or(&lower).to_string()
 }
 
-/// Whether a systemd unit (`systemd-logind`, `systemd-logind.service`) runs
+/// Whether a systemd unit (`systemd-logind`, `systemd-logind.judge_service`) runs
 /// a process the system needs. The units `ssh` and `dbus` are named apart
 /// from their programs (`sshd`, `dbus-daemon`) on most distributions.
 pub(crate) fn is_system_unit(name: &str) -> bool {

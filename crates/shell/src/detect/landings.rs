@@ -82,7 +82,7 @@ impl Checker<'_> {
     /// the folder is, is under or holds. This applies only where the folder's
     /// own place is the agent's, the workspace or a temporary folder itself
     /// included. A place that is already risky keeps its own words.
-    pub(super) fn protected_in(
+    pub(super) fn protected_words_in(
         &self,
         shell: Shell,
         scope: Scope<'_>,
@@ -113,18 +113,18 @@ impl Checker<'_> {
     ///
     /// Examples are a patch and an archive. When the folder can hold a protected
     /// path, the program may change it. A dynamic folder can hold any.
-    pub(super) fn changes_in(&mut self, shell: Shell, scope: Scope<'_>, folder: &Arg) {
+    pub(super) fn judge_changes_in(&mut self, shell: Shell, scope: Scope<'_>, folder: &Arg) {
         let words = match self.landing_of(shell, scope, folder, Access::Item) {
             Place::Unknown => self.resolver.any_protected(),
-            _ => self.protected_in(shell, scope, folder),
+            _ => self.protected_words_in(shell, scope, folder),
         };
         if let Some(words) = words {
-            self.add_once(Rule::Overwrite, format!("may change {words}"), folder);
+            self.add_finding_once(Rule::Overwrite, format!("may change {words}"), folder);
         }
     }
 
     /// As [`Self::landing_of`], for a path something is written into.
-    pub(super) fn place_into(
+    pub(super) fn write_landing_of(
         &self,
         shell: Shell,
         scope: Scope<'_>,
@@ -160,7 +160,7 @@ impl Checker<'_> {
     /// An empty folder is no code, though. So one on the list of what a tool
     /// runs on its own is not a finding (`mkdir -p .github/workflows`). What
     /// is written into it is.
-    pub(super) fn make_folder(
+    pub(super) fn judge_make_folder(
         &mut self,
         shell: Shell,
         scope: Scope<'_>,
@@ -171,7 +171,7 @@ impl Checker<'_> {
             .startup_file_words(shell, scope, target, Replaces::Itself)
             .is_none()
         {
-            self.write_as(shell, scope, target, "creates", access);
+            self.judge_write_as(shell, scope, target, "creates", access);
         }
     }
 }

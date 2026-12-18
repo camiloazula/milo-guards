@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::writes::writes_by_cmdlet;
-use super::{data, Checker, Runs};
+use super::{data, Checker, WrittenRuns};
 use crate::located::{Ident, Origin};
 use crate::path::ShellResolver;
 use crate::programs::written_files::written_with;
@@ -102,10 +102,11 @@ pub(super) fn nested(split: &Split, outer: &Checker<'_>, nest: data::Nest) -> Ve
     judge(split, outer.resolver, nest, Some(outer)).found
 }
 
-/// Runs [`findings`] for a line nested in the programs database clients run.
+/// Runs every rule on `split`, the shared body of [`findings`] and [`nested`].
 ///
-/// The line is `nest` deep in those programs (see [`data::Nest`]). The line
-/// `outer` judges runs it.
+/// The argument `nest` says how deep the line is in programs database clients
+/// run (see [`data::Nest`]). For the caller's own line it is the default. The
+/// argument `outer` is the line whose client runs this one, if any.
 fn judge(
     split: &Split,
     resolver: &ShellResolver,
@@ -125,7 +126,7 @@ fn judge(
     judging.judge_reads();
     judging.judge_writes();
     judging.add_unread();
-    judging.finish()
+    judging.into_judged()
 }
 
 /// A redirect as it is judged from one folder.
@@ -212,7 +213,8 @@ impl<'a> Judging<'a> {
         let mut said: HashSet<Finding> = self.checker.found.iter().cloned().collect();
         for (at, unit) in split.units().iter().enumerate() {
             let before = self.checker.found.len();
-            self.checker.judge_unit_with_views(at, unit, Runs::Judged);
+            self.checker
+                .judge_unit_with_views(at, unit, WrittenRuns::Judged);
             self.judge_other_folders(at, unit, before);
             self.checker.judge_loose_read(at, before);
             // What a reading with the words a brace list makes finds that the
@@ -252,15 +254,15 @@ impl<'a> Judging<'a> {
             .partition(|dir| valued && unit.elsewhere.contains(dir));
         for dir in moved {
             self.checker
-                .judge_unit_with_views(at, &unit.in_folder(dir), Runs::LeftToUnit);
+                .judge_unit_with_views(at, &unit.in_folder(dir), WrittenRuns::LeftToUnit);
         }
-        self.checker.moved_off(before, own);
+        self.checker.mark_moved_off(before, own);
         // A loop or a function body may run it again from another folder, one
         // the walk knows or a dynamic one. What that finds is said as it is.
         for dir in quiet.into_iter().chain(unit.again()) {
             let mine = self.checker.found.len();
             self.checker
-                .judge_unit_with_views(at, &unit.in_folder(dir), Runs::LeftToUnit);
+                .judge_unit_with_views(at, &unit.in_folder(dir), WrittenRuns::LeftToUnit);
             self.checker.keep_new_findings_once(before, mine);
         }
     }
@@ -269,7 +271,7 @@ impl<'a> Judging<'a> {
     fn judge_reads(&mut self) {
         let before = self.checker.found.len();
         for at in 0..self.split.redirect_reads().len() {
-            self.checker.redirected_read(at);
+            self.checker.judge_redirected_read(at);
             self.origins.mark(&self.checker.found, |_| Origin::Read(at));
         }
         self.line.extend_from_slice(&self.checker.found[before..]);
@@ -284,7 +286,7 @@ impl<'a> Judging<'a> {
         let split = self.split;
         let mut memo = WriteMemo::default();
         for write in split.writes() {
-            let found = self.judge_write(write, &mut memo);
+            let found = self.judge_redirect_write(write, &mut memo);
             self.writes.push(found);
             let at = self.writes.len() - 1;
             self.origins
@@ -293,7 +295,7 @@ impl<'a> Judging<'a> {
     }
 
     /// What one redirect finds, from the folder it is written from.
-    fn judge_write(&mut self, write: &'a Write, memo: &mut WriteMemo<'a>) -> Vec<Finding> {
+    fn judge_redirect_write(&mut self, write: &'a Write, memo: &mut WriteMemo<'a>) -> Vec<Finding> {
         if !write.in_other_folder && memo.plain_target != Some(&write.target) {
             memo.plain_target = Some(&write.target);
             memo.plain = Vec::new();
@@ -303,7 +305,7 @@ impl<'a> Judging<'a> {
             self.checker.found.extend_from_slice(found);
             found.clone()
         } else {
-            let found = self.write_afresh(write, &mut memo.plain);
+            let found = self.judge_write_afresh(write, &mut memo.plain);
             memo.judged.insert(key, found.clone());
             found
         };
@@ -317,10 +319,10 @@ impl<'a> Judging<'a> {
     ///
     /// `plain` is what the same redirect found from the folders the walk has the
     /// line in.
-    fn write_afresh(&mut self, write: &Write, plain: &mut Vec<Finding>) -> Vec<Finding> {
+    fn judge_write_afresh(&mut self, write: &Write, plain: &mut Vec<Finding>) -> Vec<Finding> {
         let before = self.checker.found.len();
         self.checker
-            .write(write.shell, write.scope(), &write.target, "writes to");
+            .judge_content_write(write.shell, write.scope(), &write.target, "writes to");
         if write.other_folder_by_value {
             // The folder is only the one a value of a `cd` leads to, not one a
             // `cd` that failed left the line in. What is found there is said as
@@ -333,7 +335,7 @@ impl<'a> Judging<'a> {
             }
         } else if write.in_other_folder {
             let mine = std::mem::take(plain);
-            self.checker.moved_off_from(&mine, before);
+            self.checker.mark_moved_off_except(&mine, before);
             *plain = mine;
         }
         self.checker.found[before..].to_vec()
@@ -374,7 +376,7 @@ impl<'a> Judging<'a> {
     }
 
     /// The answer: each finding once, with where its first one came from.
-    fn finish(self) -> Judged {
+    fn into_judged(self) -> Judged {
         let Self {
             mut checker,
             origins,
@@ -465,7 +467,7 @@ impl Checker<'_> {
                 // Written where a `cd` that may not have run may have left the
                 // line, as for a redirect (see [`Split::unsure_writes`]).
                 if !unit.elsewhere.is_empty() {
-                    self.written_anywhere(&target, unit.shell);
+                    self.note_written_anywhere(&target, unit.shell);
                 }
                 // A dynamic file a write cmdlet names may be any file, and a
                 // script the line runs may be it. An example is `$x` in
@@ -482,7 +484,7 @@ impl Checker<'_> {
         // of its name.
         let moved = Arg::Unknown("the folder a database client moves to".to_string());
         for (at, unit) in split.units().iter().enumerate() {
-            for (target, moves) in self.client_writes(at, unit) {
+            for (target, moves) in self.files_client_writes(at, unit) {
                 let dir = if moves {
                     Some(&moved)
                 } else {
@@ -490,7 +492,7 @@ impl Checker<'_> {
                 };
                 self.note_written(dir, &target, unit.shell);
                 if moves || !unit.elsewhere.is_empty() {
-                    self.written_anywhere(&target, unit.shell);
+                    self.note_written_anywhere(&target, unit.shell);
                 }
             }
         }
@@ -500,7 +502,7 @@ impl Checker<'_> {
             self.note_written(write.dir.as_deref(), &write.target, write.shell);
         }
         for write in split.unsure_writes() {
-            self.written_anywhere(&write.target, write.shell);
+            self.note_written_anywhere(&write.target, write.shell);
         }
     }
 
@@ -522,7 +524,7 @@ impl Checker<'_> {
         self.written.extend(other.written);
         self.unplaced_write |= other.unplaced_write;
         for pattern in other.patterns {
-            self.add_pattern(pattern);
+            self.note_written_pattern(pattern);
         }
         self.unsure_names.extend(other.unsure_names);
         self.anywhere |= other.anywhere;

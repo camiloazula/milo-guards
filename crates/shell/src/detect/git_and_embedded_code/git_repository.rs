@@ -17,7 +17,7 @@ impl Checker<'_> {
     /// workspace's own, as a script there is. One outside it, or a dynamic one,
     /// is config the guard does not read. Where the line is, with none of
     /// these, is left alone.
-    pub(super) fn git_repository(&mut self, unit: &Unit, folders: &[&Arg], places: &[Arg]) {
+    pub(super) fn judge_git_repository(&mut self, unit: &Unit, folders: &[&Arg], places: &[Arg]) {
         let shell = unit.shell;
         let empty = |arg: &Arg| matches!(arg, Arg::Known(text) if text.is_empty());
         let moves: Vec<&Arg> = folders.iter().copied().filter(|arg| !empty(arg)).collect();
@@ -37,8 +37,8 @@ impl Checker<'_> {
             ));
         }
         if let (Some(at), Some(last)) = (&from, moves.last()) {
-            if !self.git_place_ours(unit, None, at) && !self.beside_workspace(unit, at) {
-                self.add(Rule::Unknown, GIT_REPOSITORY, Some(last));
+            if !self.is_git_place_ours(unit, None, at) && !self.is_beside_workspace(unit, at) {
+                self.add_finding(Rule::Unknown, GIT_REPOSITORY, Some(last));
                 return;
             }
         }
@@ -53,9 +53,9 @@ impl Checker<'_> {
         let outside = places
             .iter()
             .chain(variables)
-            .find(|place| !self.git_place_ours(unit, from, place));
+            .find(|place| !self.is_git_place_ours(unit, from, place));
         if let Some(place) = outside {
-            self.add(Rule::Unknown, GIT_REPOSITORY, Some(place));
+            self.add_finding(Rule::Unknown, GIT_REPOSITORY, Some(place));
         }
     }
 
@@ -68,7 +68,7 @@ impl Checker<'_> {
     /// workspace is. The folder that holds them all is not (`git -C ..
     /// status`). Nor is a temporary folder, a home directory or a system
     /// folder, which the place of the folder says.
-    fn beside_workspace(&self, unit: &Unit, folder: &Arg) -> bool {
+    fn is_beside_workspace(&self, unit: &Unit, folder: &Arg) -> bool {
         let shell = unit.shell;
         let dir = unit.dir.as_deref();
         let here = Arg::Known(".".to_string());
@@ -102,7 +102,7 @@ impl Checker<'_> {
     ///
     /// It is read from `from`. It is ours when it is in a workspace, or names
     /// none.
-    fn git_place_ours(&self, unit: &Unit, from: Option<&Arg>, place: &Arg) -> bool {
+    fn is_git_place_ours(&self, unit: &Unit, from: Option<&Arg>, place: &Arg) -> bool {
         match place {
             Arg::Known(text) if text.is_empty() => true,
             Arg::Known(_) => self
@@ -122,7 +122,7 @@ impl Checker<'_> {
     /// a workspace is the workspace's own. One outside, or a dynamic one, is
     /// code the guard does not read. None, written as an empty value, is git's
     /// own.
-    pub(super) fn git_exec_path(&mut self, unit: &Unit, options: &[Arg]) {
+    pub(super) fn judge_git_exec_path(&mut self, unit: &Unit, options: &[Arg]) {
         let variables = unit
             .argument_variables
             .settings_values(unit::MOST_SETTINGS_VALUES)
@@ -134,9 +134,9 @@ impl Checker<'_> {
         let outside = options
             .iter()
             .chain(variables)
-            .find(|value| !self.git_value_ours(unit, unit.shell, "GIT_EXEC_PATH", value));
+            .find(|value| !self.is_git_value_ours(unit, unit.shell, "GIT_EXEC_PATH", value));
         if let Some(value) = outside {
-            self.add(Rule::Unknown, GIT_EXEC_PATH_OUTSIDE, Some(value));
+            self.add_finding(Rule::Unknown, GIT_EXEC_PATH_OUTSIDE, Some(value));
         }
     }
 }

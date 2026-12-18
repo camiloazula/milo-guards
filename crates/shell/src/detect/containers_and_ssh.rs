@@ -172,7 +172,7 @@ impl Checker<'_> {
         for given in given {
             match given {
                 MountOption::Reach(words, word) => {
-                    self.add(
+                    self.add_finding(
                         Rule::Unreadable,
                         format!("runs a command in a container that {words}"),
                         Some(&word),
@@ -180,7 +180,7 @@ impl Checker<'_> {
                 }
                 MountOption::Device(value) => {
                     if let Some(words) = self.device_reach(unit, &value) {
-                        self.add(
+                        self.add_finding(
                             Rule::Unreadable,
                             format!("runs a command in a container that {words}"),
                             Some(&value),
@@ -203,8 +203,8 @@ impl Checker<'_> {
             }
         }
         for source in sources {
-            if let Some(place) = self.beyond_workspace(unit, &source) {
-                self.add(
+            if let Some(place) = self.place_beyond_workspace(unit, &source) {
+                self.add_finding(
                     Rule::Unreadable,
                     format!(
                         "runs a command in a container that mounts {}",
@@ -221,7 +221,7 @@ impl Checker<'_> {
     /// The agent's own is the workspace and what is in it, and a plainly named
     /// folder in a temporary one. The temporary folder itself holds what other
     /// programs keep there (sockets, agents).
-    fn beyond_workspace(&self, unit: &Unit, path: &Arg) -> Option<Place> {
+    fn place_beyond_workspace(&self, unit: &Unit, path: &Arg) -> Option<Place> {
         let place = self.landing_of(unit.shell, unit.scope(), path, Access::Item);
         let own = match place {
             Place::Temp { exact: false } => plain_temporary(path),
@@ -290,16 +290,16 @@ impl Checker<'_> {
     /// (`ProxyCommand`, `LocalCommand`, `Match exec`), and the guard does not read
     /// it. This also judges the files they write: the log `-E` appends to and the
     /// known hosts files.
-    pub(super) fn ssh_configuration(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_ssh_configuration(&mut self, unit: &Unit, key: &str) {
         if let Some(file) = ssh_config_file(key, &unit.args) {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "takes options from a file the guard does not read",
                 Some(&file),
             );
         }
         for file in ssh_written_files(key, &unit.args) {
-            self.write(unit.shell, unit.scope(), &file, "writes to");
+            self.judge_content_write(unit.shell, unit.scope(), &file, "writes to");
         }
         // The settings file `cargo --config` is given, and the one in the
         // folder a variable names, can name a program cargo runs.
@@ -309,7 +309,7 @@ impl Checker<'_> {
                 .flatten()
         });
         if let Some(file) = settings {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "takes options from a file the guard does not read",
                 Some(&file),

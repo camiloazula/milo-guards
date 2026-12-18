@@ -26,7 +26,7 @@ impl Checker<'_> {
     /// commands. A file opened read-only (`-R`, `view`) is written only by a
     /// command that writes it. What an input it reads holds is judged as an
     /// input (see [`reads_input`](crate::programs::editors::reads_input)).
-    pub(super) fn editor(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_editor(&mut self, unit: &Unit, key: &str) {
         let shell = unit.shell;
         let mut line = editor_line(unit, key);
         if line.ex && unit.reads == InputReader::Nothing {
@@ -55,14 +55,14 @@ impl Checker<'_> {
         }
         if !line.read_only || writes_current {
             for file in &line.files {
-                self.write(shell, unit.scope(), file, "edits");
+                self.judge_content_write(shell, unit.scope(), file, "edits");
             }
         }
         for file in line.written.iter().chain(&written) {
-            self.write(shell, unit.scope(), file, "writes to");
+            self.judge_content_write(shell, unit.scope(), file, "writes to");
         }
         if let Some(target) = unread {
-            self.add(Rule::Unknown, UNREAD, target);
+            self.add_finding(Rule::Unknown, UNREAD, target);
         }
     }
 }

@@ -29,7 +29,12 @@ impl Checker<'_> {
     /// the home directory, which the folder may be. The finding says so, in
     /// the words of the place, as a read of the key does. The answer is
     /// whether it found one. A name that is no such file (`of=$X/out`) is not.
-    pub(super) fn written_in_home(&mut self, shell: Shell, scope: Scope<'_>, file: &Arg) -> bool {
+    pub(super) fn judge_write_in_home(
+        &mut self,
+        shell: Shell,
+        scope: Scope<'_>,
+        file: &Arg,
+    ) -> bool {
         let windows = shell != Shell::Posix || self.split.on_windows();
         for home in Self::home_places(file, shell, windows) {
             let place = self
@@ -57,24 +62,29 @@ impl Checker<'_> {
                 | Place::Unknown => None,
             };
             if let Some(words) = words {
-                self.add(Rule::Overwrite, format!("writes to {words}"), Some(&home));
+                self.add_finding(Rule::Overwrite, format!("writes to {words}"), Some(&home));
                 return true;
             }
         }
         false
     }
 
-    /// Deleting, moving, copying and writing files.
-    pub(super) fn file_ops(&mut self, unit: &Unit, key: &str) {
-        let _ = self.deleting(unit, key)
-            || self.moving_and_copying(unit, key)
-            || self.archiving(unit, key)
-            || self.writing_content(unit, key)
-            || self.writing_elsewhere(unit, key);
+    /// Judges a program that deletes, moves, copies, packs or writes files.
+    ///
+    /// Each `judge_if_*` method below tries one kind of program in turn. The
+    /// first that knows `key` judges it, and the rest are skipped.
+    pub(super) fn judge_file_ops(&mut self, unit: &Unit, key: &str) {
+        let _ = self.judge_if_deletes(unit, key)
+            || self.judge_if_moves_or_copies(unit, key)
+            || self.judge_if_archives(unit, key)
+            || self.judge_if_writes_content(unit, key)
+            || self.judge_if_writes_elsewhere(unit, key);
     }
 
-    /// Deleting files. Whether `key` is a program that does.
-    fn deleting(&mut self, unit: &Unit, key: &str) -> bool {
+    /// Judges `key` if it is a program that deletes files.
+    ///
+    /// Returns whether it is one.
+    fn judge_if_deletes(&mut self, unit: &Unit, key: &str) -> bool {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         match key {
@@ -82,13 +92,13 @@ impl Checker<'_> {
             // `rm` and `unlink` delete a link they are given; `srm`
             // overwrites what it points to first.
             "rm" | "unlink" if shell == Shell::Posix => {
-                self.delete_link(unit, &operands(args, &[]), "deletes");
+                self.judge_delete_link(unit, &operands(args, &[]), "deletes");
             }
-            "rm" | "unlink" | "srm" => self.delete(unit, &operands(args, &[]), "deletes"),
+            "rm" | "unlink" | "srm" => self.judge_delete(unit, &operands(args, &[]), "deletes"),
             // Sysinternals' secure delete overwrites what it deletes, and
             // with `-z` or `-c` the free space of a drive.
-            "sdelete" | "sdelete64" => self.secure_delete(unit),
-            "shred" => self.delete(
+            "sdelete" | "sdelete64" => self.judge_sdelete(unit),
+            "shred" => self.judge_delete(
                 unit,
                 &operands_split(args, &["-n", "-s", "--iterations", "--size"], shell),
                 "shreds",
@@ -100,7 +110,7 @@ impl Checker<'_> {
             {
                 let dry = matches!(key, "del" | "del-cli") && has_flag(args, None, Some("dry-run"));
                 if !dry {
-                    self.delete(unit, &operands(args, &[]), "deletes");
+                    self.judge_delete(unit, &operands(args, &[]), "deletes");
                 }
             }
             // A dynamic argument may be the option that deletes (`-delete`,
@@ -108,75 +118,77 @@ impl Checker<'_> {
             // taken as given, and the finding says it may. These are one that
             // may split into words, one that starts with `-`, and in find's
             // expression any that is not a test's value.
-            "find" if shell == Shell::Posix => self.find_deletes(unit),
-            "del" | "erase" if shell == Shell::Cmd => self.cmd_delete(unit, key),
+            "find" if shell == Shell::Posix => self.judge_find_deletes(unit),
+            "del" | "erase" if shell == Shell::Cmd => self.judge_cmd_del(unit, key),
             "rd" | "rmdir" if shell == Shell::Cmd && has_switch(args, "s") => {
                 let targets = builtin(key, args);
                 let targets: Vec<&Arg> = targets.iter().map(AsRef::as_ref).collect();
                 // `rd /s` of a junction removes the junction, not what it
                 // points to.
-                self.delete_link(unit, &targets, "deletes");
+                self.judge_delete_link(unit, &targets, "deletes");
             }
-            "remove-item" => self.remove_item(unit),
-            "patch" => self.patch(unit),
-            "clear-recyclebin" => self.add(Rule::Delete, "empties the recycle bin", None),
+            "remove-item" => self.judge_remove_item(unit),
+            "patch" => self.judge_patch(unit),
+            "clear-recyclebin" => self.add_finding(Rule::Delete, "empties the recycle bin", None),
             _ => return false,
         }
         true
     }
 
-    /// Moving, copying, renaming and linking files. Whether `key` is a
-    /// program that does.
-    fn moving_and_copying(&mut self, unit: &Unit, key: &str) -> bool {
+    /// Judges `key` if it is a program that moves, copies, renames or links files.
+    ///
+    /// Returns whether it is one.
+    fn judge_if_moves_or_copies(&mut self, unit: &Unit, key: &str) -> bool {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         match key {
             // Moving and copying: what is moved away, and where it lands.
-            "mv" if shell != Shell::PowerShell => self.move_files(unit),
-            "cp" | "install" if shell != Shell::PowerShell => self.copy_files(unit, key),
-            "ln" if shell != Shell::PowerShell => self.link_files(unit),
-            "copy" | "xcopy" | "move" if shell == Shell::Cmd => self.cmd_copy(unit, key),
-            "robocopy" => self.robocopy(unit),
-            "rsync" => self.rsync(unit),
-            "copy-item" | "move-item" => self.copy_item(unit, key),
+            "mv" if shell != Shell::PowerShell => self.judge_mv(unit),
+            "cp" | "install" if shell != Shell::PowerShell => self.judge_cp(unit, key),
+            "ln" if shell != Shell::PowerShell => self.judge_ln(unit),
+            "copy" | "xcopy" | "move" if shell == Shell::Cmd => self.judge_cmd_copy(unit, key),
+            "robocopy" => self.judge_robocopy(unit),
+            "rsync" => self.judge_rsync(unit),
+            "copy-item" | "move-item" => self.judge_copy_item(unit, key),
             "foreach-object" if shell == Shell::PowerShell && from_pipe(unit) => {
-                self.file_method(unit);
+                self.judge_file_method(unit);
             }
 
             // Renaming: the new name is a name in the source's folder, and
             // that is where the file lands.
-            "rename-item" if shell == Shell::PowerShell => self.rename_item(unit),
+            "rename-item" if shell == Shell::PowerShell => self.judge_rename_item(unit),
             "ren" | "rename" if shell == Shell::Cmd => {
                 let operands = builtin(key, args);
                 if let [source, name, ..] = operands.as_slice() {
-                    self.rename(unit, &[source.as_ref()], Some(name.as_ref()));
+                    self.judge_rename(unit, &[source.as_ref()], Some(name.as_ref()));
                 }
             }
             // `rename` is util-linux's or perl's; the others are only perl's.
             "rename" | "rename.ul" if shell == Shell::Posix => {
-                self.rename_files(unit, RenameTool::UtilLinuxOrPerl);
+                self.judge_rename_tool(unit, RenameTool::UtilLinuxOrPerl);
             }
             "perl-rename" | "prename" | "file-rename" if shell == Shell::Posix => {
-                self.rename_files(unit, RenameTool::Perl);
+                self.judge_rename_tool(unit, RenameTool::Perl);
             }
             // `mklink [/d|/h|/j] link target` makes `link`.
             "mklink" if shell == Shell::Cmd => {
                 if let [link, target, ..] = taken(key, args).as_slice() {
-                    self.write(shell, unit.scope(), link, "writes to");
-                    self.links_to(shell, unit.scope(), target);
+                    self.judge_content_write(shell, unit.scope(), link, "writes to");
+                    self.judge_link_to(shell, unit.scope(), target);
                 }
             }
             // A registry key or an item of another provider: judged by where
             // its path lands, as `Remove-Item` is.
-            "clear-item" | "set-item" => self.item_content(unit, key),
+            "clear-item" | "set-item" => self.judge_item_content(unit, key),
             _ => return false,
         }
         true
     }
 
-    /// Packing and unpacking archives and compressing files. Whether `key`
-    /// is a program that does.
-    fn archiving(&mut self, unit: &Unit, key: &str) -> bool {
+    /// Judges `key` if it is a program that packs, unpacks or compresses files.
+    ///
+    /// Returns whether it is one.
+    fn judge_if_archives(&mut self, unit: &Unit, key: &str) -> bool {
         let shell = unit.shell;
         match key {
             // Unpacking an archive writes into the folder it unpacks to, and
@@ -184,64 +196,67 @@ impl Checker<'_> {
             // `--remove-files`, `-m` or `-sdel` deletes what it packs, as
             // `rar m` does.
             "tar" | "gtar" | "bsdtar" | "7z" | "7za" | "7zr" | "7zz" | "rar" | "zip" => {
-                self.archive(unit, key);
-                self.pack_and_remove(unit, key);
+                self.judge_archiver(unit, key);
+                self.judge_pack_and_remove(unit, key);
             }
             "unzip" | "bsdunzip" | "expand-archive" | "compress-archive" | "cpio" | "gcpio"
             | "bsdcpio" | "ditto" | "pax" | "unrar" | "winrar" | "unar" | "jar" | "aunpack"
-            | "atool" | "apack" | "arepack" => self.archive(unit, key),
+            | "atool" | "apack" | "arepack" => self.judge_archiver(unit, key),
             // `python3 -m zipfile -e a.zip DIR`.
-            key if crate::launch::is_python(key) => self.archive(unit, key),
+            key if crate::launch::is_python(key) => self.judge_archiver(unit, key),
             // A compressor replaces the file it is given with the file it
             // writes.
-            key if super::compressors::spec(key, shell).is_some() => self.compress(unit, key),
+            key if super::compressors::spec(key, shell).is_some() => {
+                self.judge_compressor(unit, key);
+            }
             // Windows' own `compress` writes its last operand.
-            "compress" => self.windows_compress(unit),
+            "compress" => self.judge_windows_compress(unit),
             _ => return false,
         }
         true
     }
 
-    /// Writing into files and registry items. Whether `key` is a program
-    /// that does.
-    fn writing_content(&mut self, unit: &Unit, key: &str) -> bool {
+    /// Judges `key` if it is a program that writes into files or registry items.
+    ///
+    /// Returns whether it is one.
+    fn judge_if_writes_content(&mut self, unit: &Unit, key: &str) -> bool {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         match key {
             // Writing into files.
             "truncate" => {
                 for target in operands(args, &["-s", "--size", "-r", "--reference"]) {
-                    self.write(shell, unit.scope(), target, "truncates");
+                    self.judge_content_write(shell, unit.scope(), target, "truncates");
                 }
             }
             // Creating a file or folder beyond the workspace: `touch
             // ~/.hushlogin` changes what login does.
             "mkdir" | "touch" | "mkfifo" if shell != Shell::PowerShell => {
-                self.make_files(unit, key);
+                self.judge_make_files(unit, key);
             }
             "md" if shell == Shell::Cmd => {
                 for target in taken(key, args) {
-                    self.make_folder(shell, unit.scope(), target, Access::Content);
+                    self.judge_make_folder(shell, unit.scope(), target, Access::Content);
                 }
             }
-            "sed" | "gsed" => self.sed_edits(unit),
+            "sed" | "gsed" => self.judge_sed(unit),
             "perl" if shell == Shell::Posix => {
                 for file in perl_edits(args).unwrap_or_default() {
-                    self.write(shell, unit.scope(), file, "edits");
+                    self.judge_content_write(shell, unit.scope(), file, "edits");
                 }
             }
             "tee" if shell != Shell::PowerShell => {
                 for target in operands(args, &[]) {
-                    self.write(shell, unit.scope(), target, "writes to");
+                    self.judge_content_write(shell, unit.scope(), target, "writes to");
                 }
             }
             "set-content" | "add-content" | "out-file" | "tee-object" | "new-item"
-            | "clear-content" => self.write_content(unit, key),
+            | "clear-content" => self.judge_write_content(unit, key),
             "set-itemproperty"
             | "new-itemproperty"
             | "remove-itemproperty"
             | "clear-itemproperty"
-            | "rename-itemproperty" => self.set_item_property(unit),
+            | "rename-itemproperty" => self.judge_set_item_property(unit),
             // A value moved or copied between keys: the path, the destination and
             // any argument that may stand for either are judged.
             "copy-itemproperty" | "move-itemproperty" => {
@@ -249,7 +264,7 @@ impl Checker<'_> {
                 let mut targets = params.values(&["path", "literalpath", "destination"]);
                 targets.extend(params.positional.iter().copied());
                 for target in targets {
-                    self.write_as(shell, unit.scope(), target, "changes", Access::Item);
+                    self.judge_write_as(shell, unit.scope(), target, "changes", Access::Item);
                 }
             }
             _ => return false,
@@ -257,36 +272,37 @@ impl Checker<'_> {
         true
     }
 
-    /// Writing the files a download, a copy from another machine or an
-    /// editor makes. Whether `key` is a program that does.
-    fn writing_elsewhere(&mut self, unit: &Unit, key: &str) -> bool {
+    /// Judges `key` if it saves a download, a copy from another machine or an edit.
+    ///
+    /// Returns whether it is one.
+    fn judge_if_writes_elsewhere(&mut self, unit: &Unit, key: &str) -> bool {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         match key {
             // A dynamic output may be a disk: an unknown output of `cp` is a
             // write, and one of `dd` writes over a disk.
-            "dd" => self.dd_writes(unit),
+            "dd" => self.judge_dd(unit),
             // In PowerShell the key is `curl` only for the program itself
             // (`curl.exe`): a bare `curl` is `Invoke-WebRequest`.
-            "curl" | "wget" => self.download_files(unit, key),
+            "curl" | "wget" => self.judge_downloader_files(unit, key),
             // The pieces `split` and `csplit` cut a file into are written
             // by the prefix and a suffix.
-            "split" | "csplit" if shell == Shell::Posix => self.split_files(unit, key),
+            "split" | "csplit" if shell == Shell::Posix => self.judge_split(unit, key),
             "certutil" => {
                 for file in certutil_writes(args) {
-                    self.write(shell, unit.scope(), &file, "writes to");
+                    self.judge_content_write(shell, unit.scope(), &file, "writes to");
                 }
             }
             // A copy from another machine writes where it lands on this one,
             // as `cp` and `rsync` do.
             "scp" | "sftp" | "rclone" | "aws" | "gsutil" | "gcloud" | "azcopy" => {
-                self.remote_copies(unit, key);
+                self.judge_remote_copies(unit, key);
             }
             "aria2c" | "http" | "https" | "xh" | "bitsadmin" | "start-bitstransfer" => {
-                self.other_downloads(unit, key);
+                self.judge_other_downloads(unit, key);
             }
             "export-csv" | "export-clixml" if shell == Shell::PowerShell => {
-                self.export_files(unit, key);
+                self.judge_export_files(unit, key);
             }
             // The file or folder a few programs write that their line names:
             // `sort -o`, and Windows' `sort /o`. In PowerShell a bare `sort`
@@ -295,18 +311,18 @@ impl Checker<'_> {
             "sort" | "git" | "s3cmd" | "mc" | "s5cmd" | "az" | "kubectl" | "oc" | "gh"
                 if key != "sort" || shell != Shell::PowerShell || names_exe(unit) =>
             {
-                self.named_outputs(unit, key);
+                self.judge_named_outputs(unit, key);
             }
             // `sponge FILE` writes what it read to the file.
             "sponge" => {
                 for file in operands(args, &[]) {
-                    self.write(shell, unit.scope(), file, "writes to");
+                    self.judge_content_write(shell, unit.scope(), file, "writes to");
                 }
             }
-            key if crate::programs::editors::EDITORS.contains(&key) => self.editor(unit, key),
+            key if crate::programs::editors::EDITORS.contains(&key) => self.judge_editor(unit, key),
             "invoke-webrequest" | "invoke-restmethod" => {
                 if let Some(file) = Params::read(args).values(&["outfile"]).first() {
-                    self.write(shell, unit.scope(), file, "writes to");
+                    self.judge_content_write(shell, unit.scope(), file, "writes to");
                 }
             }
             _ => return false,

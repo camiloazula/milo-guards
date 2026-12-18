@@ -88,7 +88,7 @@ pub(super) const INIT_FOLDERS: [&str; 4] = [
 /// Whether `text` is a path to an init script (`/etc/init.d/ufw`).
 ///
 /// A shell runs such a script as the program it is (see
-/// [`Checker::init_script`]).
+/// [`Checker::judge_init_script`]).
 pub(crate) fn is_init_script(text: &str) -> bool {
     let below = text.trim_start_matches('/');
     text.starts_with('/')

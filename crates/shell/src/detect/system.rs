@@ -13,7 +13,7 @@ use crate::{Rule, Shell};
 impl Checker<'_> {
     /// Disks, permissions, stopping the system and its settings.
     #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
-    pub(super) fn disks_permissions_and_power(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_disks_permissions_and_power(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         match key {
@@ -22,48 +22,48 @@ impl Checker<'_> {
                 || key.starts_with("mkfs")
                 || key.starts_with("newfs") =>
             {
-                self.format_disk(unit, key);
+                self.judge_disk_tool(unit, key);
             }
             "format" if shell != Shell::Posix => {
-                self.add(
+                self.add_finding(
                     Rule::WipeDisk,
                     "formats a disk",
                     plain(args).first().copied(),
                 );
             }
-            "diskutil" => self.diskutil(args),
+            "diskutil" => self.judge_diskutil(args),
 
             // Permissions.
-            "chmod" => self.chmod(unit),
+            "chmod" => self.judge_chmod(unit),
             "chown" | "chgrp" => {
                 let (_, targets) = owner_and_targets(args);
-                self.permissions(unit, &targets, CHANGES_OWNER);
+                self.judge_permission_change(unit, &targets, CHANGES_OWNER);
             }
-            "icacls" | "cacls" => self.icacls(unit),
+            "icacls" | "cacls" => self.judge_icacls(unit),
             "takeown" => {
                 if let Some(target) = takeown_target(args) {
-                    self.permissions(unit, &[&target], "takes ownership of");
+                    self.judge_permission_change(unit, &[&target], "takes ownership of");
                 }
             }
-            "set-acl" => self.set_acl(unit),
+            "set-acl" => self.judge_set_acl(unit),
 
             // Stopping the system.
-            "kill" if shell == Shell::Posix => self.kill(args),
-            "killall5" => self.add(Rule::StopSystem, "stops every process", None),
-            "killall" => self.killall(args),
-            "pkill" => self.pkill(args),
-            "taskkill" => self.taskkill(args),
-            "tskill" => self.tskill(args, shell),
-            "stop-process" => self.stop_process(unit),
-            "invoke-cimmethod" | "invoke-wmimethod" => self.wmi_method(args),
+            "kill" if shell == Shell::Posix => self.judge_kill(args),
+            "killall5" => self.add_finding(Rule::StopSystem, "stops every process", None),
+            "killall" => self.judge_killall(args),
+            "pkill" => self.judge_pkill(args),
+            "taskkill" => self.judge_taskkill(args),
+            "tskill" => self.judge_tskill(args, shell),
+            "stop-process" => self.judge_stop_process(unit),
+            "invoke-cimmethod" | "invoke-wmimethod" => self.judge_wmi_method(args),
             "shutdown" | "reboot" | "halt" | "poweroff" | "stop-computer" | "restart-computer" => {
-                self.shutdown(unit);
+                self.judge_shutdown(unit);
             }
-            "systemctl" => self.systemctl_power(unit),
-            "init" | "telinit" => self.init_runlevel(unit),
+            "systemctl" => self.judge_systemctl_power(unit),
+            "init" | "telinit" => self.judge_init_runlevel(unit),
             "launchctl" => {
                 if args.first().and_then(Arg::known) == Some("reboot") {
-                    self.add(
+                    self.add_finding(
                         Rule::StopSystem,
                         "shuts the computer down or restarts it",
                         None,
@@ -72,23 +72,23 @@ impl Checker<'_> {
             }
 
             // System settings. A dynamic command word may be any of them.
-            "reg" => self.registry(unit),
-            "bcdedit" => self.bcdedit(unit),
-            "vssadmin" | "wbadmin" | "wmic" => self.recovery_tools(unit, key),
-            "net" | "net1" => self.net_command(unit),
-            "netsh" => self.netsh(unit),
+            "reg" => self.judge_reg(unit),
+            "bcdedit" => self.judge_bcdedit(unit),
+            "vssadmin" | "wbadmin" | "wmic" => self.judge_recovery_tools(unit, key),
+            "net" | "net1" => self.judge_net(unit),
+            "netsh" => self.judge_netsh(unit),
             // In PowerShell `sc` is `Set-Content`, so the key is the program
             // only for `sc.exe`.
-            "sc" => self.sc(unit),
+            "sc" => self.judge_sc(unit),
             // A service runs its program whenever the system starts.
             "new-service" if shell == Shell::PowerShell => {
-                self.add(Rule::SystemSettings, "creates a system service", None);
+                self.add_finding(Rule::SystemSettings, "creates a system service", None);
             }
             // `/w` overwrites the free space of the volume the folder it
             // names is on.
-            "cipher" => self.cipher(unit),
+            "cipher" => self.judge_cipher(unit),
             "setx" if has_switch(args, "m") || args.iter().any(is_dash_m) => {
-                self.add(
+                self.add_finding(
                     Rule::SystemSettings,
                     "changes environment variables for every user",
                     None,
@@ -100,26 +100,26 @@ impl Checker<'_> {
             // Git Bash's `//?`. The `/F` and `/K` forms write too. Every
             // argument is a help switch, or it is not help.
             "setx" if !args.iter().all(|arg| is_setx_help(arg, shell)) => {
-                self.add(
+                self.add_finding(
                     Rule::SystemSettings,
                     "changes environment variables of the user's later sessions",
                     None,
                 );
             }
             "set-executionpolicy" => {
-                self.add(
+                self.add_finding(
                     Rule::SystemSettings,
                     "changes which scripts PowerShell runs",
                     None,
                 );
             }
             "set-mppreference" | "add-mppreference" => {
-                self.add(Rule::SystemSettings, "changes antivirus settings", None);
+                self.add_finding(Rule::SystemSettings, "changes antivirus settings", None);
             }
-            "schtasks" if shell != Shell::Posix => self.schtasks(unit),
+            "schtasks" if shell != Shell::Posix => self.judge_schtasks(unit),
             // `-addstore root x.cer` makes the system trust the certificate.
             "certutil" if certutil_trusts(args) => {
-                self.add(
+                self.add_finding(
                     Rule::SystemSettings,
                     "changes the certificates the system trusts",
                     None,
@@ -127,40 +127,40 @@ impl Checker<'_> {
             }
             // A task runs its action later, as `schtasks /create` does.
             "register-scheduledtask" if shell == Shell::PowerShell => {
-                self.add(Rule::SystemSettings, "creates a scheduled task", None);
+                self.add_finding(Rule::SystemSettings, "creates a scheduled task", None);
             }
             "set-scheduledtask" if shell == Shell::PowerShell => {
-                self.add(Rule::SystemSettings, "changes a scheduled task", None);
+                self.add_finding(Rule::SystemSettings, "changes a scheduled task", None);
             }
             // A scheduled job is a task too, which runs its block later.
             "register-scheduledjob" if shell == Shell::PowerShell => {
-                self.add(Rule::SystemSettings, "creates a scheduled job", None);
+                self.add_finding(Rule::SystemSettings, "creates a scheduled job", None);
             }
             "set-scheduledjob" if shell == Shell::PowerShell => {
-                self.add(Rule::SystemSettings, "changes a scheduled job", None);
+                self.add_finding(Rule::SystemSettings, "changes a scheduled job", None);
             }
             "forfiles" if shell != Shell::Posix && has_switch(args, "c") => {
-                self.add(Rule::Unknown, "runs a command for each matched file", None);
+                self.add_finding(Rule::Unknown, "runs a command for each matched file", None);
             }
             "set-netfirewallprofile"
             | "set-netfirewallrule"
             | "disable-netfirewallrule"
             | "remove-netfirewallrule"
             | "new-netfirewallrule" => {
-                self.add(Rule::SystemSettings, "changes the firewall", None);
+                self.add_finding(Rule::SystemSettings, "changes the firewall", None);
             }
             "add-localgroupmember"
             | "remove-localgroupmember"
             | "new-localuser"
             | "remove-localuser"
             | "set-localuser"
-            | "enable-localuser" => self.local_group_member(unit),
-            "crontab" => self.crontab(unit),
+            | "enable-localuser" => self.judge_local_group_member(unit),
+            "crontab" => self.judge_crontab(unit),
             _ => {}
         }
     }
 
-    fn chmod(&mut self, unit: &Unit) {
+    fn judge_chmod(&mut self, unit: &Unit) {
         let (mode, targets) = owner_and_targets(&unit.args);
         let everyone = mode.and_then(Arg::known).is_some_and(|mode| {
             matches!(mode, "777" | "0777" | "666" | "0666" | "a=rwx" | "o=rwx")
@@ -172,10 +172,10 @@ impl Checker<'_> {
         });
         if everyone {
             for target in &targets {
-                self.add(Rule::Permissions, EVERYONE_CHANGES, Some(target));
+                self.add_finding(Rule::Permissions, EVERYONE_CHANGES, Some(target));
             }
         }
-        self.permissions(unit, &targets, CHANGES_PERMISSIONS);
+        self.judge_permission_change(unit, &targets, CHANGES_PERMISSIONS);
     }
 
     /// `kill [-s SIG | -n SIG | -SIG] [--] ID...`.
@@ -191,7 +191,7 @@ impl Checker<'_> {
     /// - an ordinary process
     /// - a line that is plainly signal 0, which sends nothing (`kill -0 $pid`
     ///   asks whether a process is there)
-    fn kill(&mut self, args: &[Arg]) {
+    fn judge_kill(&mut self, args: &[Arg]) {
         // The `kill` program reorders its words and reads a signal option
         // after an id. So how a line is read is not modelled. It is signal 0
         // only in the one plain shape below, and every other line is judged
@@ -208,26 +208,36 @@ impl Checker<'_> {
                 Some(text) if text.starts_with('%') => {}
                 Some(text) => match process_id(text) {
                     Some(Id::Process(1)) => {
-                        self.add(Rule::StopSystem, "stops the system's first process", None);
+                        self.add_finding(
+                            Rule::StopSystem,
+                            "stops the system's first process",
+                            None,
+                        );
                     }
                     Some(Id::Process(_)) => {}
-                    Some(Id::Own) => self.add(
+                    Some(Id::Own) => self.add_finding(
                         Rule::StopSystem,
                         "stops every process in its own group",
                         Some(arg),
                     ),
-                    Some(Id::All) => self.add(Rule::StopSystem, "stops every process", None),
-                    Some(Id::Group) => {
-                        self.add(Rule::StopSystem, "stops a whole process group", Some(arg));
+                    Some(Id::All) => {
+                        self.add_finding(Rule::StopSystem, "stops every process", None);
                     }
-                    Some(Id::Unreadable) => self.add(
+                    Some(Id::Group) => {
+                        self.add_finding(
+                            Rule::StopSystem,
+                            "stops a whole process group",
+                            Some(arg),
+                        );
+                    }
+                    Some(Id::Unreadable) => self.add_finding(
                         Rule::StopUnknown,
                         "may stop a whole process group",
                         Some(arg),
                     ),
                     // A word, which `kill` refuses; a pattern may expand to
                     // an id.
-                    None if text.contains(['*', '?', '[', '{']) => self.add(
+                    None if text.contains(['*', '?', '[', '{']) => self.add_finding(
                         Rule::StopUnknown,
                         "may stop a whole process group",
                         Some(arg),
@@ -235,7 +245,7 @@ impl Checker<'_> {
                     None => {}
                 },
                 None if is_positive_expansion(arg.text()) => {}
-                None => self.add(
+                None => self.add_finding(
                     Rule::StopUnknown,
                     "may stop a whole process group",
                     Some(arg),
@@ -244,7 +254,7 @@ impl Checker<'_> {
         }
     }
 
-    fn diskutil(&mut self, args: &[Arg]) {
+    fn judge_diskutil(&mut self, args: &[Arg]) {
         let words = lower_words(args);
         let sub = words.first().map(String::as_str).unwrap_or_default();
         let wipes = sub.starts_with("erase")
@@ -266,7 +276,7 @@ impl Checker<'_> {
                     )
                 }));
         if wipes {
-            self.add(Rule::WipeDisk, "formats or repartitions a disk", None);
+            self.add_finding(Rule::WipeDisk, "formats or repartitions a disk", None);
         }
     }
 }

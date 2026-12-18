@@ -15,7 +15,7 @@ use crate::unit::{may_be_option, Arg, Unit};
 
 impl Checker<'_> {
     /// `patch`, in any shell.
-    pub(super) fn patch(&mut self, unit: &Unit) {
+    pub(super) fn judge_patch(&mut self, unit: &Unit) {
         let shell = unit.shell;
         let read = Patch::read(&unit.args);
         if read.dry || read.info {
@@ -26,7 +26,7 @@ impl Checker<'_> {
         let directory = read.directory.as_ref();
         // `-r -` keeps no reject file.
         if let Some(reject) = read.reject.as_ref().filter(|arg| arg.known() != Some("-")) {
-            self.write(shell, scope, &within(directory, reject, shell), "writes to");
+            self.judge_content_write(shell, scope, &within(directory, reject, shell), "writes to");
         }
         // A backup is the prefix and then the file's name: a prefix with a
         // folder in it puts every backup in that folder.
@@ -35,7 +35,7 @@ impl Checker<'_> {
                 Arg::Known(text) => Arg::Known(format!("{text}{FOUND}")),
                 other => other.clone(),
             };
-            self.write(
+            self.judge_content_write(
                 shell,
                 scope,
                 &within(directory, &backup, shell),
@@ -44,12 +44,17 @@ impl Checker<'_> {
         }
         if let Some(output) = &read.output {
             if output.known() != Some("-") {
-                self.write(shell, scope, &within(directory, output, shell), "writes to");
+                self.judge_content_write(
+                    shell,
+                    scope,
+                    &within(directory, output, shell),
+                    "writes to",
+                );
             }
             return;
         }
         if let Some(original) = read.original {
-            self.write(
+            self.judge_content_write(
                 shell,
                 scope,
                 &within(directory, &original, shell),
@@ -65,7 +70,7 @@ impl Checker<'_> {
                 .cloned()
                 .unwrap_or_else(|| Arg::Known(".".to_string()))
         };
-        self.write_folder(shell, scope, &folder, "patches files in");
+        self.judge_folder_write(shell, scope, &folder, "patches files in");
     }
 }
 

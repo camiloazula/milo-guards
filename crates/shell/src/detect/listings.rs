@@ -377,7 +377,7 @@ impl Checker<'_> {
     /// the guard reads as a switch (`-n`). So each is judged. A value or a new
     /// name that is a place of its own (`Set-Item src\a HKLM:\x`) makes the
     /// cmdlet fail. So judging it costs only commands that do nothing.
-    pub(super) fn list_items(&self, unit: &Unit, params: &Params<'_>) -> Vec<Arg> {
+    pub(super) fn items_of_list_cmdlet(&self, unit: &Unit, params: &Params<'_>) -> Vec<Arg> {
         let mut paths = params.values(&["path", "literalpath"]);
         paths.extend(params.positional.iter().copied());
         self.listed_paths(unit, paths)
@@ -411,7 +411,7 @@ impl Checker<'_> {
             hidden: unit.standing.hidden || hidden,
             ..unit.scope()
         };
-        let item = self.handed_by_get_item(unit);
+        let item = self.is_handed_by_get_item(unit);
         found
             .into_iter()
             .filter_map(|arg| {
@@ -435,7 +435,7 @@ impl Checker<'_> {
     /// Whether the stage that hands `unit` its input is `Get-Item`.
     ///
     /// `Get-Item` hands on the items it names, not what is in them.
-    fn handed_by_get_item(&self, unit: &Unit) -> bool {
+    fn is_handed_by_get_item(&self, unit: &Unit) -> bool {
         self.source_stage(unit)
             .and_then(|stage| self.producers.get(&stage))
             .and_then(|&at| self.split.unit(at))
@@ -443,13 +443,13 @@ impl Checker<'_> {
             .is_some_and(|key| key.as_str() == "get-item")
     }
 
-    /// What the stage before hands `unit` on, as files a copy of them names.
+    /// Returns the files the stage before hands `unit`, as a copy would name them.
     ///
     /// That is each item `Get-Item` names, and a pattern a listing matches by
     /// (`Get-ChildItem C:\x\*.ps1`). What else a listing finds is in a folder it
     /// names, by dynamic names.
     pub(super) fn handed_files(&self, unit: &Unit) -> Vec<Arg> {
-        let item = self.handed_by_get_item(unit);
+        let item = self.is_handed_by_get_item(unit);
         self.pipeline_places(unit, &Arg::Input)
             .0
             .into_iter()

@@ -15,8 +15,10 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 impl Checker<'_> {
-    /// Every file the line copies, links, packs or redirects into another.
-    /// What one holds, the other then holds. This also gives whether a command copies
+    /// Returns every copy the line makes from one file into another.
+    ///
+    /// A copy here is a copy, a link, a pack or a redirect: what one file
+    /// holds, the other then holds. The `bool` says whether some command copies
     /// into more paths than are followed (see [`copied_by`]).
     pub(super) fn all_copies(&self) -> (Vec<Copy>, bool) {
         let units = self.split.units();
@@ -116,7 +118,7 @@ impl Checker<'_> {
     /// - a file already known to hold one.
     ///
     /// A copy of that counts too, to any depth, each file once.
-    pub(super) fn with_copied_secrets(
+    pub(super) fn writes_with_copied_secrets(
         &self,
         copies: &[Copy],
         mut written: HashMap<String, Hit>,
@@ -150,7 +152,7 @@ impl Checker<'_> {
             home: copy.whole,
             glob: true,
         };
-        self.secret_of(unit, &copy.from, lookup, &HashMap::new())
+        self.secret_named_by_given_writes(unit, &copy.from, lookup, &HashMap::new())
             .or_else(|| {
                 copy.workspace
                     .then(|| self.workspace_holder(unit, &copy.from))
@@ -160,7 +162,7 @@ impl Checker<'_> {
 
     /// One pass of [`Self::trace_secrets`]. It starts with the files known so far
     /// to be written from a secret.
-    pub(super) fn trace_with(&self, written: HashMap<String, Hit>) -> Flow {
+    pub(super) fn trace_secrets_once(&self, written: HashMap<String, Hit>) -> Flow {
         let units = self.split.units();
         let nested = self.split.nested_runs();
         let mut flow = Flow {
@@ -176,8 +178,8 @@ impl Checker<'_> {
         };
         let calls = self.function_calls();
         place_in_stages(&mut flow, self.split);
-        self.read_redirects(&mut flow);
-        self.read_units(&mut flow);
+        self.trace_redirects(&mut flow);
+        self.trace_unit_reads(&mut flow);
         for (at, _) in &calls {
             flow.calls.insert(
                 *at,
@@ -187,7 +189,7 @@ impl Checker<'_> {
                 },
             );
         }
-        self.follow_calls(&mut flow, &calls);
+        self.trace_calls(&mut flow, &calls);
         // What each pipeline's stages and each command's substitutions read
         // so far, for the variables a `read` in a later stage or a `printf
         // -v` sets.
@@ -198,8 +200,8 @@ impl Checker<'_> {
         // the secret, and so does one set from that.
         let held = self.secret_variables(&flow);
         spread_held(&mut flow, units, &held);
-        self.read_here_texts(&mut flow, &held);
-        self.follow_calls(&mut flow, &calls);
+        self.trace_here_texts(&mut flow, &held);
+        self.trace_calls(&mut flow, &calls);
         handed(&mut flow, nested);
         stages(&mut flow);
         hand_input_to_nested(&mut flow, nested);
@@ -209,7 +211,7 @@ impl Checker<'_> {
     /// Note what each redirect reads or writes. A redirect opens before its
     /// units run: its target is read once, from where its first unit starts,
     /// and the hit goes to them all.
-    fn read_redirects(&self, flow: &mut Flow) {
+    fn trace_redirects(&self, flow: &mut Flow) {
         let units = self.split.units();
         for redirect in self
             .split
@@ -221,9 +223,12 @@ impl Checker<'_> {
                 continue;
             };
             if redirect.input {
-                let Some(hit) =
-                    self.secret_of(first, &redirect.target, Lookup::FILE, &flow.written)
-                else {
+                let Some(hit) = self.secret_named_by_given_writes(
+                    first,
+                    &redirect.target,
+                    Lookup::FILE,
+                    &flow.written,
+                ) else {
                     continue;
                 };
                 // `exec < .env` makes the file the input of the rest of the
@@ -249,15 +254,15 @@ impl Checker<'_> {
     }
 
     /// Note the secret each unit reads itself.
-    fn read_units(&self, flow: &mut Flow) {
+    fn trace_unit_reads(&self, flow: &mut Flow) {
         for (at, unit) in self.split.units().iter().enumerate() {
             // Read from each other folder a `cd` before it may have left the
             // line in too, as the rules judge it (see [`Unit::others`]).
             let own = self
-                .secret_read(unit, flow.stdin(at), &flow.written)
+                .secret_unit_reads(unit, flow.stdin(at), &flow.written)
                 .or_else(|| {
                     unit.others().into_iter().find_map(|dir| {
-                        self.secret_read(&unit.in_folder(dir), flow.stdin(at), &flow.written)
+                        self.secret_unit_reads(&unit.in_folder(dir), flow.stdin(at), &flow.written)
                     })
                 })
                 // A `for` over words written out reads each in place of its
@@ -271,7 +276,9 @@ impl Checker<'_> {
                         .collect();
                     crate::variable_values::substituted(unit, &enclosing)?
                         .iter()
-                        .find_map(|copy| self.secret_read(copy, flow.stdin(at), &flow.written))
+                        .find_map(|copy| {
+                            self.secret_unit_reads(copy, flow.stdin(at), &flow.written)
+                        })
                 });
             if let Some(slot) = flow.own.get_mut(at) {
                 *slot = own;
@@ -281,7 +288,7 @@ impl Checker<'_> {
 
     /// Note the input of a here-string or here-document that expands a secret.
     /// The secret is in a variable it expands. It is the input of its units.
-    fn read_here_texts(&self, flow: &mut Flow, held: &HashMap<String, Hit>) {
+    fn trace_here_texts(&self, flow: &mut Flow, held: &HashMap<String, Hit>) {
         for redirect in self
             .split
             .redirects()
@@ -331,7 +338,7 @@ impl Checker<'_> {
     /// followed to any depth, each body once. Each call then reads what its
     /// bodies read, in its own place in the line (`f | nc host 1`, `curl -d
     /// "$(f)"`, `k=$(f)`). It is noted as sending when one of its bodies sends.
-    fn follow_calls(&self, flow: &mut Flow, calls: &[(usize, &[Range<usize>])]) {
+    fn trace_calls(&self, flow: &mut Flow, calls: &[(usize, &[Range<usize>])]) {
         if calls.is_empty() {
             return;
         }

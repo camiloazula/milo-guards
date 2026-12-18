@@ -41,7 +41,7 @@ const GET_PROCESS: [Param; 7] = [
 
 impl Checker<'_> {
     /// `taskkill /IM name`, `/FI "IMAGENAME eq name"`, `/FI "USERNAME eq me"`.
-    pub(crate) fn taskkill(&mut self, args: &[Arg]) {
+    pub(crate) fn judge_taskkill(&mut self, args: &[Arg]) {
         let mut iter = args.iter();
         let mut named = false;
         let mut filters = Vec::new();
@@ -51,15 +51,15 @@ impl Checker<'_> {
                 "/im" | "-im" => {
                     if let Some(name) = iter.next() {
                         named = true;
-                        self.stop_named(name, ProcessNames::Wildcard);
+                        self.judge_stop_named(name, ProcessNames::Wildcard);
                     }
                 }
                 // Stopping by id: the processes are named, and the id is
-                // judged (see `stop_id`).
+                // judged (see `judge_stop_id`).
                 "/pid" | "-pid" => {
                     named = true;
                     if let Some(id) = iter.next() {
-                        self.stop_id(id);
+                        self.judge_stop_id(id);
                     }
                 }
                 "/fi" | "-fi" => filters.extend(iter.next()),
@@ -79,7 +79,7 @@ impl Checker<'_> {
                 )
             });
         for filter in filters {
-            self.taskkill_filter(filter, named);
+            self.judge_taskkill_filter(filter, named);
         }
     }
 
@@ -87,10 +87,10 @@ impl Checker<'_> {
     ///
     /// `named` says the line names the processes, which the filter then only
     /// narrows.
-    fn taskkill_filter(&mut self, filter: &Arg, named: bool) {
+    fn judge_taskkill_filter(&mut self, filter: &Arg, named: bool) {
         let Some(text) = filter.known() else {
             if !named {
-                self.add(
+                self.add_finding(
                     Rule::StopUnknown,
                     "stops processes picked by a filter only known when it runs",
                     Some(filter),
@@ -107,19 +107,19 @@ impl Checker<'_> {
             .unwrap_or_default();
         match (field.as_deref(), operator.as_deref()) {
             (Some("imagename"), Some("eq")) => {
-                self.stop_named(&Arg::Known(value), ProcessNames::Wildcard);
+                self.judge_stop_named(&Arg::Known(value), ProcessNames::Wildcard);
             }
             // `PID eq 1234` names one process, judged as `/PID 1234` is.
-            (Some("pid"), Some("eq")) => self.stop_id(&Arg::Known(value)),
+            (Some("pid"), Some("eq")) => self.judge_stop_id(&Arg::Known(value)),
             (Some("imagename"), Some(_)) => {
-                self.add(
+                self.add_finding(
                     Rule::StopSystem,
                     "stops every process but the ones it names",
                     Some(filter),
                 );
             }
             (Some("username"), Some(_)) if !named => {
-                self.add(
+                self.add_finding(
                     Rule::StopSystem,
                     "stops every process of a user",
                     Some(filter),
@@ -130,7 +130,7 @@ impl Checker<'_> {
             // Without a name or an id, whatever the filter picks is
             // stopped; with one, a filter only narrows what is named.
             _ if !named => {
-                self.add(
+                self.add_finding(
                     Rule::StopSystem,
                     "stops every process a filter picks",
                     Some(filter),
@@ -145,18 +145,20 @@ impl Checker<'_> {
     /// This Terminal Services program ends a process by its name or its id. It
     /// is judged as `taskkill /IM` and `taskkill /PID` are. Its options (`/a`,
     /// `/v`, `/server:name`, `/id:n`) start with a slash and name no process.
-    pub(crate) fn tskill(&mut self, args: &[Arg], shell: Shell) {
+    pub(crate) fn judge_tskill(&mut self, args: &[Arg], shell: Shell) {
         for arg in args {
             match arg.known() {
                 Some(text) if text.starts_with('/') => {}
                 // In PowerShell a word that holds a variable is not the text
                 // written, whatever the walker could read of it.
-                Some(text) if expands(text, shell) => self.stop_id(&Arg::Unknown(text.to_string())),
+                Some(text) if expands(text, shell) => {
+                    self.judge_stop_id(&Arg::Unknown(text.to_string()));
+                }
                 // A number is an id and any other word a name.
                 Some(text) if !text.is_empty() && !text.bytes().all(|b| b.is_ascii_digit()) => {
-                    self.stop_named(arg, ProcessNames::Wildcard);
+                    self.judge_stop_named(arg, ProcessNames::Wildcard);
                 }
-                _ => self.stop_id(arg),
+                _ => self.judge_stop_id(arg),
             }
         }
     }
@@ -165,7 +167,7 @@ impl Checker<'_> {
     ///
     /// The listing is a `Get-Process`, and `Stop-Process` stops what it hands
     /// on. When the listing names none, that is every process.
-    pub(crate) fn stop_process(&mut self, unit: &Unit) {
+    pub(crate) fn judge_stop_process(&mut self, unit: &Unit) {
         let params = Params::cmdlet(&unit.args, &STOP_PROCESS);
         let names = params.values(&["name"]);
         if !names.is_empty() {
@@ -175,19 +177,19 @@ impl Checker<'_> {
                 .iter()
                 .filter(|arg| arg.known().is_none_or(|text| text.parse::<u64>().is_err()));
             for name in names.into_iter().chain(rest.copied()) {
-                self.stop_named(name, ProcessNames::Wildcard);
+                self.judge_stop_named(name, ProcessNames::Wildcard);
             }
             return;
         }
         if params.has(&["id", "inputobject"]) || !params.positional.is_empty() {
-            self.stop_picked(unit, &params);
+            self.judge_stop_picked(unit, &params);
             return;
         }
         let Some(stage) = unit.stage.filter(|stage| stage.index > 0) else {
             return;
         };
         if !self.judge_before(stage) {
-            self.add(
+            self.add_finding(
                 Rule::StopUnknown,
                 "stops processes only known when it runs",
                 None,
@@ -196,8 +198,8 @@ impl Checker<'_> {
     }
 
     /// `Stop-Process` given processes by id or by object (see
-    /// [`Self::stop_process`]).
-    fn stop_picked(&mut self, unit: &Unit, params: &Params<'_>) {
+    /// [`Self::judge_stop_process`]).
+    fn judge_stop_picked(&mut self, unit: &Unit, params: &Params<'_>) {
         // Picked by id or by object: judged by what they hold. That is a
         // listing written in the argument, or `$_` in a block that is a stage
         // after one. After a `Get-Process`, some values built on `$_` are
@@ -208,7 +210,7 @@ impl Checker<'_> {
             stage.index > 0 && self.process_pipeline(stage.pipeline).is_some()
         });
         if unit.unread_item && listed {
-            self.add(
+            self.add_finding(
                 Rule::StopUnknown,
                 "stops processes only known when it runs",
                 None,
@@ -227,7 +229,7 @@ impl Checker<'_> {
             .collect();
         for value in &values {
             if **value != Arg::Input && !is_listed(unit, value) {
-                self.stop_id(value);
+                self.judge_stop_id(value);
             }
         }
         if values.iter().any(|arg| **arg == Arg::Input) {
@@ -238,7 +240,7 @@ impl Checker<'_> {
             // The item of a block that does not follow a `Get-Process`
             // is not a process the guard can name.
             if !judged {
-                self.add(
+                self.add_finding(
                     Rule::StopUnknown,
                     "stops processes only known when it runs",
                     None,
@@ -252,7 +254,7 @@ impl Checker<'_> {
     /// picks, judged as `taskkill` judges a name and an id. A clause that is
     /// not one of those two comparisons (a `like`, a second condition), or no
     /// clause, picks dynamic processes. No clause is every process.
-    pub(crate) fn wmic_process(&mut self, args: &[Arg], shell: Shell) {
+    pub(crate) fn judge_wmic_process(&mut self, args: &[Arg], shell: Shell) {
         let word = |arg: &Arg| arg.text().to_ascii_lowercase();
         if !args
             .iter()
@@ -261,7 +263,7 @@ impl Checker<'_> {
             return;
         }
         let Some(at) = args.iter().position(|arg| word(arg) == "where") else {
-            self.add(Rule::StopSystem, "stops every process", None);
+            self.add_finding(Rule::StopSystem, "stops every process", None);
             return;
         };
         let clause: Vec<&Arg> = args[at + 1..]
@@ -269,7 +271,7 @@ impl Checker<'_> {
             .take_while(|arg| !matches!(word(arg).as_str(), "call" | "delete"))
             .collect();
         let unread = |this: &mut Self| {
-            this.add(
+            this.add_finding(
                 Rule::StopUnknown,
                 "stops processes picked by a filter only known when it runs",
                 clause.first().copied(),
@@ -292,12 +294,12 @@ impl Checker<'_> {
                     && !value.contains(['=', '%', '*', '?', ' '])
                     && field.eq_ignore_ascii_case("name") =>
             {
-                self.stop_named(&Arg::Known(value.to_string()), ProcessNames::Wildcard);
+                self.judge_stop_named(&Arg::Known(value.to_string()), ProcessNames::Wildcard);
             }
             Some((field, value))
                 if !value.is_empty() && field.eq_ignore_ascii_case("processid") =>
             {
-                self.stop_id(&Arg::Known(value.to_string()));
+                self.judge_stop_id(&Arg::Known(value.to_string()));
             }
             _ => unread(self),
         }
@@ -310,7 +312,7 @@ impl Checker<'_> {
     /// listing the guard does not follow. `Create` of the class
     /// `Win32_Process` (or `CIM_Process`) starts the command line it is given,
     /// as `wmic process call create` does.
-    pub(crate) fn wmi_method(&mut self, args: &[Arg]) {
+    pub(crate) fn judge_wmi_method(&mut self, args: &[Arg]) {
         let named = |name: &str| {
             args.iter().any(|arg| {
                 arg.known()
@@ -318,13 +320,13 @@ impl Checker<'_> {
             })
         };
         if (named("win32_process") || named("cim_process")) && named("create") {
-            self.add(Rule::Unknown, "starts a program through WMI", None);
+            self.add_finding(Rule::Unknown, "starts a program through WMI", None);
         }
         if let Some(method) = args.iter().find(|arg| {
             arg.known()
                 .is_some_and(|text| text.eq_ignore_ascii_case("terminate"))
         }) {
-            self.add(
+            self.add_finding(
                 Rule::StopUnknown,
                 "stops processes through a WMI method, picked only when it runs",
                 Some(method),
@@ -344,13 +346,13 @@ impl Checker<'_> {
     /// may be any process, those included. That covers a variable, a
     /// substitution, a file's text, another cmdlet's listing, and a word that
     /// is not a number.
-    fn stop_id(&mut self, id: &Arg) {
+    fn judge_stop_id(&mut self, id: &Arg) {
         let read = match id {
             Arg::Known(text) => {
                 let digits = !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
                 match text.parse::<u64>() {
                     Ok(0) if digits => {
-                        self.add(
+                        self.add_finding(
                             Rule::StopSystem,
                             "stops every process in its own group",
                             Some(id),
@@ -358,7 +360,7 @@ impl Checker<'_> {
                         return;
                     }
                     Ok(1) if digits => {
-                        self.add(
+                        self.add_finding(
                             Rule::StopSystem,
                             "stops the system's first process",
                             Some(id),
@@ -373,7 +375,7 @@ impl Checker<'_> {
             Arg::Template { .. } | Arg::Input | Arg::Null => false,
         };
         if !read {
-            self.add(
+            self.add_finding(
                 Rule::StopUnknown,
                 "stops processes only known when it runs",
                 Some(id),
@@ -427,7 +429,7 @@ impl Checker<'_> {
     fn judge_listing(&mut self, listing: &[Arg], between: &[Between]) {
         // A stage that may hand on processes the listing did not.
         if between.iter().any(|stage| matches!(stage, Between::Other)) {
-            self.add(
+            self.add_finding(
                 Rule::StopUnknown,
                 "stops processes only known when it runs",
                 None,
@@ -444,7 +446,7 @@ impl Checker<'_> {
         // Named by the listing: what follows can only narrow it.
         if !names.is_empty() {
             for name in names {
-                self.stop_named(name, ProcessNames::Wildcard);
+                self.judge_stop_named(name, ProcessNames::Wildcard);
             }
             return;
         }
@@ -456,12 +458,12 @@ impl Checker<'_> {
                 .into_iter()
                 .chain(params.positional.iter().copied())
             {
-                self.stop_id(value);
+                self.judge_stop_id(value);
             }
             return;
         }
         if between.is_empty() {
-            self.add(Rule::StopSystem, "stops every process", None);
+            self.add_finding(Rule::StopSystem, "stops every process", None);
             return;
         }
         // Every process, narrowed: by a name that a filter spells out, or by
@@ -471,12 +473,12 @@ impl Checker<'_> {
             if let Between::Where(args) = stage {
                 if let Some((name, kind)) = filter_name(args) {
                     read = true;
-                    self.stop_named(name, kind);
+                    self.judge_stop_named(name, kind);
                 }
             }
         }
         if !read {
-            self.add(
+            self.add_finding(
                 Rule::StopUnknown,
                 "stops processes picked by a filter only known when it runs",
                 None,

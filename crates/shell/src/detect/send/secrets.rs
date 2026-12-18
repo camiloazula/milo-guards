@@ -58,13 +58,13 @@ impl Checker<'_> {
     /// It may read the environment or the GPG secret keys. It may also read a
     /// file it is given, has on its input, or is handed the names of by `xargs`.
     /// A program that only prints names, a listing or a hash reads none.
-    pub(super) fn secret_read(
+    pub(super) fn secret_unit_reads(
         &self,
         unit: &Unit,
         stdin: Option<&Hit>,
         written: &HashMap<String, Hit>,
     ) -> Option<Hit> {
-        let named = self.named_send(unit);
+        let named = self.unit_with_unknown_folders_named(unit);
         let unit: &Unit = &named;
         let key = unit.key()?;
         // They print or list keys the machine holds, which are public.
@@ -78,8 +78,9 @@ impl Checker<'_> {
             if unit.wrappers.iter().any(|wrapper| wrapper == "xargs") {
                 return stdin.cloned();
             }
-            return list_file(&unit.args, &key)
-                .and_then(|file| self.secret_of(unit, &file, Lookup::FILE, written));
+            return list_file(&unit.args, &key).and_then(|file| {
+                self.secret_named_by_given_writes(unit, &file, Lookup::FILE, written)
+            });
         }
         if dumps_environment(unit, &key) {
             return Some(Hit {
@@ -102,17 +103,19 @@ impl Checker<'_> {
             } else {
                 Vec::new()
             };
-        let emptied = Self::emptied(unit);
+        let emptied = Self::unit_with_empty_values_dropped(unit);
         candidates(unit, &key)
             .iter()
             .map(AsRef::as_ref)
             .chain(&listed)
-            .find_map(|arg| self.secret_of(unit, arg, Lookup::FILE, written))
+            .find_map(|arg| self.secret_named_by_given_writes(unit, arg, Lookup::FILE, written))
             .or_else(|| {
                 let emptied = emptied.as_ref()?;
                 candidates(emptied, &key)
                     .iter()
-                    .find_map(|arg| self.secret_of(emptied, arg, Lookup::FILE, written))
+                    .find_map(|arg| {
+                        self.secret_named_by_given_writes(emptied, arg, Lookup::FILE, written)
+                    })
                     .map(|hit| self.hit_as_written(unit, hit))
             })
             .or_else(|| self.archived_secret(unit, &key, written))
@@ -135,7 +138,7 @@ impl Checker<'_> {
             return None;
         }
         archive.members.iter().find_map(|member| {
-            self.secret_of(unit, member, Lookup::FOLDER, written)
+            self.secret_named_by_given_writes(unit, member, Lookup::FOLDER, written)
                 .or_else(|| {
                     (!archive.leaves_out)
                         .then(|| self.workspace_holder(unit, member))
@@ -155,8 +158,8 @@ impl Checker<'_> {
     ///
     /// A word that is a share of a dynamic server (`\\%X%\\C$\\x`) may be this
     /// machine's disk, and is read as the drive's path.
-    pub(super) fn named_send<'u>(&self, unit: &'u Unit) -> Cow<'u, Unit> {
-        let named = self.named_names(unit);
+    pub(super) fn unit_with_unknown_folders_named<'u>(&self, unit: &'u Unit) -> Cow<'u, Unit> {
+        let named = self.unit_with_words_named(unit);
         if unit.shell == Shell::Posix && !self.split.on_windows() {
             return named;
         }
@@ -196,13 +199,13 @@ impl Checker<'_> {
         })
     }
 
-    /// `unit` with each word read as its path if a value inside it is empty.
+    /// Returns `unit` with each value that may be empty dropped from its words.
     ///
-    /// The value is one inside a name.
-    ///
-    /// See [`crate::path::emptied`]. So `scp ~/.ssh$Y/id_rsa h:` sends
-    /// `~/.ssh/id_rsa` when `Y` is not set. `None` when no word is such.
-    pub(super) fn emptied(unit: &Unit) -> Option<Unit> {
+    /// A value inside a name may be empty when the line runs (see
+    /// [`crate::path::emptied`]). So `scp ~/.ssh$Y/id_rsa h:` sends
+    /// `~/.ssh/id_rsa` when `Y` is not set. It is `None` when no word holds
+    /// such a value.
+    pub(super) fn unit_with_empty_values_dropped(unit: &Unit) -> Option<Unit> {
         let mut changed = false;
         let args = unit
             .args
@@ -223,7 +226,7 @@ impl Checker<'_> {
 
     /// `hit` with its target named as its word is written, and with that word.
     ///
-    /// `hit` was found in a word of `unit`, read as [`Self::emptied`] reads it.
+    /// `hit` was found in a word of `unit`, read as [`Self::unit_with_empty_values_dropped`] reads it.
     /// The target is named as written (`~/.ssh$Y/id_rsa`, not `~/.ssh/id_rsa`).
     pub(super) fn hit_as_written(&self, unit: &Unit, hit: Hit) -> Hit {
         for arg in &unit.args {
@@ -251,8 +254,8 @@ impl Checker<'_> {
     }
 
     /// `unit` with each word read by the name it ends in (see
-    /// [`Self::named_send`]).
-    fn named_names<'u>(&self, unit: &'u Unit) -> Cow<'u, Unit> {
+    /// [`Self::unit_with_unknown_folders_named`]).
+    fn unit_with_words_named<'u>(&self, unit: &'u Unit) -> Cow<'u, Unit> {
         let curl = unit.key().as_deref() == Some("curl");
         let aws = unit.key().as_deref() == Some("aws");
         let names: Vec<Option<Arg>> = unit
@@ -295,8 +298,8 @@ impl Checker<'_> {
                     '\\'
                 };
                 let home = Arg::Known(format!("~{separator}{path}"));
-                let secret =
-                    !path.starts_with(['/', '\\', '~']) && self.secret_place(unit, &home).is_some();
+                let secret = !path.starts_with(['/', '\\', '~'])
+                    && self.secret_words_of_place(unit, &home).is_some();
                 Some(if secret {
                     Arg::Known(format!("{option}{equals}~{separator}{path}"))
                 } else {
@@ -324,7 +327,7 @@ impl Checker<'_> {
     /// It is one core knows, or one the caller named. A path under a folder the
     /// caller protects is `Protected` to core, which hides the key it is. So
     /// core's own words for it are asked for apart (`named_secret`).
-    fn secret_place(&self, unit: &Unit, arg: &Arg) -> Option<Cow<'static, str>> {
+    fn secret_words_of_place(&self, unit: &Unit, arg: &Arg) -> Option<Cow<'static, str>> {
         match self.landing_of(unit.shell, unit.scope(), arg, Access::Item) {
             Place::Sensitive(words, Sensitivity::Secret) => Some(words),
             Place::Protected(_) => self.resolver.named_secret(None, arg, unit.shell),
@@ -343,16 +346,16 @@ impl Checker<'_> {
         }
     }
 
-    /// The secret `arg` names, when it names one (see [`Self::secret_of`]).
+    /// The secret `arg` names, when it names one (see [`Self::secret_named_by_given_writes`]).
     ///
     /// The files the line wrote from a secret count too.
-    pub(super) fn secret_named(&self, unit: &Unit, arg: &Arg, lookup: Lookup) -> Option<Hit> {
-        self.secret_of(unit, arg, lookup, &self.flow.written)
+    pub(super) fn secret_named_by(&self, unit: &Unit, arg: &Arg, lookup: Lookup) -> Option<Hit> {
+        self.secret_named_by_given_writes(unit, arg, lookup, &self.flow.written)
     }
 
     /// The secret `arg` names, when it names one, looked up as `lookup` says.
     /// A file in `written` holds the secret it was written from.
-    pub(super) fn secret_of(
+    pub(super) fn secret_named_by_given_writes(
         &self,
         unit: &Unit,
         arg: &Arg,
@@ -372,7 +375,7 @@ impl Checker<'_> {
                 let target = arg.text().to_string();
                 return list
                     .iter()
-                    .find_map(|word| self.secret_of(unit, word, lookup, written))
+                    .find_map(|word| self.secret_named_by_given_writes(unit, word, lookup, written))
                     .map(|hit| Hit {
                         target: target.clone(),
                         from,
@@ -384,7 +387,7 @@ impl Checker<'_> {
         // shell has not set is. So the word is also the path without it
         // (`~/.ssh$Y/id_rsa` is `~/.ssh/id_rsa`).
         if let Some(emptied) = crate::path::emptied(arg, unit.shell) {
-            if let Some(hit) = self.secret_of(unit, &emptied, lookup, written) {
+            if let Some(hit) = self.secret_named_by_given_writes(unit, &emptied, lookup, written) {
                 return Some(Hit {
                     target: arg.text().to_string(),
                     from,
@@ -392,14 +395,14 @@ impl Checker<'_> {
                 });
             }
         }
-        let behind = self.place_behind(unit, arg);
+        let behind = self.place_behind_dynamic_folder(unit, arg);
         let arg = behind.as_ref().unwrap_or(arg);
         let text = arg.known().filter(|text| *text != "-")?;
         // A wildcard in the name of a file the shell does not expand is a
         // letter: it names no other secret.
         let last = text.rsplit(['/', '\\']).next().unwrap_or(text);
         let letter = !glob && glob::has_wildcard(last);
-        let named = self.named_by_caller(unit, arg, letter);
+        let named = self.secret_named_by_caller(unit, arg, letter);
         if named.is_none() && letter {
             return None;
         }
@@ -424,7 +427,7 @@ impl Checker<'_> {
     /// The place `arg` stands for, when a folder in it is dynamic.
     ///
     /// It is `None` when it is the place as written.
-    fn place_behind(&self, unit: &Unit, arg: &Arg) -> Option<Arg> {
+    fn place_behind_dynamic_folder(&self, unit: &Unit, arg: &Arg) -> Option<Arg> {
         // A share of a dynamic server may be this machine's disk: the path
         // after it is that drive's.
         let share = (unit.shell != Shell::Posix || self.split.on_windows())
@@ -457,7 +460,12 @@ impl Checker<'_> {
     /// - a link through more links than any system follows
     /// - a link the caller could not read
     /// - a link past the work a line may spend
-    fn named_by_caller(&self, unit: &Unit, arg: &Arg, letter: bool) -> Option<Cow<'static, str>> {
+    fn secret_named_by_caller(
+        &self,
+        unit: &Unit,
+        arg: &Arg,
+        letter: bool,
+    ) -> Option<Cow<'static, str>> {
         let named = self
             .resolver
             .named_secret(unit.dir.as_deref(), arg, unit.shell)
@@ -543,7 +551,7 @@ impl Checker<'_> {
                 crate::path::in_unknown_folders(unit.dir.as_deref(), arg, unit.shell, windows)
                     .iter()
                     .find_map(|homed| {
-                        self.secret_place(unit, homed).or_else(|| {
+                        self.secret_words_of_place(unit, homed).or_else(|| {
                             self.resolver
                                 .system_secret_from_unknown_folder(homed, unit.shell)
                         })

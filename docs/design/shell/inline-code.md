@@ -423,7 +423,7 @@ it, however it is run:
 That holds when the path ends in `.ps1`, `.psm1`, `.bat` or `.cmd`. It holds
 too for a path with no extension run by `.` or `&` (`& C:\x`), which runs
 whatever file it names. The same path alone is a program. The code is
-`runs_as_script`, asked by `program_then_run`, and `Unit::called` for the
+`runs_as_script`, asked by `judge_program_then_run`, and `Unit::called` for the
 operator. The answers are:
 
 - a path in the workspace or a temporary folder is safe: `. .\build.ps1`, `&

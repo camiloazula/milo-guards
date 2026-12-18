@@ -25,10 +25,10 @@ impl Checker<'_> {
     ///
     /// A later write through the link lands on whatever it points at. So a target
     /// beyond the workspace is a finding.
-    pub(super) fn links_to(&mut self, shell: Shell, scope: Scope<'_>, source: &Arg) {
+    pub(super) fn judge_link_to(&mut self, shell: Shell, scope: Scope<'_>, source: &Arg) {
         let place = self.landing_of(shell, scope, source, Access::Item);
         if !place.harmless() && !matches!(place, Place::Workspace { exact: true }) {
-            self.add(
+            self.add_finding(
                 Rule::Overwrite,
                 format!("links to {}", place.words()),
                 Some(source),
@@ -41,18 +41,18 @@ impl Checker<'_> {
     /// What is moved away is judged as `mv` judges it. The new name, in each
     /// source's folder, is written. A name that is not known, or a source whose
     /// folder is not, is a dynamic file.
-    pub(super) fn rename(&mut self, unit: &Unit, sources: &[&Arg], name: Option<&Arg>) {
+    pub(super) fn judge_rename(&mut self, unit: &Unit, sources: &[&Arg], name: Option<&Arg>) {
         let moved: Vec<&Arg> = sources
             .iter()
             .copied()
             .filter(|source| **source != Arg::Input)
             .collect();
-        self.move_away(unit, &moved, "moves");
-        self.renamed_to(unit, sources, name);
+        self.judge_move_away(unit, &moved, "moves");
+        self.judge_renamed_to(unit, sources, name);
     }
 
     /// The new name of a rename, in each source's folder: written.
-    pub(super) fn renamed_to(&mut self, unit: &Unit, sources: &[&Arg], name: Option<&Arg>) {
+    pub(super) fn judge_renamed_to(&mut self, unit: &Unit, sources: &[&Arg], name: Option<&Arg>) {
         let Some(name) = name else { return };
         let none = Arg::Known(String::new());
         let sources = if sources.is_empty() {
@@ -67,7 +67,7 @@ impl Checker<'_> {
             for from in found {
                 let to = renamed(&from, name);
                 if seen.insert((to.known().is_some(), to.text().to_string())) {
-                    self.write_as(unit.shell, unit.scope(), &to, "writes to", Access::Item);
+                    self.judge_write_as(unit.shell, unit.scope(), &to, "writes to", Access::Item);
                 }
             }
         }
@@ -83,7 +83,7 @@ impl Checker<'_> {
     /// expression, which is perl's `rename` and code the guard does not read.
     /// Both leave the new name of each file, in its own folder, unknown. What
     /// is renamed away is judged as `mv` judges it.
-    pub(super) fn rename_files(&mut self, unit: &Unit, tool: RenameTool) {
+    pub(super) fn judge_rename_tool(&mut self, unit: &Unit, tool: RenameTool) {
         let RenameArgs {
             all,
             unread,
@@ -97,9 +97,9 @@ impl Checker<'_> {
                 first.contains(|c: char| "$@;(){}=|\\[]*+?^'\"`".contains(c) || c.is_whitespace())
             });
         if code && !unread && !operands.is_empty() {
-            self.add(Rule::Unknown, UNREAD, operands.first().copied());
+            self.add_finding(Rule::Unknown, UNREAD, operands.first().copied());
         } else if unread {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "renames with options the guard does not read",
                 operands.first().copied(),
@@ -118,10 +118,10 @@ impl Checker<'_> {
             } else {
                 &operands[..]
             };
-            self.move_away(unit, named, "moves");
+            self.judge_move_away(unit, named, "moves");
             for operand in named {
                 let to = Arg::Unknown(operand.text().to_string());
-                self.write(unit.shell, unit.scope(), &to, "writes to");
+                self.judge_content_write(unit.shell, unit.scope(), &to, "writes to");
             }
             return;
         };
@@ -135,8 +135,8 @@ impl Checker<'_> {
             if file.known() == new.known() && new.known().is_some() {
                 continue;
             }
-            self.move_away(unit, &[file], "moves");
-            self.write(unit.shell, unit.scope(), &new, "writes to");
+            self.judge_move_away(unit, &[file], "moves");
+            self.judge_content_write(unit.shell, unit.scope(), &new, "writes to");
         }
     }
 }

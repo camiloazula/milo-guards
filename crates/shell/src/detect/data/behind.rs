@@ -23,7 +23,7 @@ impl Checker<'_> {
     ///
     /// The kin are `docker container exec` and `docker compose exec`. The command
     /// runs in the container.
-    pub(super) fn engine_exec(&mut self, at: usize, unit: &Unit, args: &[Arg]) {
+    pub(super) fn judge_engine_exec(&mut self, at: usize, unit: &Unit, args: &[Arg]) {
         let Some((command, rest)) = resources::command(args, resources::ENGINE_VALUES) else {
             return;
         };
@@ -35,26 +35,26 @@ impl Checker<'_> {
             ExecEngine::Other
         };
         match command.known() {
-            Some("exec") => self.container_exec(at, rest, EXEC_VALUES, engine),
+            Some("exec") => self.judge_container_exec(at, rest, EXEC_VALUES, engine),
             Some("container") => {
                 if let Some((sub, rest)) = resources::command(rest, &[]) {
                     if sub.known() == Some("exec") {
-                        self.container_exec(at, rest, EXEC_VALUES, engine);
+                        self.judge_container_exec(at, rest, EXEC_VALUES, engine);
                     }
                 }
             }
-            Some("compose") => self.compose_exec(at, rest),
+            Some("compose") => self.judge_compose_exec(at, rest),
             _ => {}
         }
     }
 
     /// `docker-compose exec SERVICE COMMAND…`.
-    pub(super) fn compose_exec(&mut self, at: usize, args: &[Arg]) {
+    pub(super) fn judge_compose_exec(&mut self, at: usize, args: &[Arg]) {
         let Some((command, rest)) = resources::command(args, resources::COMPOSE_VALUES) else {
             return;
         };
         if command.known() == Some("exec") {
-            self.container_exec(at, rest, COMPOSE_EXEC_VALUES, ExecEngine::Other);
+            self.judge_container_exec(at, rest, COMPOSE_EXEC_VALUES, ExecEngine::Other);
         }
     }
 
@@ -63,7 +63,13 @@ impl Checker<'_> {
     /// The options of the `exec` end at the container. With `podman`'s `-l`
     /// (`--latest`) there is no container, and the command starts after the
     /// options.
-    fn container_exec(&mut self, at: usize, args: &[Arg], values: &[&str], engine: ExecEngine) {
+    fn judge_container_exec(
+        &mut self,
+        at: usize,
+        args: &[Arg],
+        values: &[&str],
+        engine: ExecEngine,
+    ) {
         let latest = latest_start(args, values).filter(|_| engine == ExecEngine::Podman);
         if let Some(start) = latest {
             self.judge_remote_command(at, args.get(start..).unwrap_or_default());
@@ -73,7 +79,7 @@ impl Checker<'_> {
     }
 
     /// `kubectl exec POD -- COMMAND…` and `oc exec`.
-    pub(super) fn kube_exec(&mut self, at: usize, args: &[Arg]) {
+    pub(super) fn judge_kube_exec(&mut self, at: usize, args: &[Arg]) {
         let Some((command, rest)) = resources::command(args, resources::KUBECTL_VALUES) else {
             return;
         };
@@ -99,7 +105,7 @@ impl Checker<'_> {
     ///
     /// The words of the command, joined with spaces, are a line the remote shell
     /// runs.
-    pub(super) fn ssh(&mut self, at: usize, args: &[Arg]) {
+    pub(super) fn judge_ssh(&mut self, at: usize, args: &[Arg]) {
         let mut host = false;
         let mut at_command = None;
         let mut index = 0;
@@ -146,14 +152,14 @@ impl Checker<'_> {
             Some(known) => {
                 let line = known.join(" ");
                 if self.data.behind >= MAX_BEHIND {
-                    self.add(Rule::Unknown, BEHIND, words.first());
+                    self.add_finding(Rule::Unknown, BEHIND, words.first());
                     return;
                 }
                 let split = unit::split(&line, Shell::Posix, Purpose::Judge);
                 self.judge_behind(at, &split);
             }
             // A dynamic word is part of the code the remote shell reads.
-            None => self.add(Rule::Unknown, REMOTE_UNKNOWN, words.first()),
+            None => self.add_finding(Rule::Unknown, REMOTE_UNKNOWN, words.first()),
         }
     }
 
@@ -166,7 +172,7 @@ impl Checker<'_> {
             return;
         };
         if self.data.behind >= MAX_BEHIND {
-            self.add(Rule::Unknown, BEHIND, Some(program));
+            self.add_finding(Rule::Unknown, BEHIND, Some(program));
             return;
         }
         let mut split = unit::Split::default();
@@ -181,7 +187,7 @@ impl Checker<'_> {
     /// hands it its input. What its grammar cannot read, or a dynamic program, is
     /// `unknown` there as it is here.
     fn judge_behind(&mut self, at: usize, split: &unit::Split) {
-        let (texts, unseen) = self.passed_on(at);
+        let (texts, unseen) = self.input_passed_through(at);
         let mut inner = Checker::new(split, self.resolver);
         inner.data.behind = self.data.behind + 1;
         inner.data.inherited = Some(Rc::new(Input { texts, unseen }));
@@ -194,7 +200,7 @@ impl Checker<'_> {
         );
         for (index, unit) in split.units().iter().enumerate() {
             if let Some(key) = unit.key() {
-                inner.databases(index, unit, &key);
+                inner.judge_databases(index, unit, &key);
             }
         }
         self.found.extend(inner.found);

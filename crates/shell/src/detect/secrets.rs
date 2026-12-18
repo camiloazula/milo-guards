@@ -35,7 +35,7 @@ use spelling::{candidates, lister, one_path, partial_folder, spelled_args};
 
 impl Checker<'_> {
     /// A file a `<` redirect reads: `base64 < ~/.ssh/id_rsa`, `< file`.
-    pub(super) fn redirected_read(&mut self, at: usize) {
+    pub(super) fn judge_redirected_read(&mut self, at: usize) {
         let split = self.split;
         if let Some(read) = split.redirect_reads().get(at) {
             let scope = ReadOrigin {
@@ -56,7 +56,7 @@ impl Checker<'_> {
                 std::slice::from_ref(&read.target),
             );
             if held.lost {
-                self.add(
+                self.add_finding(
                     Rule::Unknown,
                     "reads more values of variables than the guard reads".to_string(),
                     Some(&read.target),
@@ -64,18 +64,19 @@ impl Checker<'_> {
             }
             for group in held.groups {
                 let held: Vec<&Binding> = group.iter().collect();
-                self.secret_in_substituted(&scope, &read.target, &held);
+                self.judge_secret_in_substituted(&scope, &read.target, &held);
             }
-            if enclosing.is_empty() || !self.secret_in_substituted(&scope, &read.target, &enclosing)
+            if enclosing.is_empty()
+                || !self.judge_secret_in_substituted(&scope, &read.target, &enclosing)
             {
-                self.secret_in(&scope, &read.target, &read.target, WalkReach::default());
+                self.judge_secret_in(&scope, &read.target, &read.target, WalkReach::default());
             }
         }
     }
 
     /// Reports a secret `target` reads with each set of values `bindings`
     /// give its variables. Whether the guard could put the values in.
-    fn secret_in_substituted(
+    fn judge_secret_in_substituted(
         &mut self,
         scope: &ReadOrigin<'_>,
         target: &Arg,
@@ -93,7 +94,7 @@ impl Checker<'_> {
         };
         for copy in &copies {
             if let Some(each) = copy.args.first() {
-                self.secret_in(scope, each, target, WalkReach::default());
+                self.judge_secret_in(scope, each, target, WalkReach::default());
             }
         }
         true
@@ -101,7 +102,7 @@ impl Checker<'_> {
 
     /// A file PowerShell is given as the program: `. FILE` dot-sources it and
     /// `& FILE` runs it, so it reads what is in the file.
-    pub(super) fn powershell_program_secret(&mut self, unit: &Unit) {
+    pub(super) fn judge_powershell_program_secret(&mut self, unit: &Unit) {
         if unit.shell != Shell::PowerShell {
             return;
         }
@@ -112,14 +113,14 @@ impl Checker<'_> {
         };
         match &unit.program {
             Arg::Known(program) if program.contains(['/', '\\']) => {
-                self.secret_in(&scope, &unit.program, &unit.program, WalkReach::default());
+                self.judge_secret_in(&scope, &unit.program, &unit.program, WalkReach::default());
             }
             // A bare `$HOME\.ssh\id_rsa`, which the grammar cannot read into,
             // spelled out.
             Arg::Unknown(source) => {
                 if let Some(path) = crate::powershell::bare_path(source, self.split) {
                     let spelled = Arg::Known(path);
-                    self.secret_in(&scope, &spelled, &unit.program, WalkReach::default());
+                    self.judge_secret_in(&scope, &spelled, &unit.program, WalkReach::default());
                 }
             }
             _ => {}
@@ -130,7 +131,7 @@ impl Checker<'_> {
     ///
     /// It reports one that is a key or a credential. The index `at` is the unit's
     /// place in the split, used to find the `for` loops around it.
-    pub(super) fn secrets(&mut self, at: usize, unit: &Unit, key: &str) {
+    pub(super) fn judge_secrets(&mut self, at: usize, unit: &Unit, key: &str) {
         // A bare `curl` or `wget` in PowerShell is `Invoke-WebRequest` in
         // Windows PowerShell, and the program itself in pwsh. So it is read as
         // the program too, as what it sends is.
@@ -148,19 +149,19 @@ impl Checker<'_> {
         // spelling.
         let before = self.found.len();
         if unit.shell == Shell::Posix {
-            if let Cow::Owned(homed) = self.homed_unit(unit) {
-                self.read_named(at, &homed, key);
+            if let Cow::Owned(homed) = self.unit_with_homes_placed(unit) {
+                self.judge_read_named(at, &homed, key);
             }
         }
         if self.found.len() == before {
-            self.read_named(at, unit, key);
+            self.judge_read_named(at, unit, key);
         }
     }
 
     /// Judges the files `unit` opens.
     ///
     /// Each word that names a file under a dynamic folder is read by its name.
-    fn read_named(&mut self, at: usize, unit: &Unit, key: &str) {
+    fn judge_read_named(&mut self, at: usize, unit: &Unit, key: &str) {
         // A file named under a dynamic folder is read by its name (`cat
         // "$x/.env"`).
         let named = super::named(unit);
@@ -176,14 +177,14 @@ impl Checker<'_> {
         match substituted(unit, &enclosing) {
             Some(copies) => {
                 for copy in &copies {
-                    self.opened_by(copy, key);
+                    self.judge_files_opened(copy, key);
                 }
             }
-            None => self.opened_by(unit, key),
+            None => self.judge_files_opened(unit, key),
         }
     }
 
-    fn opened_by(&mut self, unit: &Unit, key: &str) {
+    fn judge_files_opened(&mut self, unit: &Unit, key: &str) {
         // As the program receives them (PowerShell takes quotes off a word,
         // a POSIX shell spells a brace list out into more words).
         let unit = received(unit);
@@ -222,10 +223,10 @@ impl Checker<'_> {
                         follows: own.follows,
                     };
                     for each in handed {
-                        self.secret_in(&scope, &each, &place, reach);
+                        self.judge_secret_in(&scope, &each, &place, reach);
                     }
                 }
-                other => self.secret_in(&scope, other, other, own),
+                other => self.judge_secret_in(&scope, other, other, own),
             }
         }
     }
@@ -234,13 +235,19 @@ impl Checker<'_> {
     ///
     /// `written` is the argument it came from. What a pipeline handed on is not
     /// one.
-    fn secret_in(&mut self, scope: &ReadOrigin<'_>, arg: &Arg, written: &Arg, reach: WalkReach) {
+    fn judge_secret_in(
+        &mut self,
+        scope: &ReadOrigin<'_>,
+        arg: &Arg,
+        written: &Arg,
+        reach: WalkReach,
+    ) {
         // A value inside the word may be empty when it runs, as a variable the
         // shell has not set is. So the word is also the path without it
         // (`~/.ssh$Y/id_rsa` is `~/.ssh/id_rsa`).
         if let Some(emptied) = crate::path::emptied(arg, scope.shell) {
             let before = self.found.len();
-            self.secret_in(scope, &emptied, written, reach);
+            self.judge_secret_in(scope, &emptied, written, reach);
             if self.found.len() > before {
                 return;
             }
@@ -258,18 +265,18 @@ impl Checker<'_> {
                 crate::path::share_on_unknown_server(arg, scope.shell)
             {
                 let before = self.found.len();
-                self.secret_in(scope, &drive, written, reach);
+                self.judge_secret_in(scope, &drive, written, reach);
                 if self.found.len() > before {
                     return;
                 }
             }
         }
-        if self.secret_in_homes(scope, arg, written, windows) {
+        if self.judge_secret_in_homes(scope, arg, written, windows) {
             return;
         }
         let name = super::named_in_unknown_folder(arg);
         let arg = name.as_ref().unwrap_or(arg);
-        if self.secret_in_candidates(scope, arg, written, reach) {
+        if self.judge_secret_in_candidates(scope, arg, written, reach) {
             return;
         }
         // A name that only partly is known, below a folder that holds keys,
@@ -279,7 +286,7 @@ impl Checker<'_> {
                 .resolver
                 .secret(scope.dir, &folder, scope.shell, scope.hidden)
             {
-                self.add(Rule::ReadSecret, format!("reads {words}"), Some(written));
+                self.add_finding(Rule::ReadSecret, format!("reads {words}"), Some(written));
             }
         }
     }
@@ -288,7 +295,7 @@ impl Checker<'_> {
     ///
     /// The folder may be the home directory or the root of the disk. This
     /// returns whether it reported one.
-    fn secret_in_homes(
+    fn judge_secret_in_homes(
         &mut self,
         scope: &ReadOrigin<'_>,
         arg: &Arg,
@@ -303,7 +310,7 @@ impl Checker<'_> {
         };
         for home in homes {
             if let Some(words) = self.resolver.secret(None, &home, scope.shell, scope.hidden) {
-                self.add(Rule::ReadSecret, format!("reads {words}"), Some(written));
+                self.add_finding(Rule::ReadSecret, format!("reads {words}"), Some(written));
                 return true;
             }
             // Or one the system keeps, below the root of its disk or a folder
@@ -313,7 +320,7 @@ impl Checker<'_> {
                     .system_secret_below_unknown_folder(home, scope.shell)
             });
             if let Some(words) = system {
-                self.add(Rule::ReadSecret, format!("reads {words}"), Some(written));
+                self.add_finding(Rule::ReadSecret, format!("reads {words}"), Some(written));
                 return true;
             }
         }
@@ -324,7 +331,7 @@ impl Checker<'_> {
     ///
     /// A folder it reads all the way down that holds one also counts. This
     /// returns whether it reported one.
-    fn secret_in_candidates(
+    fn judge_secret_in_candidates(
         &mut self,
         scope: &ReadOrigin<'_>,
         arg: &Arg,
@@ -344,7 +351,7 @@ impl Checker<'_> {
                 .resolver
                 .secret(scope.dir, candidate, scope.shell, scope.hidden);
             if let Some(words) = words {
-                self.add(Rule::ReadSecret, format!("reads {words}"), Some(written));
+                self.add_finding(Rule::ReadSecret, format!("reads {words}"), Some(written));
                 return true;
             }
             // The read is of a place the line does not show in these cases:
@@ -352,12 +359,12 @@ impl Checker<'_> {
             // - a link the caller could not read
             // - past the work a line may spend
             if self.resolver.lost(scope.dir, candidate, scope.shell) {
-                self.add(Rule::Unknown, LOST.to_string(), Some(written));
+                self.add_finding(Rule::Unknown, LOST.to_string(), Some(written));
                 return true;
             }
             // A folder read all the way down holds what is in it: the home
             // directory, a folder holding it, the root of the disk.
-            if reach.recursive && self.secret_held_below(scope, candidate, written, reach) {
+            if reach.recursive && self.judge_secret_held_below(scope, candidate, written, reach) {
                 return true;
             }
         }
@@ -382,7 +389,7 @@ impl Checker<'_> {
     ///
     /// It also reports one in its parent when the read found it. This returns
     /// whether it reported one.
-    fn secret_held_below(
+    fn judge_secret_held_below(
         &mut self,
         scope: &ReadOrigin<'_>,
         candidate: &Arg,
@@ -405,7 +412,7 @@ impl Checker<'_> {
         let Some(words) = holds else {
             return false;
         };
-        self.add(
+        self.add_finding(
             Rule::ReadSecret,
             format!("reads {words}, and the keys in it"),
             Some(written),

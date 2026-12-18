@@ -35,7 +35,7 @@ impl Checker<'_> {
     /// [`git_long`]). One whose value git runs is `unknown`, "runs a command
     /// through git config". A dynamic one is too, unless its key is one git
     /// only records.
-    pub(super) fn clone_config(&mut self, rest: &[Arg], shell: Shell) {
+    pub(super) fn judge_clone_config(&mut self, rest: &[Arg], shell: Shell) {
         let mut iter = rest.iter();
         while let Some(arg) = iter.next() {
             let Some(text) = arg.known() else {
@@ -44,7 +44,7 @@ impl Checker<'_> {
                 let joined = unit::unknown_joined(arg, |name| git_long(name, "config"))
                     .or_else(|| unit::unknown_attached(arg, |c| c == 'c', "obju"));
                 if let Some(value) = joined {
-                    self.unread_config(&value, shell);
+                    self.judge_unread_config(&value, shell);
                 }
                 continue;
             };
@@ -64,10 +64,10 @@ impl Checker<'_> {
             let Some(value) = value else { continue };
             match value.known() {
                 Some(config) if config_executes(config) => {
-                    self.add(Rule::Unknown, "runs a command through git config", None);
+                    self.add_finding(Rule::Unknown, "runs a command through git config", None);
                 }
                 Some(_) => {}
-                None => self.unread_config(&value, shell),
+                None => self.judge_unread_config(&value, shell),
             }
         }
     }
@@ -88,7 +88,7 @@ impl Checker<'_> {
     /// config is read too. A folder in a workspace is the workspace's own, as a
     /// script there is. One outside, or a dynamic one, is `unknown`. None,
     /// written as an empty value, copies nothing.
-    pub(super) fn template_hooks(&mut self, unit: &Unit, clone_or_init: TemplateCopy<'_>) {
+    pub(super) fn judge_template_hooks(&mut self, unit: &Unit, clone_or_init: TemplateCopy<'_>) {
         let TemplateCopy {
             sub,
             repository,
@@ -142,7 +142,7 @@ impl Checker<'_> {
             } else {
                 "installs a template's hooks"
             };
-            self.add(Rule::Unknown, said, target);
+            self.add_finding(Rule::Unknown, said, target);
         }
     }
 
@@ -155,9 +155,9 @@ impl Checker<'_> {
     /// `-C`, `--git-dir`, `GIT_DIR` or an operand names (`git-upload-pack
     /// /tmp/x`, `git fetch /tmp/x`). Or it moves to the top folder of the work
     /// tree. It reads the path from there.
-    pub(super) fn git_config_files(&mut self, unit: &Unit) {
+    pub(super) fn judge_git_config_files(&mut self, unit: &Unit) {
         if let Some(file) = self.settings_from_variable("git", unit, unit.shell) {
-            self.add(Rule::Unknown, GIT_CONFIG_FILE, Some(&file));
+            self.add_finding(Rule::Unknown, GIT_CONFIG_FILE, Some(&file));
         }
     }
 
@@ -168,8 +168,8 @@ impl Checker<'_> {
     /// Git reads a file outside the workspace as it reads its own config, which
     /// can run a command (`core.fsmonitor`, `core.pager`, an alias). A relative
     /// path is no place the line shows, as for the config files the line points
-    /// git at (see [`Self::git_config_files`]).
-    pub(super) fn git_config_includes(&mut self, unit: &Unit, configs: &[&str]) {
+    /// git at (see [`Self::judge_git_config_files`]).
+    pub(super) fn judge_git_config_includes(&mut self, unit: &Unit, configs: &[&str]) {
         let outside = configs.iter().any(|config| {
             let Some((key, file)) = config.split_once('=') else {
                 return false;
@@ -180,7 +180,7 @@ impl Checker<'_> {
                     .strip_prefix("includeif.")
                     .is_some_and(|rest| rest.len() > PATH_KEY.len() && rest.ends_with(PATH_KEY));
             includes
-                && !self.git_value_ours(
+                && !self.is_git_value_ours(
                     unit,
                     unit.shell,
                     "GIT_CONFIG_GLOBAL",
@@ -188,7 +188,7 @@ impl Checker<'_> {
                 )
         });
         if outside {
-            self.add(Rule::Unknown, GIT_CONFIG_FILE, None);
+            self.add_finding(Rule::Unknown, GIT_CONFIG_FILE, None);
         }
     }
 
@@ -196,13 +196,13 @@ impl Checker<'_> {
     ///
     /// It is `unknown`, unless what is written of it names a key whose value git
     /// never runs.
-    fn unread_config(&mut self, value: &Arg, shell: Shell) {
+    fn judge_unread_config(&mut self, value: &Arg, shell: Shell) {
         let setting = Unread {
             arg: value,
             prefix: "",
         };
         if !harmless_setting(&setting, shell) {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "gives git config only known when it runs",
                 Some(value),

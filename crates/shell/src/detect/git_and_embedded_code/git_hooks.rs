@@ -23,7 +23,7 @@ impl Checker<'_> {
     /// - `try-repo REPO` clones a repository of hooks and runs them. When the
     ///   repository is remote, that is a script it downloads. When it is a
     ///   folder, that is code the guard does not read.
-    pub(super) fn pre_commit(&mut self, unit: &Unit, args: &[Arg]) {
+    pub(super) fn judge_pre_commit(&mut self, unit: &Unit, args: &[Arg]) {
         let values = |names: &[&str]| pre_commit_values(args, names);
         let operands = pre_commit_operands(args);
         let Some(sub) = operands.first().and_then(|arg| arg.known()) else {
@@ -33,12 +33,14 @@ impl Checker<'_> {
             "install" => {
                 let types = values(&["-t", "--hook-type"]);
                 if types.is_empty() {
-                    self.installs_hooks(unit, ".git/hooks/pre-commit");
+                    self.judge_hook_install(unit, ".git/hooks/pre-commit");
                 }
                 for kind in types {
                     match kind.known() {
-                        Some(name) => self.installs_hooks(unit, &format!(".git/hooks/{name}")),
-                        None => self.write(unit.shell, unit.scope(), &kind, "writes to"),
+                        Some(name) => self.judge_hook_install(unit, &format!(".git/hooks/{name}")),
+                        None => {
+                            self.judge_content_write(unit.shell, unit.scope(), &kind, "writes to");
+                        }
                     }
                 }
             }
@@ -48,24 +50,24 @@ impl Checker<'_> {
                         Some(dir) => Arg::Known(format!("{dir}/hooks/pre-commit")),
                         None => (*dir).clone(),
                     };
-                    self.write(unit.shell, unit.scope(), &hook, "writes to");
+                    self.judge_content_write(unit.shell, unit.scope(), &hook, "writes to");
                 }
             }
             "try-repo" => match operands.get(1).map(|repo| repo.known()) {
                 Some(Some(repo)) if !remote_repository(repo) => {
-                    self.add(Rule::Unknown, UNREAD, None);
+                    self.add_finding(Rule::Unknown, UNREAD, None);
                 }
-                Some(_) => self.add(Rule::RunDownloaded, Message::run_downloaded(), None),
+                Some(_) => self.add_finding(Rule::RunDownloaded, Message::run_downloaded(), None),
                 None => {}
             },
             "autoupdate" | "migrate-config" => {
                 let configs = values(&["-c", "--config"]);
                 if configs.is_empty() {
                     let config = Arg::Known(".pre-commit-config.yaml".to_string());
-                    self.write(unit.shell, unit.scope(), &config, "writes to");
+                    self.judge_content_write(unit.shell, unit.scope(), &config, "writes to");
                 }
                 for config in configs {
-                    self.write(unit.shell, unit.scope(), &config, "writes to");
+                    self.judge_content_write(unit.shell, unit.scope(), &config, "writes to");
                 }
             }
             _ => {}
@@ -77,7 +79,7 @@ impl Checker<'_> {
     /// It sets `core.hooksPath` to the folder of hooks it makes, as
     /// `git config core.hooksPath` does. git runs what is there at every later
     /// commit.
-    pub(super) fn husky(&mut self, unit: &Unit) {
+    pub(super) fn judge_husky(&mut self, unit: &Unit) {
         let sub = unit
             .args
             .iter()
@@ -93,7 +95,7 @@ impl Checker<'_> {
             Some(None) => true,
         };
         if sets {
-            self.add(
+            self.add_finding(
                 Rule::SystemSettings,
                 "sets git config that runs a program",
                 None,
@@ -109,7 +111,7 @@ impl Checker<'_> {
     /// runs. So from inside a workspace folder, the hooks are the
     /// workspace's own, at its top (`cd src && pre-commit install`).
     /// Anywhere else they are read from where it runs.
-    pub(super) fn installs_hooks(&mut self, unit: &Unit, hooks: &str) {
+    pub(super) fn judge_hook_install(&mut self, unit: &Unit, hooks: &str) {
         let here = Arg::Known(".".to_string());
         let hooks = match self
             .resolver
@@ -130,7 +132,7 @@ impl Checker<'_> {
             }
             None => Arg::Known(hooks.to_string()),
         };
-        self.write(unit.shell, unit.scope(), &hooks, "writes to");
+        self.judge_content_write(unit.shell, unit.scope(), &hooks, "writes to");
     }
 }
 

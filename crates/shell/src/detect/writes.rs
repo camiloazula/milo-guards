@@ -65,7 +65,7 @@ impl CopyDepth {
 }
 
 /// The files a copy writes into one destination, for
-/// [`copy_into`](Checker::copy_into).
+/// [`judge_copy_into`](Checker::judge_copy_into).
 #[derive(Clone, Copy)]
 pub(super) struct CopiedFiles<'a> {
     /// The names of the files, each once.
@@ -99,15 +99,21 @@ struct WriteWords<'a> {
 }
 
 impl Checker<'_> {
-    pub(super) fn write(&mut self, shell: Shell, scope: Scope<'_>, target: &Arg, verb: &str) {
-        self.write_as(shell, scope, target, verb, Access::Content);
+    pub(super) fn judge_content_write(
+        &mut self,
+        shell: Shell,
+        scope: Scope<'_>,
+        target: &Arg,
+        verb: &str,
+    ) {
+        self.judge_write_as(shell, scope, target, verb, Access::Content);
     }
 
     /// A write into a folder, as an archive unpacked into it makes.
     ///
     /// What it writes there is what the archive holds. That may be a protected
     /// path the folder holds.
-    pub(super) fn write_folder(
+    pub(super) fn judge_folder_write(
         &mut self,
         shell: Shell,
         scope: Scope<'_>,
@@ -115,7 +121,7 @@ impl Checker<'_> {
         verb: &str,
     ) {
         let before = self.found.len();
-        self.write_to(
+        self.judge_write_to(
             shell,
             scope,
             target,
@@ -126,12 +132,12 @@ impl Checker<'_> {
             Access::Content,
         );
         if self.found.len() == before {
-            self.changes_in(shell, scope, target);
+            self.judge_changes_in(shell, scope, target);
         }
     }
 
     /// A write of `target`, by how it reaches it (see [`Access`]).
-    pub(super) fn write_as(
+    pub(super) fn judge_write_as(
         &mut self,
         shell: Shell,
         scope: Scope<'_>,
@@ -139,7 +145,7 @@ impl Checker<'_> {
         verb: &str,
         access: Access,
     ) {
-        self.write_to(
+        self.judge_write_to(
             shell,
             scope,
             target,
@@ -154,7 +160,7 @@ impl Checker<'_> {
     /// A write to `target`, by how it reaches it (see [`Access`]).
     ///
     /// `target` is a `what` in the words of a reason.
-    fn write_to(
+    fn judge_write_to(
         &mut self,
         shell: Shell,
         scope: Scope<'_>,
@@ -163,26 +169,28 @@ impl Checker<'_> {
         access: Access,
     ) {
         let WriteWords { verb, what } = words;
-        self.selinux_file(shell, scope.dir, target);
-        match self.place_into(shell, scope, target, access) {
+        self.judge_selinux_file(shell, scope.dir, target);
+        match self.write_landing_of(shell, scope, target, access) {
             place if place.harmless() => {}
             Place::Workspace { exact: true } | Place::Temp { exact: true } => {}
-            Place::Disk => self.add(Rule::WipeDisk, WRITES_OVER_DISK, Some(target)),
-            Place::Registry => self.add(Rule::SystemSettings, "changes the registry", Some(target)),
-            Place::Outside => self.add(
+            Place::Disk => self.add_finding(Rule::WipeDisk, WRITES_OVER_DISK, Some(target)),
+            Place::Registry => {
+                self.add_finding(Rule::SystemSettings, "changes the registry", Some(target));
+            }
+            Place::Outside => self.add_finding(
                 Rule::Overwrite,
                 format!("{verb} {what} outside the workspace"),
                 Some(target),
             ),
             // Below a dynamic folder, a key or a startup file of the home
             // directory, which that folder may be, is named.
-            Place::Unknown if self.written_in_home(shell, scope, target) => {}
-            Place::Unknown => self.add(
+            Place::Unknown if self.judge_write_in_home(shell, scope, target) => {}
+            Place::Unknown => self.add_finding(
                 Rule::Overwrite,
                 format!("{verb} {what} only known when it runs"),
                 Some(target),
             ),
-            place => self.add(
+            place => self.add_finding(
                 Rule::Overwrite,
                 format!("{verb} {}", place.words()),
                 Some(target),
@@ -198,7 +206,7 @@ impl Checker<'_> {
     /// replaces (a wildcard name is a pattern). A recursive copy can replace
     /// anything below the folder it copies into. So there, a folder that
     /// holds a protected path is not safe to copy into.
-    pub(super) fn copy_to(
+    pub(super) fn judge_copy_to(
         &mut self,
         shell: Shell,
         scope: Scope<'_>,
@@ -206,7 +214,7 @@ impl Checker<'_> {
         destination: &Arg,
         depth: CopyDepth,
     ) {
-        self.copy_to_each(
+        self.judge_copy_to_each(
             shell,
             scope,
             leaves,
@@ -215,14 +223,14 @@ impl Checker<'_> {
         );
     }
 
-    /// As [`copy_to`](Self::copy_to), for each of `destinations`.
+    /// As [`judge_copy_to`](Self::judge_copy_to), for each of `destinations`.
     ///
     /// A copy that does not know which operand is the destination has many.
     /// The names of the files are made distinct once, not once for each
     /// destination. So the work is the names plus the destinations, not their
     /// product. The pairs of a different destination and a name are bound
     /// ([`files::MAX_ITEM_PAIRS`]), as `Copy-Item`'s are.
-    pub(super) fn copy_to_each(
+    pub(super) fn judge_copy_to_each(
         &mut self,
         shell: Shell,
         scope: Scope<'_>,
@@ -241,12 +249,12 @@ impl Checker<'_> {
         if destinations.len() > 1 {
             let places: HashSet<&Arg> = destinations.iter().collect();
             if places.len().saturating_mul(distinct.len()) > files::MAX_ITEM_PAIRS {
-                self.add(Rule::Unreadable, "names too many paths to read", None);
+                self.add_finding(Rule::Unreadable, "names too many paths to read", None);
                 return;
             }
         }
         for destination in destinations {
-            self.copy_into(
+            self.judge_copy_into(
                 shell,
                 scope,
                 CopiedFiles {
@@ -262,7 +270,7 @@ impl Checker<'_> {
     /// Judges the write a copy makes to `destination` itself.
     ///
     /// It judges it before the files the copy puts in it.
-    fn copy_destination(
+    fn judge_copy_destination(
         &mut self,
         shell: Shell,
         scope: Scope<'_>,
@@ -272,26 +280,26 @@ impl Checker<'_> {
         // The workspace or a temporary folder itself holds what is below it
         // too (`cp -r tmpl/. .`).
         let words = recursive
-            .then(|| self.protected_in(shell, scope, destination))
+            .then(|| self.protected_words_in(shell, scope, destination))
             .flatten();
         match words {
             Some(words) => {
-                self.add_once(Rule::Overwrite, format!("writes to {words}"), destination);
+                self.add_finding_once(Rule::Overwrite, format!("writes to {words}"), destination);
             }
-            None => self.write_as(shell, scope, destination, "writes to", Access::Item),
+            None => self.judge_write_as(shell, scope, destination, "writes to", Access::Item),
         }
         // A recursive copy can replace anything below a folder that holds a
         // file a tool runs on its own (`cp -r x .github`).
         if recursive {
             if let Some(words) = self.startup_file_words(shell, scope, destination, Replaces::Below)
             {
-                self.add_once(Rule::Overwrite, format!("writes to {words}"), destination);
+                self.add_finding_once(Rule::Overwrite, format!("writes to {words}"), destination);
             }
         }
     }
 
-    /// As [`copy_to`](Self::copy_to), with the names of the files each once.
-    pub(super) fn copy_into(
+    /// As [`judge_copy_to`](Self::judge_copy_to), with the names of the files each once.
+    pub(super) fn judge_copy_into(
         &mut self,
         shell: Shell,
         scope: Scope<'_>,
@@ -301,7 +309,7 @@ impl Checker<'_> {
     ) {
         let CopiedFiles { leaves, several } = files;
         let recursive = depth == CopyDepth::Recursive;
-        self.copy_destination(shell, scope, destination, recursive);
+        self.judge_copy_destination(shell, scope, destination, recursive);
         let Some(text) = destination.known() else {
             return;
         };
@@ -319,12 +327,12 @@ impl Checker<'_> {
             leaves,
             recursive,
         };
-        self.selinux_landing(shell, scope.dir, landing, destination);
+        self.judge_selinux_landing(shell, scope.dir, landing, destination);
         // Each name is placed with the whole folder in front of it, so the work
         // is the names times the folder. Past a bound the line is not read name
         // by name.
         if !landings_in_bound(folder, leaves) {
-            self.add(Rule::Unreadable, "names too many paths to read", None);
+            self.add_finding(Rule::Unreadable, "names too many paths to read", None);
             return;
         }
         // What a folder's contents replace is read with the folder.
@@ -333,10 +341,10 @@ impl Checker<'_> {
             let place = if recursive {
                 self.landing_of(shell, scope, &landing, Access::Item)
             } else {
-                self.place_into(shell, scope, &landing, Access::Item)
+                self.write_landing_of(shell, scope, &landing, Access::Item)
             };
             if let Some(words) = protected(place) {
-                self.add_once(Rule::Overwrite, format!("writes to {words}"), destination);
+                self.add_finding_once(Rule::Overwrite, format!("writes to {words}"), destination);
             }
             // The file lands at its own name, which can be one a tool runs on
             // its own (`cp lefthook.yml sub/`). Only a destination that is a
@@ -356,13 +364,13 @@ impl Checker<'_> {
                 )
                 .filter(|_| folder_for_sure && !glob::has_wildcard(leaf));
             if let Some(words) = started {
-                self.add_once(Rule::Overwrite, format!("writes to {words}"), destination);
+                self.add_finding_once(Rule::Overwrite, format!("writes to {words}"), destination);
             }
         }
     }
 
-    /// As [`add`](Self::add), unless the same finding is already there.
-    pub(super) fn add_once(&mut self, rule: Rule, reason: String, target: &Arg) {
+    /// As [`add_finding`](Self::add_finding), unless the same finding is already there.
+    pub(super) fn add_finding_once(&mut self, rule: Rule, reason: String, target: &Arg) {
         let target_text = target.text().to_string();
         let seen = self.found.iter().any(|found| {
             found.rule == rule
@@ -370,7 +378,7 @@ impl Checker<'_> {
                 && found.target.as_deref() == Some(target_text.as_str())
         });
         if !seen {
-            self.add(rule, reason, Some(target));
+            self.add_finding(rule, reason, Some(target));
         }
     }
 }

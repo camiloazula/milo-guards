@@ -239,7 +239,7 @@ impl Checker<'_> {
     ///
     /// A database in a file is the agent's own when the file is in the workspace.
     /// It is judged like any file.
-    pub(super) fn embedded_client(
+    pub(super) fn judge_embedded_client(
         &mut self,
         at: usize,
         unit: &Unit,
@@ -251,7 +251,7 @@ impl Checker<'_> {
             .iter()
             .map(|statement| self.statement_as_read(unit, statement))
             .collect();
-        let up = self.statements_fed_to(at, &mut statements);
+        let up = self.add_statements_fed_to(at, &mut statements);
         let own_file = self.opens_own_file(unit, found);
         let language = ClientLanguage::Sql(dialect);
         let readings: Vec<SqlFindings> = statements
@@ -275,7 +275,7 @@ impl Checker<'_> {
             DatabaseOwner::Other
         };
         // Statements from a file, or from what the line does not show.
-        let unseen = up.unseen || up.stages.iter().any(|&key| self.stage_unseen(key));
+        let unseen = up.unseen || up.stages.iter().any(|&key| self.stage_hands_on_unseen(key));
         let target = found.file.unwrap_or(&unit.program);
         for file in found
             .files

@@ -83,7 +83,7 @@ const MAX_BEHIND: usize = 8;
 impl Checker<'_> {
     /// Database clients and the tools that drop a database.
     #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
-    pub(super) fn databases(&mut self, at: usize, unit: &Unit, key: &str) {
+    pub(super) fn judge_databases(&mut self, at: usize, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         // `Start-Process` joins its arguments into one command line, which the
         // client splits: a dynamic part may be any options, a statement among
@@ -95,7 +95,7 @@ impl Checker<'_> {
                 .any(|wrapper| wrapper == "start-process")
             && args.iter().any(|arg| !matches!(arg, Arg::Known(_)))
         {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "starts a database client with arguments only known when it runs",
                 Some(&unit.program),
@@ -103,20 +103,20 @@ impl Checker<'_> {
         }
         match self.database_client_of(unit, key) {
             Some(Asked::Server(given, language)) => {
-                self.client_given(at, unit, given, language);
+                self.judge_client_given(at, unit, given, language);
                 return;
             }
             Some(Asked::Embedded(found, dialect)) => {
-                self.embedded_client(at, unit, &found, dialect);
+                self.judge_embedded_client(at, unit, &found, dialect);
                 return;
             }
             None => {}
         }
         match key {
-            "redis-cli" | "valkey-cli" | "keydb-cli" => self.redis(at, unit.shell, args),
+            "redis-cli" | "valkey-cli" | "keydb-cli" => self.judge_redis(at, unit.shell, args),
             "pg_dropcluster" if !asks_help(args) => {
                 let cluster = resources::words(args, &[]).get(1).copied();
-                self.add(Rule::DropData, "deletes a database cluster", cluster);
+                self.add_finding(Rule::DropData, "deletes a database cluster", cluster);
             }
             "heroku" if !asks_help(args) => {
                 let words = resources::words(args, resources::HEROKU_VALUES);
@@ -125,7 +125,7 @@ impl Checker<'_> {
                     .filter(|word| word.known() == Some("pg:reset"))
                 {
                     let database = words.get(1).copied().or(Some(*reset));
-                    self.add(Rule::DropData, "deletes data in a database", database);
+                    self.add_finding(Rule::DropData, "deletes data in a database", database);
                 }
             }
             "supabase" if !asks_help(args) => {
@@ -133,7 +133,7 @@ impl Checker<'_> {
                 let command: Vec<Option<&str>> =
                     words.iter().take(2).map(|word| word.known()).collect();
                 if command == [Some("db"), Some("reset")] {
-                    self.add(
+                    self.add_finding(
                         Rule::DropData,
                         "deletes data in a database",
                         words.get(1).copied(),
@@ -160,15 +160,15 @@ impl Checker<'_> {
                     )
                     .first()
                     .copied();
-                    self.add(Rule::DropData, "deletes data in a database", name);
+                    self.add_finding(Rule::DropData, "deletes data in a database", name);
                 }
             }
-            "mysqladmin" | "mariadb-admin" => self.mysqladmin(args),
+            "mysqladmin" | "mariadb-admin" => self.judge_mysqladmin(args),
             // A client run in a container or on another machine.
-            "docker" | "podman" | "nerdctl" => self.engine_exec(at, unit, args),
-            "docker-compose" | "podman-compose" => self.compose_exec(at, args),
-            "kubectl" | "oc" => self.kube_exec(at, args),
-            "ssh" => self.ssh(at, args),
+            "docker" | "podman" | "nerdctl" => self.judge_engine_exec(at, unit, args),
+            "docker-compose" | "podman-compose" => self.judge_compose_exec(at, args),
+            "kubectl" | "oc" => self.judge_kube_exec(at, args),
+            "ssh" => self.judge_ssh(at, args),
             _ => {}
         }
     }
@@ -205,30 +205,30 @@ impl Checker<'_> {
     ) {
         let own = owner == DatabaseOwner::Agent;
         if reading.unreadable {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "runs a database statement only known when it runs",
                 target,
             );
         }
         if reading.program {
-            self.add(Rule::Unknown, PROGRAM, target);
+            self.add_finding(Rule::Unknown, PROGRAM, target);
         }
         if reading.destroys && !own {
-            self.add(Rule::DropData, "deletes data in a database", target);
+            self.add_finding(Rule::DropData, "deletes data in a database", target);
         }
         if reading.unseen && !own {
-            self.add(Rule::DropData, UNSEEN, target);
+            self.add_finding(Rule::DropData, UNSEEN, target);
         }
     }
 
     /// What the database client `key` (the program of `unit`) is given on its
     /// command line. It is `None` for a program that is no such client.
     ///
-    /// A client of a database server is judged by [`Self::client_given`]. Every
+    /// A client of a database server is judged by [`Self::judge_client_given`]. Every
     /// database on a server is risky, since the line cannot tell a scratch one
     /// from production. The programs `sqlite3` and `duckdb` open a file, which
-    /// may be the agent's own ([`Self::embedded_client`]).
+    /// may be the agent's own ([`Self::judge_embedded_client`]).
     fn database_client_of<'u>(&self, unit: &'u Unit, key: &str) -> Option<Asked<'u>> {
         let args = unit.args.as_slice();
         let server = |checker: &Self, client: &Client, args: &[Arg]| {
@@ -263,13 +263,13 @@ impl Checker<'_> {
     /// They are written beside its database, and are kept for a script the line
     /// then runs. They are those its options name (`psql -o`, `mysql --tee`),
     /// and those its statements do (`\o`, `.output`, `.backup`). The statements
-    /// are the same ones [`Self::databases`] judges. Each file comes with
+    /// are the same ones [`Self::judge_databases`] judges. Each file comes with
     /// whether the client first moved to a folder the line does not say
     /// (`\cd`). That puts every file its statements write in a dynamic place.
     /// What the programs it runs write is noted as the line's own
-    /// ([`Self::program_writes`]). A client in a container or on another
+    /// ([`Self::note_client_program_writes`]). A client in a container or on another
     /// machine writes nothing here.
-    pub(super) fn client_writes(&mut self, at: usize, unit: &Unit) -> Vec<(Arg, bool)> {
+    pub(super) fn files_client_writes(&mut self, at: usize, unit: &Unit) -> Vec<(Arg, bool)> {
         if self.data.behind > 0 {
             return Vec::new();
         }
@@ -299,7 +299,7 @@ impl Checker<'_> {
         let stages = if exits {
             Vec::new()
         } else {
-            self.statements_fed_to(at, &mut statements).stages
+            self.add_statements_fed_to(at, &mut statements).stages
         };
         for statement in &statements {
             acts.add_acts(read_text(language, statement).acts);
@@ -310,7 +310,7 @@ impl Checker<'_> {
             }
         }
         for program in &acts.acts.programs {
-            self.program_writes(unit, program, &acts.acts);
+            self.note_client_program_writes(unit, program, &acts.acts);
         }
         let moved = acts.acts.moves_folder;
         // A folder written into (`EXPORT DATABASE 'DIR'`) gets files by names
@@ -329,7 +329,7 @@ impl Checker<'_> {
     /// Add to `statements` what the line feeds the unit at `at` (a
     /// here-document, a here-string). Also add what the commands it runs for
     /// are fed. Say where else its input comes from.
-    fn statements_fed_to(&mut self, at: usize, statements: &mut Vec<Arg>) -> Upstream {
+    fn add_statements_fed_to(&mut self, at: usize, statements: &mut Vec<Arg>) -> Upstream {
         statements.extend(self.split.text_fed_to(at).cloned());
         let mut up = self.input_source(at);
         statements.append(&mut up.texts);
@@ -340,7 +340,7 @@ impl Checker<'_> {
     ///
     /// Its statements are written in `language`. This also gives what it reads
     /// from its input.
-    fn client_given(
+    fn judge_client_given(
         &mut self,
         at: usize,
         unit: &Unit,
@@ -362,7 +362,7 @@ impl Checker<'_> {
         // The files its options tell it to write its output to.
         if self.data.behind == 0 {
             for output in &given.outputs {
-                self.write(unit.shell, unit.scope(), output, "writes to");
+                self.judge_content_write(unit.shell, unit.scope(), output, "writes to");
             }
         }
         // What every statement writes and runs, gathered so that a `\cd` or
@@ -381,7 +381,7 @@ impl Checker<'_> {
             self.judge_acts(unit, &acts);
             return;
         }
-        let up = self.statements_fed_to(at, &mut statements);
+        let up = self.add_statements_fed_to(at, &mut statements);
         for statement in &statements {
             let reading = read_text(language, statement);
             self.judge_statements(&reading, Some(statement), DatabaseOwner::Other);
@@ -425,7 +425,7 @@ impl Checker<'_> {
             for (statement, reading) in said.iter().zip(readings.iter()) {
                 self.judge_statements(reading, Some(statement), DatabaseOwner::Other);
             }
-            if self.stage_unseen(key) {
+            if self.stage_hands_on_unseen(key) {
                 self.judge_statements(
                     &SqlFindings::UNSEEN,
                     Some(&unit.program),
@@ -439,12 +439,12 @@ impl Checker<'_> {
     ///
     /// They are gathered in `acts`. Each file is a write, judged as any write
     /// from where the client runs: after a `\cd`, from a dynamic folder. Each
-    /// program is read as a line of its own (see [`Self::run_program`]). A file
+    /// program is read as a line of its own (see [`Self::judge_client_program`]). A file
     /// a client in a container or on another machine writes is not on this
     /// machine. But a database it replaces there is not the agent's own.
     fn judge_acts(&mut self, unit: &Unit, acts: &SqlFindings) {
         if acts.program {
-            self.add(Rule::Unknown, PROGRAM, Some(&unit.program));
+            self.add_finding(Rule::Unknown, PROGRAM, Some(&unit.program));
         }
         let acts = &acts.acts;
         if acts.is_empty() {
@@ -463,20 +463,20 @@ impl Checker<'_> {
             let target = Arg::Known(written.name.clone());
             if self.data.behind > 0 {
                 if written.database {
-                    self.add(
+                    self.add_finding(
                         Rule::DropData,
                         "replaces a file outside the workspace",
                         Some(&target),
                     );
                 }
             } else if written.folder {
-                self.write_folder(unit.shell, scope, &target, "writes to");
+                self.judge_folder_write(unit.shell, scope, &target, "writes to");
             } else {
-                self.write(unit.shell, scope, &target, "writes to");
+                self.judge_content_write(unit.shell, scope, &target, "writes to");
             }
         }
         for program in &acts.programs {
-            self.run_program(unit, program, acts);
+            self.judge_client_program(unit, program, acts);
         }
     }
 
@@ -492,14 +492,14 @@ impl Checker<'_> {
     /// - has not set the environment (`\setenv`).
     ///
     /// Any other, and one past the line's budget, is `unknown`.
-    fn run_program(&mut self, unit: &Unit, program: &Program, acts: &Acts) {
-        let here = self.reads_program(unit, acts);
+    fn judge_client_program(&mut self, unit: &Unit, program: &Program, acts: &Acts) {
+        let here = self.reads_client_program(unit, acts);
         if here && self.data.ran.contains(program) {
             return;
         }
         let text = program.text();
         if !here || !self.data.nest.take(text.len()) {
-            self.add(Rule::Unknown, PROGRAM, Some(&Arg::Known(text)));
+            self.add_finding(Rule::Unknown, PROGRAM, Some(&Arg::Known(text)));
             return;
         }
         self.data.ran.insert(program.clone());
@@ -511,8 +511,8 @@ impl Checker<'_> {
     /// Whether a program a client runs is read as a line of its own.
     ///
     /// The client is that of `unit`, and the program runs after what its
-    /// statements do (`acts`). See [`Self::run_program`].
-    fn reads_program(&self, unit: &Unit, acts: &Acts) -> bool {
+    /// statements do (`acts`). See [`Self::judge_client_program`].
+    fn reads_client_program(&self, unit: &Unit, acts: &Acts) -> bool {
         self.data.behind == 0
             && unit.shell == Shell::Posix
             && unit.dir.is_none()
@@ -527,12 +527,12 @@ impl Checker<'_> {
     ///
     /// A later run of one, by the line or by another program of the client,
     /// runs a script the same line writes. The program is read as
-    /// [`Self::run_program`] reads it, with what it writes and what the
+    /// [`Self::judge_client_program`] reads it, with what it writes and what the
     /// programs of its own clients write. It has a budget of its own as large
     /// as theirs, and one past it may write any file. A program that is not
     /// read is `unknown` already.
-    fn program_writes(&mut self, unit: &Unit, program: &Program, acts: &Acts) {
-        if !self.reads_program(unit, acts) || !self.data.gathered.insert(program.clone()) {
+    fn note_client_program_writes(&mut self, unit: &Unit, program: &Program, acts: &Acts) {
+        if !self.reads_client_program(unit, acts) || !self.data.gathered.insert(program.clone()) {
             return;
         }
         if !self.data.nest.take_gathered(program.text().len()) {

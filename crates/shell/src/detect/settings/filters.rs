@@ -162,18 +162,18 @@ impl Checker<'_> {
     /// - deleting a chain;
     /// - an ACCEPT policy;
     /// - a rule that lets everything in.
-    pub(super) fn iptables(&mut self, args: &[Arg]) {
+    pub(super) fn judge_iptables(&mut self, args: &[Arg]) {
         let flushes = has_flag(args, Some('F'), None)
             || has_long(args, "flush", 2)
             || has_long(args, "init-table", 2);
         let deletes = has_flag(args, Some('X'), None) || has_long(args, "delete-chain", 8);
         let accepts = self.accepts_by_default(args);
         if flushes || deletes || accepts {
-            self.add(Rule::SystemSettings, "changes the firewall", None);
+            self.add_finding(Rule::SystemSettings, "changes the firewall", None);
         } else if firewall::opens_everything(args) {
-            self.add(Rule::SystemSettings, firewall::OPENS, None);
+            self.add_finding(Rule::SystemSettings, firewall::OPENS, None);
         } else if !names_tables_command(args) && args.iter().any(|arg| arg.known().is_none()) {
-            self.add(Rule::SystemSettings, FIREWALL_UNKNOWN, None);
+            self.add_finding(Rule::SystemSettings, FIREWALL_UNKNOWN, None);
         }
     }
 
@@ -182,19 +182,19 @@ impl Checker<'_> {
     /// It finds panic mode, the default zone and a zone that accepts everything.
     /// It also reads the direct interface, whose pass-through and rules are
     /// iptables arguments.
-    pub(super) fn firewall_cmd(&mut self, args: &[Arg]) {
+    pub(super) fn judge_firewall_cmd(&mut self, args: &[Arg]) {
         if has_long(args, "panic-on", 8) || has_long(args, "set-default-zone", 7) {
-            self.add(Rule::SystemSettings, "changes the firewall", None);
+            self.add_finding(Rule::SystemSettings, "changes the firewall", None);
             return;
         }
         if let Some(rule) = firewall::direct_rule(args) {
-            self.iptables(&rule);
+            self.judge_iptables(&rule);
             return;
         }
         if firewall::zone_opens(args) {
-            self.add(Rule::SystemSettings, firewall::OPENS, None);
+            self.add_finding(Rule::SystemSettings, firewall::OPENS, None);
         } else if unknown_option(args, firewall_cmd_valued) {
-            self.add(Rule::SystemSettings, FIREWALL_UNKNOWN, None);
+            self.add_finding(Rule::SystemSettings, FIREWALL_UNKNOWN, None);
         }
     }
 
@@ -251,7 +251,7 @@ impl Checker<'_> {
     /// table or chain, or names something not read, is risky. So is a chain
     /// whose policy lets everything in. So is a ruleset loaded with `-f` or `-i`
     /// that may add anything.
-    pub(super) fn nft(&mut self, at: usize, unit: &Unit) {
+    pub(super) fn judge_nft(&mut self, at: usize, unit: &Unit) {
         let args = unit.args.as_slice();
         let words = getopt_operands(args, "fIDd", &["file", "includepath", "define", "debug"]);
         // Under `-j` the operands are JSON, which is not read: any object or
@@ -267,15 +267,15 @@ impl Checker<'_> {
             });
         let commands = nft_commands(&words);
         if holds_json || commands.iter().any(|command| nft_empties(command)) {
-            self.add(Rule::SystemSettings, "changes the firewall", None);
+            self.add_finding(Rule::SystemSettings, "changes the firewall", None);
         } else if firewall::nft_opens(&commands) {
-            self.add(Rule::SystemSettings, firewall::OPENS, None);
-        } else if self.nft_loads(at, unit) {
-            self.add(Rule::SystemSettings, firewall::REPLACES, None);
+            self.add_finding(Rule::SystemSettings, firewall::OPENS, None);
+        } else if self.judge_nft_loads(at, unit) {
+            self.add_finding(Rule::SystemSettings, firewall::REPLACES, None);
         }
     }
 
-    pub(super) fn ufw(&mut self, args: &[Arg]) {
+    pub(super) fn judge_ufw(&mut self, args: &[Arg]) {
         let words = operands(args, &[]);
         let reason = match first_word(&words) {
             Word::Missing => None,
@@ -300,7 +300,7 @@ impl Checker<'_> {
             },
         };
         if let Some(reason) = reason {
-            self.add(Rule::SystemSettings, reason, None);
+            self.add_finding(Rule::SystemSettings, reason, None);
         }
     }
 
@@ -310,7 +310,7 @@ impl Checker<'_> {
     /// all, the rules or the translation rules. The modifier may be abbreviated
     /// and attached (`-Fa`, `-qFrules`). `-f` replaces the rules with what it
     /// loads, unless `-n` only parses it.
-    pub(super) fn pfctl(&mut self, args: &[Arg]) {
+    pub(super) fn judge_pfctl(&mut self, args: &[Arg]) {
         let mut risky = false;
         let mut loads = false;
         let mut parses = false;
@@ -325,15 +325,15 @@ impl Checker<'_> {
             parses |= letter == 'n';
         }
         if risky {
-            self.add(Rule::SystemSettings, "changes the firewall", None);
+            self.add_finding(Rule::SystemSettings, "changes the firewall", None);
         } else if loads && !parses {
-            self.add(Rule::SystemSettings, firewall::REPLACES, None);
+            self.add_finding(Rule::SystemSettings, firewall::REPLACES, None);
         } else if unknown_option(args, |text| takes_value(text, PFCTL_VALUED, &[])) {
-            self.add(Rule::SystemSettings, FIREWALL_UNKNOWN, None);
+            self.add_finding(Rule::SystemSettings, FIREWALL_UNKNOWN, None);
         }
     }
 
-    pub(super) fn socketfilterfw(&mut self, args: &[Arg]) {
+    pub(super) fn judge_socketfilterfw(&mut self, args: &[Arg]) {
         let off = args
             .iter()
             .position(|arg| {
@@ -349,9 +349,9 @@ impl Checker<'_> {
                 None => false,
             });
         if off {
-            self.add(Rule::SystemSettings, "turns the firewall off", None);
+            self.add_finding(Rule::SystemSettings, "turns the firewall off", None);
         } else if unknown_option(args, socketfilterfw_valued) {
-            self.add(Rule::SystemSettings, FIREWALL_UNKNOWN, None);
+            self.add_finding(Rule::SystemSettings, FIREWALL_UNKNOWN, None);
         }
     }
 }

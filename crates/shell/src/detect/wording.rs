@@ -66,8 +66,8 @@ pub(super) fn named_in_unknown_folder(arg: &Arg) -> Option<Arg> {
 
 /// `unit` with its words read by the name they end in.
 ///
-/// This is for the rules that follow a secret (`secret_read`,
-/// `secrets_sent`, `secrets`). So `curl -T "$PWD/.env"` sends `.env` from
+/// This is for the rules that follow a secret (`secret_unit_reads`,
+/// `judge_secrets_sent`, `judge_secrets`). So `curl -T "$PWD/.env"` sends `.env` from
 /// wherever `$PWD` is. The words of any other rule stay as the line wrote
 /// them, dynamic.
 pub(super) fn named(unit: &Unit) -> Cow<'_, Unit> {

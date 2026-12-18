@@ -10,10 +10,10 @@ impl Checker<'_> {
     /// `docker cp`, `podman cp` and `nerdctl cp`, and their `container` and
     /// `compose` forms, copy a file of the container to where they are told on
     /// this machine. That is a write where it lands.
-    pub(crate) fn container_copy(&mut self, unit: &Unit, key: &str) {
+    pub(crate) fn judge_container_copy(&mut self, unit: &Unit, key: &str) {
         let (_, written) = container_copy(resources::read_as(key), &unit.args);
         for file in written {
-            self.write(unit.shell, unit.scope(), &file, "writes to");
+            self.judge_content_write(unit.shell, unit.scope(), &file, "writes to");
         }
     }
 }

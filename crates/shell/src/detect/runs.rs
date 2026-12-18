@@ -303,12 +303,12 @@ impl Checker<'_> {
     /// not a parameter. PowerShell also runs one by `Invoke-Command -FilePath`,
     /// and `Start-Job` and `Start-ThreadJob` take it the same way. A name with
     /// no extension may be the `.ps1` PowerShell tries first.
-    pub(super) fn write_then_run(&mut self, at: usize, unit: &Unit, key: &str) {
-        self.ruby_folders(unit, key);
-        self.ruby_tool_loads(unit, key);
+    pub(super) fn judge_write_then_run(&mut self, at: usize, unit: &Unit, key: &str) {
+        self.judge_ruby_folders(unit, key);
+        self.judge_ruby_tool_loads(unit, key);
         let (files, why) = script_files(unit, key);
         if !files.is_empty() {
-            self.run_files(unit, &files, why);
+            self.judge_run_files(unit, &files, why);
             return;
         }
         let runner = is_shell(key)
@@ -316,15 +316,15 @@ impl Checker<'_> {
             || key == "uv"
             || (unit.shell == Shell::Posix && matches!(key, "source" | "."));
         if runner {
-            self.run_scripts(at, unit, key);
+            self.judge_run_scripts(at, unit, key);
         }
     }
 
     /// Judges `path`, a file or folder code is loaded from, as unseen code. The
     /// line does not show that code. The workspace's own is the exception, and a
     /// temporary folder does not count as the workspace's own.
-    fn loads_from(&mut self, unit: &Unit, path: &Arg, kind: PathKind) {
-        self.runs_outside(unit, path, TempFolders::Refused, LOADS_OUTSIDE, kind);
+    fn judge_loads_from(&mut self, unit: &Unit, path: &Arg, kind: PathKind) {
+        self.judge_runs_outside(unit, path, TempFolders::Refused, LOADS_OUTSIDE, kind);
     }
 
     /// The separator of a list of folders a tool takes. It is `:` for a POSIX
@@ -338,7 +338,7 @@ impl Checker<'_> {
     }
 
     /// The folder ruby's `-C`, `-X` and `-x` move to, when it is dynamic.
-    fn ruby_folders(&mut self, unit: &Unit, key: &str) {
+    fn judge_ruby_folders(&mut self, unit: &Unit, key: &str) {
         if !is_ruby(key) {
             return;
         }
@@ -347,7 +347,7 @@ impl Checker<'_> {
         let mut landed: Option<Arg> = None;
         for (at, dir) in dirs.iter().enumerate() {
             if at >= crate::launch::MOST_MOVES {
-                self.add(Rule::Unknown, LOADS_OUTSIDE, Some(dir));
+                self.add_finding(Rule::Unknown, LOADS_OUTSIDE, Some(dir));
                 break;
             }
             let dir = match &landed {
@@ -355,9 +355,9 @@ impl Checker<'_> {
                 None => dir.clone(),
             };
             if dir.known().is_none() {
-                self.add(Rule::Unknown, LOADS_OUTSIDE, Some(&dir));
+                self.add_finding(Rule::Unknown, LOADS_OUTSIDE, Some(&dir));
             } else {
-                self.runs_outside(
+                self.judge_runs_outside(
                     unit,
                     &dir,
                     TempFolders::Allowed,
@@ -371,29 +371,29 @@ impl Checker<'_> {
 
     /// The files and folders the tools of Ruby read code from beside the script.
     /// The tools are `gem`, `rake`, `rvm`, `rbenv`, `rails`, `rspec` and `rubocop`.
-    fn ruby_tool_loads(&mut self, unit: &Unit, key: &str) {
+    fn judge_ruby_tool_loads(&mut self, unit: &Unit, key: &str) {
         // The configuration file `gem` reads first is read as `GEMRC` is.
         if crate::launch::is_gem(key) {
             for file in crate::launch::gem_config_files(&unit.args) {
-                self.loads_from(unit, &file, PathKind::Folder);
+                self.judge_loads_from(unit, &file, PathKind::Folder);
             }
         }
-        self.rake_loads(unit, key);
+        self.judge_rake_loads(unit, key);
         // `rvm in DIR do CMD` reads the `.rvmrc` of DIR, which is a script.
         if key == "rvm" {
             if let Some(dir) = crate::launch::rvm_in(&unit.args) {
-                self.loads_from(unit, &dir, PathKind::Folder);
+                self.judge_loads_from(unit, &dir, PathKind::Folder);
             }
         }
         // A gem given by its file is unpacked and its extensions built, and
         // a Ruby's definition file is a script.
         if crate::launch::is_gem(key) {
             for file in crate::launch::gem_local_files(&unit.args) {
-                self.loads_from(unit, &file, PathKind::File);
+                self.judge_loads_from(unit, &file, PathKind::File);
             }
         }
         if let Some(definition) = crate::launch::rbenv_definition(key, &unit.args) {
-            self.runs_outside(
+            self.judge_runs_outside(
                 unit,
                 &definition,
                 TempFolders::Refused,
@@ -403,36 +403,36 @@ impl Checker<'_> {
         }
         // The file `rails new --rc` reads its options from.
         if let Some(file) = crate::launch::rails_rc(key, &unit.args) {
-            self.loads_from(unit, &file, PathKind::File);
+            self.judge_loads_from(unit, &file, PathKind::File);
         }
-        self.tool_option_loads(unit, key);
+        self.judge_tool_option_loads(unit, key);
     }
 
     /// The files, folders and libraries rake's options name.
-    fn rake_loads(&mut self, unit: &Unit, key: &str) {
+    fn judge_rake_loads(&mut self, unit: &Unit, key: &str) {
         let Some(args) = crate::launch::rake_arguments(key, &unit.args) else {
             return;
         };
         let read = crate::launch::rake_options(args);
         for path in read.paths {
-            self.loads_from(unit, &path, PathKind::Folder);
+            self.judge_loads_from(unit, &path, PathKind::Folder);
         }
         // `-g` (`--system`) loads the rakefiles of `~/.rake`.
         if read.system {
-            self.add(Rule::Unknown, LOADS_OUTSIDE, None);
+            self.add_finding(Rule::Unknown, LOADS_OUTSIDE, None);
         }
         // `NAME=VALUE` is set in rake's own environment. A variable Ruby loads
         // code through is read the way the line's own variables are. The
         // variables `TEST` and `SPEC` name the files the test tasks run.
         let windows = unit.shell != Shell::Posix || self.resolver.windows_machine();
         for (name, value) in &read.variables {
-            self.ruby_loader_value(unit, key, name, value, windows);
+            self.judge_ruby_loader_value(unit, key, name, value, windows);
         }
         // `-R` takes a list of folders.
         let separator = self.list_separator(unit);
         for list in read.lists {
             for part in split_list(list, separator) {
-                self.loads_from(unit, &part, PathKind::Folder);
+                self.judge_loads_from(unit, &part, PathKind::Folder);
             }
         }
     }
@@ -440,7 +440,7 @@ impl Checker<'_> {
     /// Judges the libraries, load paths and files of rspec's and rubocop's options.
     /// They are code the guard does not read. So are the spec files rspec runs.
     /// Each counts only where it is not the workspace's own.
-    fn tool_option_loads(&mut self, unit: &Unit, key: &str) {
+    fn judge_tool_option_loads(&mut self, unit: &Unit, key: &str) {
         let Some(read) = crate::launch::tool_loads(key, &unit.args) else {
             return;
         };
@@ -448,22 +448,22 @@ impl Checker<'_> {
         for library in read.libraries {
             // A library by name is one of the installed ones.
             if library.known().is_none_or(ruby_path) {
-                self.loads_from(unit, &library, PathKind::Folder);
+                self.judge_loads_from(unit, &library, PathKind::Folder);
             }
         }
         for list in read.paths {
             for part in split_list(list, separator) {
-                self.loads_from(unit, &part, PathKind::Folder);
+                self.judge_loads_from(unit, &part, PathKind::Folder);
             }
         }
         for place in read.places {
-            self.loads_from(unit, &place, PathKind::Folder);
+            self.judge_loads_from(unit, &place, PathKind::Folder);
         }
         // A folder that holds the workspace (`..`) counts as one of its own
         // projects for the tool. The tool reads the configuration and the specs
         // of the folders it walks.
         for file in read.files {
-            self.runs_outside(
+            self.judge_runs_outside(
                 unit,
                 &file,
                 TempFolders::Allowed,
@@ -475,29 +475,29 @@ impl Checker<'_> {
 
     /// Judge the script files a command runs by `why`. A file may be one the line
     /// writes, one with an executable extension, or one outside the workspace.
-    fn run_files(&mut self, unit: &Unit, files: &[Arg], why: &'static str) {
+    fn judge_run_files(&mut self, unit: &Unit, files: &[Arg], why: &'static str) {
         for file in files {
             let before = self.found.len();
-            self.runs_written(unit, file, unit.dir.as_deref());
+            self.judge_runs_written(unit, file, unit.dir.as_deref());
             if self.found.len() == before {
-                self.extension_then_run(unit, file);
+                self.judge_extension_then_run(unit, file);
             }
             if self.found.len() == before {
-                self.runs_outside(unit, file, TempFolders::Allowed, why, PathKind::File);
+                self.judge_runs_outside(unit, file, TempFolders::Allowed, why, PathKind::File);
             }
         }
     }
 
     /// The modules a shell or an interpreter loads first, and the scripts it runs.
     /// Each is judged as the line writes it or as outside the workspace.
-    fn run_scripts(&mut self, at: usize, unit: &Unit, key: &str) {
+    fn judge_run_scripts(&mut self, at: usize, unit: &Unit, key: &str) {
         // `node -r ./s.js main.js`: a module loaded before the script runs as
         // the script does.
         let semicolon = unit.shell != Shell::Posix || self.resolver.windows_machine();
         // After a `-C`, what is relative is from the folder it moved to.
         let moved = crate::launch::ruby_moved(key, unit);
         for module in preloaded(key, &unit.args, unit.shell, semicolon) {
-            self.runs_written(unit, &module, unit.dir.as_deref());
+            self.judge_runs_written(unit, &module, unit.dir.as_deref());
             // `ruby -r /tmp/x` and `-I /tmp -r x` load the file there, which
             // is not the workspace's own code: `-r/tmp/x` too.
             if loads_ruby_libraries(key) {
@@ -505,7 +505,7 @@ impl Checker<'_> {
                     Some(_) => path::within(moved.as_ref(), &module, unit.shell),
                     None => module,
                 };
-                self.loads_from(unit, &module, PathKind::Folder);
+                self.judge_loads_from(unit, &module, PathKind::Folder);
             }
         }
         for script in script_operands(key, &unit.args, unit.shell) {
@@ -529,15 +529,15 @@ impl Checker<'_> {
                 } else {
                     InputReader::Interpreter
                 };
-                self.runs_descriptor(at, unit, script, number, reads);
+                self.judge_runs_descriptor(at, unit, script, number, reads);
                 continue;
             }
             let before = self.found.len();
-            self.runs_written(unit, script, unit.dir.as_deref());
+            self.judge_runs_written(unit, script, unit.dir.as_deref());
             // `source` and `.` run the file in the shell itself, so a file
             // outside the workspace is judged as `bash FILE` judges it.
             if self.found.len() == before {
-                self.runs_outside(
+                self.judge_runs_outside(
                     unit,
                     script,
                     TempFolders::Allowed,
@@ -564,7 +564,7 @@ impl Checker<'_> {
     ///
     /// What it holds is also dynamic when its file is. It is a download when
     /// the redirect is a process substitution that downloads.
-    fn runs_descriptor(
+    fn judge_runs_descriptor(
         &mut self,
         at: usize,
         unit: &Unit,
@@ -597,22 +597,22 @@ impl Checker<'_> {
             .map(|at| &split.redirects()[at])
             .filter(|redirect| redirect.input && !split.is_descriptor_reopened(number));
         let Some(redirect) = redirect else {
-            self.add(Rule::Unknown, UNSEEN_SCRIPT, Some(script));
+            self.add_finding(Rule::Unknown, UNSEEN_SCRIPT, Some(script));
             return;
         };
         let file = &redirect.target;
         let Some(text) = file.known() else {
             if split.is_download(file.text()) {
-                self.add(Rule::RunDownloaded, Message::run_downloaded(), None);
+                self.add_finding(Rule::RunDownloaded, Message::run_downloaded(), None);
             } else {
-                self.add(Rule::Unknown, UNSEEN_SCRIPT, Some(file));
+                self.add_finding(Rule::Unknown, UNSEEN_SCRIPT, Some(file));
             }
             return;
         };
         if is_stdin(text) {
-            self.runs_its_input(unit, reads);
+            self.judge_runs_its_input(unit, reads);
         } else if path::descriptor(text, unit.shell).is_some() {
-            self.add(Rule::Unknown, UNSEEN_SCRIPT, Some(file));
+            self.add_finding(Rule::Unknown, UNSEEN_SCRIPT, Some(file));
         } else {
             // The file is opened from where the shell opens the redirect: a
             // group's, before its commands move the line.
@@ -622,16 +622,16 @@ impl Checker<'_> {
                 }
                 _ => vec![unit.dir.as_deref()],
             };
-            self.runs_redirected_file(unit, file, from);
+            self.judge_runs_redirected_file(unit, file, from);
         }
     }
 
     /// Judges `unit` running the script `file` a redirect opens. It judges from
     /// each folder in `from` until one of them gives a finding.
-    fn runs_redirected_file(&mut self, unit: &Unit, file: &Arg, from: Vec<Option<&Arg>>) {
+    fn judge_runs_redirected_file(&mut self, unit: &Unit, file: &Arg, from: Vec<Option<&Arg>>) {
         let before = self.found.len();
         for dir in from {
-            self.runs_written(unit, file, dir);
+            self.judge_runs_written(unit, file, dir);
             if self.found.len() == before {
                 let scope = Scope {
                     dir,
@@ -642,7 +642,7 @@ impl Checker<'_> {
                     why: SCRIPT_OUTSIDE,
                     kind: PathKind::File,
                 };
-                self.runs_outside_from(unit, scope, file, outside);
+                self.judge_runs_outside_from(unit, scope, file, outside);
             }
             if self.found.len() != before {
                 break;
@@ -658,7 +658,7 @@ impl Checker<'_> {
     /// so elsewhere. A library a Ruby is told to load first (`ruby -r /tmp/x`)
     /// is code the line does not show wherever it is. That includes a temporary
     /// folder (`temp` is `Refused`).
-    pub(super) fn runs_outside(
+    pub(super) fn judge_runs_outside(
         &mut self,
         unit: &Unit,
         script: &Arg,
@@ -667,14 +667,20 @@ impl Checker<'_> {
         kind: PathKind,
     ) {
         let outside = Outside { temp, why, kind };
-        self.runs_outside_from(unit, unit.scope(), script, outside);
+        self.judge_runs_outside_from(unit, unit.scope(), script, outside);
     }
 
-    /// Runs [`Self::runs_outside`] for a path read from another folder. That is
+    /// Runs [`Self::judge_runs_outside`] for a path read from another folder. That is
     /// the folder `scope` says, not the one `unit` runs in. Such a path is a file a
     /// redirect opens. The shell opens it before its command moves the line to
     /// another folder.
-    fn runs_outside_from(&mut self, unit: &Unit, scope: Scope<'_>, script: &Arg, outside: Outside) {
+    fn judge_runs_outside_from(
+        &mut self,
+        unit: &Unit,
+        scope: Scope<'_>,
+        script: &Arg,
+        outside: Outside,
+    ) {
         let Outside { temp, why, kind } = outside;
         let temp_ok = temp == TempFolders::Allowed;
         // An init script is judged as the program it is.
@@ -702,7 +708,7 @@ impl Checker<'_> {
                 Some("/dev/stdin" | "/dev/fd/0" | "/proc/self/fd/0")
             );
         if !ours && !input {
-            self.add(Rule::Unknown, why, Some(script));
+            self.add_finding(Rule::Unknown, why, Some(script));
         }
     }
 
@@ -730,7 +736,7 @@ impl Checker<'_> {
     ///
     /// A program (`.exe`) outside the workspace is not judged, as `/opt/x` is
     /// not in a POSIX shell.
-    pub(super) fn program_then_run(&mut self, unit: &Unit) {
+    pub(super) fn judge_program_then_run(&mut self, unit: &Unit) {
         let Some(program) = unit.program.known() else {
             return;
         };
@@ -740,19 +746,19 @@ impl Checker<'_> {
         }
         let before = self.found.len();
         if by_path {
-            self.runs_written(unit, &unit.program, unit.dir.as_deref());
+            self.judge_runs_written(unit, &unit.program, unit.dir.as_deref());
             if self.found.len() != before {
                 return;
             }
-        } else if self.names_written(unit, program) {
-            self.add_run_written(&unit.program);
+        } else if self.writes_named_file(unit, program) {
+            self.add_run_written_finding(&unit.program);
             return;
         }
-        self.extension_then_run(unit, &unit.program);
+        self.judge_extension_then_run(unit, &unit.program);
         // A script run by its path from outside the workspace is judged as
         // `powershell -File` judges it.
         if by_path && self.found.len() == before && runs_as_script(unit, program) {
-            self.runs_outside(
+            self.judge_runs_outside(
                 unit,
                 &unit.program,
                 TempFolders::Allowed,
@@ -765,7 +771,7 @@ impl Checker<'_> {
     /// Judges `script`, a name with no extension, run on a Windows shell. It may
     /// be the file the line writes with one of the executable extensions. PowerShell
     /// tries `.ps1` first.
-    fn extension_then_run(&mut self, unit: &Unit, script: &Arg) {
+    fn judge_extension_then_run(&mut self, unit: &Unit, script: &Arg) {
         let Some(name) = script.known() else {
             return;
         };
@@ -777,21 +783,21 @@ impl Checker<'_> {
         if first
             .into_iter()
             .chain(WINDOWS_EXTENSIONS)
-            .any(|extension| self.names_written(unit, &format!("{name}{extension}")))
+            .any(|extension| self.writes_named_file(unit, &format!("{name}{extension}")))
         {
-            self.add_run_written(script);
+            self.add_run_written_finding(script);
         }
     }
 
     /// Whether the line writes the file `name` names, from any folder `unit` may
     /// run in. That is where `unit` runs, or any other folder the line may be in
     /// then (see [`Unit::elsewhere`] and [`Unit::stayed`]).
-    fn names_written(&self, unit: &Unit, name: &str) -> bool {
+    fn writes_named_file(&self, unit: &Unit, name: &str) -> bool {
         std::iter::once(unit.dir.as_deref())
             .chain(unit.elsewhere.iter().map(Option::as_deref))
             .chain(unit.stayed.iter().map(Option::as_deref))
             .any(|dir| {
-                self.pattern_written(dir, name, unit.shell)
+                self.may_write_by_pattern(dir, name, unit.shell)
                     || self
                         .resolver
                         .file_key(dir, &Arg::Known(name.to_string()), unit.shell)
@@ -799,8 +805,8 @@ impl Checker<'_> {
             })
     }
 
-    fn add_run_written(&mut self, script: &Arg) {
-        self.add(
+    fn add_run_written_finding(&mut self, script: &Arg) {
+        self.add_finding(
             Rule::Unknown,
             "runs a script the same line writes",
             Some(script),
@@ -832,7 +838,7 @@ impl Checker<'_> {
     ///
     /// `key` is `None` for a dynamic program. A file that is the null device
     /// runs nothing.
-    pub(super) fn startup_then_run(&mut self, at: usize, unit: &Unit, key: Option<&str>) {
+    pub(super) fn judge_startup_then_run(&mut self, at: usize, unit: &Unit, key: Option<&str>) {
         if (unit.startup.is_empty() && self.split.startup_files().is_empty())
             || key.is_some_and(|key| STARTS_NOTHING.contains(&key))
             || (!self.respelled && starts_no_shell(unit))
@@ -859,7 +865,7 @@ impl Checker<'_> {
             // `BASH_ENV=/dev/stdin` is the shell's input run as a script, as
             // `bash /dev/stdin` is.
             if entry.file.known().is_some_and(is_stdin) {
-                self.runs_its_input(unit, InputReader::Shell);
+                self.judge_runs_its_input(unit, InputReader::Shell);
                 continue;
             }
             // `BASH_ENV=/dev/fd/3 bash -c true 3< x` runs the file the line
@@ -869,7 +875,7 @@ impl Checker<'_> {
                 .known()
                 .and_then(|file| path::descriptor(file, unit.shell))
             {
-                self.runs_descriptor(at, unit, &entry.file, number, InputReader::Shell);
+                self.judge_runs_descriptor(at, unit, &entry.file, number, InputReader::Shell);
                 continue;
             }
             if entry
@@ -880,15 +886,15 @@ impl Checker<'_> {
                 continue;
             }
             let before = self.found.len();
-            self.runs_written(unit, &entry.file, unit.dir.as_deref());
+            self.judge_runs_written(unit, &entry.file, unit.dir.as_deref());
             // A name an expansion made (`$PWD/e.sh`) is the file where the
             // line assigned it, whatever folder the shell runs from.
             if entry.expanded && entry.assigned.as_deref() != unit.dir.as_deref() {
-                self.runs_written(unit, &entry.file, entry.assigned.as_deref());
+                self.judge_runs_written(unit, &entry.file, entry.assigned.as_deref());
             }
             if self.found.len() == before && !unshown {
                 unshown = true;
-                self.add(
+                self.add_finding(
                     Rule::Unknown,
                     "starts a shell that first runs a file the line does not show",
                     Some(&entry.file),
@@ -904,7 +910,7 @@ impl Checker<'_> {
     /// (see [`Unit::elsewhere`] and [`Unit::stayed`]). A `cd` after the line
     /// wrote the file may not have run, or may have failed. Either may have
     /// left the line where the file is.
-    fn runs_written(&mut self, unit: &Unit, script: &Arg, dir: Option<&Arg>) {
+    fn judge_runs_written(&mut self, unit: &Unit, script: &Arg, dir: Option<&Arg>) {
         let (others, stayed): (&[Dir], &[Dir]) = if dir == unit.dir.as_deref() {
             (&unit.elsewhere, &unit.stayed)
         } else {
@@ -914,7 +920,7 @@ impl Checker<'_> {
             std::iter::once(dir).chain(others.iter().chain(stayed.iter()).map(Option::as_deref))
         {
             let before = self.found.len();
-            self.runs_written_from(unit, script, from);
+            self.judge_runs_written_from(unit, script, from);
             if self.found.len() != before {
                 return;
             }
@@ -923,7 +929,7 @@ impl Checker<'_> {
 
     /// Judges `unit` running `script`, with the line in `dir`. It says so when
     /// the line writes the script, or may.
-    fn runs_written_from(&mut self, unit: &Unit, script: &Arg, dir: Option<&Arg>) {
+    fn judge_runs_written_from(&mut self, unit: &Unit, script: &Arg, dir: Option<&Arg>) {
         // A script path the guard cannot place may be the one the line writes.
         // The path cannot be placed after a `cd` to somewhere unknown, or on a
         // drive whose current folder is unknown. A line that writes nothing has
@@ -931,21 +937,21 @@ impl Checker<'_> {
         if (!self.written.is_empty() || self.unplaced_write)
             && path::within(dir, script, unit.shell).is_unknown()
         {
-            self.add(Rule::Unknown, UNSEEN_SCRIPT, Some(script));
+            self.add_finding(Rule::Unknown, UNSEEN_SCRIPT, Some(script));
             return;
         }
         if script
             .known()
-            .is_some_and(|text| self.pattern_written(dir, text, unit.shell))
+            .is_some_and(|text| self.may_write_by_pattern(dir, text, unit.shell))
         {
-            self.add_run_written(script);
+            self.add_run_written_finding(script);
             return;
         }
         let Some(wanted) = self.resolver.file_key(dir, script, unit.shell) else {
             return;
         };
         if self.written.contains(&wanted) {
-            self.add_run_written(script);
+            self.add_run_written_finding(script);
         }
     }
 }

@@ -77,8 +77,9 @@ impl Checker<'_> {
                 )
             }
         };
-        let ours =
-            |name: &str, value: &Arg| key == "git" && self.git_value_ours(unit, shell, name, value);
+        let ours = |name: &str, value: &Arg| {
+            key == "git" && self.is_git_value_ours(unit, shell, name, value)
+        };
         settings_variable(key, unit, windows, &at_home, &ours)
     }
 
@@ -89,7 +90,7 @@ impl Checker<'_> {
     /// project's own, as a script there is. A file that is empty or the null
     /// device holds no config. A descriptor holds what the line opened on it,
     /// which is dynamic.
-    pub(crate) fn git_value_ours(
+    pub(crate) fn is_git_value_ours(
         &self,
         unit: &Unit,
         shell: Shell,
@@ -113,7 +114,7 @@ impl Checker<'_> {
             }
             Arg::Known(text) => {
                 path::empty_device(text, shell)
-                    || self.git_default(name, text, shell)
+                    || self.is_git_user_config(name, text, shell)
                     || (!git_unplaced(value)
                         && self
                             .resolver
@@ -135,7 +136,7 @@ impl Checker<'_> {
     /// It is judged by the path it lands on. The walk spells a `~` the shell
     /// leaves (`'~/x'`) as a name in the working folder (`./~/x`), which is no
     /// such place.
-    fn git_default(&self, name: &str, text: &str, shell: Shell) -> bool {
+    fn is_git_user_config(&self, name: &str, text: &str, shell: Shell) -> bool {
         let defaults: &[&str] = match name {
             "HOME" | "USERPROFILE" => &["~"],
             "XDG_CONFIG_HOME" => &["~/.config"],

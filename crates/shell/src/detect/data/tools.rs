@@ -208,7 +208,7 @@ impl Checker<'_> {
     ///
     /// A `DEL` or `UNLINK` counts when it deletes what a `KEYS` or `SCAN` on the
     /// same line finds.
-    pub(super) fn redis(&mut self, at: usize, shell: Shell, args: &[Arg]) {
+    pub(super) fn judge_redis(&mut self, at: usize, shell: Shell, args: &[Arg]) {
         let operands = redis_operands(args);
         let mut reading = SqlFindings::default();
         let target = operands.first().copied();
@@ -250,7 +250,7 @@ impl Checker<'_> {
             for said in self.stage_readings(key, ClientLanguage::Redis).iter() {
                 reading.merge(said.clone());
             }
-            unseen |= operands.is_empty() && self.stage_unseen(key);
+            unseen |= operands.is_empty() && self.stage_hands_on_unseen(key);
         }
         // `--eval FILE` runs the script of a file.
         let mut iter = args.iter();
@@ -296,7 +296,7 @@ impl Checker<'_> {
     }
 
     /// `mysqladmin drop DATABASE`.
-    pub(super) fn mysqladmin(&mut self, args: &[Arg]) {
+    pub(super) fn judge_mysqladmin(&mut self, args: &[Arg]) {
         let mut iter = args.iter();
         let mut commands = Vec::new();
         while let Some(arg) = iter.next() {
@@ -337,7 +337,7 @@ impl Checker<'_> {
                 .skip_while(|arg| *arg != drop)
                 .nth(1)
                 .copied();
-            self.add(
+            self.add_finding(
                 Rule::DropData,
                 "deletes data in a database",
                 name.or(Some(drop)),

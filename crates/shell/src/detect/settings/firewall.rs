@@ -778,7 +778,7 @@ impl Checker<'_> {
     /// Judges `nft -f FILE` and `nft -i`, which load a ruleset.
     ///
     /// They load it from a file or the input. `-c` only checks it.
-    pub(super) fn nft_loads(&mut self, at: usize, unit: &Unit) -> bool {
+    pub(super) fn judge_nft_loads(&mut self, at: usize, unit: &Unit) -> bool {
         let args = unit.args.as_slice();
         let shorts = short_options(args, "fIDd");
         if shorts.iter().any(|(letter, _)| *letter == 'c') || has_long(args, "check", 2) {
@@ -820,7 +820,7 @@ impl Checker<'_> {
     ///
     /// They load the ruleset in a file operand, or else their input. `-t` only
     /// tests it, and `-h` and `-V` print its help and version.
-    pub(super) fn restore_loads(&mut self, at: usize, unit: &Unit) -> bool {
+    pub(super) fn judge_restore_loads(&mut self, at: usize, unit: &Unit) -> bool {
         let args = unit.args.as_slice();
         let loads_nothing = short_options(args, "TWM")
             .iter()

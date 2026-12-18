@@ -41,7 +41,7 @@ pub(crate) struct Landing<'a> {
 
 impl Checker<'_> {
     /// Writes to the files `SELinux` reads its mode from.
-    pub(crate) fn selinux_file(&mut self, shell: Shell, dir: Option<&Arg>, target: &Arg) {
+    pub(crate) fn judge_selinux_file(&mut self, shell: Shell, dir: Option<&Arg>, target: &Arg) {
         let Some(key) = self.resolver.file_key(dir, target, shell) else {
             return;
         };
@@ -49,7 +49,7 @@ impl Checker<'_> {
             .iter()
             .any(|file| file.eq_ignore_ascii_case(&key))
         {
-            self.add(Rule::SystemSettings, SELINUX_CHANGES, Some(target));
+            self.add_finding(Rule::SystemSettings, SELINUX_CHANGES, Some(target));
         }
     }
 
@@ -59,7 +59,7 @@ impl Checker<'_> {
     /// replaces what is below where it lands (`cp -r selinux /etc/`). Either
     /// may be a file `SELinux` reads its mode from. The folder is placed
     /// once, however many names there are.
-    pub(crate) fn selinux_landing(
+    pub(crate) fn judge_selinux_landing(
         &mut self,
         shell: Shell,
         dir: Option<&Arg>,
@@ -96,7 +96,7 @@ impl Checker<'_> {
                 .any(|leaf| *leaf == CONTENTS || glob::matches(leaf, name, Flavour::Posix, true))
         });
         if lands {
-            self.add_once(
+            self.add_finding_once(
                 Rule::SystemSettings,
                 SELINUX_CHANGES.to_string(),
                 destination,
@@ -115,7 +115,7 @@ impl Checker<'_> {
     ///   enable-terminal`)
     ///
     /// A dynamic option or command word may be any of them.
-    pub(super) fn spctl(&mut self, args: &[Arg]) {
+    pub(super) fn judge_spctl(&mut self, args: &[Arg]) {
         let reason = if has_long(args, "master-disable", 8)
             || has_long(args, "global-disable", 8)
             || has_long(args, "disable", 1)
@@ -146,17 +146,17 @@ impl Checker<'_> {
                 .or_else(|| walk.unknown.then(|| hedged("changes Gatekeeper")))
         };
         if let Some(reason) = reason {
-            self.add(Rule::SystemSettings, reason, None);
+            self.add_finding(Rule::SystemSettings, reason, None);
         }
     }
 
-    pub(super) fn csrutil(&mut self, args: &[Arg]) {
+    pub(super) fn judge_csrutil(&mut self, args: &[Arg]) {
         let off = args.iter().any(|arg| match arg.known() {
             Some(text) => matches!(text.to_ascii_lowercase().as_str(), "disable" | "--without"),
             None => true,
         });
         if off {
-            self.add(
+            self.add_finding(
                 Rule::SystemSettings,
                 "turns off System Integrity Protection",
                 None,
@@ -164,7 +164,7 @@ impl Checker<'_> {
         }
     }
 
-    pub(super) fn setenforce(&mut self, args: &[Arg]) {
+    pub(super) fn judge_setenforce(&mut self, args: &[Arg]) {
         // The mode is the only operand: `1` and `Enforcing` keep SELinux on.
         let words = operands(args, &[]);
         let on = words.first().is_some_and(|mode| {
@@ -172,11 +172,11 @@ impl Checker<'_> {
                 .is_some_and(|text| text == "1" || text.eq_ignore_ascii_case("enforcing"))
         });
         if !on && !words.is_empty() {
-            self.add(Rule::SystemSettings, "turns off SELinux enforcement", None);
+            self.add_finding(Rule::SystemSettings, "turns off SELinux enforcement", None);
         }
     }
 
-    pub(super) fn nvram(&mut self, args: &[Arg]) {
+    pub(super) fn judge_nvram(&mut self, args: &[Arg]) {
         // Setting a variable (`name=value`), deleting one, clearing them
         // all, or setting them from a file; printing is everyday work.
         let writes = has_flag(args, Some('d'), None)
@@ -187,7 +187,7 @@ impl Checker<'_> {
                 None => true,
             });
         if writes {
-            self.add(
+            self.add_finding(
                 Rule::SystemSettings,
                 "changes the computer's startup settings",
                 None,
@@ -199,18 +199,18 @@ impl Checker<'_> {
     ///
     /// `-R` removes a profile. `-C` loads it in complain mode, where it no
     /// longer enforces anything.
-    pub(super) fn apparmor_parser(&mut self, args: &[Arg]) {
+    pub(super) fn judge_apparmor_parser(&mut self, args: &[Arg]) {
         let off = short_options(args, APPARMOR_SHORT)
             .iter()
             .any(|(letter, _)| matches!(letter, 'R' | 'C'))
             || has_long(args, "remove", 3)
             || has_long(args, "complain", 5);
         if off {
-            self.add(Rule::SystemSettings, "turns off an AppArmor profile", None);
+            self.add_finding(Rule::SystemSettings, "turns off an AppArmor profile", None);
         } else if unknown_option(args, |text| {
             takes_value(text, APPARMOR_SHORT, &APPARMOR_LONG)
         }) {
-            self.add(Rule::SystemSettings, hedged("changes AppArmor"), None);
+            self.add_finding(Rule::SystemSettings, hedged("changes AppArmor"), None);
         }
     }
 
@@ -225,7 +225,7 @@ impl Checker<'_> {
     /// - `-d` and `-W` delete a rule or a watch.
     /// - `-R` loads rules from a file the line does not show, which may delete
     ///   them all.
-    pub(super) fn auditctl(&mut self, args: &[Arg]) {
+    pub(super) fn judge_auditctl(&mut self, args: &[Arg]) {
         let keeps_on = |mode: &str| matches!(mode, "1" | "2");
         // The action and list of a rule, in either order (`exit,never`).
         let silences = |rule: &str| {
@@ -258,12 +258,12 @@ impl Checker<'_> {
         } else if deletes {
             "changes the audit rules"
         } else if unknown_option(args, |text| takes_value(text, AUDITCTL_VALUED, &[])) {
-            self.add(Rule::SystemSettings, hedged("changes auditing"), None);
+            self.add_finding(Rule::SystemSettings, hedged("changes auditing"), None);
             return;
         } else {
             return;
         };
-        self.add(Rule::SystemSettings, reason, None);
+        self.add_finding(Rule::SystemSettings, reason, None);
     }
 
     /// Judges `semanage`.
@@ -271,7 +271,7 @@ impl Checker<'_> {
     /// A subcommand that adds, deletes or modifies a piece of `SELinux`'s policy
     /// changes it (`permissive -a`, `boolean -m`, `module -r`). So does
     /// `import`. Listing and `export` do not. A dynamic word may be any of them.
-    pub(super) fn semanage(&mut self, args: &[Arg]) {
+    pub(super) fn judge_semanage(&mut self, args: &[Arg]) {
         let Some(first) = args.first() else { return };
         let changes = match first.known().map(str::to_ascii_lowercase) {
             None => true,
@@ -298,7 +298,7 @@ impl Checker<'_> {
             }
         };
         if changes || args.iter().any(|arg| arg.known().is_none()) {
-            self.add(Rule::SystemSettings, SELINUX_CHANGES, None);
+            self.add_finding(Rule::SystemSettings, SELINUX_CHANGES, None);
         }
     }
 
@@ -307,7 +307,7 @@ impl Checker<'_> {
     /// It sets a kernel setting with `-w` or a `name=value` operand. It loads
     /// them from a file with `-p` (`-f` on the BSDs) or `--system`. A name alone
     /// reads it.
-    pub(super) fn sysctl(&mut self, args: &[Arg]) {
+    pub(super) fn judge_sysctl(&mut self, args: &[Arg]) {
         let walk = getopt_walk(args, "r", &["pattern"]);
         let writes = short_options(args, "r")
             .iter()
@@ -322,7 +322,7 @@ impl Checker<'_> {
                 .iter()
                 .any(|arg| arg.known().is_none_or(|text| text.contains('=')));
         if writes {
-            self.add(Rule::SystemSettings, "changes kernel settings", None);
+            self.add_finding(Rule::SystemSettings, "changes kernel settings", None);
         }
     }
 
@@ -331,7 +331,7 @@ impl Checker<'_> {
     /// It reads the boot entries with `--info` and the `--default-…` options. Any
     /// other option changes them (`--update-kernel ALL --args selinux=0`,
     /// `--set-default`).
-    pub(super) fn grubby(&mut self, args: &[Arg]) {
+    pub(super) fn judge_grubby(&mut self, args: &[Arg]) {
         let mut iter = args.iter();
         let mut reads = true;
         while let Some(arg) = iter.next() {
@@ -359,7 +359,7 @@ impl Checker<'_> {
             }
         }
         if !reads {
-            self.add(Rule::SystemSettings, BOOT_CHANGES, None);
+            self.add_finding(Rule::SystemSettings, BOOT_CHANGES, None);
         }
     }
 
@@ -367,7 +367,7 @@ impl Checker<'_> {
     ///
     /// It lists the boot entries alone or with `-v` or `-q`. Any other option
     /// changes them: `-B` deletes one, `-o` sets the order and `-n` the next.
-    pub(super) fn efibootmgr(&mut self, args: &[Arg]) {
+    pub(super) fn judge_efibootmgr(&mut self, args: &[Arg]) {
         let reads = args.iter().all(|arg| {
             arg.known().is_some_and(|text| {
                 matches!(text, "--verbose" | "--quiet" | "--version" | "--help")
@@ -377,7 +377,7 @@ impl Checker<'_> {
             })
         });
         if !reads {
-            self.add(Rule::SystemSettings, BOOT_CHANGES, None);
+            self.add_finding(Rule::SystemSettings, BOOT_CHANGES, None);
         }
     }
 
@@ -386,7 +386,7 @@ impl Checker<'_> {
     /// It installs, upgrades, enables, disables and removes the modules of
     /// `SELinux`'s policy. Its `-r` is what `semanage module -r` runs. Listing
     /// them does not change them. A dynamic option may be any of them.
-    pub(super) fn semodule(&mut self, args: &[Arg]) {
+    pub(super) fn judge_semodule(&mut self, args: &[Arg]) {
         // The short options that take a value; `-l` takes one only in its
         // bundle (`-lfull`).
         const VALUED: &str = "sbiruXedpSE";
@@ -428,9 +428,9 @@ impl Checker<'_> {
                 }),
             });
         if named {
-            self.add(Rule::SystemSettings, SELINUX_CHANGES, None);
+            self.add_finding(Rule::SystemSettings, SELINUX_CHANGES, None);
         } else if unknown_option(args, |text| takes_value(text, VALUED, &LONGS)) {
-            self.add(Rule::SystemSettings, hedged(SELINUX_CHANGES), None);
+            self.add_finding(Rule::SystemSettings, hedged(SELINUX_CHANGES), None);
         }
     }
 
@@ -439,7 +439,7 @@ impl Checker<'_> {
     /// They change the boot loader's variables. Among them is the entry it starts
     /// next (`next_entry`, what `grub-reboot` sets) or always (`saved_entry`).
     /// `list` and `create` do not change them. A dynamic command may be `set`.
-    pub(super) fn grub_editenv(&mut self, args: &[Arg]) {
+    pub(super) fn judge_grub_editenv(&mut self, args: &[Arg]) {
         let words = operands(args, &[]);
         let sets = words.get(1).is_some_and(|command| {
             command
@@ -447,7 +447,7 @@ impl Checker<'_> {
                 .is_none_or(|text| matches!(text.to_ascii_lowercase().as_str(), "set" | "unset"))
         });
         if sets {
-            self.add(Rule::SystemSettings, BOOT_CHANGES, None);
+            self.add_finding(Rule::SystemSettings, BOOT_CHANGES, None);
         }
     }
 
@@ -456,7 +456,7 @@ impl Checker<'_> {
     /// It installs, updates and removes the boot loader. It also sets the entry
     /// the computer starts always or next. `status` and `list` read. A dynamic
     /// command may be any of them.
-    pub(super) fn bootctl(&mut self, args: &[Arg]) {
+    pub(super) fn judge_bootctl(&mut self, args: &[Arg]) {
         const LONGS: [&str; 12] = [
             "esp-path",
             "boot-path",
@@ -487,7 +487,7 @@ impl Checker<'_> {
             ),
         };
         if changes {
-            self.add(Rule::SystemSettings, BOOT_CHANGES, None);
+            self.add_finding(Rule::SystemSettings, BOOT_CHANGES, None);
         }
     }
 }

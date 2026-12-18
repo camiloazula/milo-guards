@@ -19,7 +19,7 @@ impl Checker<'_> {
     /// folders too. That is not checked on Windows, and a false safe is the
     /// worse mistake. A pattern deeper in the workspace is the agent's, as
     /// `.git` there is not the model's to protect.
-    pub(super) fn search_deletes(&mut self, unit: &Unit, targets: &[Arg]) {
+    pub(super) fn judge_del_search(&mut self, unit: &Unit, targets: &[Arg]) {
         for target in targets {
             let Arg::Known(text) = target else {
                 continue;
@@ -40,7 +40,7 @@ impl Checker<'_> {
                     Place::Workspace { exact: true }
                 )
             {
-                self.add(
+                self.add_finding(
                     Rule::Delete,
                     "deletes files in every folder below the workspace, the repository's history among them",
                     Some(target),

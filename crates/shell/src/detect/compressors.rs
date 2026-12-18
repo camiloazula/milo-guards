@@ -14,7 +14,7 @@
 //! (`zstd -o x < y`). Each program's own ways are in its [`Spec`]: `pixz`
 //! ignores `-c`, `bzip3` keeps the file and writes a second operand, and
 //! `zopfli` reads only whole options. Windows' own `compress` writes its last operand
-//! ([`Checker::windows_compress`]).
+//! ([`Checker::judge_windows_compress`]).
 
 use super::Checker;
 use crate::path::within;
@@ -729,7 +729,7 @@ impl Checker<'_> {
     ///
     /// It deletes each file unless it keeps it, and writes the file it makes.
     /// Each is judged where it lands.
-    pub(super) fn compress(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_compressor(&mut self, unit: &Unit, key: &str) {
         let shell = unit.shell;
         let Some(spec) = spec(key, shell) else {
             return;
@@ -739,29 +739,29 @@ impl Checker<'_> {
         // opens, unless a dynamic argument after it is the mode that undoes it.
         if run.nothing && !run.maybe_mode {
             for output in run.outputs.iter().filter(|arg| arg.known() != Some("-")) {
-                self.write(shell, unit.scope(), output, "writes to");
+                self.judge_content_write(shell, unit.scope(), output, "writes to");
             }
             return;
         }
         let before = self.found.len();
-        self.compressing(unit, &spec, &mut run);
+        self.judge_compressor_writes(unit, &spec, &mut run);
         if run.nothing {
             self.hedge_findings_since(before);
         }
     }
 
     /// What a compressor that writes does, as `run` says.
-    fn compressing(&mut self, unit: &Unit, spec: &Spec, run: &mut CompressRun) {
+    fn judge_compressor_writes(&mut self, unit: &Unit, spec: &Spec, run: &mut CompressRun) {
         let shell = unit.shell;
         let scope = unit.scope();
         let stdin = |arg: &Arg| arg.known() == Some("-");
-        let kept = self.outputs_written(unit, spec, run);
+        let kept = self.judge_compressor_outputs(unit, spec, run);
         if run.screen && run.outputs.is_empty() {
             return;
         }
         if run.maybe_output {
             let before = self.found.len();
-            self.write(
+            self.judge_content_write(
                 shell,
                 scope,
                 &Arg::Unknown("<a file named by an option>".to_string()),
@@ -786,18 +786,18 @@ impl Checker<'_> {
         } else {
             Flagged::written(run.remove).or_unread(run.maybe_remove)
         };
-        self.when_flagged(removes, |checker| {
-            checker.delete(unit, &inputs.iter().collect::<Vec<_>>(), "deletes");
+        self.judge_when_flagged(removes, |checker| {
+            checker.judge_delete(unit, &inputs.iter().collect::<Vec<_>>(), "deletes");
         });
         if run.recursive {
             // The files it writes are in the folders it is given.
             for folder in &inputs {
-                self.write_folder(shell, scope, folder, "writes into");
+                self.judge_folder_write(shell, scope, folder, "writes into");
             }
         } else if run.outputs.is_empty() {
-            let written = self.written_beside(unit, spec, run, &inputs);
+            let written = self.files_written_beside(unit, spec, run, &inputs);
             for name in &written {
-                self.write(shell, scope, name, "writes to");
+                self.judge_content_write(shell, scope, name, "writes to");
             }
         }
     }
@@ -805,7 +805,12 @@ impl Checker<'_> {
     /// Writes the files a compressor's `-o` and its operands name, as `run`
     /// says. Gives whether its operands name an output, which keeps the input
     /// for a compressor that does so (`lz4 in out`).
-    fn outputs_written(&mut self, unit: &Unit, spec: &Spec, run: &mut CompressRun) -> bool {
+    fn judge_compressor_outputs(
+        &mut self,
+        unit: &Unit,
+        spec: &Spec,
+        run: &mut CompressRun,
+    ) -> bool {
         let shell = unit.shell;
         let scope = unit.scope();
         let stdin = |arg: &Arg| arg.known() == Some("-");
@@ -815,7 +820,7 @@ impl Checker<'_> {
         // `-o` names a file.
         let named = !run.outputs.is_empty();
         for output in run.outputs.iter().filter(|arg| !stdin(arg)) {
-            self.write(shell, scope, output, "writes to");
+            self.judge_content_write(shell, scope, output, "writes to");
         }
         // `pixz -o x y` writes `y.xz` all the same.
         if spec.operand_overrides_output {
@@ -832,7 +837,7 @@ impl Checker<'_> {
         if positional && run.operands.len() >= 2 {
             let outputs: Vec<Arg> = run.operands.drain(1..).collect();
             for output in outputs.iter().filter(|arg| !stdin(arg)) {
-                self.write(shell, scope, output, "writes to");
+                self.judge_content_write(shell, scope, output, "writes to");
             }
             run.outputs.extend(outputs);
             kept = spec.positional_keeps;
@@ -844,7 +849,7 @@ impl Checker<'_> {
     ///
     /// Each name gets the suffix it adds or takes off. It is put in `-o`'s folder
     /// if one is named.
-    fn written_beside(
+    fn files_written_beside(
         &mut self,
         unit: &Unit,
         spec: &Spec,
@@ -919,7 +924,7 @@ impl Checker<'_> {
     /// one operand (`compress -r x.dll`) it writes `x.dl_` beside it. Its options
     /// start with `-` (`-r`, `-d`, `-z`, `-zx`) and take no value. A dynamic word
     /// is an operand unless it starts as an option.
-    pub(super) fn windows_compress(&mut self, unit: &Unit) {
+    pub(super) fn judge_windows_compress(&mut self, unit: &Unit) {
         let shell = unit.shell;
         let operands: Vec<&Arg> = unit
             .args
@@ -934,6 +939,6 @@ impl Checker<'_> {
             [only] => renamed(only),
             [.., last] => (*last).clone(),
         };
-        self.write(shell, unit.scope(), &written, "writes to");
+        self.judge_content_write(shell, unit.scope(), &written, "writes to");
     }
 }

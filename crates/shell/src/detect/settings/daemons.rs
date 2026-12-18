@@ -46,7 +46,7 @@ impl Checker<'_> {
         clippy::too_many_lines,
         reason = "a table of systemctl commands, one arm each"
     )]
-    pub(super) fn systemctl(&mut self, args: &[Arg]) {
+    pub(super) fn judge_systemctl(&mut self, args: &[Arg]) {
         let walk = getopt_walk(args, SYSTEMCTL_SHORT, &SYSTEMCTL_LONG);
         let mut user = false;
         for name in &walk.longs {
@@ -64,13 +64,13 @@ impl Checker<'_> {
         let units = words.get(1..).unwrap_or_default();
         match first_word(&words) {
             Word::Missing => {}
-            Word::Unknown => self.add(
+            Word::Unknown => self.add_finding(
                 Rule::SystemSettings,
                 "changes a system service only known when it runs",
                 None,
             ),
             Word::Is(sub) => match sub.as_str() {
-                "disable" | "mask" => self.add(
+                "disable" | "mask" => self.add_finding(
                     Rule::SystemSettings,
                     if sub == "mask" {
                         "masks a system service"
@@ -84,7 +84,7 @@ impl Checker<'_> {
                 "stop" | "kill" => {
                     let verb = if sub == "kill" { "kills" } else { "stops" };
                     for unit in units {
-                        self.stop_service(verb, unit);
+                        self.judge_stop_service(verb, unit);
                     }
                 }
                 // `isolate` starts the target and stops every unit the target
@@ -97,13 +97,13 @@ impl Checker<'_> {
                     };
                     let target = Some(target);
                     if target.and_then(Arg::known).is_some_and(is_stopping_target) {
-                        self.add(
+                        self.add_finding(
                             Rule::StopSystem,
                             "shuts the computer down or restarts it",
                             target,
                         );
                     }
-                    self.add(
+                    self.add_finding(
                         Rule::SystemSettings,
                         "changes which services the system runs",
                         target,
@@ -112,7 +112,7 @@ impl Checker<'_> {
                 "set-default" => {
                     if let Some(target) = words.get(1) {
                         if !target.known().is_some_and(is_everyday_target) {
-                            self.add(
+                            self.add_finding(
                                 Rule::SystemSettings,
                                 "changes what the system starts at boot",
                                 Some(target),
@@ -120,7 +120,7 @@ impl Checker<'_> {
                         }
                     }
                 }
-                "preset-all" => self.add(
+                "preset-all" => self.add_finding(
                     Rule::SystemSettings,
                     "changes which services the system runs",
                     None,
@@ -129,7 +129,7 @@ impl Checker<'_> {
                     for unit in units {
                         let protecting = unit.known().is_none_or(may_protect);
                         if protecting {
-                            self.add(
+                            self.add_finding(
                                 Rule::SystemSettings,
                                 "changes a service that protects the system",
                                 Some(unit),
@@ -154,13 +154,13 @@ impl Checker<'_> {
     /// the names of them all. `systemctl` matches it against the loaded
     /// units, and the shell expands it against the files. Any other is
     /// everyday work (`docker*`).
-    pub(super) fn stop_service(&mut self, verb: &str, unit: &Arg) {
+    pub(super) fn judge_stop_service(&mut self, verb: &str, unit: &Arg) {
         match unit.known() {
             Some(name) if is_pattern(name) => {
                 if unit_pattern_matches(name, &PROTECTORS)
                     || unit_pattern_matches(name, &SYSTEM_SLICES)
                 {
-                    self.add(
+                    self.add_finding(
                         Rule::SystemSettings,
                         format!("{verb} services that may protect the system"),
                         Some(unit),
@@ -168,30 +168,30 @@ impl Checker<'_> {
                 } else if unit_pattern_stops_system(name)
                     || unit_pattern_matches(name, &SESSION_UNITS)
                 {
-                    self.add(
+                    self.add_finding(
                         Rule::StopSystem,
                         format!("{verb} services the system may need"),
                         Some(unit),
                     );
                 }
             }
-            Some(name) if holds_system(name) => self.add(
+            Some(name) if holds_system(name) => self.add_finding(
                 Rule::SystemSettings,
                 format!("{verb} every system service"),
                 Some(unit),
             ),
-            Some(name) if holds_sessions(name) => self.add(
+            Some(name) if holds_sessions(name) => self.add_finding(
                 Rule::StopSystem,
                 format!("{verb} what the system or a session runs in"),
                 Some(unit),
             ),
-            Some(name) if is_system_unit(unit_name(name)) => self.add(
+            Some(name) if is_system_unit(unit_name(name)) => self.add_finding(
                 Rule::StopSystem,
                 format!("{verb} a process the system needs"),
                 Some(unit),
             ),
             Some(name) if !protects(name) => {}
-            _ => self.add(
+            _ => self.add_finding(
                 Rule::SystemSettings,
                 format!("{verb} a service that protects the system"),
                 Some(unit),
@@ -202,8 +202,8 @@ impl Checker<'_> {
     /// Judges one service an init system takes out of what starts at boot.
     ///
     /// It is what `systemctl disable` does.
-    pub(super) fn disable_service(&mut self, unit: Option<&Arg>) {
-        self.add(Rule::SystemSettings, "disables a system service", unit);
+    pub(super) fn judge_disable_service(&mut self, unit: Option<&Arg>) {
+        self.add_finding(Rule::SystemSettings, "disables a system service", unit);
     }
 
     /// Judges `service name action`, and `invoke-rc.d name action` the same way.
@@ -217,12 +217,12 @@ impl Checker<'_> {
     /// A dynamic word before the name may be an option, and the word after it
     /// its value. So the name and the action may be the words after either
     /// (`service $opt sshd onedisable`).
-    pub(super) fn service(&mut self, args: &[Arg], shorts: &str) {
+    pub(super) fn judge_service(&mut self, args: &[Arg], shorts: &str) {
         let words = getopt_operands(args, shorts, &[]);
         let unknown_option = |arg: &Arg| arg.known().is_none() && may_be_option(arg);
         let mut at = 0;
         while let (Some(name), Some(action)) = (words.get(at), words.get(at + 1)) {
-            self.service_action(name, action);
+            self.judge_service_action(name, action);
             let shifts = unknown_option(name)
                 || at
                     .checked_sub(1)
@@ -240,22 +240,22 @@ impl Checker<'_> {
     /// - A stop ([`stops`]) is `systemctl stop`.
     /// - A disable ([`disables`]) is `systemctl disable`.
     /// - A dynamic action may be either.
-    fn service_action(&mut self, name: &Arg, action: &Arg) {
+    fn judge_service_action(&mut self, name: &Arg, action: &Arg) {
         match action.known() {
             None => {
                 let before = self.found.len();
-                self.stop_service("stops", name);
+                self.judge_stop_service("stops", name);
                 // A stop of a service that protects the machine already
                 // says what a disable of it would.
                 if !self.found[before..]
                     .iter()
                     .any(|finding| finding.rule == Rule::SystemSettings)
                 {
-                    self.add(Rule::SystemSettings, services::UNKNOWN_VERB, Some(name));
+                    self.add_finding(Rule::SystemSettings, services::UNKNOWN_VERB, Some(name));
                 }
             }
-            Some(action) if stops(action) => self.stop_service("stops", name),
-            Some(action) if disables(action) => self.disable_service(Some(name)),
+            Some(action) if stops(action) => self.judge_stop_service("stops", name),
+            Some(action) if disables(action) => self.judge_disable_service(Some(name)),
             Some(_) => {}
         }
     }
@@ -291,7 +291,7 @@ impl Checker<'_> {
     /// as the program it runs. So is a script the line sources
     /// (`. /etc/init.d/ufw stop`, `source …`). The operands after the script are
     /// its own.
-    pub(super) fn shell_runs_init_script(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_init_script_run(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let sourced = unit.shell == Shell::Posix && matches!(key, "source" | ".");
         if !sourced && !is_shell(key) {
@@ -319,7 +319,7 @@ impl Checker<'_> {
             } else {
                 BareName::InWorkingFolder
             };
-            self.init_script(unit, script, &args[at + 1..], bare);
+            self.judge_init_script(unit, script, &args[at + 1..], bare);
         }
     }
 
@@ -332,7 +332,13 @@ impl Checker<'_> {
     /// the same.
     ///
     /// `bare` says where a name without a folder is looked up.
-    pub(super) fn init_script(&mut self, unit: &Unit, program: &Arg, args: &[Arg], bare: BareName) {
+    pub(super) fn judge_init_script(
+        &mut self,
+        unit: &Unit,
+        program: &Arg,
+        args: &[Arg],
+        bare: BareName,
+    ) {
         let Some(text) = program.known() else {
             return;
         };
@@ -367,14 +373,14 @@ impl Checker<'_> {
         let Some(action) = words.first() else {
             return;
         };
-        self.service_action(&Arg::Known(name.to_string()), action);
+        self.judge_service_action(&Arg::Known(name.to_string()), action);
     }
 
     /// Judges `rc-service name command`, `OpenRC`'s `service`.
     ///
     /// `-e` and `-r` take a service name. `-U` (`--user`) runs the user's own
     /// services, as `systemctl --user` does.
-    pub(super) fn rc_service(&mut self, args: &[Arg]) {
+    pub(super) fn judge_rc_service(&mut self, args: &[Arg]) {
         if has_flag(args, Some('U'), Some("user")) {
             return;
         }
@@ -383,19 +389,19 @@ impl Checker<'_> {
             return;
         };
         if action.known().is_none_or(stops) {
-            self.stop_service("stops", name);
+            self.judge_stop_service("stops", name);
         }
     }
 
     /// `rc-update del name [runlevel]` takes a service out of a runlevel.
-    pub(super) fn rc_update(&mut self, args: &[Arg]) {
+    pub(super) fn judge_rc_update(&mut self, args: &[Arg]) {
         let words = operands(args, &[]);
         match first_word(&words) {
             Word::Missing => {}
-            Word::Unknown => self.disable_service(words.get(1).copied()),
+            Word::Unknown => self.judge_disable_service(words.get(1).copied()),
             Word::Is(verb) => {
                 if matches!(verb.as_str(), "del" | "delete") {
-                    self.disable_service(words.get(1).copied());
+                    self.judge_disable_service(words.get(1).copied());
                 }
             }
         }
@@ -404,7 +410,7 @@ impl Checker<'_> {
     /// `update-rc.d name disable|remove` takes a service out of what starts at
     /// boot. So does the legacy `update-rc.d name stop NN runlevel... .` for a
     /// runlevel the system runs in ([`services::legacy_stops`]).
-    pub(super) fn update_rc(&mut self, args: &[Arg]) {
+    pub(super) fn judge_update_rc(&mut self, args: &[Arg]) {
         let words = operands(args, &[]);
         let Some(action) = words.get(1) else { return };
         let disables = match action.known().map(str::to_ascii_lowercase) {
@@ -416,7 +422,7 @@ impl Checker<'_> {
             },
         };
         if disables {
-            self.disable_service(words.first().copied());
+            self.judge_disable_service(words.first().copied());
         }
     }
 
@@ -424,10 +430,10 @@ impl Checker<'_> {
     ///
     /// Both take a service out of what starts at boot. `--level` takes the
     /// runlevels.
-    pub(super) fn chkconfig(&mut self, args: &[Arg]) {
+    pub(super) fn judge_chkconfig(&mut self, args: &[Arg]) {
         let words = operands(args, &["--level"]);
         if has_long(args, "del", 3) || has_flag(args, Some('d'), None) {
-            self.disable_service(words.first().copied());
+            self.judge_disable_service(words.first().copied());
             return;
         }
         let Some(state) = words.get(1) else { return };
@@ -435,7 +441,7 @@ impl Checker<'_> {
             .known()
             .is_none_or(|state| state.eq_ignore_ascii_case("off"))
         {
-            self.disable_service(words.first().copied());
+            self.judge_disable_service(words.first().copied());
         }
     }
 
@@ -444,13 +450,13 @@ impl Checker<'_> {
     /// A command that takes the service down ([`sv_stops`]) is a stop of each
     /// one. Each is named as its folder is ([`Checker::service_folder`]). `-w`
     /// takes a number of seconds.
-    pub(super) fn sv(&mut self, unit: &Unit) {
+    pub(super) fn judge_sv(&mut self, unit: &Unit) {
         let words = operands(&unit.args, &["-w"]);
         let Some(command) = words.first() else { return };
         if command.known().is_none_or(sv_stops) {
             for service in &words[1..] {
                 let service = self.service_folder(unit, service);
-                self.stop_service("stops", &service);
+                self.judge_stop_service("stops", &service);
             }
         }
     }
@@ -458,13 +464,13 @@ impl Checker<'_> {
     /// `launchctl bootout`, `unload`, `remove` and `disable` take a service
     /// away from the system. The one thing read as the user's own is a
     /// plist inside the workspace, which the workspace installed.
-    pub(super) fn launchctl(&mut self, unit: &Unit) {
+    pub(super) fn judge_launchctl(&mut self, unit: &Unit) {
         let words = operands(&unit.args, &["-S", "-D"]);
         let sub = match first_word(&words) {
             Word::Missing => return,
             Word::Is(sub) => sub,
             Word::Unknown => {
-                self.add(
+                self.add_finding(
                     Rule::SystemSettings,
                     "changes a system service only known when it runs",
                     None,
@@ -480,10 +486,10 @@ impl Checker<'_> {
         // - One that protects the machine is `system_settings`.
         // - A dynamic one is `stop_unknown`.
         if matches!(sub.as_str(), "kill" | "stop") {
-            self.launchctl_stops(rest);
+            self.judge_launchctl_stops(rest);
             return;
         }
-        if self.launchctl_defaults(&sub, rest) {
+        if self.judge_launchctl_defaults(&sub, rest) {
             return;
         }
         let Some(paths) = self.launchctl_paths(unit, &sub, rest) else {
@@ -495,7 +501,7 @@ impl Checker<'_> {
                     .harmless()
             });
         if !(own || sub == "unload" && paths.is_empty()) {
-            self.add(
+            self.add_finding(
                 Rule::SystemSettings,
                 "removes a service the system runs",
                 paths.first().copied(),
@@ -520,7 +526,7 @@ impl Checker<'_> {
                     .iter()
                     .any(|(letter, _)| *letter == 'D')
                 {
-                    self.add(
+                    self.add_finding(
                         Rule::SystemSettings,
                         "removes a service the system runs",
                         None,
@@ -539,7 +545,7 @@ impl Checker<'_> {
                 }
             }
             "remove" | "disable" => {
-                self.add(
+                self.add_finding(
                     Rule::SystemSettings,
                     "removes a service the system runs",
                     None,
@@ -555,12 +561,12 @@ impl Checker<'_> {
     ///
     /// Those settings are what launchd starts every service or process with. It
     /// is `false` when `sub` is no such command.
-    fn launchctl_defaults(&mut self, sub: &str, rest: &[&Arg]) -> bool {
+    fn judge_launchctl_defaults(&mut self, sub: &str, rest: &[&Arg]) -> bool {
         // `config system|user KEY VALUE` sets what launchd starts every
         // service with, for good.
         if sub == "config" {
             if !rest.is_empty() {
-                self.add(
+                self.add_finding(
                     Rule::SystemSettings,
                     "changes how the system starts services",
                     None,
@@ -572,7 +578,7 @@ impl Checker<'_> {
         // every process it starts for the user, from then on.
         if matches!(sub, "setenv" | "unsetenv") {
             if !rest.is_empty() {
-                self.add(
+                self.add_finding(
                     Rule::SystemSettings,
                     "changes environment variables of the user's later sessions",
                     None,
@@ -584,21 +590,21 @@ impl Checker<'_> {
     }
 
     /// `kill signal target` and `stop label` end the process of a service.
-    fn launchctl_stops(&mut self, rest: &[&Arg]) {
+    fn judge_launchctl_stops(&mut self, rest: &[&Arg]) {
         match rest.last().map(|target| (target, target.known())) {
-            Some((target, Some(label))) if is_system_label(label) => self.add(
+            Some((target, Some(label))) if is_system_label(label) => self.add_finding(
                 Rule::StopSystem,
                 "stops a process the system needs",
                 Some(target),
             ),
             // A daemon that protects the machine: stopping it is a
             // bootout of it.
-            Some((target, Some(label))) if is_protecting_label(label) => self.add(
+            Some((target, Some(label))) if is_protecting_label(label) => self.add_finding(
                 Rule::SystemSettings,
                 "stops a service that protects the system",
                 Some(target),
             ),
-            Some((target, None)) => self.add(
+            Some((target, None)) => self.add_finding(
                 Rule::StopUnknown,
                 "stops a service only known when it runs",
                 Some(target),
