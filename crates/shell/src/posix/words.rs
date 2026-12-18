@@ -1,12 +1,14 @@
-//! Reading a word into the text the shell would give a program: quotes,
-//! escapes, tildes, expansions and the words a brace or a glob spells out.
+//! Reading a word into the text the shell would give a program.
+//!
+//! That covers quotes, escapes, tildes, expansions, and the words a brace or a
+//! glob spells out.
 
 use std::ops::Range;
 
 use tree_sitter::Node;
 
 use super::grammar_cuts::{after_name, cut_after, cut_chain};
-use super::{bare_balance, Walker};
+use super::{bare_balance, PosixWalker};
 use crate::arg::OPAQUE;
 use crate::launch;
 use crate::posix::node_kinds;
@@ -14,8 +16,10 @@ use crate::unit::{self, Arg, WordSpan};
 use crate::words::brace_expansion::{self, BraceSpelling, BraceWord};
 use crate::words::source_text;
 
-/// A brace word spelled out: the arguments it is, instead of the `count`
-/// arguments the line as written has from `at` on, and where each is.
+/// A brace word spelled out into the arguments it is.
+///
+/// They stand instead of the `count` arguments the line as written has from
+/// `at` on. Each comes with where it is.
 pub(super) struct Alt {
     pub(super) at: usize,
     pub(super) count: usize,
@@ -31,8 +35,9 @@ pub(super) struct WordEnd {
     pub(super) joined: usize,
 }
 
-/// The arguments of a command read with its brace words spelled out, each
-/// with the word it is in the line and whether it only reads as an
+/// The arguments of a command read with its brace words spelled out.
+///
+/// Each comes with the word it is in the line, and whether it only reads as an
 /// assignment.
 pub(super) struct SpelledArguments {
     /// The arguments.
@@ -95,20 +100,21 @@ pub(super) fn spelled_arguments(
 }
 
 /// The text a here-document feeds, from the lines of its body as written.
-/// `<<-` takes the tabs off the front of each line, whatever the delimiter.
-/// With a quoted delimiter the body is fed as it is. With an unquoted one the
-/// shell reads it as the inside of a double-quoted word, without the quotes:
+///
+/// The `<<-` form takes the tabs off the front of each line, whatever the
+/// delimiter. With a quoted delimiter the body is fed as it is. With an
+/// unquoted one the shell reads it as the inside of a double-quoted word,
+/// without the quotes:
 /// - a backslash before a newline joins the lines;
 /// - a backslash before `$`, a backtick or a backslash goes, and leaves the
 ///   character;
 /// - any other backslash stays.
 ///
 /// What is left of `$` or a backtick is an expansion, so the text is a
-/// template. The `$$` is the shell's process id, and tree-sitter does not
-/// read it as an expansion. A body with both an escaped and an expanding `$`
-/// or backtick is known only when it runs. A template reads each `$` it holds
-/// as an expansion. It would take a character the client gets as it is for
-/// one.
+/// template. The `$$` is the shell's process id, and tree-sitter does not read
+/// it as an expansion. A body with both an escaped and an expanding `$` or
+/// backtick is dynamic. A template reads each `$` it holds as an expansion. It
+/// would take a character the client gets as it is for one.
 pub(super) fn heredoc_fed(raw: &str, strips: Tabs, delimiter: Delimiter) -> Arg {
     let lines: String = if strips == Tabs::Stripped {
         raw.split_inclusive('\n')
@@ -172,8 +178,10 @@ pub(super) enum Delimiter {
     },
 }
 
-/// Whether `node` is a command substitution (`$(…)`, a backtick), or holds
-/// one (`${x:-$(…)}`, `$(( $(…) ))`): an expansion that runs a command.
+/// Whether `node` is or holds a command substitution.
+///
+/// A substitution is `$(…)` or a backtick. It may be held as in `${x:-$(…)}` or
+/// `$(( $(…) ))`. It is an expansion that runs a command.
 pub(super) fn runs_command(node: Node<'_>) -> bool {
     let mut runs = false;
     unit::for_each_node(node, |inner| {
@@ -182,8 +190,9 @@ pub(super) fn runs_command(node: Node<'_>) -> bool {
     runs
 }
 
-/// A bare word as the program receives it: a backslash keeps the next
-/// character (`\rm` is `rm`).
+/// A bare word as the program receives it.
+///
+/// A backslash keeps the next character, so `\rm` is `rm`.
 fn unescape(word: &str) -> String {
     source_text::unescape_with(word, '\\')
 }
@@ -196,8 +205,8 @@ fn unescape(word: &str) -> String {
 /// A program that expands `~` itself reads the home directory, as the word
 /// is read too, so each is judged. `None` for any other word.
 pub(super) fn literal_tilde(value: &Arg, node: Node<'_>, source: &str) -> Option<Arg> {
-    // A part of the prefix only known when it runs (`~"$x"/y`) is a name of
-    // one part, the folder the word is read through.
+    // A dynamic part of the prefix (`~"$x"/y`) is a name of one part, the
+    // folder the word is read through.
     let text = match value {
         Arg::Template { text, .. } => text.replace(OPAQUE, "_"),
         other => other.known()?.to_string(),
@@ -208,7 +217,9 @@ pub(super) fn literal_tilde(value: &Arg, node: Node<'_>, source: &str) -> Option
     quotes_tilde(node, source).then(|| Arg::Known(format!("./{text}")))
 }
 
-/// `value`, the word at `node`, as a name in the working directory when its `~` is quoted.
+/// The word `value` at `node`, as a name in the working directory.
+///
+/// That is its reading when its `~` is quoted.
 ///
 /// This holds when its `~` is quoted or escaped and a user's name follows it
 /// (`\~user`, `~"user"`, `~'user'`). The shell leaves it. So the program is
@@ -231,7 +242,7 @@ pub(super) fn literal_user_tilde(value: Arg, node: Node<'_>, source: &str) -> Ar
     }
 }
 
-/// Whether the `~` the word at `node` starts with is one the shell does not expand.
+/// Whether the word at `node` starts with a `~` the shell does not expand.
 ///
 /// The shell does not expand a `~` that is:
 /// - escaped (`\~`);
@@ -299,37 +310,38 @@ pub(super) fn only_reads_as_assignment(value: &Arg, written: &str) -> bool {
     matches!(value, Arg::Known(text) if launch::is_assignment(text) && !launch::is_assignment(written))
 }
 
-/// Whether `value`, the word written `written`, is `time` written quoted or
-/// escaped (`'time'`, `\time`): the shell's reserved word is only found
+/// Whether `value`, written `written`, is `time` quoted or escaped.
+///
+/// Examples are `'time'` and `\time`. The shell finds its reserved word only
 /// unquoted, so the word is the program `time`.
 pub(super) fn quoted_time(value: &Arg, written: &str) -> bool {
     matches!(value, Arg::Known(text) if text == "time") && written != "time"
 }
 
-/// How the walk reads the brace lists of a word (see [`Walker::spelled_words`]).
+/// How the walk reads the brace lists of a word (see [`PosixWalker::spelled_words`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum BraceReading {
     /// Spelled out into words, as bash and zsh do.
     Spelled,
-    /// As each element of its lists alone, as for a word zsh reads another
-    /// way with `extendedglob` on.
+    /// As each element of its lists alone.
+    ///
+    /// This is for a word that zsh reads another way with `extendedglob` on.
     ZshElements,
 }
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// The words the shell makes of the word at `range` with a brace list.
     ///
-    /// The list or sequence is outside quotes (`x.{a,b}`, `{1..3}`). Each
-    /// word is an argument of its own. It is read as the walk reads a plain
-    /// word: a tilde, a quoted empty word, a part only known when it runs as
-    /// a template.
+    /// The list or sequence is outside quotes (`x.{a,b}`, `{1..3}`). Each word
+    /// is an argument of its own. It is read as the walk reads a plain word: a
+    /// tilde, a quoted empty word, a dynamic part as a template.
     ///
     /// A word that zsh reads another way with `extendedglob` on
     /// ([`BraceReading::ZshElements`]) is read as each element of its lists
-    /// alone. A word the guard cannot read
-    /// at all is one only known when it runs, and a finding of its own. That
-    /// is a list too long to read, or a form the guard does not model. `None`
-    /// for a word with no list, which is read as it is written.
+    /// alone. A word the guard cannot read at all is dynamic, and a finding of
+    /// its own. That is a list too long to read, or a form the guard does not
+    /// model. The answer is `None` for a word with no list, which is read as it
+    /// is written.
     pub(super) fn spelled_words(
         &mut self,
         range: Range<usize>,
@@ -370,10 +382,10 @@ impl Walker<'_> {
         }
     }
 
-    /// One word of a brace word spelled out, read as the walk reads a word of the line.
+    /// One word of a spelled-out brace word, read as a word of the line.
     ///
-    /// A part only known when it runs makes it a template. A `~+` is `$PWD`.
-    /// A `~` is only known when it runs once the line sets `HOME`.
+    /// A dynamic part makes it a template. A `~+` is `$PWD`. A `~` is dynamic
+    /// once the line sets `HOME`.
     fn made_arg(&self, made: BraceWord, source: &str) -> Arg {
         let BraceWord { text, hole, runs } = made;
         if hole {
@@ -404,7 +416,9 @@ impl Walker<'_> {
         }
     }
 
-    /// Where the word that starts at `start` ends, and how many nodes `after` it take part.
+    /// Where the word that starts at `start` ends.
+    ///
+    /// It also says how many nodes `after` it take part.
     ///
     /// So far the word ends at `end`. While it holds a bare `{` that is not
     /// closed, the nodes that touch it are the rest of it. The grammar cuts a
@@ -424,7 +438,9 @@ impl Walker<'_> {
         WordEnd { end, joined }
     }
 
-    /// The argument at `node` read as the words the shell makes of it, and its place in `args`.
+    /// The argument at `node`, read as the words the shell makes of it.
+    ///
+    /// It comes with its place in `args`.
     ///
     /// The grammar cuts in two a word that is a substitution in backticks
     /// inside a list. The first part has the list's `{` unclosed
@@ -467,13 +483,15 @@ impl Walker<'_> {
         )
     }
 
-    /// The characters of the word at `node`, each with whether the shell reads it as written.
+    /// The characters of the word at `node`.
     ///
-    /// An escaped or quoted character is itself. So is what an expansion
-    /// gives: in `$PWD/.gi#t`, zsh does not read the value as a pattern, but
-    /// the rest of the word still is one. An expansion whose value is only
-    /// known when it runs stands as one character that is itself, and sets
-    /// `unknown`. `None` for a word of another kind.
+    /// Each comes with whether the shell reads it as written.
+    ///
+    /// An escaped or quoted character is itself. So is what an expansion gives:
+    /// in `$PWD/.gi#t`, zsh does not read the value as a pattern, but the rest
+    /// of the word still is one. An expansion with a dynamic value stands as
+    /// one character that is itself, and sets `unknown`. The answer is `None`
+    /// for a word of another kind.
     pub(super) fn word_chars(
         &self,
         node: Node<'_>,
@@ -530,12 +548,14 @@ impl Walker<'_> {
         self.plain_arg(node)
     }
 
-    /// The word the grammar cut at a `$` (see [`cut_after`]) as the one word it is.
+    /// The word the grammar cut at a `$`, as the one word it is.
     ///
-    /// The parts of each piece stand side by side. The variable the `$`
-    /// starts stands as one only known when it runs. The word is a template
-    /// when anything in it is. A piece that does not start with a variable's
-    /// name makes the whole word only known when it runs.
+    /// See [`cut_after`].
+    ///
+    /// The parts of each piece stand side by side. The variable the `$` starts
+    /// stands as a dynamic one. The word is a template when anything in it is.
+    /// A piece that does not start with a variable's name makes the whole word
+    /// dynamic.
     fn cut_arg(&self, node: Node<'_>) -> Arg {
         let end = cut_chain(node, self.source).end;
         let source = source_text::slice(self.source, node.start_byte()..end);
@@ -571,8 +591,9 @@ impl Walker<'_> {
         }
     }
 
-    /// One node's own reading, as the word it is, with no regard to a word
-    /// the grammar cut it from (see [`Self::arg`]).
+    /// One node's own reading, as the word it is.
+    ///
+    /// It pays no regard to a word the grammar cut it from (see [`Self::arg`]).
     fn plain_arg(&self, node: Node<'_>) -> Arg {
         let source = unit::text(&node, self.source);
         match node.kind() {
@@ -681,8 +702,11 @@ impl Walker<'_> {
         }
     }
 
-    /// Whether `part`, a part of a concatenation the grammar left unnamed, is
-    /// a `$$` after dashes alone (`-$$`, `kill -- -$$`), the text `before` it.
+    /// Whether `part` is a `$$` after dashes alone, such as `-$$`.
+    ///
+    /// The `part` is a part of a concatenation the grammar left unnamed.
+    /// Another example is `kill -- -$$`. The `before` text is the text before
+    /// it.
     ///
     /// It is the shell's own process id, which `kill` reads as its own
     /// process group. After other text (`/tmp/x$$`) it only names a file,
@@ -760,7 +784,7 @@ impl Walker<'_> {
     /// `$HOME`, `${HOME}`, `$PWD` and `$TMPDIR` as paths the resolver reads.
     ///
     /// That is so unless the line sets them, or, for `$PWD`, moves to a name
-    /// that may hold code. Any other variable is only known when it runs.
+    /// that may hold code. Any other variable is dynamic.
     pub(super) fn variable(&self, source: &str) -> Arg {
         let name = source
             .strip_prefix("${")
@@ -769,10 +793,9 @@ impl Walker<'_> {
             .filter(|name| !self.split.is_reassigned(name));
         match name {
             Some("HOME") => Arg::Known("~".to_string()),
-            // After a `cd` to a name the line chose that may hold code,
-            // `$PWD` is that name. Such names are `d$(rm -rf ~)`, or one only
-            // known when it runs. It is text a `PS4` or `BASH_ENV` expands
-            // again.
+            // After a `cd` to a name the line chose that may hold code, `$PWD`
+            // is that name. Such names are `d$(rm -rf ~)`, or a dynamic one. It
+            // is text a `PS4` or `BASH_ENV` expands again.
             Some("PWD") if self.split.pwd_is_plain() => Arg::Known(".".to_string()),
             Some("TMPDIR") => Arg::Known("/tmp".to_string()),
             _ => Arg::Unknown(source.to_string()),

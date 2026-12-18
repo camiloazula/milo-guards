@@ -1,5 +1,7 @@
-//! The walk of a line: [`Split`] holds everything it learns of the line, unit
-//! by unit, in groups of what belongs together. Each field is a group.
+//! The walk of a line, and [`Split`], which holds what it learns.
+//!
+//! [`Split`] holds everything the walk learns of the line, unit by unit, in
+//! groups of what belongs together. Each field is a group.
 //!
 //! The groups are private to `unit`. The rest of the crate calls methods of
 //! `Split` named for what they read or do, so a call never holds a group:
@@ -45,7 +47,7 @@
 //! | `cds` | the `cd`s read, and where each is among the units | the steps | `ever_moves` |
 //! | `zsh_repeat` | zsh `repeat` bodies and the groups the grammar did not see | `note_open_groups`, `close_group`, `expect_do` and the like | nothing |
 //! | `effect_only` | what only `effect` needs; filled only when the line is read for `effect` | `note_set_for_effect`, `keep_loop_for_effect`, `note_opaque`, `note_wrapper_effect` | `effect_sets`, `effect_loops`, `holds_opaque`, `wrapper_changes` |
-//! | `placing` | what `locate` needs for ranges ([`Ranges`]); `None` unless asked | `enter_located_command`, `leave_located_command`, `keep_word_spot` and the like; `launch`, `place_finding` | `is_locating`, `placing` |
+//! | `placing` | what `locate` needs for ranges ([`KeptRanges`]); `None` unless asked | `enter_located_command`, `leave_located_command`, `keep_word_spot` and the like; `launch`, `place_finding` | `is_locating`, `placing` |
 //! | `grammar` | whether the grammar read the line whole; only with `__testing` | the driver | the crate's tests |
 //!
 //! "The walk" is `posix/`, `powershell/`, `cmd/`, `launch/` and the other
@@ -54,71 +56,88 @@
 
 #[cfg(feature = "__testing")]
 use super::driver::Parsed;
-use crate::located::Ranges;
+use crate::located::KeptRanges;
 
 mod state;
 mod steps;
 
 pub(crate) use state::{
-    ActionCopied, Autocd, Began, Binding, Bodies, Body, BodyStart, Cds, CmdState, Definitions,
-    Depth, EffectOnly, Exit, ExtendedGlob, FunctionRun, Importing, Later, Link, List, Lists,
-    LocationStacks, Locations, Moved, Notice, Notices, Output, Platform, PowerShellState,
-    ProgramEnv, Pwd, ReadingShell, Readings, RedirectRead, Redirections, RepeatBody, Repeating,
-    Repeats, Runs, Saved, SavedLocation, ShellOptions, Stack, Variables, Work, ZshRepeat,
+    ActionCopied, Autocd, Began, Binding, Body, BodyRecords, BodyStart, Cds, CmdState, Definitions,
+    Depth, EffectOnly, Exit, ExtendedGlob, FunctionRun, Importing, InlineCodeRuns, Later, Link,
+    List, Lists, LocationStacks, Locations, Moved, Notice, Notices, Output, Platform,
+    PowerShellState, ProgramEnv, Pwd, ReadingShell, Readings, RedirectRead, Redirections,
+    RepeatBody, Repeating, Repeats, Saved, SavedLocation, ShellOptions, Stack, Variables, Work,
+    ZshRepeat,
 };
-pub(crate) use steps::{Added, FileNaming, LoopStart, OpensBefore, StartRead};
+pub(crate) use steps::{Appended, FileNaming, LoopStart, OpensBefore, StartRead};
 
-/// Everything the walk learns of a line, unit by unit, and the state it keeps
-/// of folders, bodies and repeats, in groups of what belongs together.
+/// Everything the walk learns of a line, unit by unit, in groups.
+///
+/// It also holds the state the walk keeps of folders, bodies and repeats. Each
+/// group holds what belongs together.
 #[derive(Debug, Default)]
 pub(crate) struct Split {
-    /// How much work the walk has done for the line, which its limits are
-    /// counted against.
+    /// How much work the walk has done for the line.
+    ///
+    /// The line's limits are counted against it.
     pub(super) work: Work,
     /// What the caller and the line say of the machine the line runs on.
     pub(super) platform: Platform,
-    /// What the walk collects of the line: its units, the files they write and
-    /// read, and what it found.
+    /// What the walk collects of the line.
+    ///
+    /// That is its units, the files they write and read, and what it found.
     pub(super) output: Output,
     /// What the walk keeps of the line's redirects, here-strings and the
     /// descriptors they open.
     pub(super) redirections: Redirections,
-    /// Where the line is: the folder the `cd`s read so far moved it to, and the
-    /// others it may be in.
+    /// Where the line is.
+    ///
+    /// That is the folder the `cd`s read so far moved it to, and the others it
+    /// may be in.
     pub(super) locations: Locations,
-    /// What the walk knows of a PowerShell line: its location stacks, aliases,
-    /// default parameter values and drives.
+    /// What the walk knows of a PowerShell line.
+    ///
+    /// That is its location stacks, aliases, default parameter values and
+    /// drives.
     pub(super) powershell: PowerShellState,
-    /// What the walk knows of cmd: the drive it is on and whether command
-    /// extensions are on.
+    /// What the walk knows of cmd.
+    ///
+    /// That is the drive it is on, and whether command extensions are on.
     pub(super) cmd: CmdState,
-    /// What the line does to shell variables: which it sets, reads into, makes
-    /// read-only or gives attributes.
+    /// What the line does to shell variables.
+    ///
+    /// That is which it sets, reads into, makes read-only or gives attributes.
     pub(super) variables: Variables,
     /// The options of the shell reading the line that change what a word
     /// reaches.
     pub(super) options: ShellOptions,
-    /// What the programs the line starts are given in their environment, which
-    /// the code they run does not show.
+    /// What the programs the line starts are given in their environment.
+    ///
+    /// The code they run does not show it.
     pub(super) program_env: ProgramEnv,
-    /// Which reading of a command the units being added belong to: as written,
-    /// with its brace lists spelled out or with the values of variables.
+    /// Which reading of a command the units being added belong to.
+    ///
+    /// The command is read as written, with its brace lists spelled out, or
+    /// with the values of variables.
     pub(super) readings: Readings,
-    /// What the walk knows of the shell whose commands it reads: saved while
-    /// the commands of a script of another shell are read.
+    /// What the walk knows of the shell whose commands it reads.
+    ///
+    /// It is saved while the commands of a script of another shell are read.
     pub(super) reading_shell: ReadingShell,
     /// The findings about the line's own limits that were said, each once.
     pub(super) notices: Notices,
-    /// How deep the walk is inside what may not run, runs again or runs apart,
-    /// and the levels of the tree it reads.
+    /// How deep the walk is inside what may not run, runs again or runs apart.
+    ///
+    /// It also holds the levels of the tree it reads.
     pub(super) depth: Depth,
     /// The list of commands joined by `&&` or `||` being read.
     pub(super) lists: Lists,
     /// The functions and aliases the line defines, and the calls of them.
     pub(super) definitions: Definitions,
-    /// The loops, function bodies and actions that run later that the walk has
-    /// read, and what each added.
-    pub(super) bodies: Bodies,
+    /// The loops, function bodies and later actions the walk has read.
+    ///
+    /// It also holds what each added.
+    pub(super) bodies: BodyRecords,
     /// The `cd`s the walk has read, and where each is among the units.
     pub(super) cds: Cds,
     /// Whether the grammar read the line itself (depth 0) with no error.
@@ -129,14 +148,18 @@ pub(crate) struct Split {
     /// (`testing::grammar`).
     #[cfg(feature = "__testing")]
     pub(super) grammar: Option<Parsed>,
-    /// What the walk keeps of zsh's `repeat` bodies and the groups and lists
-    /// the grammar did not see.
+    /// What the walk keeps of zsh's `repeat` bodies.
+    ///
+    /// It also keeps the groups and lists the grammar did not see.
     pub(super) zsh_repeat: ZshRepeat,
-    /// What only `effect` needs of the line, kept only when it is read for
-    /// `effect`, so `judge` costs what it did.
+    /// What only `effect` needs of the line.
+    ///
+    /// It is kept only when the line is read for `effect`, so `judge` costs
+    /// what it did.
     pub(super) effect_only: EffectOnly,
-    /// What the walk keeps for the ranges of the line's findings, when
-    /// [`crate::locate`] asks for them; `None` otherwise, when it keeps
-    /// nothing (see [`crate::located`]).
-    pub(super) placing: Ranges,
+    /// What the walk keeps for the ranges of the line's findings.
+    ///
+    /// It keeps it when [`crate::locate`] asks for them. Otherwise it is
+    /// `None`, and it keeps nothing (see [`crate::located`]).
+    pub(super) placing: KeptRanges,
 }

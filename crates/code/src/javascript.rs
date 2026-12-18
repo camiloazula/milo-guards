@@ -27,12 +27,12 @@ mod tables;
 mod values;
 mod walk;
 
-use self::args::Args;
+use self::args::JavaScriptArgs;
 
 pub(super) fn read(code: &str, budget: &Budget) -> Reading {
     let ended = end_hashbang(code);
     let code = ended.as_str();
-    let mut reader = Reader::new(code, budget, HashMap::new(), HashSet::new(), 0);
+    let mut reader = JavaScriptReader::new(code, budget, HashMap::new(), HashSet::new(), 0);
     // Code with an error is not read through it, and code whose parse is
     // stopped is not read.
     let Parsed::Tree(tree) = parse(reader.budget, code) else {
@@ -148,13 +148,14 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     found || budget.is_spent()
 }
 
-/// Parse `code` as JavaScript, within what is left of `budget`. Some code is
-/// not read. That is code whose brackets and templates nest deeper than
-/// [`MAX_TREE_DEPTH`], as the text is read or on its bytes alone. It is also
-/// code with more than [`pre_parse_scan::MAX_AWAITED_SLASHES`] `await`s before
-/// a `/` (see [`pre_parse_scan::javascript`]). And it is code with more than
-/// [`pre_parse_scan::MAX_ODD_SPACES`] spaces of [`pre_parse_scan::odd_space`]
-/// outside its strings and comments.
+/// Parse `code` as JavaScript, within what is left of `budget`.
+///
+/// Some code is not read. That is code whose brackets and templates nest deeper
+/// than [`MAX_TREE_DEPTH`], as the text is read or on its bytes alone. It is
+/// also code with more than [`pre_parse_scan::MAX_AWAITED_SLASHES`] `await`s
+/// before a `/` (see [`pre_parse_scan::javascript`]). And it is code with more
+/// than [`pre_parse_scan::MAX_ODD_SPACES`] spaces of
+/// [`pre_parse_scan::odd_space`] outside its strings and comments.
 pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
     parse_budget::parse(
         budget,
@@ -195,7 +196,7 @@ pub(crate) fn end_hashbang(code: &str) -> String {
     code.to_string()
 }
 
-struct Reader<'s> {
+struct JavaScriptReader<'s> {
     src: &'s str,
     /// The work the parses of this code's reading call may do.
     ///
@@ -243,19 +244,24 @@ struct Reader<'s> {
     methods: HashSet<String>,
 }
 
-impl ActSink for Reader<'_> {
+impl ActSink for JavaScriptReader<'_> {
     fn sink(&mut self) -> (&mut Reading, &mut Collapsed) {
         (&mut self.reading, &mut self.collapsed)
     }
 }
 
-impl PathArgs<Args<'_>> for Reader<'_> {
-    fn path_target(&mut self, args: &Args<'_>, at: usize, _names: &[&str]) -> Option<Arg> {
+impl PathArgs<JavaScriptArgs<'_>> for JavaScriptReader<'_> {
+    fn path_target(
+        &mut self,
+        args: &JavaScriptArgs<'_>,
+        at: usize,
+        _names: &[&str],
+    ) -> Option<Arg> {
         self.target(args, at)
     }
 }
 
-impl<'s> Reader<'s> {
+impl<'s> JavaScriptReader<'s> {
     fn new(
         src: &'s str,
         budget: &'s Budget,

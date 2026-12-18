@@ -1,5 +1,6 @@
-//! The git commands that write files in the work tree from data the line does not show: the
-//! files a patch, a commit or a branch move holds.
+//! The git commands that write work tree files from data the line hides.
+//!
+//! The data is the files a patch, a commit or a branch move holds.
 
 use super::git_commands::git_flag;
 use crate::detect::Checker;
@@ -9,7 +10,7 @@ use crate::unit::{operands, Arg, Unit};
 use milo_guards_core::spelling::glob;
 
 impl Checker<'_> {
-    /// git's commands that write files in the work tree from data the line does not show.
+    /// Judges git commands that write work tree files from data the line hides.
     ///
     /// - `apply` writes the files a patch names, below the folder git runs in.
     /// - `am`, `cherry-pick`, `revert`, `stash apply` and `pop`, `read-tree
@@ -20,10 +21,10 @@ impl Checker<'_> {
     ///   holds below them.
     ///
     /// Each may change a protected path the folder holds (see
-    /// [`Checker::changes_in`]). The folder git runs in is `-C`'s, or the one
+    /// [`Checker::judge_changes_in`]). The folder git runs in is `-C`'s, or the one
     /// the line is in. The top of the work tree is the workspace folder that
-    /// holds it. It is only known when it runs outside every workspace folder.
-    pub(super) fn git_work_tree(&mut self, unit: &Unit) {
+    /// holds it. It is dynamic outside every workspace folder.
+    pub(super) fn judge_git_work_tree(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         let Global { at, repository, .. } = git_global(args);
@@ -39,15 +40,15 @@ impl Checker<'_> {
         // in the work tree; it is not a write to the folder git runs in.
         let before = self.found.len();
         if moves_branch(sub, rest) {
-            self.changes_in(shell, scope, &top);
+            self.judge_changes_in(shell, scope, &top);
         }
         // What the move may change holds what its paths may.
         let moved_found = self.found.len() > before;
         if anywhere {
             let before = self.found.len();
-            self.write_folder(shell, scope, &folder, "patches files in");
+            self.judge_folder_write(shell, scope, &folder, "patches files in");
             if self.found.len() == before {
-                self.changes_in(shell, scope, &top);
+                self.judge_changes_in(shell, scope, &top);
             }
             return;
         }
@@ -62,7 +63,7 @@ impl Checker<'_> {
                             || flag(None, Some("numstat"))
                             || flag(None, Some("summary")))) =>
             {
-                self.write_folder(shell, scope, &folder, "patches files in");
+                self.judge_folder_write(shell, scope, &folder, "patches files in");
             }
             "checkout" | "restore" => {
                 if sub == "restore"
@@ -74,7 +75,7 @@ impl Checker<'_> {
                 // Paths read from a file or the input may be any in the
                 // work tree, `:/` among them.
                 if flag(None, Some("pathspec-from-file")) {
-                    self.changes_in(shell, scope, &top);
+                    self.judge_changes_in(shell, scope, &top);
                     return;
                 }
                 if moved_found {
@@ -82,7 +83,7 @@ impl Checker<'_> {
                 }
                 for (path, from_top) in pathspecs(sub, rest) {
                     let path = within(Some(if from_top { &top } else { &folder }), &path, shell);
-                    self.changes_in(shell, scope, &path);
+                    self.judge_changes_in(shell, scope, &path);
                 }
             }
             _ => {}
@@ -91,11 +92,13 @@ impl Checker<'_> {
 }
 
 impl Checker<'_> {
-    /// The folder git runs in and the top of its work tree, given its own
-    /// options `global` and the folder `-C` names, if any.
+    /// The folder git runs in and the top of its work tree.
+    ///
+    /// They are given git's own options `global` and the folder `-C` names, if
+    /// any.
     ///
     /// `--work-tree` moves the work tree where the line may not show: both are
-    /// only known when it runs.
+    /// dynamic.
     fn work_tree_folders(
         &self,
         unit: &Unit,
@@ -120,9 +123,11 @@ impl Checker<'_> {
     }
 }
 
-/// Whether the git subcommand `sub`, given `rest`, writes files anywhere in
-/// the work tree: `am`, `cherry-pick`, `revert`, `stash apply` and `pop`,
-/// `read-tree -u` and `checkout-index`.
+/// Whether the git subcommand `sub`, given `rest`, writes files anywhere.
+///
+/// Such subcommands write anywhere in the work tree. They are `am`,
+/// `cherry-pick`, `revert`, `stash apply` and `pop`, `read-tree -u` and
+/// `checkout-index`.
 fn patches_anywhere(sub: &str, rest: &[Arg]) -> bool {
     let flag = |short: Option<char>, long: Option<&str>| git_flag(rest, short, long);
     match sub {
@@ -151,10 +156,9 @@ fn patches_anywhere(sub: &str, rest: &[Arg]) -> bool {
 ///   `visualize`, `terms`, `help`), nor a `start` that checks nothing out
 ///   (`--no-checkout`, or no revision).
 ///
-/// A word only known when it runs may be one or none, or several. So a
-/// `checkout` with one is read as a move. Only an option as written stops a
-/// move. `-h` and `--help` stop every one, since git then only shows how to
-/// use it.
+/// A dynamic word may be one or none, or several. So a `checkout` with one is
+/// read as a move. Only an option as written stops a move. `-h` and `--help`
+/// stop every one, since git then only shows how to use it.
 fn moves_branch(sub: &str, rest: &[Arg]) -> bool {
     let flag = |long: &str| git_flag(rest, None, Some(long));
     let help = rest
@@ -191,8 +195,10 @@ fn moves_branch(sub: &str, rest: &[Arg]) -> bool {
     }
 }
 
-/// Whether `git bisect`, given `rest`, checks out a revision: not the
-/// subcommands that only show, nor a `start` that checks nothing out.
+/// Whether `git bisect`, given `rest`, checks out a revision.
+///
+/// The subcommands that only show do not, nor does a `start` that checks
+/// nothing out.
 fn bisect_moves(rest: &[Arg]) -> bool {
     const TERMS: [&str; 4] = ["--term-old", "--term-new", "--term-bad", "--term-good"];
     let flag = |long: &str| git_flag(rest, None, Some(long));
@@ -211,8 +217,9 @@ fn bisect_moves(rest: &[Arg]) -> bool {
     }
 }
 
-/// Whether `git checkout`, given `rest`, moves to a revision: one operand
-/// that may name one, and no paths after `--`.
+/// Whether `git checkout`, given `rest`, moves to a revision.
+///
+/// It does with one operand that may name one, and no paths after `--`.
 fn checkout_moves(rest: &[Arg]) -> bool {
     let flag = |long: &str| git_flag(rest, None, Some(long));
     let dashes = rest.iter().position(|arg| arg.known() == Some("--"));

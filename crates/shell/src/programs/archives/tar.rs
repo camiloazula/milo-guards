@@ -1,4 +1,6 @@
-//! What `tar` is asked to do: its mode, the folders it unpacks into, the files it packs and the
+//! What `tar` is asked to do.
+//!
+//! That is its mode, the folders it unpacks into, the files it packs and the
 //! commands it runs.
 
 use super::long_option;
@@ -9,41 +11,48 @@ use crate::Shell;
 
 /// What a `tar` line does, as far as its arguments show.
 pub(crate) struct Tar {
-    /// Whether it extracts to the disk: `-x`, `--extract`, `--get` and no
-    /// other mode and no `-O`; or a mode only known when it runs that no mode
-    /// letter rules out.
+    /// Whether it extracts to the disk.
+    ///
+    /// It does with `-x`, `--extract` or `--get`, no other mode and no `-O`. It
+    /// may also with a dynamic mode that no mode letter rules out.
     pub(crate) unpacks: bool,
     /// Whether `--remove-files` is given to a mode that makes or adds to an archive.
     ///
-    /// Such modes are `-c`, `-r` and `-u`. A mode only known when it runs,
-    /// that no mode letter rules out, counts too. `Unread` when only an
-    /// argument only known when it runs may be `--remove-files` (`$OPTS`,
-    /// `"--$X"`).
+    /// Such modes are `-c`, `-r` and `-u`. A dynamic mode that no mode letter
+    /// rules out counts too. It is `Unread` when only a dynamic argument may be
+    /// `--remove-files` (`$OPTS`, `"--$X"`).
     pub(crate) removes: Flagged,
-    /// Whether `-P` (`--absolute-names`) keeps the paths stored in the
-    /// archive as they are, absolute and with their `..`.
+    /// Whether `-P` (`--absolute-names`) keeps the archive's stored paths as
+    /// they are.
+    ///
+    /// They stay absolute and keep their `..`.
     pub(crate) absolute: bool,
     /// The folders `-C`, `--directory` and `--one-top-level` name, in order.
     pub(crate) folders: Vec<Arg>,
-    /// The files and folders it is asked to pack, each as seen from where
-    /// the line runs (a member after `-C dir` is under `dir`). The value of
-    /// an option that may split into words when it runs (`-f $A`) is one
-    /// too: a word after the first is a member.
+    /// The files and folders it is asked to pack.
+    ///
+    /// Each is seen from where the line runs, so a member after `-C dir` is
+    /// under `dir`. The value of an option that may split into words when it
+    /// runs (`-f $A`) is one too, since a word after the first is a member.
     pub(crate) members: Vec<Arg>,
     /// The commands it runs through a shell (see [`commands`](super::commands)).
     pub(crate) commands: Vec<Arg>,
     /// The archives it writes: the files `-f` (`--file`) names, when the mode
-    /// writes an archive. That is a mode that makes, adds to or rewrites one
-    /// (`-c`, `-r`, `-u`, `-A`, `--delete`). It is also a mode only known when
-    /// it runs, when no mode letter rules that out.
+    /// writes an archive.
+    ///
+    /// That is a mode that makes, adds to or rewrites one (`-c`, `-r`, `-u`,
+    /// `-A`, `--delete`). It is also a dynamic mode, when no mode letter rules
+    /// that out.
     pub(crate) written: Vec<Arg>,
-    /// Whether it writes them only with a mode only known when it runs.
+    /// Whether it writes them only with a dynamic mode.
     pub(crate) may_write: bool,
 }
 
 impl Tar {
-    /// The folders `tar` unpacks into: `-C dir` (`-Cdir`, `--directory dir`,
-    /// `--directory=dir`, wherever it stands), or the working directory.
+    /// The folders `tar` unpacks into.
+    ///
+    /// That is `-C dir` (`-Cdir`, `--directory dir`, `--directory=dir`),
+    /// wherever it stands, or the working directory.
     pub(crate) fn unpacks_into(mut self) -> Option<Vec<Arg>> {
         if !self.unpacks {
             return None;
@@ -54,8 +63,10 @@ impl Tar {
         Some(self.folders)
     }
 
-    /// The members `--remove-files` deletes after packing them, and
-    /// whether only an argument that may be it does.
+    /// The members `--remove-files` deletes after packing them.
+    ///
+    /// It also gives whether only an argument that may be that option deletes
+    /// them.
     pub(crate) fn removed(self) -> (Vec<Arg>, bool) {
         match self.removes {
             Flagged::Absent => (Vec::new(), false),
@@ -65,9 +76,11 @@ impl Tar {
     }
 }
 
-/// The long options of `tar` that take a value, which stands in the next
-/// argument when it is not attached with `=`. The ones that name members
-/// are read apart, and the one-letter forms are in [`tar`].
+/// The long options of `tar` that take a value.
+///
+/// The value stands in the next argument when it is not attached with `=`. The
+/// ones that name members are read apart, and the one-letter forms are in
+/// [`tar`].
 const TAR_LONG_VALUES: &[&str] = &[
     "after-date",
     "blocking-factor",
@@ -126,7 +139,7 @@ const TAR_LONG_VALUES: &[&str] = &[
     "passphrase",
 ];
 
-/// Long options of `tar` that take no value but share a name start with one that does.
+/// Long `tar` options that take no value but share a start with valued ones.
 ///
 /// Examples are `--sparse`, `--checkpoint[=N]` and `--xattrs`. Two names
 /// differ between the tars:
@@ -144,9 +157,10 @@ const TAR_LONG_FLAGS: [&str; 5] = [
     "modification-time",
 ];
 
-/// The longest folder, in bytes, that a chain of `-C` is followed to. Each `-C`
-/// is joined to the one before it, so a longer chain is a path only known when
-/// it runs. That bounds the cost of reading a long line of them.
+/// The longest folder, in bytes, that a chain of `-C` is followed to.
+///
+/// Each `-C` is joined to the one before it, so a longer chain is a dynamic
+/// path. That bounds the cost of reading a long line of them.
 const TAR_FOLDER_LIMIT: usize = 512;
 
 /// Where `-C folder` moves the members that follow, from where `under` had
@@ -158,9 +172,10 @@ fn moved(under: Option<&Arg>, folder: &Arg, shell: Shell) -> Arg {
     }
 }
 
-/// The value of an option, taken as a member when it may split into words
-/// when it runs (see [`may_split`]): `-f $A`, with `A='x.tar /etc'`, packs
-/// `/etc`. Whether it was.
+/// Take an option's value as a member when it may split into words.
+///
+/// It may split when it runs (see [`may_split`]). So `-f $A`, with `A='x.tar
+/// /etc'`, packs `/etc`. It returns whether the value was taken.
 fn split_member(value: &Arg, under: Option<&Arg>, shell: Shell, members: &mut Vec<Arg>) -> bool {
     let splits = may_split(value, shell);
     if splits {
@@ -229,11 +244,12 @@ pub(crate) struct TarRead<'a> {
     to_stdout: bool,
     removes_files: bool,
     pub(crate) absolute: bool,
-    /// An argument only known when it runs, which may hold the mode.
+    /// A dynamic argument, which may hold the mode.
     pub(crate) unknown: bool,
     pub(crate) folders: Vec<Arg>,
-    /// Where `-C` moved the members that follow: relative to the line's own
-    /// folder, and to the `-C` before it.
+    /// Where `-C` moved the members that follow.
+    ///
+    /// It is relative to the line's own folder, and to the `-C` before it.
     under: Option<Arg>,
     pub(crate) members: Vec<Arg>,
     pub(crate) commands: Vec<Arg>,
@@ -244,15 +260,46 @@ pub(crate) struct TarRead<'a> {
     pub(crate) archives: Vec<Arg>,
 }
 
-/// The modes of `tar` that pack or unpack, and whether each extracts. Each has
-/// the fewest letters of a prefix no other long option of GNU tar or bsdtar
-/// starts with (`--ex` may be `--exclude`).
-const TAR_MODES: [(&str, usize, bool); 5] = [
-    ("create", 2, false),
-    ("append", 2, false),
-    ("update", 2, false),
-    ("extract", 3, true),
-    ("get", 2, true),
+/// A long option of `tar` that sets a mode which packs or unpacks.
+struct TarMode {
+    /// The option's name, without `--`.
+    name: &'static str,
+    /// The fewest letters of a prefix no other long option starts with.
+    ///
+    /// The other options are those of GNU tar and bsdtar (`--ex` may be
+    /// `--exclude`).
+    least: usize,
+    /// Whether the mode extracts, rather than packs.
+    extracts: bool,
+}
+
+impl TarMode {
+    /// A mode named `name` that packs and may be shortened to `least` letters.
+    const fn packing(name: &'static str, least: usize) -> Self {
+        Self {
+            name,
+            least,
+            extracts: false,
+        }
+    }
+
+    /// A mode named `name` that extracts and may be shortened to `least` letters.
+    const fn extracting(name: &'static str, least: usize) -> Self {
+        Self {
+            name,
+            least,
+            extracts: true,
+        }
+    }
+}
+
+/// The modes of `tar` that pack or unpack.
+const TAR_MODES: [TarMode; 5] = [
+    TarMode::packing("create", 2),
+    TarMode::packing("append", 2),
+    TarMode::packing("update", 2),
+    TarMode::extracting("extract", 3),
+    TarMode::extracting("get", 2),
 ];
 
 /// The long options of `tar` whose value is a command it runs through a shell:
@@ -294,8 +341,7 @@ impl<'a> TarRead<'a> {
 
     /// What [`tar`] was asked to do, once every argument is read.
     fn finish(self, args: &[Arg]) -> Tar {
-        // With no mode read, an argument that is only known when it runs may be
-        // `-x`, or `-c`.
+        // With no mode read, a dynamic argument may be `-x`, or `-c`.
         let mode_unknown = self.unknown && !self.other_mode && !self.extract;
         let removes = if self.pack || mode_unknown {
             Flagged::written(self.removes_files).or_unread(may_be_option(
@@ -324,11 +370,11 @@ impl<'a> TarRead<'a> {
         }
     }
 
-    /// An argument only known when it runs.
+    /// Read a dynamic argument.
     ///
-    /// `--file="$OUT"`: an option whose value is only known when it runs is
-    /// that option, not a member, and not the mode. Its value may still split
-    /// into words (`--file=$A`), a member among them.
+    /// In `--file="$OUT"`, an option whose value is dynamic is that option. It
+    /// is not a member, and not the mode. Its value may still split into words
+    /// (`--file=$A`), a member among them.
     fn unread_arg<'b>(&mut self, arg: &Arg, iter: &mut impl Iterator<Item = (usize, &'b Arg)>) {
         if let Some((name, value)) = unknown_long(arg) {
             self.split(&value);
@@ -344,15 +390,17 @@ impl<'a> TarRead<'a> {
         }
     }
 
-    /// The value of an option, taken as a member when it may split into
-    /// words when it runs (see [`split_member`]), which may then hold the
-    /// mode.
+    /// Take an option's value as a member when it may split into words.
+    ///
+    /// It may split when it runs (see [`split_member`]). The words may then
+    /// hold the mode.
     pub(crate) fn split(&mut self, value: &Arg) {
         self.unknown |= split_member(value, self.under.as_ref(), self.shell, &mut self.members);
     }
 
-    /// The long option `name`, with the value attached with `=` if any;
-    /// one that takes a value and has none attached takes the next argument.
+    /// Read the long option `name`, with the value attached with `=` if any.
+    ///
+    /// One that takes a value and has none attached takes the next argument.
     pub(crate) fn long<'b>(
         &mut self,
         name: &str,
@@ -421,14 +469,16 @@ impl<'a> TarRead<'a> {
         }
     }
 
-    /// The long option `name` when it sets the mode. Whether it did.
+    /// The long option `name` when it sets the mode.
+    ///
+    /// Whether it did.
     fn long_mode(&mut self, name: &str) -> bool {
         let is = |full: &str| long_option(name, full, 3);
-        if let Some((_, _, extracts)) = TAR_MODES
+        if let Some(mode) = TAR_MODES
             .iter()
-            .find(|(full, least, _)| long_option(name, full, *least))
+            .find(|mode| long_option(name, mode.name, mode.least))
         {
-            if *extracts {
+            if mode.extracts {
                 self.extract = true;
             } else {
                 self.other_mode = true;
@@ -445,9 +495,10 @@ impl<'a> TarRead<'a> {
         true
     }
 
-    /// A bundle of one-letter options; `old_style` when it is the first
-    /// argument, written without a dash, whose valued letters take the
-    /// arguments after it in order.
+    /// Read a bundle of one-letter options.
+    ///
+    /// It is `old_style` when it is the first argument, written without a dash.
+    /// Then its valued letters take the arguments after it in order.
     pub(crate) fn short<'b>(
         &mut self,
         letters: &str,
@@ -539,9 +590,10 @@ impl<'a> TarRead<'a> {
     }
 }
 
-/// Whether `value`, given to `tar -I`, is a command that runs a compressor
-/// (`zstd`, `xz -9`, `/usr/bin/pigz`): GNU tar's reading, and not a file of
-/// members bsdtar would read.
+/// Whether `value`, given to `tar -I`, is a command that runs a compressor.
+///
+/// Examples are `zstd`, `xz -9` and `/usr/bin/pigz`. That is GNU tar's reading.
+/// It is not a file of members, as bsdtar would read it.
 fn names_compressor(value: &Arg) -> bool {
     const COMPRESSORS: [&str; 18] = [
         "brotli", "bzip2", "bzip3", "compress", "gzip", "lbzip2", "lrzip", "lz4", "lzip", "lzma",
@@ -561,8 +613,9 @@ pub(crate) fn from_list() -> Arg {
     Arg::Unknown("<files from a list>".to_string())
 }
 
-/// An argument only known when it runs that starts as a long option with
-/// a value (`--file="$OUT"`), with its name and its value.
+/// A dynamic argument that starts as a long option with a value.
+///
+/// An example is `--file="$OUT"`. It gives the option's name and its value.
 pub(crate) fn unknown_long(arg: &Arg) -> Option<(&str, Arg)> {
     let (name, _) = readable(arg).strip_prefix("--")?.split_once('=')?;
     let plain = !name.is_empty()
@@ -577,9 +630,10 @@ pub(crate) fn unknown_long(arg: &Arg) -> Option<(&str, Arg)> {
     plain.then(|| (name, Arg::Unknown(value.to_string())))
 }
 
-/// The command `--checkpoint-action` runs: the one after `exec=`. A value
-/// only known when it runs may be one, unless it starts with the name of
-/// an action that runs nothing.
+/// The command `--checkpoint-action` runs: the one after `exec=`.
+///
+/// A dynamic value may be one, unless it starts with the name of an action that
+/// runs nothing.
 fn checkpoint_command(value: &Arg) -> Option<Arg> {
     const HARMLESS: [&str; 8] = [
         "bell", "dot", ".", "echo", "sleep", "totals", "ttyout", "wait",

@@ -525,8 +525,8 @@ pub(crate) fn whole(key: &str, args: &[Arg]) -> Option<Vec<Arg>> {
             if ended {
                 return arg.clone();
             }
-            // A template keeps its own text and source; a word only known
-            // when it runs is an option as it is written.
+            // A template keeps its own text and source. A dynamic word is an
+            // option as it is written.
             if let Arg::Template { text, source, runs } = arg {
                 if text == "--" {
                     return arg.clone();
@@ -567,8 +567,10 @@ pub(crate) fn whole(key: &str, args: &[Arg]) -> Option<Vec<Arg>> {
     changed.then_some(read)
 }
 
-/// A template written out whole, as [`whole`] writes a word: `None` when its
-/// option is not shortened. `text`, `source` and `runs` are the template's.
+/// A template written out whole, as [`whole`] writes a word.
+///
+/// It is `None` when its option is not shortened. `text`, `source` and `runs`
+/// are the template's.
 fn whole_template(
     text: &str,
     source: &str,
@@ -602,8 +604,10 @@ fn whole_template(
     })
 }
 
-/// The name of the long option `text` writes, without its `--`, and the value
-/// after its `=`, if any. `None` for a word that is no long option.
+/// The name of the long option `text` writes, and the value after its `=`.
+///
+/// The name is without its `--`. It is `None` for a word that is no long
+/// option.
 fn option_parts(text: &str) -> Option<(&str, Option<&str>)> {
     let rest = text.strip_prefix("--")?;
     Some(
@@ -612,8 +616,10 @@ fn option_parts(text: &str) -> Option<(&str, Option<&str>)> {
     )
 }
 
-/// The whole name of the option `name` starts, when it is not already whole
-/// and the guard reads that option by its whole name.
+/// The whole name of the option that `name` starts.
+///
+/// It is given when `name` is not already whole and the guard reads that option
+/// by its whole name.
 fn rewritten_name(name: &str, all: &[&'static str], rewritten: &[&str]) -> Option<&'static str> {
     long_named(name, all).filter(|full| *full != name && rewritten.contains(full))
 }
@@ -696,7 +702,7 @@ mod tests {
     fn options_end_at_two_dashes_and_other_programs_are_left_alone() {
         assert!(whole("cp", &known(&["--", "--target=/x"])).is_none());
         assert!(whole("ls", &known(&["--target=/x"])).is_none());
-        // A value only known when it runs is a part of the option's word.
+        // A dynamic value is a part of the option's word.
         let read = whole("cp", &[Arg::Unknown("--target=$D".to_string())]);
         assert_eq!(
             read,

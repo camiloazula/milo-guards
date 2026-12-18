@@ -2,10 +2,10 @@
 
 use crate::unit::Arg;
 
-/// The files `perl -pi -e CODE FILE…` edits in place, when every piece of
-/// `CODE` runs nothing. Each piece must be a plain substitution or
-/// transliteration (`s/a/b/g`, `tr/a-z/A-Z/`). It is `None` for any other perl
-/// line.
+/// The files `perl -pi -e CODE FILE…` edits in place, when `CODE` runs nothing.
+///
+/// Each piece of `CODE` must be a plain substitution or transliteration
+/// (`s/a/b/g`, `tr/a-z/A-Z/`). It is `None` for any other perl line.
 pub(crate) fn perl_edits(args: &[Arg]) -> Option<Vec<&Arg>> {
     let mut in_place = false;
     let mut each_line = false;
@@ -46,8 +46,10 @@ pub(crate) fn perl_edits(args: &[Arg]) -> Option<Vec<&Arg>> {
     edits.then_some(files)
 }
 
-/// Whether perl code is only substitutions and transliterations whose
-/// replacement runs nothing: no `/e` flag, no `@{[…]}` or `${…}`
+/// Whether perl code is only substitutions and transliterations that run
+/// nothing.
+///
+/// Their replacement must run nothing: no `/e` flag, no `@{[…]}` or `${…}`
 /// interpolation, no backticks, no `system`/`exec`/`qx`.
 pub(super) fn perl_code_edits(code: &str) -> bool {
     if code.contains(['`'])

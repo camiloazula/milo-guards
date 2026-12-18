@@ -155,8 +155,13 @@ fn a_name_search_without_case_finds_the_files_of_git() {
     for pattern in ["", "*.o", "*.LOG", "node_modules", "x*", "HEAD.", "[!h]ead"] {
         assert!(!can_match_git_entry_ignoring_case(pattern), "{pattern}");
     }
-    assert!(matches_ignoring_case(".GIT", ".git", Flavour::Posix, true));
-    assert!(!matches(".GIT", ".git", Flavour::Posix, true));
+    assert!(matches_ignoring_case(
+        ".GIT",
+        ".git",
+        Flavour::Posix,
+        DOTGLOB_ON
+    ));
+    assert!(!matches(".GIT", ".git", Flavour::Posix, DOTGLOB_ON));
     // A bash equivalence class (`[=h=]`) is an element of the bracket, read
     // in a pattern folded to lower case as it is in the pattern.
     assert!(can_match_git_entry_ignoring_case("[[=h=]]ead"));
@@ -164,7 +169,7 @@ fn a_name_search_without_case_finds_the_files_of_git() {
         "[[=h=]]EAD",
         "HEAD",
         Flavour::Posix,
-        false
+        DOTGLOB_OFF
     ));
 }
 
@@ -192,7 +197,7 @@ fn a_path_search_finds_the_files_of_git_below_it() {
         "./.git?x",
     ] {
         assert!(
-            path_can_reach_git_entry(pattern, "./.git", false),
+            path_can_reach_git_entry(pattern, "./.git", WITH_CASE),
             "{pattern}"
         );
     }
@@ -212,21 +217,37 @@ fn a_path_search_finds_the_files_of_git_below_it() {
         "./.g[i]t/x",
     ] {
         assert!(
-            !path_can_reach_git_entry(pattern, "./.git", false),
+            !path_can_reach_git_entry(pattern, "./.git", WITH_CASE),
             "{pattern}"
         );
     }
-    assert!(path_can_reach_git_entry("*/OBJECTS/*", "./.git", true));
-    assert!(path_can_reach_git_entry("./.GIT/head", "./.git", true));
-    assert!(!path_can_reach_git_entry("*/OBJECTS/*", "./.git", false));
-    assert!(path_can_reach_git_entry("/w/.git/*", "/w/.git", false));
-    assert!(!path_can_reach_git_entry("./.git/*", "src/.git", false));
-    assert!(!path_can_reach_git_entry("*/x", "./.git", false));
-    assert!(!path_can_reach_git_entry("*/src/*", "./.git", false));
-    assert!(!path_can_reach_git_entry("./.git/x", "src/.git", false));
-    assert!(path_can_reach_git_entry("./.GIT/x", "./.git", true));
-    assert!(!path_can_reach_git_entry("./.GIT/x", "./.git", false));
-    assert!(path_can_reach_git_entry(".git/x", ".git", false));
+    assert!(path_can_reach_git_entry(
+        "*/OBJECTS/*",
+        "./.git",
+        IGNORING_CASE
+    ));
+    assert!(path_can_reach_git_entry(
+        "./.GIT/head",
+        "./.git",
+        IGNORING_CASE
+    ));
+    assert!(!path_can_reach_git_entry(
+        "*/OBJECTS/*",
+        "./.git",
+        WITH_CASE
+    ));
+    assert!(path_can_reach_git_entry("/w/.git/*", "/w/.git", WITH_CASE));
+    assert!(!path_can_reach_git_entry("./.git/*", "src/.git", WITH_CASE));
+    assert!(!path_can_reach_git_entry("*/x", "./.git", WITH_CASE));
+    assert!(!path_can_reach_git_entry("*/src/*", "./.git", WITH_CASE));
+    assert!(!path_can_reach_git_entry("./.git/x", "src/.git", WITH_CASE));
+    assert!(path_can_reach_git_entry(
+        "./.GIT/x",
+        "./.git",
+        IGNORING_CASE
+    ));
+    assert!(!path_can_reach_git_entry("./.GIT/x", "./.git", WITH_CASE));
+    assert!(path_can_reach_git_entry(".git/x", ".git", WITH_CASE));
 }
 
 #[test]
@@ -275,7 +296,7 @@ fn a_path_pattern_reaches_the_names_of_objects_and_packs_in_git() {
         "./.g*/pack/p*".to_string(),
     ] {
         assert!(
-            path_can_reach_git_entry(&pattern, "./.git", false),
+            path_can_reach_git_entry(&pattern, "./.git", WITH_CASE),
             "{pattern}"
         );
     }
@@ -288,7 +309,7 @@ fn a_path_pattern_reaches_the_names_of_objects_and_packs_in_git() {
         "./.g*/pack/pack-g*.idx".to_string(),
     ] {
         assert!(
-            !path_can_reach_git_entry(&pattern, "./.git", false),
+            !path_can_reach_git_entry(&pattern, "./.git", WITH_CASE),
             "{pattern}"
         );
     }
@@ -300,8 +321,14 @@ fn a_path_may_hold_any_character_before_git() {
     // (`\u{80}` is the first) is asked of the pattern itself.
     for git in ["\u{80}/.git", "\u{7f}/.git", "\u{e9}/.git", "/w\u{e9}/.git"] {
         let pattern = format!("{git}/x");
-        assert!(path_can_reach_git_entry(&pattern, git, false), "{git:?}");
-        assert!(!path_can_reach_git_entry("a/.git/x", git, false), "{git:?}");
+        assert!(
+            path_can_reach_git_entry(&pattern, git, WITH_CASE),
+            "{git:?}"
+        );
+        assert!(
+            !path_can_reach_git_entry("a/.git/x", git, WITH_CASE),
+            "{git:?}"
+        );
     }
 }
 
@@ -310,23 +337,23 @@ fn globstar_matches_no_folder_at_all_on_posix_only() {
     // `**/*git` reaches `.git` where `*git` does, where `**` is a
     // globstar: bash and zsh, not Windows.
     let parts = ["**", "*git"];
-    assert!(reaches_git(&parts[1..], Flavour::Posix, true));
-    assert!(reaches_git(&parts, Flavour::Posix, true));
-    assert!(reaches_git(&["***", "*git"], Flavour::Posix, true));
-    assert!(!reaches_git(&parts, Flavour::Windows, true));
+    assert!(reaches_git(&parts[1..], Flavour::Posix, DOTGLOB_ON));
+    assert!(reaches_git(&parts, Flavour::Posix, DOTGLOB_ON));
+    assert!(reaches_git(&["***", "*git"], Flavour::Posix, DOTGLOB_ON));
+    assert!(!reaches_git(&parts, Flavour::Windows, DOTGLOB_ON));
     // Not with a part before it that is no globstar, nor with nothing after.
-    assert!(!reaches_git(&["x*", "*git"], Flavour::Posix, true));
-    assert!(!reaches_git(&["**", "x"], Flavour::Posix, true));
+    assert!(!reaches_git(&["x*", "*git"], Flavour::Posix, DOTGLOB_ON));
+    assert!(!reaches_git(&["**", "x"], Flavour::Posix, DOTGLOB_ON));
 }
 
 #[test]
 fn a_long_path_pattern_is_read_in_linear_time() {
     let pattern = "*a".repeat(5000);
-    assert!(!path_can_reach_git_entry(&pattern, "./.git", false));
+    assert!(!path_can_reach_git_entry(&pattern, "./.git", WITH_CASE));
     let pattern = "?".repeat(10_000);
-    assert!(!path_can_reach_git_entry(&pattern, "./.git", true));
+    assert!(!path_can_reach_git_entry(&pattern, "./.git", IGNORING_CASE));
     let pattern = "[".repeat(10_000);
-    assert!(!path_can_reach_git_entry(&pattern, "./.git", false));
+    assert!(!path_can_reach_git_entry(&pattern, "./.git", WITH_CASE));
 }
 
 #[test]
@@ -357,12 +384,12 @@ fn a_windows_wildcard_matches_a_leading_dot() {
         "*git", "?git", "*", ".*", "*.git", "*.*", ".g*", "????", "[.]git", "[!.]git", "[^.]git",
         "*[a-z]t",
     ] {
-        assert!(matches(pattern, ".git", windows, true), "{pattern}");
+        assert!(matches(pattern, ".git", windows, DOTGLOB_ON), "{pattern}");
     }
     for pattern in [
         "*.tmp", "?git2", "*x", "git", "???", "[a-z]git", "[!x]git", "*gi", "t*",
     ] {
-        assert!(!matches(pattern, ".git", windows, true), "{pattern}");
+        assert!(!matches(pattern, ".git", windows, DOTGLOB_ON), "{pattern}");
     }
 }
 
@@ -370,89 +397,89 @@ fn a_windows_wildcard_matches_a_leading_dot() {
 fn a_windows_class_has_no_negation_and_a_backtick_escapes() {
     let windows = Flavour::Windows;
     // `!` and `^` are members of the class, as in PowerShell.
-    assert!(matches("[!.]git", ".git", windows, true));
-    assert!(matches("[^.]git", ".git", windows, true));
-    assert!(matches("[!x]git", "!git", windows, true));
-    assert!(!matches("[!x]git", "ygit", windows, true));
-    assert!(matches("[a-]", "-", windows, true));
+    assert!(matches("[!.]git", ".git", windows, DOTGLOB_ON));
+    assert!(matches("[^.]git", ".git", windows, DOTGLOB_ON));
+    assert!(matches("[!x]git", "!git", windows, DOTGLOB_ON));
+    assert!(!matches("[!x]git", "ygit", windows, DOTGLOB_ON));
+    assert!(matches("[a-]", "-", windows, DOTGLOB_ON));
     // A backtick makes the next character itself.
-    assert!(matches("`.gi?", ".git", windows, true));
-    assert!(matches("`*git", "*git", windows, true));
-    assert!(!matches("`*git", ".git", windows, true));
-    assert!(matches("[`]]x", "]x", windows, true));
-    assert!(matches("a`", "a`", windows, true));
+    assert!(matches("`.gi?", ".git", windows, DOTGLOB_ON));
+    assert!(matches("`*git", "*git", windows, DOTGLOB_ON));
+    assert!(!matches("`*git", ".git", windows, DOTGLOB_ON));
+    assert!(matches("[`]]x", "]x", windows, DOTGLOB_ON));
+    assert!(matches("a`", "a`", windows, DOTGLOB_ON));
     // POSIX keeps both as they are.
-    assert!(matches("`a", "`a", Flavour::Posix, false));
-    assert!(!matches("[!.]git", ".git", Flavour::Posix, true));
-    assert!(matches("[!.]git", "xgit", Flavour::Posix, true));
+    assert!(matches("`a", "`a", Flavour::Posix, DOTGLOB_OFF));
+    assert!(!matches("[!.]git", ".git", Flavour::Posix, DOTGLOB_ON));
+    assert!(matches("[!.]git", "xgit", Flavour::Posix, DOTGLOB_ON));
 }
 
 #[test]
 fn a_windows_wildcard_compares_without_case() {
     let windows = Flavour::Windows;
-    assert!(matches("*GIT", ".git", windows, true));
-    assert!(matches(".G?T", ".git", windows, true));
-    assert!(matches("[A-Z]git", "xgit", windows, true));
-    assert!(matches("[a-z]GIT", "Xgit", windows, true));
-    assert!(!matches("[A-Z]git", "!git", windows, true));
-    assert!(!matches("*GIT", ".git", Flavour::Posix, true));
+    assert!(matches("*GIT", ".git", windows, DOTGLOB_ON));
+    assert!(matches(".G?T", ".git", windows, DOTGLOB_ON));
+    assert!(matches("[A-Z]git", "xgit", windows, DOTGLOB_ON));
+    assert!(matches("[a-z]GIT", "Xgit", windows, DOTGLOB_ON));
+    assert!(!matches("[A-Z]git", "!git", windows, DOTGLOB_ON));
+    assert!(!matches("*GIT", ".git", Flavour::Posix, DOTGLOB_ON));
 }
 
 #[test]
 fn a_windows_name_compares_by_unicode_case() {
     let windows = Flavour::Windows;
     // A dotless `ı` and a dotted `İ` count as an `i`, to be safe.
-    assert!(matches("*g\u{131}t", ".git", windows, true));
-    assert!(matches("*G\u{130}T", ".git", windows, true));
-    assert!(matches(".G\u{130}T", ".git", windows, true));
-    assert!(matches("*\u{212a}", "k", windows, true));
-    assert!(!matches("*g\u{131}t", ".git", Flavour::Posix, true));
-    assert!(!matches("*g\u{e9}t", ".git", windows, true));
+    assert!(matches("*g\u{131}t", ".git", windows, DOTGLOB_ON));
+    assert!(matches("*G\u{130}T", ".git", windows, DOTGLOB_ON));
+    assert!(matches(".G\u{130}T", ".git", windows, DOTGLOB_ON));
+    assert!(matches("*\u{212a}", "k", windows, DOTGLOB_ON));
+    assert!(!matches("*g\u{131}t", ".git", Flavour::Posix, DOTGLOB_ON));
+    assert!(!matches("*g\u{e9}t", ".git", windows, DOTGLOB_ON));
     // A class member folds too.
-    assert!(matches("*g[\u{131}]t", ".git", windows, true));
-    assert!(matches("*g[x\u{130}]t", ".git", windows, true));
-    assert!(!matches("*g[x\u{e9}]t", ".git", windows, true));
-    assert!(!matches("*g[\u{131}]t", ".git", Flavour::Posix, true));
+    assert!(matches("*g[\u{131}]t", ".git", windows, DOTGLOB_ON));
+    assert!(matches("*g[x\u{130}]t", ".git", windows, DOTGLOB_ON));
+    assert!(!matches("*g[x\u{e9}]t", ".git", windows, DOTGLOB_ON));
+    assert!(!matches("*g[\u{131}]t", ".git", Flavour::Posix, DOTGLOB_ON));
 }
 
 #[test]
 fn a_posix_wildcard_skips_a_leading_dot_unless_the_pattern_has_one() {
     let posix = Flavour::Posix;
     for pattern in ["*git", "?git", "*", "*.*", "????", "[.]git", "[!x]git"] {
-        assert!(!matches(pattern, ".git", posix, false), "{pattern}");
+        assert!(!matches(pattern, ".git", posix, DOTGLOB_OFF), "{pattern}");
     }
     for pattern in [".git", ".g*", ".*", ".???", ".[a-z]it"] {
-        assert!(matches(pattern, ".git", posix, false), "{pattern}");
+        assert!(matches(pattern, ".git", posix, DOTGLOB_OFF), "{pattern}");
     }
-    assert!(matches("*git", "xgit", posix, false));
-    assert!(matches("*", "x.git", posix, false));
+    assert!(matches("*git", "xgit", posix, DOTGLOB_OFF));
+    assert!(matches("*", "x.git", posix, DOTGLOB_OFF));
 }
 
 #[test]
 fn the_hidden_flag_is_the_only_difference_for_dot_names() {
     // What `dotglob` will switch on for a POSIX shell.
-    assert!(matches("*git", ".git", Flavour::Posix, true));
-    assert!(!matches("*git", ".git", Flavour::Posix, false));
-    assert!(!matches("*GIT", ".git", Flavour::Posix, true));
+    assert!(matches("*git", ".git", Flavour::Posix, DOTGLOB_ON));
+    assert!(!matches("*git", ".git", Flavour::Posix, DOTGLOB_OFF));
+    assert!(!matches("*GIT", ".git", Flavour::Posix, DOTGLOB_ON));
 }
 
 #[test]
 fn classes_ranges_and_negation() {
     let posix = Flavour::Posix;
-    assert!(matches("[abc]x", "bx", posix, false));
-    assert!(!matches("[abc]x", "dx", posix, false));
-    assert!(matches("[a-c]x", "bx", posix, false));
-    assert!(matches("[!a-c]x", "dx", posix, false));
-    assert!(matches("[^a-c]x", "dx", posix, false));
-    assert!(!matches("[!a-c]x", "bx", posix, false));
+    assert!(matches("[abc]x", "bx", posix, DOTGLOB_OFF));
+    assert!(!matches("[abc]x", "dx", posix, DOTGLOB_OFF));
+    assert!(matches("[a-c]x", "bx", posix, DOTGLOB_OFF));
+    assert!(matches("[!a-c]x", "dx", posix, DOTGLOB_OFF));
+    assert!(matches("[^a-c]x", "dx", posix, DOTGLOB_OFF));
+    assert!(!matches("[!a-c]x", "bx", posix, DOTGLOB_OFF));
     // A `]` first in a class is a member; a trailing `-` is a dash.
-    assert!(matches("[]a]x", "]x", posix, false));
-    assert!(matches("[a-]x", "-x", posix, false));
+    assert!(matches("[]a]x", "]x", posix, DOTGLOB_OFF));
+    assert!(matches("[a-]x", "-x", posix, DOTGLOB_OFF));
     // A `[` with no `]` after it is a plain character.
-    assert!(matches("[a", "[a", posix, false));
-    assert!(matches("a[", "a[", posix, false));
-    assert!(!matches("[a", "a", posix, false));
-    assert!(matches("[!", "[!", posix, false));
+    assert!(matches("[a", "[a", posix, DOTGLOB_OFF));
+    assert!(matches("a[", "a[", posix, DOTGLOB_OFF));
+    assert!(!matches("[a", "a", posix, DOTGLOB_OFF));
+    assert!(matches("[!", "[!", posix, DOTGLOB_OFF));
 }
 
 /// Each class holds what it names and not what another does.
@@ -463,8 +490,9 @@ fn classes_ranges_and_negation() {
 #[test]
 fn each_posix_class_holds_what_it_names() {
     let posix = Flavour::Posix;
-    let holds =
-        |class: &str, c: char| matches(&format!("[[:{class}:]]"), &c.to_string(), posix, true);
+    let holds = |class: &str, c: char| {
+        matches(&format!("[[:{class}:]]"), &c.to_string(), posix, DOTGLOB_ON)
+    };
     let table: [(&str, &str, &str); 12] = [
         ("alpha", "aZ\u{e9}", "1_ \u{a1}"),
         ("digit", "07", "a \u{661}"),
@@ -495,14 +523,14 @@ fn a_dash_beside_a_class_or_a_range_is_a_dash() {
     // A dash at the end of a bracket, after a class or after a range, is
     // itself. A range ends on the character after the dash, and the dash
     // after it starts nothing.
-    assert!(matches("[[:digit:]-]x", "-x", posix, false));
-    assert!(matches("[[:digit:]-]x", "5x", posix, false));
-    assert!(!matches("[[:digit:]-]x", "ax", posix, false));
-    assert!(matches("[a-c-x]", "b", posix, false));
-    assert!(matches("[a-c-x]", "-", posix, false));
-    assert!(matches("[a-c-x]", "x", posix, false));
-    assert!(!matches("[a-c-x]", "m", posix, false));
-    assert!(!matches("[a-c-x]", "d", posix, false));
+    assert!(matches("[[:digit:]-]x", "-x", posix, DOTGLOB_OFF));
+    assert!(matches("[[:digit:]-]x", "5x", posix, DOTGLOB_OFF));
+    assert!(!matches("[[:digit:]-]x", "ax", posix, DOTGLOB_OFF));
+    assert!(matches("[a-c-x]", "b", posix, DOTGLOB_OFF));
+    assert!(matches("[a-c-x]", "-", posix, DOTGLOB_OFF));
+    assert!(matches("[a-c-x]", "x", posix, DOTGLOB_OFF));
+    assert!(!matches("[a-c-x]", "m", posix, DOTGLOB_OFF));
+    assert!(!matches("[a-c-x]", "d", posix, DOTGLOB_OFF));
 }
 
 #[test]
@@ -518,42 +546,42 @@ fn a_cmd_quote_is_a_dot_or_nothing() {
 #[test]
 fn posix_classes_inside_a_bracket() {
     let posix = Flavour::Posix;
-    assert!(matches("[[:alpha:]]x", "bx", posix, false));
-    assert!(!matches("[[:alpha:]]x", "1x", posix, false));
-    assert!(matches("[[:digit:]]x", "1x", posix, false));
-    assert!(matches("[[:punct:]]git", ".git", posix, true));
-    assert!(!matches("[[:punct:]]git", ".git", posix, false));
-    assert!(matches("[.[:alpha:]]git", ".git", posix, true));
-    assert!(matches("*[[:alpha:]]it", ".git", posix, true));
-    assert!(matches("?[[:alpha:]]it", ".git", posix, true));
-    assert!(matches("[[:punct:][:alpha:]]x", "_x", posix, false));
-    assert!(matches("[[:blank:]]x", "\tx", posix, false));
-    assert!(matches("[[:xdigit:]]x", "fx", posix, false));
-    assert!(!matches("[[:xdigit:]]x", "gx", posix, false));
+    assert!(matches("[[:alpha:]]x", "bx", posix, DOTGLOB_OFF));
+    assert!(!matches("[[:alpha:]]x", "1x", posix, DOTGLOB_OFF));
+    assert!(matches("[[:digit:]]x", "1x", posix, DOTGLOB_OFF));
+    assert!(matches("[[:punct:]]git", ".git", posix, DOTGLOB_ON));
+    assert!(!matches("[[:punct:]]git", ".git", posix, DOTGLOB_OFF));
+    assert!(matches("[.[:alpha:]]git", ".git", posix, DOTGLOB_ON));
+    assert!(matches("*[[:alpha:]]it", ".git", posix, DOTGLOB_ON));
+    assert!(matches("?[[:alpha:]]it", ".git", posix, DOTGLOB_ON));
+    assert!(matches("[[:punct:][:alpha:]]x", "_x", posix, DOTGLOB_OFF));
+    assert!(matches("[[:blank:]]x", "\tx", posix, DOTGLOB_OFF));
+    assert!(matches("[[:xdigit:]]x", "fx", posix, DOTGLOB_OFF));
+    assert!(!matches("[[:xdigit:]]x", "gx", posix, DOTGLOB_OFF));
 }
 
 #[test]
 fn posix_classes_beside_a_range_or_a_literal_or_negated_and_ones_not_read_exactly() {
     let posix = Flavour::Posix;
     // Negated, and with a range or a literal beside the class.
-    assert!(matches("[![:alpha:]]x", "1x", posix, false));
-    assert!(!matches("[![:alpha:]]x", "bx", posix, false));
-    assert!(matches("[^[:digit:]]x", "bx", posix, false));
-    assert!(matches("[a-c[:digit:]]x", "5x", posix, false));
-    assert!(!matches("[a-c[:digit:]]x", "dx", posix, false));
+    assert!(matches("[![:alpha:]]x", "1x", posix, DOTGLOB_OFF));
+    assert!(!matches("[![:alpha:]]x", "bx", posix, DOTGLOB_OFF));
+    assert!(matches("[^[:digit:]]x", "bx", posix, DOTGLOB_OFF));
+    assert!(matches("[a-c[:digit:]]x", "5x", posix, DOTGLOB_OFF));
+    assert!(!matches("[a-c[:digit:]]x", "dx", posix, DOTGLOB_OFF));
     // Not read exactly: any character, whether negated or not.
-    assert!(matches("[[:nosuch:]]x", "?x", posix, false));
-    assert!(matches("[![:nosuch:]]x", "bx", posix, false));
-    assert!(matches("[[=a=]]x", "qx", posix, false));
-    assert!(matches("[[.ab.]]x", "qx", posix, false));
-    assert!(matches("[a-[.z.]]x", "qx", posix, false));
-    assert!(matches("[[:alpha:]-z]x", "1x", posix, false));
+    assert!(matches("[[:nosuch:]]x", "?x", posix, DOTGLOB_OFF));
+    assert!(matches("[![:nosuch:]]x", "bx", posix, DOTGLOB_OFF));
+    assert!(matches("[[=a=]]x", "qx", posix, DOTGLOB_OFF));
+    assert!(matches("[[.ab.]]x", "qx", posix, DOTGLOB_OFF));
+    assert!(matches("[a-[.z.]]x", "qx", posix, DOTGLOB_OFF));
+    assert!(matches("[[:alpha:]-z]x", "1x", posix, DOTGLOB_OFF));
     // Without the closing `:]` the `[` is a member of the class.
-    assert!(matches("[[:alpha]x", ":x", posix, false));
-    assert!(matches("[[:alpha]x", "ax", posix, false));
-    assert!(!matches("[[:alpha]x", "bx", posix, false));
+    assert!(matches("[[:alpha]x", ":x", posix, DOTGLOB_OFF));
+    assert!(matches("[[:alpha]x", "ax", posix, DOTGLOB_OFF));
+    assert!(!matches("[[:alpha]x", "bx", posix, DOTGLOB_OFF));
     // PowerShell reads no such class: the brackets close at the first `]`.
-    assert!(!matches("[[:alpha:]]x", "bx", Flavour::Windows, true));
+    assert!(!matches("[[:alpha:]]x", "bx", Flavour::Windows, DOTGLOB_ON));
 }
 
 #[test]
@@ -569,21 +597,21 @@ fn a_bracket_with_a_collating_element_is_read_as_bash_and_as_zsh_do() {
         "[[=.=]*git",
         "[[=.=]git",
     ] {
-        assert!(matches(pattern, ".git", posix, true), "{pattern}");
-        assert!(!matches(pattern, ".git", posix, false), "{pattern}");
+        assert!(matches(pattern, ".git", posix, DOTGLOB_ON), "{pattern}");
+        assert!(!matches(pattern, ".git", posix, DOTGLOB_OFF), "{pattern}");
     }
     // Neither reading has a member that takes the dot.
-    assert!(!matches("[[=x=]git", ".git", posix, true));
-    assert!(!matches("[a[.x.]git", "git", posix, true));
+    assert!(!matches("[[=x=]git", ".git", posix, DOTGLOB_ON));
+    assert!(!matches("[a[.x.]git", "git", posix, DOTGLOB_ON));
     // Bash's reading still holds: the `[` is plain and `[.x]` a class.
-    assert!(matches("[[.x.]*git", "[.git", posix, true));
-    assert!(matches("[[.x.]*git", "[xgit", posix, true));
+    assert!(matches("[[.x.]*git", "[.git", posix, DOTGLOB_ON));
+    assert!(matches("[[.x.]*git", "[xgit", posix, DOTGLOB_ON));
     // With a `]` after the element, bash reads an element and a class.
-    assert!(matches("[[.x.]]git", "xgit", posix, true));
-    assert!(matches("[[=x=]]git", "qgit", posix, true));
+    assert!(matches("[[.x.]]git", "xgit", posix, DOTGLOB_ON));
+    assert!(matches("[[=x=]]git", "qgit", posix, DOTGLOB_ON));
     // PowerShell reads it as zsh does, with its one reading.
-    assert!(matches("[[.x.]*git", ".git", Flavour::Windows, true));
-    assert!(!matches("[[.x.]]git", "xgit", Flavour::Windows, true));
+    assert!(matches("[[.x.]*git", ".git", Flavour::Windows, DOTGLOB_ON));
+    assert!(!matches("[[.x.]]git", "xgit", Flavour::Windows, DOTGLOB_ON));
 }
 
 #[test]
@@ -600,24 +628,34 @@ fn a_long_run_of_posix_class_openers_is_read() {
     let pattern = "[:".repeat(40_000);
     let closed = format!("[{pattern}]");
     for flavour in [Flavour::Posix, Flavour::Windows] {
-        assert!(!matches(&closed, ".git", flavour, true));
+        assert!(!matches(&closed, ".git", flavour, DOTGLOB_ON));
     }
     let equals = format!("[{}]", "[=".repeat(40_000));
-    assert!(!matches(&equals, ".git", Flavour::Posix, true));
+    assert!(!matches(&equals, ".git", Flavour::Posix, DOTGLOB_ON));
     let dots = format!("[{}]", "[.".repeat(40_000));
-    assert!(!matches(&dots, ".git", Flavour::Posix, true));
+    assert!(!matches(&dots, ".git", Flavour::Posix, DOTGLOB_ON));
     // A bracket whose only `]`s close elements never closes itself, and
     // each `[` after it must not scan to the end again.
     for element in ["[[:a:]", "[[.x.]", "[[=x=]", "[[:alpha:]", "[[::]"] {
         let run = element.repeat(10_000);
         for pattern in [run.clone(), format!("{run}]"), format!("x{run}y")] {
-            assert!(!matches(&pattern, ".git", Flavour::Posix, true));
+            assert!(!matches(&pattern, ".git", Flavour::Posix, DOTGLOB_ON));
         }
     }
     // The `]` that closes is still found after a run that did not.
-    assert!(matches("[[:a:][[:a:]]x", "[x", Flavour::Posix, true));
-    assert!(matches("[[:a:][[:a:][[:a:]]x", "[x", Flavour::Posix, true));
-    assert!(matches("[[:a:][[:a:]]]x", "?]x", Flavour::Posix, true));
+    assert!(matches("[[:a:][[:a:]]x", "[x", Flavour::Posix, DOTGLOB_ON));
+    assert!(matches(
+        "[[:a:][[:a:][[:a:]]x",
+        "[x",
+        Flavour::Posix,
+        DOTGLOB_ON
+    ));
+    assert!(matches(
+        "[[:a:][[:a:]]]x",
+        "?]x",
+        Flavour::Posix,
+        DOTGLOB_ON
+    ));
 }
 
 /// What each `[` of `pattern` that can be closed reads, the way [`tokens`]
@@ -640,7 +678,7 @@ fn star_dot_star_is_a_catch_all_on_windows_only() {
 #[test]
 fn a_pattern_in_the_workspace_folder_reaches_git_when_a_wildcard_can_match_it() {
     let windows = Flavour::Windows;
-    let reaches = |parts: &[&str]| reaches_git(parts, windows, true);
+    let reaches = |parts: &[&str]| reaches_git(parts, windows, DOTGLOB_ON);
     // The first part is the last: it must match `.git` and pick names.
     for parts in [&["*git"][..], &["?git"], &["*GIT"], &["????"], &["[!.]git"]] {
         assert!(reaches(parts), "{parts:?}");
@@ -685,7 +723,7 @@ fn a_pattern_in_the_workspace_folder_reaches_git_when_a_wildcard_can_match_it() 
 #[test]
 fn a_windows_part_is_trimmed_before_it_is_matched() {
     let windows = Flavour::Windows;
-    let reaches = |parts: &[&str]| reaches_git(parts, windows, true);
+    let reaches = |parts: &[&str]| reaches_git(parts, windows, DOTGLOB_ON);
     // The last part loses every trailing dot and space.
     for parts in [&["*git."][..], &["*git "], &["*git. . "], &["????."]] {
         assert!(reaches(parts), "{parts:?}");
@@ -708,23 +746,23 @@ fn a_windows_part_is_trimmed_before_it_is_matched() {
         assert!(!reaches(parts), "{parts:?}");
     }
     // On POSIX a dot is part of the name.
-    assert!(!reaches_git(&["*git."], Flavour::Posix, true));
-    assert!(!reaches_git(&["*", "objects."], Flavour::Posix, true));
+    assert!(!reaches_git(&["*git."], Flavour::Posix, DOTGLOB_ON));
+    assert!(!reaches_git(&["*", "objects."], Flavour::Posix, DOTGLOB_ON));
 }
 
 #[test]
 fn the_part_after_git_is_not_read_as_a_short_name() {
     // `GIT~1` is not an entry of `.git`, so the part after the one that
     // matches `.git` never reaches it by a short name.
-    assert!(!reaches_git(&["*", "GIT~1"], Flavour::Windows, true));
-    assert!(!reaches_git(&["*", "G*"], Flavour::Windows, true));
-    assert!(!reaches_git(&["*", "*1"], Flavour::Windows, true));
-    assert!(reaches_git(&["*", "obj*"], Flavour::Windows, true));
+    assert!(!reaches_git(&["*", "GIT~1"], Flavour::Windows, DOTGLOB_ON));
+    assert!(!reaches_git(&["*", "G*"], Flavour::Windows, DOTGLOB_ON));
+    assert!(!reaches_git(&["*", "*1"], Flavour::Windows, DOTGLOB_ON));
+    assert!(reaches_git(&["*", "obj*"], Flavour::Windows, DOTGLOB_ON));
 }
 
 #[test]
 fn a_pattern_reaches_git_by_its_short_name_on_windows() {
-    let reaches = |parts: &[&str]| reaches_git(parts, Flavour::Windows, true);
+    let reaches = |parts: &[&str]| reaches_git(parts, Flavour::Windows, DOTGLOB_ON);
     for parts in [
         &["GIT~1"][..],
         &["git~*"],
@@ -786,40 +824,40 @@ fn a_pattern_reaches_git_by_its_short_name_on_windows() {
         assert!(!reaches(parts), "{parts:?}");
     }
     // A POSIX name has no short name.
-    assert!(!reaches_git(&["GIT~?"], Flavour::Posix, true));
-    assert!(!reaches_git(&["*~1"], Flavour::Posix, true));
+    assert!(!reaches_git(&["GIT~?"], Flavour::Posix, DOTGLOB_ON));
+    assert!(!reaches_git(&["*~1"], Flavour::Posix, DOTGLOB_ON));
 }
 
 #[test]
 fn a_long_short_name_pattern_is_read_in_linear_time() {
     // The number after the `~` has any length, so a long run of `?` fits.
     let pattern = "*~1".to_string() + &"?".repeat(2000);
-    assert!(reaches_git(&[&pattern], Flavour::Windows, true));
+    assert!(reaches_git(&[&pattern], Flavour::Windows, DOTGLOB_ON));
     // A name before the `~` is six characters at most.
     let pattern = "?*".repeat(2000) + "~1";
-    assert!(!reaches_git(&[&pattern], Flavour::Windows, true));
+    assert!(!reaches_git(&[&pattern], Flavour::Windows, DOTGLOB_ON));
     let pattern = "[".repeat(5000) + "~1";
-    assert!(!reaches_git(&[&pattern], Flavour::Windows, true));
+    assert!(!reaches_git(&[&pattern], Flavour::Windows, DOTGLOB_ON));
 }
 
 #[test]
 fn a_posix_pattern_reaches_git_only_with_dotglob() {
     let posix = Flavour::Posix;
-    assert!(!reaches_git(&["*git"], posix, false));
-    assert!(!reaches_git(&["*", "objects"], posix, false));
-    assert!(reaches_git(&["*git"], posix, true));
-    assert!(reaches_git(&["*", "objects"], posix, true));
+    assert!(!reaches_git(&["*git"], posix, DOTGLOB_OFF));
+    assert!(!reaches_git(&["*", "objects"], posix, DOTGLOB_OFF));
+    assert!(reaches_git(&["*git"], posix, DOTGLOB_ON));
+    assert!(reaches_git(&["*", "objects"], posix, DOTGLOB_ON));
 }
 
 #[test]
 fn a_long_run_of_open_brackets_is_read() {
     let pattern = "[".repeat(60_000);
     for flavour in [Flavour::Posix, Flavour::Windows] {
-        assert!(!matches(&pattern, ".git", flavour, true));
+        assert!(!matches(&pattern, ".git", flavour, DOTGLOB_ON));
         assert_eq!(shape(&pattern, flavour), Shape::Entries);
     }
     let closed = format!("{pattern}]");
-    assert!(!matches(&closed, ".git", Flavour::Windows, true));
+    assert!(!matches(&closed, ".git", Flavour::Windows, DOTGLOB_ON));
     let spaced = "[]".repeat(30_000);
-    assert!(!matches(&spaced, ".git", Flavour::Posix, true));
+    assert!(!matches(&spaced, ".git", Flavour::Posix, DOTGLOB_ON));
 }

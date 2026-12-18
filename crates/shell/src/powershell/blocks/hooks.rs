@@ -1,5 +1,6 @@
-//! Reading the event hooks a line sets: a member assigned a script block,
-//! or a method called with one.
+//! Reading the event hooks a line sets.
+//!
+//! A hook is a member assigned a script block, or a method called with one.
 
 use tree_sitter::Node;
 
@@ -10,11 +11,10 @@ use crate::{unit, Rule};
 
 /// The method a call names, in lower case, when the name is written out.
 ///
-/// A name is written out when it is a plain name, or a string with nothing
-/// in it that is only known when it runs. Such a string is a quoted name,
-/// or one with a backtick escape in double quotes. The answer is `None` for
-/// a variable, an expression, a block, or an expandable string with a `$`
-/// part in it.
+/// A name is written out when it is a plain name, or a string with no dynamic
+/// part. Such a string is a quoted name, or one with a backtick escape in
+/// double quotes. The answer is `None` for a variable, an expression, a block,
+/// or an expandable string with a `$` part in it.
 pub(crate) fn called(member: Node<'_>, source: &str) -> Option<String> {
     let name = member.named_child(0)?;
     match name.kind() {
@@ -23,8 +23,9 @@ pub(crate) fn called(member: Node<'_>, source: &str) -> Option<String> {
     }
 }
 
-/// The text a string literal holds, in lower case, when nothing in it is only
-/// known when it runs: single-quoted, or double-quoted with no `$` part.
+/// The text a string literal holds, in lower case, when no part is dynamic.
+///
+/// The string is single-quoted, or double-quoted with no `$` part.
 pub(crate) fn plain_text(node: Node<'_>, source: &str) -> Option<String> {
     if node.kind() != node_kinds::STRING_LITERAL {
         return None;
@@ -49,9 +50,10 @@ pub(crate) fn plain_text(node: Node<'_>, source: &str) -> Option<String> {
     })
 }
 
-/// The name of the property or method a member access or call ends in, as
-/// written (`CommandNotFoundAction`, `"CommandNotFoundAction"`), in lower
-/// case.
+/// The name of the property or method a member access or call ends in.
+///
+/// It is as written (`CommandNotFoundAction`, `"CommandNotFoundAction"`), in
+/// lower case.
 pub(super) fn member(node: Node<'_>, source: &str) -> Option<String> {
     let mut cursor = node.walk();
     let name = node
@@ -61,9 +63,10 @@ pub(super) fn member(node: Node<'_>, source: &str) -> Option<String> {
     Some(bare(unit::text(&name, source)))
 }
 
-/// `$ExecutionContext.InvokeCommand.CommandNotFoundAction = $b`: a hook that
-/// runs for every command, a block the guard reads only when it is written
-/// out.
+/// Read a hook that runs for every command.
+///
+/// An example is `$ExecutionContext.InvokeCommand.CommandNotFoundAction = $b`.
+/// The guard reads the block only when it is written out.
 pub(crate) fn hook(split: &mut Split, node: Node<'_>, source: &str) {
     let Some(right) = node.child_by_field_name("value") else {
         return;
@@ -79,9 +82,11 @@ pub(crate) fn hook(split: &mut Split, node: Node<'_>, source: &str) {
     }
 }
 
-/// The property an assignment sets (`$x.CommandNotFoundAction = …`,
-/// `[Environment]::CurrentDirectory = …`), in lower case; `None` when it sets
-/// a variable.
+/// The property an assignment sets, in lower case.
+///
+/// Examples are `$x.CommandNotFoundAction = …` and
+/// `[Environment]::CurrentDirectory = …`. The answer is `None` when it sets a
+/// variable.
 pub(crate) fn assigned_member(node: Node<'_>, source: &str) -> Option<String> {
     let mut left = node.named_child(0)?;
     // The grammar wraps the target in a chain of one-child nodes.
@@ -111,9 +116,11 @@ pub(crate) fn sets_hook(node: Node<'_>, source: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// `$ExecutionContext.InvokeCommand.set_CommandNotFoundAction($b)`: the same
-/// hook set by its method; `method` is the name called and `children` the
-/// parts of the call.
+/// Read the same hook set by its method.
+///
+/// An example is
+/// `$ExecutionContext.InvokeCommand.set_CommandNotFoundAction($b)`. The
+/// `method` is the name called, and `children` are the parts of the call.
 pub(crate) fn hook_call(
     split: &mut Split,
     method: &str,
@@ -145,8 +152,9 @@ pub(crate) fn first_argument<'tree>(children: &[Node<'tree>]) -> Option<Node<'tr
     list.named_child(0)?.named_child(0)
 }
 
-/// The string a method call is given first, when it is written out as one
-/// (`Create('…')`); `children` are the call's parts.
+/// The string a method call is given first, when written out as one.
+///
+/// An example is `Create('…')`. The `children` are the call's parts.
 pub(crate) fn first_string<'tree>(children: &[Node<'tree>]) -> Option<Node<'tree>> {
     let mut node = first_argument(children)?;
     loop {
@@ -163,7 +171,7 @@ pub(crate) fn first_string<'tree>(children: &[Node<'tree>]) -> Option<Node<'tree
 /// One link of a chain of members, items and calls, `node`, unwrapped.
 ///
 /// The answer says whether it names a hook as text itself (see
-/// `Walker::names_hook` in `powershell.rs`). It also gives the object it is
+/// `PowerShellWalker::names_hook` in `powershell.rs`). It also gives the object it is
 /// reached from, the next link, when the chain goes on.
 pub(crate) fn hook_link<'tree>(node: Node<'tree>, source: &str) -> (bool, Option<Node<'tree>>) {
     match node.kind() {
@@ -212,8 +220,10 @@ pub(crate) fn any_argument(children: &[Node<'_>], test: impl Fn(Node<'_>) -> boo
     any
 }
 
-/// The member an assignment sets (`$x.y = …`, `$x[0] = …`), however the
-/// grammar wraps it; `None` when it sets a variable.
+/// The member an assignment sets (`$x.y = …`, `$x[0] = …`).
+///
+/// It is found however the grammar wraps it. The answer is `None` when it sets
+/// a variable.
 pub(crate) fn assigned_target(node: Node<'_>) -> Option<Node<'_>> {
     let mut left = node.named_child(0)?;
     if left.kind() == node_kinds::LEFT_ASSIGNMENT_EXPRESSION {

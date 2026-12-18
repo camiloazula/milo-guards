@@ -14,7 +14,7 @@
 //! (`zstd -o x < y`). Each program's own ways are in its [`Spec`]: `pixz`
 //! ignores `-c`, `bzip3` keeps the file and writes a second operand, and
 //! `zopfli` reads only whole options. Windows' own `compress` writes its last operand
-//! ([`Checker::windows_compress`]).
+//! ([`Checker::judge_windows_compress`]).
 
 use super::Checker;
 use crate::path::within;
@@ -30,17 +30,23 @@ use std::collections::HashSet;
 pub(super) struct Spec {
     /// The suffix it adds to the name of a file it compresses.
     suffix: &'static str,
-    /// The suffixes it replaces in the name of a file it compresses, each
-    /// with what stands in its place (`pixz` writes `x.tar` as `x.tpxz`).
+    /// The suffixes it replaces in the name of a file it compresses.
+    ///
+    /// Each comes with what stands in its place: `pixz` writes `x.tar` as
+    /// `x.tpxz`.
     renames: &'static [(&'static str, &'static str)],
-    /// The long options that choose the format it writes, each with the
-    /// suffix it then adds (`zopfli --zlib`).
+    /// The long options that choose the format it writes.
+    ///
+    /// Each comes with the suffix it then adds (`zopfli --zlib`).
     formats: &'static [(&'static str, &'static str)],
-    /// The suffixes it takes off a file it decompresses, each with what
-    /// stands in its place (`.tgz` is `.tar`).
+    /// The suffixes it takes off a file it decompresses.
+    ///
+    /// Each comes with what stands in its place: `.tgz` becomes `.tar`.
     strips: &'static [(&'static str, &'static str)],
-    /// What it adds to a name with none of them when it decompresses
-    /// (`bzip2 -d x` writes `x.out`); without one it writes nothing new.
+    /// What it adds when decompressing a name that has none of those suffixes.
+    ///
+    /// An example is `bzip2 -d x`, which writes `x.out`. Without one it writes
+    /// nothing new.
     fallback: Option<&'static str>,
     /// Whether its name decompresses (`gunzip`).
     decompresses: bool,
@@ -51,43 +57,51 @@ pub(super) struct Spec {
     compress: (&'static str, &'static [&'static str]),
     /// Whether `-c` (`--stdout`) writes to the screen; `pixz` ignores it.
     screen: bool,
-    /// Whether it reads only whole options, one to a word, and of its
-    /// letters only `-c` (`zopfli`): a bundle (`-vc`) is none it knows.
+    /// Whether it reads only whole options, one to a word (`zopfli`).
+    ///
+    /// Of its letters it reads only `-c`. A bundle (`-vc`) is no option it knows.
     whole: bool,
     /// Whether it deletes what it compresses unless told to keep it.
     removes: bool,
     /// Whether `-k` (`--keep`) keeps it.
     keeps: bool,
-    /// The option that deletes what it compresses, when it keeps it by
-    /// default: a letter and long names (`zstd --rm`, `lzop -U`).
+    /// The option that deletes what it compresses, when it keeps it by default.
+    ///
+    /// It is a letter and long names (`zstd --rm`, `lzop -U`).
     remove: (Option<char>, &'static [&'static str]),
     /// The option that names the file it writes (`-o`).
     output: (Option<char>, &'static [&'static str]),
-    /// Whether a file it is given still gets the name it makes, and is
-    /// deleted, when `-o` names another (`pixz -o x y` writes `y.xz`).
+    /// Whether a file it is given keeps its usual output when `-o` names another.
+    ///
+    /// Such a file still gets the name it makes, and is deleted. An example is
+    /// `pixz -o x y`, which writes `y.xz`.
     operand_overrides_output: bool,
     /// The option that names the folder it writes into (`zstd
     /// --output-dir-flat`, `lzop -p`).
     folder: (Option<char>, &'static [&'static str]),
     /// The option that gives its suffix (`-S`, `--suffix`).
     suffix_option: (Option<char>, &'static [&'static str]),
-    /// The letters of its other options that take a value, which ends the
-    /// bundle, and their long names.
+    /// The letters and long names of its other options that take a value.
+    ///
+    /// A letter that takes a value ends the bundle.
     valued: (&'static str, &'static [&'static str]),
     /// The letters and long names that test or list, and write nothing.
     nothing: (&'static str, &'static [&'static str]),
-    /// The long options that take the files from a list the line does not
-    /// show (`xz --files`, `zstd --filelist`).
+    /// The long options that take the files from a list the line does not show.
+    ///
+    /// Examples are `xz --files` and `zstd --filelist`.
     lists: &'static [&'static str],
-    /// Whether a second operand is the file it writes (`lz4 in out`),
-    /// unless the option `multiple` names (`lz4 -m`, `bzip3 -B`) or `-r`
+    /// Whether a second operand is the file it writes (`lz4 in out`).
+    ///
+    /// It is not when the option `multiple` names (`lz4 -m`, `bzip3 -B`) or `-r`
     /// makes every operand an input.
     positional_output: bool,
     /// Whether that second operand is written also with `-c` (`bzip3 -c in
     /// out` writes `out`).
     positional_wins: bool,
-    /// Whether it keeps the file when a second operand names the one it
-    /// writes (`pixz in out`).
+    /// Whether it keeps the file when a second operand names its output.
+    ///
+    /// An example is `pixz in out`.
     positional_keeps: bool,
     /// The option that makes every operand an input.
     multiple: (Option<char>, &'static [&'static str]),
@@ -327,9 +341,11 @@ const BZIP3: Spec = Spec {
     ..BASE
 };
 
-/// `zopfli` keeps the file and writes `x.gz` beside it (`.zlib`, `.deflate`
-/// with `--zlib`, `--deflate`), or to the screen with `-c`; it reads only
-/// whole options, and only compresses.
+/// `zopfli` keeps the file and writes `x.gz` beside it.
+///
+/// With `--zlib` or `--deflate` it writes `.zlib` or `.deflate` instead. With
+/// `-c` it writes to the screen. It reads only whole options, and only
+/// compresses.
 const ZOPFLI: Spec = Spec {
     suffix: ".gz",
     formats: &[("gzip", ".gz"), ("zlib", ".zlib"), ("deflate", ".deflate")],
@@ -344,9 +360,11 @@ const ZOPFLI: Spec = Spec {
 };
 
 /// How the compressor `key` reads its arguments, or `None` for any other
-/// program. The POSIX programs are `compress` and `uncompress`. In cmd and
-/// PowerShell, `compress` is Windows' own, which writes the file it is given
-/// second and keeps the first.
+/// program.
+///
+/// The POSIX programs are `compress` and `uncompress`. In cmd and PowerShell,
+/// `compress` is Windows' own, which writes the file it is given second and
+/// keeps the first.
 pub(super) fn spec(key: &str, shell: Shell) -> Option<Spec> {
     let decompressing = |spec: Spec| Spec {
         decompresses: true,
@@ -421,7 +439,7 @@ enum CompressMode {
 struct CompressRun {
     /// Decompress (`-d`), as the name or the last of `-d` and `-z` says.
     decompress: bool,
-    /// An argument only known when it runs may be `-d`.
+    /// A dynamic argument may be `-d`.
     maybe_decompress: bool,
     /// Write to the screen (`-c`).
     screen: bool,
@@ -429,20 +447,20 @@ struct CompressRun {
     keep: bool,
     /// Delete the files, for one that keeps them by default (`--rm`).
     remove: bool,
-    /// An argument only known when it runs may be the option that deletes
-    /// them.
+    /// A dynamic argument may be the option that deletes them.
     maybe_remove: bool,
-    /// An argument only known when it runs may name the file or the folder
-    /// it writes, or its suffix.
+    /// A dynamic argument may name the file, the folder or the suffix it writes.
     maybe_output: bool,
-    /// An argument only known when it runs may choose the format, and so
-    /// the suffix (`zopfli "--$f"`).
+    /// A dynamic argument may choose the format, and so the suffix.
+    ///
+    /// An example is `zopfli "--$f"`.
     maybe_format: bool,
     /// Test or list (`-t`, `-l`), unless a later `-d` or `-z` says
     /// otherwise: write nothing.
     nothing: bool,
-    /// An argument only known when it runs after the last `-t` or `-l` may
-    /// be `-d` or `-z`, which would undo it.
+    /// A dynamic argument after the last `-t` or `-l` may undo it.
+    ///
+    /// It may be `-d` or `-z`.
     maybe_mode: bool,
     /// Every operand is a folder whose files it compresses (`-r`).
     recursive: bool,
@@ -454,14 +472,16 @@ struct CompressRun {
     folder: Option<Arg>,
     /// The suffix `-S` gives.
     suffix: Option<Arg>,
-    /// The files it is given, `-` (its input) among them, and a file
-    /// only known when it runs for each list of them it reads.
+    /// The files it is given, `-` (its input) among them.
+    ///
+    /// Each list of files it reads adds one dynamic file.
     operands: Vec<Arg>,
 }
 
 impl CompressRun {
-    /// `-d` or `-z`: the last mode given wins, so a `-t` or `-l` before it
-    /// is undone.
+    /// Notes `-d` or `-z`, which undoes a `-t` or `-l` before it.
+    ///
+    /// The last mode given wins.
     fn mode(&mut self, mode: CompressMode) {
         self.decompress = mode == CompressMode::Decompress;
         self.nothing = false;
@@ -570,8 +590,9 @@ impl CompressRun {
         }
     }
 
-    /// An argument only known when it runs that starts as an option
-    /// (`"-$L"`): it may be any option its start allows.
+    /// Reads a dynamic argument that starts as an option (`"-$L"`).
+    ///
+    /// It may be any option its start allows.
     fn unknown_option(&mut self, spec: &Spec, start: &str) {
         let any = |(letter, longs): (Option<char>, &[&str])| {
             could_be(start, letter, None)
@@ -638,8 +659,10 @@ fn read(spec: &Spec, args: &[Arg], shell: Shell) -> CompressRun {
     run
 }
 
-/// The file a compressor writes for the file `input`: with the suffix
-/// added, or taken off when `decompress`. `suffix` is the one `-S` gives.
+/// The file a compressor writes for the file `input`.
+///
+/// The suffix is added, or taken off when `decompress`. `suffix` is the one
+/// `-S` gives.
 fn written_for(spec: &Spec, input: &Arg, decompress: bool, suffix: Option<&Arg>) -> Arg {
     let Some(text) = input.known() else {
         return Arg::Unknown(input.text().to_string());
@@ -687,9 +710,10 @@ fn file_name(arg: &Arg) -> Arg {
     }
 }
 
-/// The file `name` makes in `folder` (`--output-dir-flat`): its last part
-/// there, with the folder's text kept when either is only known when it
-/// runs (`$D/a.zst`).
+/// The file `name` makes in `folder` (`--output-dir-flat`).
+///
+/// It is the name's last part in that folder. The folder's text is kept when
+/// either is dynamic (`$D/a.zst`).
 fn in_folder(folder: &Arg, name: &Arg, shell: Shell) -> Arg {
     let name = file_name(name);
     match (folder, &name) {
@@ -703,43 +727,43 @@ fn in_folder(folder: &Arg, name: &Arg, shell: Shell) -> Arg {
 }
 
 impl Checker<'_> {
-    /// A compressor (`gzip`, `xz`, `zstd`, …) run on files: it deletes each
-    /// unless it keeps it, and writes the file it makes, each judged where
-    /// it lands.
-    pub(super) fn compress(&mut self, unit: &Unit, key: &str) {
+    /// Judges a compressor (`gzip`, `xz`, `zstd`, …) run on files.
+    ///
+    /// It deletes each file unless it keeps it, and writes the file it makes.
+    /// Each is judged where it lands.
+    pub(super) fn judge_compressor(&mut self, unit: &Unit, key: &str) {
         let shell = unit.shell;
         let Some(spec) = spec(key, shell) else {
             return;
         };
         let mut run = read(&spec, &unit.args, shell);
-        // `-t` or `-l` writes nothing but the file `-o` names, which `pixz
-        // -l` opens, unless an argument only known when it runs after it is
-        // the mode that undoes it.
+        // `-t` or `-l` writes nothing but the file `-o` names, which `pixz -l`
+        // opens, unless a dynamic argument after it is the mode that undoes it.
         if run.nothing && !run.maybe_mode {
             for output in run.outputs.iter().filter(|arg| arg.known() != Some("-")) {
-                self.write(shell, unit.scope(), output, "writes to");
+                self.judge_content_write(shell, unit.scope(), output, "writes to");
             }
             return;
         }
         let before = self.found.len();
-        self.compressing(unit, &spec, &mut run);
+        self.judge_compressor_writes(unit, &spec, &mut run);
         if run.nothing {
             self.hedge_findings_since(before);
         }
     }
 
     /// What a compressor that writes does, as `run` says.
-    fn compressing(&mut self, unit: &Unit, spec: &Spec, run: &mut CompressRun) {
+    fn judge_compressor_writes(&mut self, unit: &Unit, spec: &Spec, run: &mut CompressRun) {
         let shell = unit.shell;
         let scope = unit.scope();
         let stdin = |arg: &Arg| arg.known() == Some("-");
-        let kept = self.outputs_written(unit, spec, run);
+        let kept = self.judge_compressor_outputs(unit, spec, run);
         if run.screen && run.outputs.is_empty() {
             return;
         }
         if run.maybe_output {
             let before = self.found.len();
-            self.write(
+            self.judge_content_write(
                 shell,
                 scope,
                 &Arg::Unknown("<a file named by an option>".to_string()),
@@ -764,26 +788,33 @@ impl Checker<'_> {
         } else {
             Flagged::written(run.remove).or_unread(run.maybe_remove)
         };
-        self.when_flagged(removes, |checker| {
-            checker.delete(unit, &inputs.iter().collect::<Vec<_>>(), "deletes");
+        self.judge_when_flagged(removes, |checker| {
+            checker.judge_delete(unit, &inputs.iter().collect::<Vec<_>>(), "deletes");
         });
         if run.recursive {
             // The files it writes are in the folders it is given.
             for folder in &inputs {
-                self.write_folder(shell, scope, folder, "writes into");
+                self.judge_folder_write(shell, scope, folder, "writes into");
             }
         } else if run.outputs.is_empty() {
-            let written = self.written_beside(unit, spec, run, &inputs);
+            let written = self.files_written_beside(unit, spec, run, &inputs);
             for name in &written {
-                self.write(shell, scope, name, "writes to");
+                self.judge_content_write(shell, scope, name, "writes to");
             }
         }
     }
 
     /// Writes the files a compressor's `-o` and its operands name, as `run`
-    /// says. Gives whether its operands name an output, which keeps the input
-    /// for a compressor that does so (`lz4 in out`).
-    fn outputs_written(&mut self, unit: &Unit, spec: &Spec, run: &mut CompressRun) -> bool {
+    /// says.
+    ///
+    /// Gives whether its operands name an output, which keeps the input for a
+    /// compressor that does so (`lz4 in out`).
+    fn judge_compressor_outputs(
+        &mut self,
+        unit: &Unit,
+        spec: &Spec,
+        run: &mut CompressRun,
+    ) -> bool {
         let shell = unit.shell;
         let scope = unit.scope();
         let stdin = |arg: &Arg| arg.known() == Some("-");
@@ -793,7 +824,7 @@ impl Checker<'_> {
         // `-o` names a file.
         let named = !run.outputs.is_empty();
         for output in run.outputs.iter().filter(|arg| !stdin(arg)) {
-            self.write(shell, scope, output, "writes to");
+            self.judge_content_write(shell, scope, output, "writes to");
         }
         // `pixz -o x y` writes `y.xz` all the same.
         if spec.operand_overrides_output {
@@ -810,7 +841,7 @@ impl Checker<'_> {
         if positional && run.operands.len() >= 2 {
             let outputs: Vec<Arg> = run.operands.drain(1..).collect();
             for output in outputs.iter().filter(|arg| !stdin(arg)) {
-                self.write(shell, scope, output, "writes to");
+                self.judge_content_write(shell, scope, output, "writes to");
             }
             run.outputs.extend(outputs);
             kept = spec.positional_keeps;
@@ -818,9 +849,11 @@ impl Checker<'_> {
         kept
     }
 
-    /// The files a compressor writes beside each of its `inputs`: each name
-    /// with the suffix it adds or takes off, in `-o`'s folder if one is named.
-    fn written_beside(
+    /// The files a compressor writes beside each of its `inputs`.
+    ///
+    /// Each name gets the suffix it adds or takes off. It is put in `-o`'s folder
+    /// if one is named.
+    fn files_written_beside(
         &mut self,
         unit: &Unit,
         spec: &Spec,
@@ -830,7 +863,7 @@ impl Checker<'_> {
         let shell = unit.shell;
         let mut seen = HashSet::new();
         let mut written = Vec::new();
-        // A format only known when it runs may give any of the suffixes.
+        // A dynamic format may give any of the suffixes.
         let mut suffixes = vec![run.suffix.clone()];
         if run.maybe_format {
             suffixes.extend(
@@ -889,12 +922,13 @@ fn renamed(name: &Arg) -> Arg {
 }
 
 impl Checker<'_> {
-    /// Windows' own `compress`, in cmd and PowerShell. `compress src dst`
-    /// writes `dst`, a file or a folder, and keeps `src`. With one operand
-    /// (`compress -r x.dll`) it writes `x.dl_` beside it. Its options start
-    /// with `-` (`-r`, `-d`, `-z`, `-zx`) and take no value. A word only known
-    /// when it runs is an operand unless it starts as an option.
-    pub(super) fn windows_compress(&mut self, unit: &Unit) {
+    /// Judges Windows' own `compress`, in cmd and PowerShell.
+    ///
+    /// `compress src dst` writes `dst`, a file or a folder, and keeps `src`. With
+    /// one operand (`compress -r x.dll`) it writes `x.dl_` beside it. Its options
+    /// start with `-` (`-r`, `-d`, `-z`, `-zx`) and take no value. A dynamic word
+    /// is an operand unless it starts as an option.
+    pub(super) fn judge_windows_compress(&mut self, unit: &Unit) {
         let shell = unit.shell;
         let operands: Vec<&Arg> = unit
             .args
@@ -909,6 +943,6 @@ impl Checker<'_> {
             [only] => renamed(only),
             [.., last] => (*last).clone(),
         };
-        self.write(shell, unit.scope(), &written, "writes to");
+        self.judge_content_write(shell, unit.scope(), &written, "writes to");
     }
 }

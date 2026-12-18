@@ -1,5 +1,6 @@
-//! The bodies of functions, loops and code that runs later: beginning one,
-//! ending it and settling where its calls run.
+//! The bodies of functions, loops and code that runs later.
+//!
+//! It covers beginning one, ending it and settling where its calls run.
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -41,8 +42,9 @@ const CALLS_RUNS: [&str; 11] = [
     "zle",
 ];
 
-/// Whether `name` runs what the walk does not see: a file it sources, or
-/// zsh's `repeat`.
+/// Whether `name` runs what the walk does not see.
+///
+/// That is a file it sources, or zsh's `repeat`.
 fn unseen(name: &str) -> bool {
     ["source", ".", "repeat"].contains(&key(name, Shell::Posix).as_str())
 }
@@ -53,8 +55,9 @@ fn flag(arg: &Arg, letter: char) -> bool {
         .is_none_or(|text| text.starts_with(['-', '+']) && text.contains(letter))
 }
 
-/// Whether `unit`, run as `key`, exports functions to the programs the line
-/// starts (`export -f`, `set -a`).
+/// Whether `unit`, run as `key`, exports functions to the line's programs.
+///
+/// Examples are `export -f` and `set -a`.
 fn exports_functions(unit: &Unit, key: &str) -> bool {
     const DECLARES: [&str; 5] = ["export", "declare", "typeset", "local", "readonly"];
     (DECLARES.contains(&key) && unit.args.iter().any(|arg| flag(arg, 'f')))
@@ -75,8 +78,9 @@ fn function_options(unit: &Unit, key: &str) -> bool {
 }
 
 impl Split {
-    /// Note where an action that runs later begins, which the walk is about
-    /// to read in place.
+    /// Note where an action that runs later begins.
+    ///
+    /// The walk is about to read it in place.
     pub(crate) fn begin_later(&self) -> Began {
         Began {
             units: self.output.units.len(),
@@ -90,9 +94,11 @@ impl Split {
         }
     }
 
-    /// Note where a loop or a function body begins, which the walk is about
-    /// to read in place (see [`Self::end_body`]). Kept off the frame of the
-    /// walk, which the deepest nesting recurses through.
+    /// Note where a loop or a function body begins.
+    ///
+    /// The walk is about to read it in place (see [`Self::end_body`]). It is
+    /// kept off the frame of the walk, which the deepest nesting recurses
+    /// through.
     #[inline(never)]
     pub(crate) fn begin_body(&mut self) {
         let places = std::iter::once(&self.locations.dir)
@@ -166,9 +172,10 @@ impl Split {
         self.close_repeats(chain);
     }
 
-    /// Note that the walk left the statement whose node id is `node`, in
-    /// the chain `chain`, if it is in one: each `repeat` body that waited
-    /// for it may close.
+    /// Note that the walk left the statement whose node id is `node`.
+    ///
+    /// The statement is in the chain `chain`, if it is in one. Each `repeat`
+    /// body that waited for it may close.
     pub(crate) fn left(&mut self, node: usize, chain: Option<usize>) {
         let mut any = false;
         while self
@@ -189,10 +196,11 @@ impl Split {
         }
     }
 
-    /// End each `repeat` body that closes now, the innermost first: its
-    /// command is read, and the groups and lists open are those that were
-    /// open before it. A short body in the chain `chain` waits for the walk
-    /// to leave the chain instead.
+    /// End each `repeat` body that closes now, the innermost first.
+    ///
+    /// Its command is read, and the groups and lists open are those that were
+    /// open before it. A short body in the chain `chain` waits for the walk to
+    /// leave the chain instead.
     fn close_repeats(&mut self, chain: Option<usize>) {
         while let Some(repeating) = self.zsh_repeat.repeating.last_mut() {
             if !(repeating.read
@@ -213,8 +221,9 @@ impl Split {
         }
     }
 
-    /// End the body of `repeating`, as a loop's when `end` says it closes
-    /// where it began.
+    /// End the body of `repeating`.
+    ///
+    /// It ends as a loop's when `end` says it closes where it began.
     ///
     /// It closes where it began when no loop or function body the grammar
     /// read has begun since and is still open. Nor has a body that began
@@ -240,8 +249,10 @@ impl Split {
     }
 
     /// Put back what `ZshRepeat::take_repeats` set aside, once the script is
-    /// read: a body or a `do` list it left open is a script the shell does
-    /// not run as written.
+    /// read.
+    ///
+    /// A body or a `do` list it left open is a script the shell does not run as
+    /// written.
     pub(crate) fn restore_repeats(
         &mut self,
         Repeats {
@@ -281,12 +292,11 @@ impl Split {
     /// `function` is the function's name as a call names it, `None` for a
     /// loop.
     ///
-    /// Each pass of a loop after the first starts where the last left the
-    /// line. A `cd` this shell runs in the loop may leave the line in a
-    /// folder it was not in when the loop began. Then each path of the loop
-    /// is judged from there, and also from a folder only known when it runs.
-    /// A `cd` that comes back where it began (`cd sub; …; cd ..`) does not
-    /// count.
+    /// Each pass of a loop after the first starts where the last left the line.
+    /// A `cd` this shell runs in the loop may leave the line in a folder it was
+    /// not in when the loop began. Then each path of the loop is judged from
+    /// there, and also from a dynamic folder. A `cd` that comes back where it
+    /// began (`cd sub; …; cd ..`) does not count.
     ///
     /// A function body runs where it is called, after its definition. So the
     /// same holds for its paths when a `cd` is read anywhere from the start
@@ -344,14 +354,14 @@ impl Split {
         }
     }
 
-    /// Judge the bodies that may run again from a folder only known later.
+    /// Judge the bodies that may run again from a dynamic folder.
     ///
-    /// This runs after the whole line is read and the bodies' hidden names
-    /// are settled. A loop or function body may run again from a folder only
-    /// known when it runs (see [`Self::end_body`]). Each unit of such a body
-    /// is judged from there too (see [`Unit::rerun`]). Each of its redirects
-    /// is made from there as well, once for each file. The bodies nest, so
-    /// their ranges are joined first and each unit and redirect is read once.
+    /// This runs after the whole line is read and the bodies' hidden names are
+    /// settled. A loop or function body may run again from a dynamic folder
+    /// (see [`Self::end_body`]). Each unit of such a body is judged from there
+    /// too (see [`Unit::rerun`]). Each of its redirects is made from there as
+    /// well, once for each file. The bodies nest, so their ranges are joined
+    /// first and each unit and redirect is read once.
     pub(crate) fn settle_bodies(&mut self) {
         self.place_calls();
         let reruns = std::mem::take(&mut self.bodies.reruns);
@@ -381,8 +391,9 @@ impl Split {
         self.rerun_reads(ranges(|body| body.reads.clone()));
     }
 
-    /// Make each redirect write in `spread` again from each of its folders,
-    /// once for each file (see [`Self::settle_bodies`]).
+    /// Make each redirect write in `spread` again from each of its folders.
+    ///
+    /// It writes once for each file (see [`Self::settle_bodies`]).
     fn rerun_writes(&mut self, spread: Vec<(Range<usize>, Folders)>) {
         let mut seen = HashSet::new();
         let mut writes = Vec::new();
@@ -410,8 +421,9 @@ impl Split {
         self.output.writes.extend(writes);
     }
 
-    /// Make each redirect read in `spread` again from each of its folders,
-    /// once for each file (see [`Self::settle_bodies`]).
+    /// Make each redirect read in `spread` again from each of its folders.
+    ///
+    /// It reads once for each file (see [`Self::settle_bodies`]).
     fn rerun_reads(&mut self, spread: Vec<(Range<usize>, Folders)>) {
         let mut seen = HashSet::new();
         let mut reads = Vec::new();
@@ -522,12 +534,11 @@ impl Split {
     /// A unit may call such a function when its program is:
     /// - named as a function the line defines (any, since one may call
     ///   another);
-    /// - known only when it runs;
+    /// - dynamic;
     /// - a builtin that runs code it is given (`eval`, `command`);
-    /// - given a word that names such a function or is only known when it
-    ///   runs. A builtin may call a function by a name it is given
-    ///   (`mapfile -C f`, `compgen -F f`, `complete -F f`,
-    ///   `bind -x '"\C-x": f'`).
+    /// - given a word that names such a function or is dynamic. A builtin may
+    ///   call a function by a name it is given (`mapfile -C f`, `compgen -F f`,
+    ///   `complete -F f`, `bind -x '"\C-x": f'`).
     ///
     /// `None` when the line may call a function in a way no unit shows:
     /// - a line that is not all POSIX;
@@ -588,8 +599,9 @@ impl Split {
         Some(end)
     }
 
-    /// Whether the line sets a variable that names hooks or holds a prompt
-    /// the shell runs (see [`Self::calls_end`]).
+    /// Whether the line sets a variable that names hooks or holds a prompt.
+    ///
+    /// The shell runs those hooks and that prompt (see [`Self::calls_end`]).
     fn sets_hooks(&self) -> bool {
         self.variables.reassigned.iter().any(|name| {
             name.ends_with("_functions")
@@ -637,7 +649,7 @@ impl Split {
     /// Read each action that runs later from where the line ends up.
     ///
     /// This runs after the whole line is read. When a `cd` came after an
-    /// action, its relative paths are known only when it runs.
+    /// action, its relative paths are dynamic.
     pub(crate) fn settle_later(&mut self) {
         // Ruby loads code through some variables. Their values reach these
         // commands, each kept as a range of units with its values:
@@ -663,8 +675,7 @@ impl Split {
         self.output.give_granted(&grants);
     }
 
-    /// Read everything added since `began` from somewhere only known when it
-    /// runs.
+    /// Read everything added since `began` from somewhere dynamic.
     pub(crate) fn unplace(&mut self, began: Began) {
         self.output.move_later(&Later {
             units: began.units..self.output.units.len(),

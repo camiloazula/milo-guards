@@ -1,5 +1,6 @@
-//! Two counts taken byte by byte: the brackets open at once, and the pipes of
-//! each POSIX pipeline.
+//! Two counts taken byte by byte.
+//!
+//! They count the brackets open at once, and the pipes of each POSIX pipeline.
 
 use super::posix_literals::breaks_word;
 use super::{MAX_LINE_PIPES, MAX_PIPES};
@@ -28,8 +29,10 @@ pub(super) struct Openers {
 }
 
 impl Openers {
-    /// Count the byte at `at`. Whether more brackets are now open than a parse
-    /// tree is walked deep.
+    /// Count the byte at `at`.
+    ///
+    /// Returns whether more brackets are now open than a parse tree is walked
+    /// deep.
     pub(super) fn too_deep(&mut self, bytes: &[u8], at: usize, shell: Shell) -> bool {
         let count = match bytes.get(at) {
             Some(b'(' | b')') => &mut self.parens,
@@ -58,24 +61,29 @@ impl Openers {
 pub(super) struct Pipelines {
     /// The pipes of the pipeline the count is in.
     pub(super) piped: usize,
-    /// The pipes of the line so far, in this script and the scripts read before
-    /// it.
+    /// The pipes of the line so far.
+    ///
+    /// They count this script and the scripts read before it.
     pub(super) total: usize,
-    /// The pipes of the pipeline a separator just ended. A `|` right after the
-    /// separator is an error, which the grammar reads as going on with that
-    /// pipeline.
+    /// The pipes of the pipeline a separator just ended.
+    ///
+    /// A `|` right after the separator is an error, which the grammar reads as
+    /// going on with that pipeline.
     pub(super) held: Option<usize>,
-    /// The brackets and compound commands open, innermost last. Each has the
-    /// pipes counted when it opened: a list inside it ends a pipeline only back
-    /// to there.
+    /// The brackets and compound commands open, innermost last.
+    ///
+    /// Each has the pipes counted when it opened: a list inside it ends a
+    /// pipeline only back to there.
     pub(super) open: Vec<(Group, usize)>,
-    /// Whether a word that starts now is in command position, where a reserved
-    /// word counts as one.
+    /// Whether a word that starts now is in command position.
+    ///
+    /// In command position, a reserved word counts as one.
     pub(super) command: bool,
     /// The last byte of code before this one that is not a blank.
     pub(super) last: u8,
-    /// Whether the next byte is escaped: a backslash that is not itself
-    /// escaped comes right before it.
+    /// Whether the next byte is escaped.
+    ///
+    /// It is when a backslash that is not itself escaped comes right before it.
     pub(super) escaping: bool,
     /// Whether the byte just before this one was escaped.
     pub(super) after_escaped: bool,
@@ -93,8 +101,9 @@ pub(super) enum Group {
 }
 
 impl Pipelines {
-    /// Count the byte of code at `at`. Whether the pipeline it is in now has
-    /// too many pipes.
+    /// Count the byte of code at `at`.
+    ///
+    /// Returns whether the pipeline it is in now has too many pipes.
     ///
     /// A line break is the last byte. `counted` says whether a pipe here counts
     /// for the whole line too.
@@ -125,9 +134,9 @@ impl Pipelines {
                     self.piped = self.piped.max(held);
                 }
                 self.piped += 1;
-                // An escaped `|` is no pipe to the grammar, and the body of
-                // a here-document is text to it: neither is work for the
-                // line (the pipeline's count errs towards more).
+                // The grammar reads an escaped `|` as no pipe, and a
+                // here-document's body as text. Neither adds work to the
+                // line, though the pipeline's count errs towards more.
                 self.total += usize::from(counted && !escaped);
                 self.command = true;
                 return self.piped > MAX_PIPES || self.total > MAX_LINE_PIPES;
@@ -138,9 +147,9 @@ impl Pipelines {
                 !escaped && !redirect && after != Some(b'>')
             }
             b';' => !escaped,
-            // A line break after a `|` goes on with the pipeline, and one
-            // that a backslash escapes (one after an odd run of them: after
-            // `\\\\` it is not) joins the lines.
+            // A line break after a `|` goes on with the pipeline. A line
+            // break that a backslash escapes joins the lines. It is escaped
+            // after an odd run of backslashes, so not after `\\\\`.
             b'\n' => last != b'|' && !escaped,
             _ => false,
         };
@@ -220,8 +229,10 @@ impl Pipelines {
         self.open.push((group, self.piped));
     }
 
-    /// Close `group` if it is the innermost one open. A word or bracket that
-    /// closes another kind is an error, and closes nothing.
+    /// Close `group` if it is the innermost one open.
+    ///
+    /// A word or bracket that closes another kind is an error, and closes
+    /// nothing.
     fn closed(&mut self, group: Group) {
         if self.open.last().map(|(open, _)| *open) == Some(group) {
             self.open.pop();

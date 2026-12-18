@@ -1,7 +1,8 @@
-//! What the walk notes of variables: assigning, appending, locking and
-//! forgetting them, and carrying them out of a branch. Also the `BASH_ENV`
-//! files the line sets, and whether a program's environment may differ from
-//! the one the line shows.
+//! What the walk notes of variables.
+//!
+//! It notes assigning, appending, locking and forgetting them, and carrying
+//! them out of a branch. It also notes the `BASH_ENV` files the line sets, and
+//! whether a program's environment may differ from the one the line shows.
 
 use std::collections::HashSet;
 
@@ -19,13 +20,15 @@ use crate::{shell_startup, Rule};
 
 impl Split {
     /// Note the value `value` the line gives the variable `name`, one of
-    /// [`read_as_arguments`]'s. The list is shared with every unit that
-    /// holds it, and noting one more shares the rest (see
-    /// [`ArgumentVariables`](crate::unit::ArgumentVariables)). The same
-    /// value given again right after (`export PAGER=cat` repeated) adds
-    /// nothing. Nor does a value only known when it runs, after the last one
-    /// of the name was too (`Set-Item Env:$n x` repeated). The readers count
-    /// every value, so another adds nothing.
+    /// [`read_as_arguments`]'s.
+    ///
+    /// The list is shared with every unit that holds it, and noting one more
+    /// shares the rest (see
+    /// [`ArgumentVariables`](crate::unit::ArgumentVariables)). The same value
+    /// given again right after (`export PAGER=cat` repeated) adds nothing. Nor
+    /// does a dynamic value, after the last one of the name was too (`Set-Item
+    /// Env:$n x` repeated). The readers count every value, so another adds
+    /// nothing.
     pub(crate) fn note_argument_variable(&mut self, name: String, value: Arg) {
         let certainty = Certainty::of(self.depth.sure());
         self.note_argument_variable_as(name, value, certainty);
@@ -45,8 +48,8 @@ impl Split {
         let sure = certainty.is_sure();
         // The variables Ruby loads code through, and the project's file, are
         // read for every unit that follows. Past a count of them set on one
-        // line, the next ones are a value only known when it runs. That is
-        // `unknown` for them, and adds nothing after itself.
+        // line, the next ones are a dynamic value. That is `unknown` for
+        // them, and adds nothing after itself.
         if matters_to_ruby(&name) && self.program_env.note_ruby_value(&name, &value) {
             return;
         }
@@ -75,8 +78,9 @@ impl Split {
         self.work.scan_credit = self.work.scan_credit.saturating_add(SCANNED_PER_VALUE);
     }
 
-    /// Note the value `value` the line gives the variable `name`, wherever
-    /// the guard keeps it for the programs after.
+    /// Note the value `value` the line gives the variable `name`.
+    ///
+    /// It is noted wherever the guard keeps it for the programs after.
     ///
     /// The guard keeps it for the file a shell runs first, `NODE_OPTIONS`,
     /// `PYTHONPATH`, `ZIPOPT` and `ZIP`, and the variables of
@@ -133,8 +137,10 @@ impl Split {
         self.depth.sure() && !self.variables.is_locked(name)
     }
 
-    /// Note again what a script that ran in this shell set, once the
-    /// wrappers of the command that ran it have taken their own values off.
+    /// Note again what a script that ran in this shell set.
+    ///
+    /// This is done once the wrappers of the command that ran it have taken
+    /// their own values off.
     pub(crate) fn restore_carried(&mut self) {
         let Some(carried) = self.program_env.carried.take() else {
             return;
@@ -158,11 +164,10 @@ impl Split {
     /// Note `NAME+=appended`, written as `source`, for a [`read_as_arguments`] variable.
     ///
     /// The variable is `name`. The text joins the end of each value the line
-    /// gave the variable. So what the two make is read, not the text alone.
-    /// The value the line did not give is not known: an append to the one
-    /// path a variable holds is only known when it runs. An `added` of
-    /// `Added::Word` (fish's `set -a`) adds a word: the two are joined by a
-    /// space.
+    /// gave the variable. So what the two make is read, not the text alone. The
+    /// value the line did not give is not known: an append to the one path a
+    /// variable holds is dynamic. An `added` of `Appended::Word` (fish's `set -a`)
+    /// adds a word: the two are joined by a space.
     ///
     /// The line may not surely give the variable a value before the append.
     /// The ones it gave may be in a branch, a subshell, a function body,
@@ -178,7 +183,7 @@ impl Split {
         name: &str,
         appended: Arg,
         source: &str,
-        added: Added,
+        added: Appended,
         sure: bool,
     ) {
         if names_one_path(name) {
@@ -217,8 +222,9 @@ impl Split {
         }
     }
 
-    /// The values the line gave `name` that an append joins, newest first,
-    /// back to the newest it surely gave (see [`Self::note_append`]).
+    /// The values the line gave `name` that an append joins, newest first.
+    ///
+    /// They go back to the newest it surely gave (see [`Self::note_append`]).
     fn held_values(&mut self, name: &str) -> AppendHeld {
         let mut held: Vec<&Arg> = Vec::new();
         let mut more = false;
@@ -260,9 +266,10 @@ impl Split {
         }
     }
 
-    /// `ProgramEnv::environment_set` for code in a body that runs later (a
-    /// loop, a function, a trap): what the line sets anywhere in it, once
-    /// the walk is over.
+    /// `ProgramEnv::environment_set` for code in a body that runs later.
+    ///
+    /// Such a body is a loop, a function or a trap. It holds what the line sets
+    /// anywhere in it, once the walk is over.
     pub(crate) fn environment_set_later(&self) -> bool {
         self.program_env.own_environments > 0
             || self.program_env.assigned_anywhere
@@ -332,8 +339,9 @@ impl Split {
         }
     }
 
-    /// The line sets more `BASH_ENV` files than are read: any shell it
-    /// starts may run one of those left out.
+    /// The line sets more `BASH_ENV` files than are read.
+    ///
+    /// Any shell it starts may run one of those left out.
     pub(crate) fn startup_overflow(&mut self) {
         if self.notices.first(Notice::StartupFiles) {
             self.problem(
@@ -347,7 +355,7 @@ impl Split {
 
 /// What an append to a variable adds.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Added {
+pub(crate) enum Appended {
     /// Text on the end of the value.
     Text,
     /// A word of a fish list (`set -a`), joined by a space when exported.
@@ -364,10 +372,11 @@ struct AppendHeld {
     given: bool,
 }
 
-/// What an append of `appended`, written `source`, makes of the value
-/// `before`: the two joined, by a space when `added` is a word.
-fn joined(before: &Arg, appended: &Arg, added: Added, source: &str) -> Arg {
-    let list = added == Added::Word;
+/// What an append of `appended`, written `source`, makes of `before`.
+///
+/// It is the two joined, by a space when `added` is a word.
+fn joined(before: &Arg, appended: &Arg, added: Appended, source: &str) -> Arg {
+    let list = added == Appended::Word;
     match (before.known(), appended.known()) {
         // A fish list is joined by a space when it is exported.
         (Some(before), Some(after))
@@ -376,10 +385,10 @@ fn joined(before: &Arg, appended: &Arg, added: Added, source: &str) -> Arg {
             let space = if list { " " } else { "" };
             Arg::Known(format!("{before}{space}{after}"))
         }
-        // A value joined past the bytes a line may hold in one is
-        // only known when it runs, as the values the line gave. Each
-        // append of a line of them joins the ones before it. So the
-        // work would grow with the square of the line.
+        // A value joined past the bytes a line may hold in one is dynamic,
+        // as the values the line gave. Each append of a line of them joins
+        // the ones before it. So the work would grow with the square of the
+        // line.
         _ => Arg::Unknown(source.to_string()),
     }
 }

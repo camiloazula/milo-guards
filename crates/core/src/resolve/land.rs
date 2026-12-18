@@ -40,7 +40,9 @@ pub(crate) const MOST_HOPS: usize = 63;
 /// longer one is no link a system made, and a path through it is dynamic.
 pub(crate) const MOST_TARGET: usize = 4_096;
 
-/// The most links held. Past it no link is held, and every path is dynamic.
+/// The most links held.
+///
+/// Past it no link is held, and every path is dynamic.
 pub(crate) const MOST_LINKS: usize = 1 << 18;
 
 /// The most parts the names and targets of the links held may have, all
@@ -74,9 +76,10 @@ pub(crate) const MOST_BUILD: usize = 1 << 25;
 /// every path through it is dynamic.
 pub(crate) const MOST_ROUNDS: usize = 8;
 
-/// No node, in the `u32` indices of the tree. A sentinel, not an `Option`,
-/// which would double the size of every node of a tree of up to a million
-/// names.
+/// No node, in the `u32` indices of the tree.
+///
+/// A sentinel, not an `Option`, which would double the size of every node of a
+/// tree of up to a million names.
 const NONE: u32 = u32::MAX;
 
 /// Where a link's target starts from.
@@ -143,7 +146,7 @@ impl Held {
 
 /// One name of the tree of links.
 #[derive(Debug, Clone)]
-struct Node {
+struct LinkNode {
     /// The name as the caller spelled it, which a pattern is matched against.
     name: Box<str>,
     /// The names below it, by the key [`Tree::key`] gives them, in order of the
@@ -165,7 +168,7 @@ struct Node {
 /// its own.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Tree {
-    nodes: Vec<Node>,
+    nodes: Vec<LinkNode>,
     roots: Vec<(Root, u32)>,
     targets: Vec<Target>,
     /// The machine the links are on.
@@ -174,7 +177,7 @@ pub(super) struct Tree {
     ///
     /// A path at or below where a link lands also has the link's name. That
     /// name counts for what the path means by name (see `Landed::lent`).
-    landed: Vec<Node>,
+    landed: Vec<LinkNode>,
     landed_roots: Vec<(Root, u32)>,
     /// The links each node of `landed` is where they land, by their place.
     aliases: Vec<Vec<Loc>>,
@@ -184,7 +187,9 @@ pub(super) struct Tree {
     /// the path its text spells.
     wild: bool,
     /// Whether no link is held: more than [`MOST_LINKS`], or past
-    /// [`MOST_BUILD`]. Every path is then dynamic.
+    /// [`MOST_BUILD`].
+    ///
+    /// Every path is then dynamic.
     overflow: bool,
 }
 
@@ -322,4 +327,4 @@ impl Landed {
 /// It is where the reading lands, and the parts of the pattern still to
 /// match there (`None` when none is left). It is `None` for one that goes
 /// through more links than are followed, or past the budget.
-pub(super) type Picked = Option<(Loc, Option<Vec<String>>)>;
+pub(super) type LinkPicked = Option<(Loc, Option<Vec<String>>)>;

@@ -29,6 +29,7 @@ use std::path::Path;
 use super::promises::{access_choice, encode, language_choice, Target};
 use format::Word;
 use milo_guards::code::Language;
+use milo_guards::file::Access;
 
 /// The test machine `posix` of [`super::promises::machine`].
 const POSIX: u8 = 0;
@@ -125,17 +126,24 @@ fn seed(folder: &str, words: &[Word], text: &str, declared: &HashMap<String, u8>
         ("shell" | "guards", "cmd") => (Target::ShellCmd, machine_named(at, declared, WINDOWS)),
         ("file", "read" | "write") => (
             Target::File,
-            access_choice(kind == "write", machine_named(at, declared, POSIX)),
+            access_choice(
+                if kind == "write" {
+                    Access::Write
+                } else {
+                    Access::Read
+                },
+                machine_named(at, declared, POSIX),
+            ),
         ),
         // A path of the path model, read through the file API on a machine
         // of its flavour.
         ("core", "posix") => (
             Target::File,
-            access_choice(false, machine_named(at, declared, POSIX)),
+            access_choice(Access::Read, machine_named(at, declared, POSIX)),
         ),
         ("core", "windows") => (
             Target::File,
-            access_choice(false, machine_named(at, declared, WINDOWS)),
+            access_choice(Access::Read, machine_named(at, declared, WINDOWS)),
         ),
         ("url", "address") => (Target::UrlAddress, 0),
         ("url", "") => (Target::Url, machine_named(at, declared, POSIX)),

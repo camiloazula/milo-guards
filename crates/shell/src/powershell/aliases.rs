@@ -10,12 +10,12 @@ use std::rc::Rc;
 use crate::unit;
 use crate::Shell;
 
-/// How many names a line may set before the guard stops reading them: the
-/// line is then unknown, as a command of a name past them is not judged.
+/// How many names a line may set before the guard stops reading them.
+///
+/// The line is then unknown, as a command of a name past them is not judged.
 const MAX_SET: usize = 64;
 
-/// How many more readings of its commands the names a line sets may add in
-/// all.
+/// How many more readings of its commands a line's set names may add in all.
 ///
 /// Each is one more unit to judge. So this bounds the work, whatever the line
 /// does.
@@ -27,22 +27,22 @@ pub(crate) enum Stands {
     /// An alias to the command of this name, as written (`Remove-Item`,
     /// `rm`, `C:\tools\x.exe`).
     Command(String),
-    /// An alias to a command only known when it runs (`Set-Alias x $t`).
+    /// An alias to a dynamic command (`Set-Alias x $t`).
     Unknown,
-    /// A function whose body is only known when it runs
-    /// (`$function:f = $b`).
+    /// A function whose body is dynamic (`$function:f = $b`).
     Function,
 }
 
 /// What [`Aliases::set`] did with a name.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum Set {
+pub(super) enum AliasSet {
     /// It is noted.
     Noted,
     /// The line had set the name to the same before.
     Again,
-    /// The line has set as many names as the guard reads; `first` is true
-    /// the first time, so the finding is said once.
+    /// The line has set as many names as the guard reads.
+    ///
+    /// The flag `first` is true the first time, so the finding is said once.
     Over { first: bool },
 }
 
@@ -54,14 +54,15 @@ pub(super) struct Resolved {
     /// They are in the order the line set them, one for each key. None has
     /// the name's own key, as that is the command already read.
     pub(super) commands: Vec<String>,
-    /// Whether it may run a command only known when it runs.
+    /// Whether it may run a dynamic command.
     pub(super) unknown: bool,
-    /// Whether it may run a function whose body is only known when it runs.
+    /// Whether it may run a function whose body is dynamic.
     pub(super) function: bool,
 }
 
-/// A name the line sets, what it stands for, and the key of the command it
-/// stands for, worked out when it is set.
+/// A name the line sets, what it stands for, and that command's key.
+///
+/// The key is of the command it stands for, worked out when it is set.
 #[derive(Debug)]
 struct AliasEntry {
     /// In lower case: PowerShell's names ignore case.
@@ -70,10 +71,11 @@ struct AliasEntry {
     key: Option<String>,
 }
 
-/// A name a command or an assignment of the line sets, found before the
-/// line is judged.
+/// A name that a command or an assignment of the line sets.
+///
+/// It is found before the line is judged.
 pub(super) struct Setting {
-    /// `None` when the name is only known when it runs.
+    /// It is `None` when the name is dynamic.
     pub(super) name: Option<String>,
     pub(super) stands: Stands,
     /// The text of the command or assignment that sets it.
@@ -89,7 +91,7 @@ impl Setting {
 /// The aliases and functions a line sets.
 ///
 /// They are read from the whole line before its commands are judged (see
-/// [`super::Walker::define`]). So a command written before the name is set
+/// [`super::PowerShellWalker::define`]). So a command written before the name is set
 /// is judged by it too: in a function body, a loop or a trap.
 #[derive(Debug, Default)]
 pub(crate) struct Aliases {
@@ -117,18 +119,18 @@ impl Aliases {
     }
 
     /// Note that the line sets `name` to stand for `stands`.
-    pub(super) fn set(&mut self, name: &str, stands: Stands) -> Set {
+    pub(super) fn set(&mut self, name: &str, stands: Stands) -> AliasSet {
         let name = name.to_ascii_lowercase();
         if self
             .set
             .iter()
             .any(|set| set.name == name && set.stands == stands)
         {
-            return Set::Again;
+            return AliasSet::Again;
         }
         if self.set.len() >= MAX_SET {
             self.refused += 1;
-            return Set::Over {
+            return AliasSet::Over {
                 first: self.refused == 1,
             };
         }
@@ -138,7 +140,7 @@ impl Aliases {
         };
         self.set.push(AliasEntry { name, stands, key });
         self.resolved.clear();
-        Set::Noted
+        AliasSet::Noted
     }
 
     /// What a command named `name` may run, past the name itself.
@@ -181,15 +183,18 @@ impl Aliases {
         resolved
     }
 
-    /// Whether the line has added as many readings as the guard reads: it is
-    /// unreadable, and no more names are worked out.
+    /// Whether the line has added as many readings as the guard reads.
+    ///
+    /// Then it is unreadable, and no more names are worked out.
     pub(super) fn exhausted(&self) -> bool {
         self.readings > MAX_READINGS
     }
 
-    /// Count one more reading of a command; `None` while the line is within
-    /// [`MAX_READINGS`], and `Some(first)` past it, `first` being true the
-    /// first time, so the finding is said once.
+    /// Count one more reading of a command.
+    ///
+    /// The answer is `None` while the line is within [`MAX_READINGS`], and
+    /// `Some(first)` past it. The flag `first` is true the first time, so the
+    /// finding is said once.
     pub(super) fn reading(&mut self) -> Option<bool> {
         self.readings += 1;
         (self.readings > MAX_READINGS).then_some(self.readings == MAX_READINGS + 1)
@@ -205,9 +210,12 @@ mod tests {
         let mut aliases = Aliases::default();
         assert_eq!(
             aliases.set("x", Stands::Command("Remove-Item".into())),
-            Set::Noted
+            AliasSet::Noted
         );
-        assert_eq!(aliases.set("Y", Stands::Command("X".into())), Set::Noted);
+        assert_eq!(
+            aliases.set("Y", Stands::Command("X".into())),
+            AliasSet::Noted
+        );
         aliases.set("y", Stands::Unknown);
         aliases.set("z", Stands::Command("z".into()));
         let resolved = aliases.resolve("y");
@@ -226,17 +234,20 @@ mod tests {
     fn the_names_set_and_the_readings_are_bounded() {
         let mut aliases = Aliases::default();
         for at in 0..MAX_SET {
-            assert_eq!(aliases.set(&format!("n{at}"), Stands::Function), Set::Noted);
+            assert_eq!(
+                aliases.set(&format!("n{at}"), Stands::Function),
+                AliasSet::Noted
+            );
         }
         // The same name and target again is not one more.
-        assert_eq!(aliases.set("N0", Stands::Function), Set::Again);
+        assert_eq!(aliases.set("N0", Stands::Function), AliasSet::Again);
         assert_eq!(
             aliases.set("m", Stands::Function),
-            Set::Over { first: true }
+            AliasSet::Over { first: true }
         );
         assert_eq!(
             aliases.set("m", Stands::Function),
-            Set::Over { first: false }
+            AliasSet::Over { first: false }
         );
         for _ in 0..MAX_READINGS {
             assert_eq!(aliases.reading(), None);

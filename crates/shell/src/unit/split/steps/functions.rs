@@ -1,5 +1,6 @@
-//! The functions and aliases a line defines: their bodies, and what a call to
-//! one reaches.
+//! The functions and aliases a line defines.
+//!
+//! It holds their bodies, and what a call to one reaches.
 
 use std::collections::HashSet;
 use std::ops::Range;
@@ -11,8 +12,10 @@ use crate::unit::Unit;
 use crate::Rule;
 
 impl Split {
-    /// Note that the definition of the function `name` begins; `opens` says
-    /// its redirect names a file by a folder (see [`Self::defined`]).
+    /// Note that the definition of the function `name` begins.
+    ///
+    /// `opens` says its redirect names a file by a folder (see
+    /// [`Self::defined`]).
     pub(crate) fn defining(&self, name: &str, opens: bool) -> Defining {
         Defining {
             name: name.to_string(),
@@ -35,9 +38,11 @@ impl Split {
         }
     }
 
-    /// Note that `command` are the units of the last command of a value of
-    /// `alias name=…`, a definition that takes the place of every one
-    /// before it when `replaces`. Its own unit is the last of the outermost
+    /// Note that `command` are the units of the last command of an alias's
+    /// value.
+    ///
+    /// The alias is `alias name=…`. When `replaces`, the definition takes the
+    /// place of every one before it. Its own unit is the last of the outermost
     /// among them (`sudo rm` is `rm`, `bash -c '…'` is `bash`).
     pub(crate) fn alias_command(&mut self, name: &str, command: Range<usize>, replaces: bool) {
         let at = self.output.units.get(command.clone()).and_then(|units| {
@@ -175,8 +180,9 @@ impl Split {
         );
     }
 
-    /// Say `reason` of each of `names`, once for each name however many
-    /// calls or definitions found it.
+    /// Say `reason` of each of `names`, once for each name.
+    ///
+    /// It is said once however many calls or definitions found the name.
     pub(super) fn problems_once(&mut self, names: Vec<String>, reason: &str) {
         let mut seen = HashSet::new();
         for name in names {

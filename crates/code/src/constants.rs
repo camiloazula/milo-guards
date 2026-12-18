@@ -112,11 +112,12 @@ pub(crate) struct Constants {
     /// The string was dropped, or was cut at [`MAX_STRING`]. A read of it is
     /// then not read in full.
     pub(crate) lost: bool,
-    /// The names bound in a way the reader does not work out whole. Such a name
-    /// is set to a value it cannot give, unpacked, looped over, a parameter,
-    /// `del`eted, or bound by nested code. Whatever strings it noted for one,
-    /// the name may stand for another. So a read of it is a path that is not
-    /// fully known.
+    /// The names bound in a way the reader does not work out whole.
+    ///
+    /// Such a name is set to a value it cannot give, unpacked, looped over, a
+    /// parameter, `del`eted, or bound by nested code. Whatever strings it noted
+    /// for one, the name may stand for another. So a read of it is a path that
+    /// is not fully known.
     pub(super) unresolved: HashSet<String>,
     /// The names a value was worked out from in this round.
     ///
@@ -133,9 +134,11 @@ pub(crate) struct Constants {
     pub(super) everything: bool,
 }
 
-/// The most rounds of noting strings. One more is only needed when a name is
-/// found to be unresolved after a value was worked out from it. Each round
-/// marks one more name, so past this every name is taken as unresolved.
+/// The most rounds of noting strings.
+///
+/// One more is only needed when a name is found to be unresolved after a value
+/// was worked out from it. Each round marks one more name, so past this every
+/// name is taken as unresolved.
 pub(crate) const MAX_ROUNDS: usize = 6;
 
 /// The most times values are worked out again for choices of strings.
@@ -298,9 +301,10 @@ impl Constants {
         }
     }
 
-    /// `name` is bound in a way the reader does not work out whole. When a
-    /// value was already worked out from it in this round, that value is stale
-    /// and the round is made again.
+    /// `name` is bound in a way the reader does not work out whole.
+    ///
+    /// When a value was already worked out from it in this round, that value is
+    /// stale and the round is made again.
     pub(crate) fn mark(&mut self, name: &str) {
         if self.unresolved.insert(name.to_string()) && self.consulted.contains(name) {
             self.changed = true;
@@ -479,9 +483,10 @@ pub(crate) struct Bindings {
 }
 
 impl Bindings {
-    /// Note the names one binding sets. All of them are bound. They are
-    /// loose unless the reader reads what they are set to (`read`) and the
-    /// code is not run by other code.
+    /// Note the names one binding sets.
+    ///
+    /// All of them are bound. They are loose unless the reader reads what they
+    /// are set to (`read`) and the code is not run by other code.
     pub(crate) fn record(&mut self, names: Vec<String>, scope: CodeScope, read: bool) {
         self.all.extend(names.iter().cloned());
         if scope == CodeScope::Nested || !read {

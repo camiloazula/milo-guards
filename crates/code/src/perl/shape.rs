@@ -6,7 +6,7 @@ use crate::ruby_perl_shared::ScriptReader;
 
 use super::node_kinds;
 use super::tables::MAX_ITEMS;
-use super::Reader;
+use super::PerlReader;
 
 /// What a call is, as the grammar gives it.
 pub(super) struct Shape<'t> {
@@ -40,7 +40,7 @@ impl Shape<'_> {
     }
 }
 
-impl Reader<'_, '_> {
+impl PerlReader<'_, '_> {
     /// The arguments of a call node, flattened, comments left out.
     ///
     /// A list or a parenthesized list is flattened.

@@ -337,8 +337,11 @@ pub use milo_guards_script as script;
 #[cfg(feature = "secrets")]
 pub use milo_guards_secrets as secrets;
 
-/// The shell guard's [`Shell`](shell::Shell) for the shell the script guard
-/// says a command line it gives is for (see [`script::target_shell`]).
+/// The shell guard's [`Shell`](shell::Shell) for a command line the script
+/// guard gives.
+///
+/// The script guard says which shell the line is for (see
+/// [`script::target_shell`]).
 ///
 /// A program the script guard finds is a command line for the machine's
 /// shell; this is the shell to ask the shell guard about it in.
@@ -362,10 +365,11 @@ pub const fn shell_of(target: script::TargetShell) -> shell::Shell {
     }
 }
 
-/// The README's example, compiled and run with the doctests so it cannot
-/// drift from the code. Only rustdoc's doctest pass reads the file, so
-/// building this crate never needs the README: a build that vendors only
-/// this crate's folder still works.
+/// The README's example, compiled and run with the doctests.
+///
+/// So it cannot drift from the code. Only rustdoc's doctest pass reads the
+/// file, so building this crate never needs the README. A build that vendors
+/// only this crate's folder still works.
 #[cfg(all(
     doctest,
     feature = "shell",

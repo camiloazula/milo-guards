@@ -76,11 +76,11 @@ impl Clone for Budget {
 /// It is where the drive lands with the plain parts after the one that
 /// picks it. With it go the parts of the pattern still to match there
 /// (`None` when none is left). It is `None` past the budget.
-pub(super) type Picked = Option<(Loc, Option<Vec<String>>)>;
+pub(super) type MountPicked = Option<(Loc, Option<Vec<String>>)>;
 
 /// One name of the tree of mounts' folders.
 #[derive(Debug, Clone)]
-struct Node {
+struct MountNode {
     /// The name as the caller spelled it, which a pattern is matched against.
     name: String,
     /// The names below it, by the key [`Mounts::key`] gives them, in order.
@@ -100,7 +100,7 @@ struct Node {
 /// guard reads as the root of that drive.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Mounts {
-    nodes: Vec<Node>,
+    nodes: Vec<MountNode>,
     roots: Vec<(Root, usize)>,
     /// Each mount's folder, on the POSIX root.
     folders: Vec<Loc>,
@@ -220,7 +220,7 @@ impl Mounts {
         let mut at = if let Some(node) = self.root(&loc.root) {
             node
         } else {
-            self.nodes.push(Node::named(String::new()));
+            self.nodes.push(MountNode::named(String::new()));
             let node = self.nodes.len() - 1;
             self.roots.push((loc.root.clone(), node));
             node
@@ -230,7 +230,7 @@ impl Mounts {
             at = if let Some(&child) = self.nodes[at].children.get(&key) {
                 child
             } else {
-                self.nodes.push(Node::named(part.clone()));
+                self.nodes.push(MountNode::named(part.clone()));
                 let child = self.nodes.len() - 1;
                 self.nodes[at].children.insert(key, child);
                 child
@@ -329,7 +329,7 @@ impl Mounts {
         budget: &Budget,
     ) -> Vec<Option<Loc>> {
         let base = self.root(&raw.root);
-        let start = Walk {
+        let start = MountWalk {
             out: Loc::at(raw.root.clone()),
             base,
             nodes: Vec::with_capacity(raw.parts.len()),
@@ -351,10 +351,10 @@ impl Mounts {
     /// another walk. Each such walk is put in `more`.
     fn walk(
         &self,
-        mut walk: Walk,
+        mut walk: MountWalk,
         parts: &[String],
         budget: &Budget,
-        more: &mut Vec<Walk>,
+        more: &mut Vec<MountWalk>,
     ) -> Option<Loc> {
         for (index, part) in parts.iter().enumerate().skip(walk.at) {
             if !budget.spend(1) {
@@ -383,7 +383,7 @@ impl Mounts {
     ///
     /// It goes one folder up, or from a drive's root back to the mount's folder
     /// it was entered from. It is `None` past the budget.
-    fn climb(&self, walk: &mut Walk, budget: &Budget) -> Option<()> {
+    fn climb(&self, walk: &mut MountWalk, budget: &Budget) -> Option<()> {
         if walk.out.parts.pop().is_some() {
             walk.nodes.pop();
         } else if let Some((folder, root)) = walk.entered.take() {
@@ -406,7 +406,7 @@ impl Mounts {
     /// The drive `part` names, if it is a letter at a mount.
     ///
     /// The mount is node `at`, on the root a POSIX path is read on.
-    fn drive_at(&self, walk: &Walk, at: Option<usize>, part: &str) -> Option<DriveAt> {
+    fn drive_at(&self, walk: &MountWalk, at: Option<usize>, part: &str) -> Option<DriveAt> {
         let (node, root) = (at?, walk.mapping.as_ref()?);
         if !self.nodes[node].mount || !walk.out.root.same(root) {
             return None;
@@ -417,16 +417,18 @@ impl Mounts {
         })
     }
 
-    /// Walk on into the drive `part` names. When the folder is also the way
-    /// to a mount below it, that walk is the answer, to go on from `next`.
+    /// Walk on into the drive `part` names.
+    ///
+    /// When the folder is also the way to a mount below it, that walk is the
+    /// answer, to go on from `next`.
     fn enter_drive(
         &self,
-        walk: &mut Walk,
+        walk: &mut MountWalk,
         drive: DriveAt,
         part: &str,
         next: usize,
         budget: &Budget,
-    ) -> Option<Walk> {
+    ) -> Option<MountWalk> {
         let root = walk.mapping.take()?;
         let below = self.child(drive.node, part, &walk.out.root, budget);
         let other = below.is_some().then(|| {
@@ -434,7 +436,7 @@ impl Mounts {
             folder.parts.push(part.to_string());
             let mut held = walk.nodes.clone();
             held.push(below);
-            Walk {
+            MountWalk {
                 out: folder,
                 base: walk.base,
                 nodes: held,
@@ -470,7 +472,7 @@ impl Mounts {
         pattern: &Pattern<'_>,
         matches: &dyn Fn(&str, &str, bool) -> bool,
         budget: &Budget,
-    ) -> Vec<Picked> {
+    ) -> Vec<MountPicked> {
         let Pattern {
             folder,
             tail,
@@ -540,7 +542,7 @@ impl Mounts {
         letters: &[char],
         budget: &Budget,
         picked: &mut HashSet<(char, usize)>,
-        readings: &mut Vec<Picked>,
+        readings: &mut Vec<MountPicked>,
     ) -> bool {
         for &letter in letters {
             if !budget.spend(1) {
@@ -562,7 +564,7 @@ impl Mounts {
     ///
     /// The plain parts go up to the next wildcard part. The parts from that one
     /// on are kept as they are.
-    fn reading(&self, mut raw: Loc, rest: &[String], budget: &Budget) -> Picked {
+    fn reading(&self, mut raw: Loc, rest: &[String], budget: &Budget) -> MountPicked {
         if !budget.spend(rest.len()) {
             return None;
         }
@@ -577,7 +579,7 @@ impl Mounts {
     }
 }
 
-impl Node {
+impl MountNode {
     fn named(name: String) -> Self {
         Self {
             name,
@@ -591,7 +593,7 @@ impl Node {
 ///
 /// It holds what it has walked, the node of each part, and the part it goes on
 /// from.
-struct Walk {
+struct MountWalk {
     /// The path walked so far.
     out: Loc,
     /// The node of the path's root, when it has one.

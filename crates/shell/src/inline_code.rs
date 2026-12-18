@@ -1,5 +1,7 @@
-//! Code an interpreter is given inline: `python3 -c`, `node -e`, a
-//! here-document fed to `python3 -`.
+//! Code an interpreter is given inline.
+//!
+//! Examples are `python3 -c`, `node -e`, and a here-document fed to
+//! `python3 -`.
 //!
 //! The code itself is read by `milo-guards-code`, with the language's own
 //! tree-sitter grammar. What it does to files and what it runs comes out in
@@ -36,8 +38,10 @@ pub(crate) use milo_guards_code::Language;
 #[cfg(not(feature = "inline"))]
 pub(crate) use off::{apply_all, apply_input, is_data_url, is_foreign_module, Language};
 
-/// The language of the code a program runs, by its name. TypeScript is read
-/// with the JavaScript grammar: what it does not parse is not read whole.
+/// The language of the code a program runs, by its name.
+///
+/// TypeScript is read with the JavaScript grammar: what it does not parse is
+/// not read whole.
 pub(crate) fn language(key: &str) -> Option<Language> {
     match key {
         "bun" | "deno" => Some(Language::JavaScript),
@@ -94,14 +98,18 @@ pub(crate) fn shorten(code: &str) -> String {
     reason = "each flag says one thing of the interpreter or its code, and none follows from another"
 )]
 pub(crate) struct Code {
-    /// Every piece of code the options name: `node -e A -e B` runs both, the
-    /// second after the first, so each is read.
+    /// Every piece of code the options name.
+    ///
+    /// Each is read: `node -e A -e B` runs both, the second after the first.
     pub(crate) pieces: Vec<Arg>,
-    /// Where each piece is among the interpreter's arguments (see
-    /// [`Source`]), for the ranges of what it does.
+    /// Where each piece is among the interpreter's arguments (see [`Source`]).
+    ///
+    /// It serves the ranges of what the piece does.
     pub(crate) sources: Vec<Source>,
-    /// The directory the interpreter is told to work from first
-    /// (`bun --cwd DIR`), which the code's relative paths are read from.
+    /// The directory the interpreter is told to work from first (`bun --cwd
+    /// DIR`).
+    ///
+    /// The code's relative paths are read from it.
     pub(crate) dir: Option<Arg>,
     /// Whether the interpreter then reads code from its input.
     ///
@@ -109,10 +117,11 @@ pub(crate) struct Code {
     /// `node -i -e`). The guard does not read that code, so the line is
     /// unknown, as a bare interpreter is.
     pub(crate) input: bool,
-    /// Whether the code is all the interpreter is given: its flag and one
-    /// piece of code written whole on the line, no other option and no
-    /// argument. A line is only safe for code read whole (see
-    /// `milo_guards_code::understand`).
+    /// Whether the code is all the interpreter is given.
+    ///
+    /// That means its flag and one piece of code written whole on the line,
+    /// with no other option and no argument. A line is only safe for code read
+    /// whole (see `milo_guards_code::understand`).
     pub(crate) plain: bool,
     /// Whether the interpreter may be Python 2.
     ///
@@ -176,9 +185,9 @@ fn is_plain(key: &str, args: &[Arg]) -> bool {
         return false;
     };
     // What follows the code of ruby's `-e` fills `ARGV`. Only words that are
-    // known and plain count. A brace list or a wildcard may be expanded into
-    // an option, which loads code. So may a word only known when it runs. A
-    // leading `--` is the one word that starts with a dash.
+    // known and plain count. A brace list or a wildcard may be expanded into an
+    // option, which loads code. So may a dynamic word. A leading `--` is the
+    // one word that starts with a dash.
     let arguments_only = (launch::is_ruby(key) || key == "perl")
         && rest.iter().enumerate().all(|(at, arg)| {
             arg.known().is_some_and(|word| {
@@ -279,9 +288,10 @@ fn ruby_options(args: &[Arg]) -> Option<(Vec<InlinePiece>, Option<Arg>)> {
     Some((pieces, dir))
 }
 
-/// Read ruby's long option `long` (`--name` or `--name=value`), taking its
-/// value from `iter` when it takes the next word. `None` for one the guard
-/// does not read.
+/// Read ruby's long option `long` (`--name` or `--name=value`).
+///
+/// Its value comes from `iter` when it takes the next word. The answer is
+/// `None` for an option the guard does not read.
 fn ruby_long(long: &str, iter: &mut std::slice::Iter<'_, Arg>) -> Option<()> {
     let (name, value) = match long.split_once('=') {
         Some((name, value)) => (name, Some(value)),
@@ -424,8 +434,10 @@ fn perl_options(args: &[Arg]) -> Option<Vec<InlinePiece>> {
     Some(pieces)
 }
 
-/// `perl -e CODE`, read with [`perl_options`]. Perl joins the pieces of
-/// several `-e` with a line's end into one script, so they are read as one.
+/// `perl -e CODE`, read with [`perl_options`].
+///
+/// Perl joins the pieces of several `-e` with a line's end into one script, so
+/// they are read as one.
 fn perl_code(args: &[Arg]) -> Option<Code> {
     let pieces = perl_options(args)?;
     if pieces.is_empty() {
@@ -445,15 +457,18 @@ fn perl_code(args: &[Arg]) -> Option<Code> {
     })
 }
 
-/// Whether the `perl` that `args` start runs only the Perl the guard reads:
-/// the code `-e` gives, or its input, as it is. None of its options loads
-/// other code first or finds the code elsewhere (see [`perl_options`]).
+/// Whether the `perl` that `args` start runs only the Perl the guard reads.
+///
+/// That is the code `-e` gives, or its input, as it is. None of its options
+/// loads other code first or finds the code elsewhere (see [`perl_options`]).
 pub(crate) fn perl_reads_input(args: &[Arg]) -> bool {
     perl_options(args).is_some()
 }
 
-/// `ruby -e CODE`, read with [`ruby_options`]. Ruby joins the pieces of
-/// several `-e` with a line's end into one script, so they are read as one.
+/// `ruby -e CODE`, read with [`ruby_options`].
+///
+/// Ruby joins the pieces of several `-e` with a line's end into one script, so
+/// they are read as one.
 fn ruby_code(args: &[Arg]) -> Option<Code> {
     let (pieces, dir) = ruby_options(args)?;
     if pieces.is_empty() {
@@ -589,8 +604,10 @@ enum CodeAfter {
     Print,
 }
 
-/// Add to `found` the code the next word of `iter` is, taken as `after`
-/// says. `None` when an `-e` has no word after it.
+/// Add to `found` the code that the next word of `iter` is.
+///
+/// It is taken as `after` says. The answer is `None` when an `-e` has no word
+/// after it.
 fn take_code(
     found: &mut Code,
     iter: &mut std::iter::Peekable<std::slice::Iter<'_, Arg>>,
@@ -608,8 +625,7 @@ fn take_code(
     Some(())
 }
 
-/// Whether a module specifier is code that node runs where the reader does
-/// not see it.
+/// Whether a module specifier is code node runs where the reader cannot see it.
 ///
 /// That is a `data:` URL, whose code runs where it is written. It is also a
 /// module from the network, or one outside the workspace.
@@ -619,15 +635,15 @@ fn foreign(specifier: &str) -> bool {
 
 /// Whether node is told to load a foreign module before its own code.
 ///
-/// The options are `--import`, `--loader`, `--experimental-loader`,
-/// `--require` and `-r`. The module is foreign when it comes from a `data:`
-/// URL, the network, or a file outside the workspace. That is code that
-/// runs where it is written, or that the guard does not read. So the line
-/// is unknown. A value only known when it runs may be one too.
+/// The options are `--import`, `--loader`, `--experimental-loader`, `--require`
+/// and `-r`. The module is foreign when it comes from a `data:` URL, the
+/// network, or a file outside the workspace. That is code that runs where it is
+/// written, or that the guard does not read. So the line is unknown. A dynamic
+/// value may be one too.
 pub(crate) fn loads_foreign_code(args: &[Arg]) -> bool {
     let mut iter = args.iter().peekable();
     while let Some(arg) = iter.next() {
-        // The options end at the script, or at a word only known when it runs.
+        // The options end at the script, or at a dynamic word.
         let Some(text) = arg.known() else {
             return false;
         };
@@ -688,10 +704,9 @@ pub(crate) fn loads_foreign_code(args: &[Arg]) -> bool {
 /// Whether the values `NODE_OPTIONS` is given load a module from a `data:`
 /// URL.
 ///
-/// The values are given in front of node: a prefix assignment,
-/// `env NODE_OPTIONS=…`, or an `export` before it. Node reads the variable's
-/// words as it does its own options. A value only known when it runs may
-/// load one.
+/// The values are given in front of node: a prefix assignment, `env
+/// NODE_OPTIONS=…`, or an `export` before it. Node reads the variable's words
+/// as it does its own options. A dynamic value may load one.
 pub(crate) fn options_load_foreign_code(values: &[Arg]) -> bool {
     values
         .iter()
@@ -740,11 +755,13 @@ pub(crate) fn node_options_words(text: &str) -> Option<Vec<String>> {
     (!quoted).then_some(words)
 }
 
-/// Whether a value `NODE_OPTIONS` is given loads a module (`--require`,
-/// `-r`, `--import`, `--loader`, `--experimental-loader`): node loads it
-/// before any script, in every node the program it is set for starts. The
-/// value is split as node splits it ([`node_options_words`]); a value only
-/// known when it runs, or one node cannot split, may load one.
+/// Whether a value given to `NODE_OPTIONS` loads a module.
+///
+/// The options that load one are `--require`, `-r`, `--import`, `--loader` and
+/// `--experimental-loader`. Node loads the module before any script, in every
+/// node that the program it is set for starts. The value is split as node
+/// splits it ([`node_options_words`]). A dynamic value, or one node cannot
+/// split, may load one.
 pub(crate) fn preloads(value: &Arg) -> bool {
     let Some(words) = value.known().and_then(node_options_words) else {
         return true;
@@ -764,12 +781,11 @@ pub(crate) fn preloads(value: &Arg) -> bool {
 
 /// Whether the `PYTHONPATH` values given to python name a folder outside the workspace.
 ///
-/// The values are given in front of python: a prefix assignment,
-/// `env PYTHONPATH=…`, or an `export` before it. Python looks there for an
-/// import. It runs the `sitecustomize` it finds there before any code it is
-/// given, as it does a module `sys.path.insert` adds. An entry is split at
-/// `:`; an empty one is the working directory. A value only known when it
-/// runs may be one.
+/// The values are given in front of python: a prefix assignment, `env
+/// PYTHONPATH=…`, or an `export` before it. Python looks there for an import.
+/// It runs the `sitecustomize` it finds there before any code it is given, as
+/// it does a module `sys.path.insert` adds. An entry is split at `:`, and an
+/// empty one is the working directory. A dynamic value may be one.
 pub(crate) fn path_loads_foreign_code(values: &[Arg]) -> bool {
     values.iter().any(|value| match value.known() {
         Some(text) => text.split(':').any(is_foreign_module),
@@ -796,8 +812,8 @@ fn deno_code(args: &[Arg]) -> Option<Code> {
     let mut evals = false;
     let mut options = true;
     for arg in args {
-        // A word only known when it runs is code once `eval` came, and
-        // before it could be anything.
+        // A dynamic word is code once `eval` came, and before it could be
+        // anything.
         let Some(text) = arg.known() else {
             if evals {
                 found.add(arg.clone(), Source::arg(arg));
@@ -839,11 +855,12 @@ const PRINT_VALUES: [&str; 14] = [
     "--check-hash-based-pycs",
 ];
 
-/// Options of perl, ruby, php and lua that take the next word as their
-/// value, even one that starts with a dash (`perl -I --version`). Any of
-/// them ahead of a print flag may have taken it, so the line reads its
-/// input; an option of another interpreter named here only errs that way.
-/// So does any long option of theirs (see [`prints`]).
+/// Options of perl, ruby, php and lua that take the next word as their value.
+///
+/// They take it even when it starts with a dash (`perl -I --version`). Any of
+/// them ahead of a print flag may have taken it, so the line reads its input.
+/// An option of another interpreter named here only errs that way. So does any
+/// long option of theirs (see [`prints`]).
 const OTHER_PRINT_VALUES: [&str; 14] = [
     "-I", "-E", "-d", "-c", "-z", "-f", "-l", "-e", "-B", "-R", "-F", "-S", "-t", "-a",
 ];

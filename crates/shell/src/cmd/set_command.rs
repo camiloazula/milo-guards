@@ -3,22 +3,21 @@
 use tree_sitter::Node;
 
 use super::{
-    expand, unescape, unquoted_any, unquoted_operator, without_substitutions, CommandTextScan,
-    Walker,
+    expand, unescape, unquoted_any, unquoted_operator, without_substitutions, CmdWalker,
+    CommandTextScan,
 };
 use crate::cmd::node_kinds;
 use crate::programs::zip_env_options::Names;
 use crate::unit::{Arg, Certainty};
 use crate::{shell_startup, unit};
 
-impl Walker<'_> {
+impl CmdWalker<'_> {
     /// Read `call set NAME=value`, which sets the variable as `set` does.
     ///
-    /// The `call` runs the line it is given in this cmd. So `call call set`
-    /// is two of them, and the carets are taken off as for `set`. The text
-    /// `raw` is the statement. A switch (`/a`, `/p`) is only known when it
-    /// runs. So is a value with a variable cmd expands (`%X%`, `!X!`), and a
-    /// name written with one.
+    /// The `call` runs the line it is given in this cmd. So `call call set` is
+    /// two of them, and the carets are taken off as for `set`. The text `raw`
+    /// is the statement. A switch (`/a`, `/p`) is dynamic. So is a value with a
+    /// variable cmd expands (`%X%`, `!X!`), and a name written with one.
     #[inline(never)]
     pub(super) fn called_set(&mut self, raw: &str) {
         let decoded = unescape(raw);
@@ -83,10 +82,9 @@ impl Walker<'_> {
     /// command that runs it. That is as `zip` reads `ZIPOPT` (and `ZIP`) as
     /// options. cmd reads the names of variables in any case.
     ///
-    /// The value ends at an unquoted `&` or `|`. It is only known when it
-    /// runs when it has a switch: `set /p` reads it from the input. So is a
-    /// variable cmd expands later (`!X!`). A `set /a` gives a number, which
-    /// holds no flag.
+    /// The value ends at an unquoted `&` or `|`. It is dynamic when it has a
+    /// switch: `set /p` reads it from the input. So is a variable cmd expands
+    /// later (`!X!`). A `set /a` gives a number, which holds no flag.
     pub(super) fn tf_cli_args(&mut self, node: Node<'_>) {
         let mut cursor = node.walk();
         let mut children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
@@ -103,7 +101,7 @@ impl Walker<'_> {
         if self.sets_arithmetic(&children, source) {
             return;
         }
-        // `set %n%=x.sh`: a name only known when it runs may be `BASH_ENV`.
+        // A dynamic name may be `BASH_ENV`, as in `set %n%=x.sh`.
         if children
             .iter()
             .any(|child| child.kind() == node_kinds::VARIABLE_REFERENCE)
@@ -122,7 +120,7 @@ impl Walker<'_> {
         else {
             return;
         };
-        let Some(target) = Target::of(written_name) else {
+        let Some(target) = SetTarget::of(written_name) else {
             return;
         };
         let value = self.written_value(&children, source, target.terraform.as_deref());
@@ -132,9 +130,11 @@ impl Walker<'_> {
         self.store(&target, written_name, source, value);
     }
 
-    /// `set /a BASH_ENV=1`: a number, which still names a file a bash the
-    /// line starts runs first. Whether `children` hold an arithmetic
-    /// assignment, which is all there is to read.
+    /// Whether `children` hold an arithmetic assignment, which is all there is
+    /// to read.
+    ///
+    /// An example is `set /a BASH_ENV=1`. It gives a number, which still names
+    /// a file that a bash the line starts runs first.
     fn sets_arithmetic(&mut self, children: &[Node<'_>], source: &str) -> bool {
         let Some(sum) = children
             .iter()
@@ -156,8 +156,9 @@ impl Walker<'_> {
         true
     }
 
-    /// The value a `set` of a variable cmd or a program it starts reads
-    /// gives it, as an argument.
+    /// The value a `set` gives a variable, as an argument.
+    ///
+    /// The variable is one that cmd or a program it starts reads.
     fn written_value(&self, children: &[Node<'_>], source: &str, terraform: Option<&str>) -> Arg {
         let plain = children.iter().all(|child| {
             matches!(
@@ -184,9 +185,9 @@ impl Walker<'_> {
                     unquoted_operator(text).map_or(text, |at| &text[..at])
                 }
             });
-        // A `%…%` that holds a quote or an operator is only known when it
-        // runs. What is written around it still is the value. A flag there
-        // (`-destroy`) is read as written.
+        // A `%…%` that holds a quote or an operator is dynamic. What is written
+        // around it still is the value. A flag there (`-destroy`) is read as
+        // written.
         let value = if let CommandTextScan::Opaque(end) = unquoted_any(source, &['&', '|']) {
             let after = source.split_once('=').map_or("", |(_, value)| value);
             let end = end
@@ -217,7 +218,7 @@ impl Walker<'_> {
 
     /// Give the variable `target` names its value, where the line's state
     /// keeps it.
-    fn store(&mut self, target: &Target, written_name: &str, source: &str, value: Arg) {
+    fn store(&mut self, target: &SetTarget, written_name: &str, source: &str, value: Arg) {
         // `set BASH_ENV=x.sh`: a bash the line starts runs the file first.
         if target.startup || target.function {
             // The grammar reads a name up to a `%`: the `%%` that ends the
@@ -252,7 +253,7 @@ impl Walker<'_> {
 }
 
 /// What a variable a `set` writes is read for.
-struct Target {
+struct SetTarget {
     node_options: bool,
     /// The name of a variable terraform reads as arguments.
     terraform: Option<String>,
@@ -263,9 +264,10 @@ struct Target {
     function: bool,
 }
 
-impl Target {
-    /// What the variable `name` is read for, or `None` when the guard does
-    /// not read it at all.
+impl SetTarget {
+    /// What the variable `name` is read for.
+    ///
+    /// The answer is `None` when the guard does not read it at all.
     fn of(name: &str) -> Option<Self> {
         // `ZIPOPT` and `ZIP`, which `zip` reads as options.
         let zip = name.eq_ignore_ascii_case("ZIPOPT") || name.eq_ignore_ascii_case("ZIP");
@@ -286,10 +288,9 @@ impl Target {
 
 /// The names `set /a` gives a value to (`set /a a=1, BASH_ENV+=2`).
 ///
-/// A name is before each `=` of an assignment, or of an operator and `=`,
-/// in each part between commas. It is taken without the quotes and the
-/// switch it is written with. A name with `%` or `!` in it is only known
-/// when it runs, and may be any.
+/// A name is before each `=` of an assignment, or of an operator and `=`, in
+/// each part between commas. It is taken without the quotes and the switch it
+/// is written with. A name with `%` or `!` in it is dynamic, and may be any.
 pub(super) fn arithmetic_names(text: &str) -> Vec<&str> {
     let text = text.trim_start();
     let text = text

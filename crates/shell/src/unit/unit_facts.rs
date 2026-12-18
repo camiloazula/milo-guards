@@ -3,42 +3,52 @@
 /// What the line was like where the unit stands.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct LineStateAtUnit {
-    /// Whether an earlier unit turned on a shell option that lets a wildcard
-    /// match a leading dot.
+    /// Whether an earlier unit turned on an option letting a wildcard match a
+    /// dot.
+    ///
+    /// The option is a shell option, and the dot is a leading one.
     ///
     /// Such options are `shopt -s dotglob`, `setopt globdots` and a non-empty
     /// `GLOBIGNORE`. Then its patterns can match `.git`.
     pub(crate) hidden: bool,
-    /// Whether it sits in a loop or a function body, which runs it again with
-    /// other values.
+    /// Whether it sits in a loop or a function body.
+    ///
+    /// Such a body runs it again with other values.
     ///
     /// A variable it reads can name a different thing each time, so it stands
     /// for every one of them together.
     pub(crate) repeated: bool,
-    /// Whether the plain `cd`s before it that may have failed left the line
-    /// in more folders than the guard follows (see [`Locations::adrift`]).
+    /// Whether failed `cd`s left the line in more folders than the guard
+    /// follows.
     ///
-    /// It may then be in a folder only known when it runs.
+    /// These are the plain `cd`s before it that may have failed (see
+    /// [`Locations::adrift`]).
+    ///
+    /// It may then be in a dynamic folder.
     pub(crate) adrift: bool,
 }
 
 /// How the walk came to read the unit.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct ReadAs {
-    /// Whether it is a reading of a command with the words the shell makes
-    /// of its brace lists.
+    /// Whether it reads a command with the words its brace lists make.
+    ///
+    /// Those are the words the shell makes of the command's brace lists.
     ///
     /// It is read besides the one as the line writes it. What it finds that
     /// the other found too is said once. It is set as the unit is added.
     pub(crate) spelled: bool,
-    /// Whether it is a POSIX command of one word, no builtin, run after the
-    /// line may have turned zsh's `autocd` on.
+    /// Whether it may run as an `autocd`.
+    ///
+    /// That is a POSIX command of one word, no builtin, run after the line may
+    /// have turned zsh's `autocd` on.
     ///
     /// Zsh runs it as a `cd` to the word when that names a folder (see
     /// [`Autocd::on`]).
     pub(crate) autocd: bool,
-    /// Whether it is what a use of an alias the line defines runs: the
-    /// alias's last command with the use's words after its own (see
+    /// Whether it is what a use of an alias the line defines runs.
+    ///
+    /// That is the alias's last command with the use's words after its own (see
     /// [`Split::alias_command`]). It is not expanded again.
     pub(crate) aliased: bool,
 }
@@ -70,14 +80,16 @@ pub(crate) struct Form {
 /// What running the unit does beyond what its words say.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct UnitActs {
-    /// Whether the script it runs is a download (`Invoke-Expression` given
-    /// `(iwr url)`), which only runs when it does.
+    /// Whether the script it runs is a download.
+    ///
+    /// An example is `Invoke-Expression` given `(iwr url)`. Such a script is
+    /// only fetched when it runs.
     pub(crate) downloaded: bool,
     /// Whether it may move a PowerShell session to a place the guard cannot follow.
     ///
-    /// A script block or a script run by a name only known when it runs
-    /// (`& $b`, `. $b`) may hold a `cd`. The session has one location,
-    /// whatever scope the block runs in.
+    /// A script block or a script run by a dynamic name (`& $b`, `. $b`) may
+    /// hold a `cd`. The session has one location, whatever scope the block runs
+    /// in.
     pub(crate) relocates: bool,
     /// Whether it is run for each file a `find` that follows links finds.
     ///

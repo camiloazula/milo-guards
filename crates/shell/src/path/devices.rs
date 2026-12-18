@@ -2,7 +2,7 @@
 
 use milo_guards_core::Place;
 
-use super::{flavour, start, Start};
+use super::{flavour, start, PathStart};
 use crate::arg::Arg;
 use crate::Shell;
 
@@ -10,9 +10,10 @@ use crate::Shell;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Access {
     /// Writes a file by its file system path: a redirect, `Out-File`,
-    /// `Tee-Object -FilePath`, `Invoke-WebRequest -OutFile`. These fail in a
-    /// PowerShell provider that is not the file system, so a device name
-    /// there is never a harmful one.
+    /// `Tee-Object -FilePath`, `Invoke-WebRequest -OutFile`.
+    ///
+    /// These fail in a PowerShell provider that is not the file system, so a
+    /// device name there is never a harmful one.
     Content,
     /// Reaches the item itself, in whatever provider the folder is.
     ///
@@ -28,12 +29,12 @@ pub(crate) enum Access {
 
 /// Whether a device spelling written from `dir` is a device wherever `dir` is.
 ///
-/// In cmd and POSIX a `cd` is always to the file system. In PowerShell a
-/// bare `NUL` or `CON` is the device for a content write, which fails
-/// elsewhere. It is the device too after a `cd` to the file system. After a
-/// `cd` to the registry, `Env:`, or a place only known when it runs, it is
-/// an item's name. So it joins to where the `cd` went. PowerShell's `$null`
-/// is not a spelling at all (see [`Arg::Null`]).
+/// In cmd and POSIX a `cd` is always to the file system. In PowerShell a bare
+/// `NUL` or `CON` is the device for a content write, which fails elsewhere. It
+/// is the device too after a `cd` to the file system. After a `cd` to the
+/// registry, `Env:`, or a dynamic place, it is an item's name. So it joins to
+/// where the `cd` went. PowerShell's `$null` is not a spelling at all (see
+/// [`Arg::Null`]).
 pub(super) fn device_in_any_folder(dir: Option<&Arg>, shell: Shell, access: Access) -> bool {
     if shell != Shell::PowerShell || access == Access::Content {
         return true;
@@ -45,8 +46,10 @@ pub(super) fn device_in_any_folder(dir: Option<&Arg>, shell: Shell, access: Acce
     }
 }
 
-/// Whether a PowerShell location is on the file system: a path with no
-/// provider, or one the file system provider names.
+/// Whether a PowerShell location is on the file system.
+///
+/// It is when it is a path with no provider, or one the file system provider
+/// names.
 pub(super) fn on_file_system(dir: &str) -> bool {
     if let Some((qualifier, _)) = dir.split_once("::") {
         let provider = qualifier.rsplit('\\').next().unwrap_or(qualifier);
@@ -54,14 +57,15 @@ pub(super) fn on_file_system(dir: &str) -> bool {
     }
     !matches!(
         start(dir, Shell::PowerShell),
-        Start::Provider(..) | Start::Unknown
+        PathStart::Provider(..) | PathStart::Unknown
     )
 }
 
-/// Whether `arg` is a device wherever it is written from: PowerShell's
-/// `$null` value, or a spelling [`device`] reads. In a POSIX shell `$null` is
-/// the variable `null`, only known when it runs; in cmd, and quoted in
-/// PowerShell (`'$null'`), it is a file name.
+/// Whether `arg` is a device wherever it is written from.
+///
+/// It is PowerShell's `$null` value, or a spelling [`device`] reads. In a POSIX
+/// shell `$null` is the variable `null`, which is dynamic. In cmd, and quoted
+/// in PowerShell (`'$null'`), it is a file name.
 pub(super) fn is_device(arg: &Arg, shell: Shell) -> bool {
     matches!(arg, Arg::Null)
         || arg
@@ -69,8 +73,10 @@ pub(super) fn is_device(arg: &Arg, shell: Shell) -> bool {
             .is_some_and(|text| device(text, shell).is_some())
 }
 
-/// Whether `text` names a device that holds nothing to read: the null
-/// device, or in Windows the console (`NUL`, `/dev/null`, `CON`).
+/// Whether `text` names a device that holds nothing to read.
+///
+/// It is the null device, or in Windows the console (`NUL`, `/dev/null`,
+/// `CON`).
 pub(crate) fn null_device(text: &str, shell: Shell) -> bool {
     device(text, shell) == Some(Place::Null)
 }
@@ -92,10 +98,11 @@ pub(crate) fn empty_device(text: &str, shell: Shell) -> bool {
     )
 }
 
-/// The number of the descriptor `text` names (`/dev/fd/3`, spelled any way
-/// [`device`] reads as one), in a POSIX shell: `/dev/stdin`, `/dev/stdout`
-/// and `/dev/stderr` are the descriptors 0, 1 and 2. A number too long to be
-/// one is one no redirect opens (`u64::MAX`).
+/// The number of the descriptor `text` names, in a POSIX shell.
+///
+/// An example is `/dev/fd/3`, spelled any way [`device`] reads as one. The
+/// names `/dev/stdin`, `/dev/stdout` and `/dev/stderr` are the descriptors 0, 1
+/// and 2. A number too long to be one is one no redirect opens (`u64::MAX`).
 pub(crate) fn descriptor(text: &str, shell: Shell) -> Option<u64> {
     if shell != Shell::Posix || !null_device(text, shell) {
         return None;
@@ -127,8 +134,11 @@ pub(crate) fn brace_list(text: &str) -> bool {
     }
 }
 
-/// Whether `text` holds a brace expansion bash and zsh spell out into words:
-/// a brace list, or a sequence expression (`{1..3}`, `{a..c}`, `{1..9..2}`).
+/// Whether `text` holds a brace expansion that bash and zsh spell out into
+/// words.
+///
+/// It is a brace list, or a sequence expression (`{1..3}`, `{a..c}`,
+/// `{1..9..2}`).
 pub(crate) fn brace_expansion(text: &str) -> bool {
     // From each `{`, only to the next brace: the text between is the one a
     // sequence would be, and each is read once.
@@ -142,7 +152,9 @@ pub(crate) fn brace_expansion(text: &str) -> bool {
 }
 
 /// Whether `inner`, the text between a `{` and its `}`, is a sequence
-/// expression: two integers or two single characters, and an integer step.
+/// expression.
+///
+/// That is two integers or two single characters, and an integer step.
 pub(crate) fn sequence(inner: &str) -> bool {
     let number = |part: &str| {
         let digits = part.strip_prefix(['-', '+']).unwrap_or(part);

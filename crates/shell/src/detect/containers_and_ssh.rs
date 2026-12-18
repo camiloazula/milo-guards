@@ -30,11 +30,12 @@ use mounts::{
     spelled_option, starts_as_option, value_of, volume_source, MountedBy,
 };
 
-/// The short options of `docker run` that take a value, so that the letters of
-/// a value in a cluster are not read as options. The same holds for podman's
-/// and nerdctl's, and for compose's `run`. A letter that is no option of a
-/// program only makes a word after it a value, which only makes the line
-/// riskier.
+/// The short options of `docker run` that take a value.
+///
+/// They keep the letters of a value in a cluster from being read as options.
+/// The same holds for podman's and nerdctl's, and for compose's `run`. A
+/// letter that is no option of a program only makes a word after it a value.
+/// That only makes the line riskier.
 const RUN_VALUED: &str = "acehlmnpuvw";
 
 /// The long options of `run` that take no value.
@@ -118,14 +119,19 @@ enum MountOption {
     Mount(Arg),
     /// The value of `--secret`, whose `type=file` is a file of the machine.
     Secret(Arg),
-    /// A word only known when it runs where the options are read, which may
-    /// be any of them (`$OPTS`).
+    /// A dynamic word where the options are read, which may be any of them.
+    ///
+    /// An example is `$OPTS`.
     Unread(Arg),
-    /// The word where the image stands, after an option that makes it the
-    /// root file system of the container (`--rootfs`): a path of the machine.
+    /// The word in the image's place, after an option that makes it the root.
+    ///
+    /// The option (`--rootfs`) makes the word the root file system of the
+    /// container. The word is then a path of the machine.
     Rootfs(Arg),
-    /// An option that gives the container the machine without a path: what
-    /// the container then is (`has every privilege of this machine`).
+    /// An option that gives the container the machine without a path.
+    ///
+    /// It comes with what the container then is (`has every privilege of this
+    /// machine`).
     Reach(&'static str, Arg),
     /// The value of `--device` (`SOURCE[:TARGET][:OPTIONS]`).
     Device(Arg),
@@ -148,10 +154,10 @@ struct FolderWrites {
 impl Checker<'_> {
     /// Judges the paths of this machine a container mounts.
     ///
-    /// A container that mounts a path of this machine (`docker run -v
-    /// /:/host`) runs a command that reads and changes it, which the line does
-    /// not show. A mount beyond the workspace, or one only known when it runs,
-    /// is `unreadable`, as bubblewrap's binds are.
+    /// A container that mounts a path of this machine (`docker run -v /:/host`)
+    /// runs a command that reads and changes it, which the line does not show.
+    /// A mount beyond the workspace, or a dynamic one, is `unreadable`, as
+    /// bubblewrap's binds are.
     pub(super) fn judge_mounts(&mut self, unit: &Unit, key: &str) {
         let key = resources::read_as(key);
         let folders = self.own_folder_writes(unit.shell);
@@ -166,7 +172,7 @@ impl Checker<'_> {
         for given in given {
             match given {
                 MountOption::Reach(words, word) => {
-                    self.add(
+                    self.add_finding(
                         Rule::Unreadable,
                         format!("runs a command in a container that {words}"),
                         Some(&word),
@@ -174,7 +180,7 @@ impl Checker<'_> {
                 }
                 MountOption::Device(value) => {
                     if let Some(words) = self.device_reach(unit, &value) {
-                        self.add(
+                        self.add_finding(
                             Rule::Unreadable,
                             format!("runs a command in a container that {words}"),
                             Some(&value),
@@ -197,8 +203,8 @@ impl Checker<'_> {
             }
         }
         for source in sources {
-            if let Some(place) = self.beyond_workspace(unit, &source) {
-                self.add(
+            if let Some(place) = self.place_beyond_workspace(unit, &source) {
+                self.add_finding(
                     Rule::Unreadable,
                     format!(
                         "runs a command in a container that mounts {}",
@@ -210,11 +216,12 @@ impl Checker<'_> {
         }
     }
 
-    /// Where `path` lands when it is not the agent's own: the workspace and
-    /// what is in it, and a plainly named folder in a temporary one. The
-    /// temporary folder itself holds what other programs keep there (sockets,
-    /// agents).
-    fn beyond_workspace(&self, unit: &Unit, path: &Arg) -> Option<Place> {
+    /// Where `path` lands when it is not the agent's own.
+    ///
+    /// The agent's own is the workspace and what is in it, and a plainly named
+    /// folder in a temporary one. The temporary folder itself holds what other
+    /// programs keep there (sockets, agents).
+    fn place_beyond_workspace(&self, unit: &Unit, path: &Arg) -> Option<Place> {
         let place = self.landing_of(unit.shell, unit.scope(), path, Access::Item);
         let own = match place {
             Place::Temp { exact: false } => plain_temporary(path),
@@ -224,9 +231,10 @@ impl Checker<'_> {
         (!own).then_some(place)
     }
 
-    /// What a container is given by `--device` (`/dev/sda:/dev/xvda:rwm`),
-    /// when it is a disk of this machine, a device that shows its memory, or
-    /// one only known when it runs.
+    /// What a container is given by `--device` (`/dev/sda:/dev/xvda:rwm`).
+    ///
+    /// It is said for a disk of this machine and for a device that shows its
+    /// memory. It is also said for a dynamic device.
     fn device_reach(&self, unit: &Unit, value: &Arg) -> Option<&'static str> {
         let Some(text) = value.known() else {
             return Some("is given a device only known when it runs");
@@ -276,20 +284,22 @@ impl Checker<'_> {
         }
     }
 
-    /// The configuration file `-F` has `ssh` and its kin read in place of their
-    /// usual ones. It may set a command they run (`ProxyCommand`,
-    /// `LocalCommand`, `Match exec`), and the guard does not read it. Also the
-    /// files they write: the log `-E` appends to and the known hosts files.
-    pub(super) fn ssh_configuration(&mut self, unit: &Unit, key: &str) {
+    /// Judges the configuration file `-F` has `ssh` and its kin read.
+    ///
+    /// They read it in place of their usual ones. It may set a command they run
+    /// (`ProxyCommand`, `LocalCommand`, `Match exec`), and the guard does not read
+    /// it. This also judges the files they write: the log `-E` appends to and the
+    /// known hosts files.
+    pub(super) fn judge_ssh_configuration(&mut self, unit: &Unit, key: &str) {
         if let Some(file) = ssh_config_file(key, &unit.args) {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "takes options from a file the guard does not read",
                 Some(&file),
             );
         }
         for file in ssh_written_files(key, &unit.args) {
-            self.write(unit.shell, unit.scope(), &file, "writes to");
+            self.judge_content_write(unit.shell, unit.scope(), &file, "writes to");
         }
         // The settings file `cargo --config` is given, and the one in the
         // folder a variable names, can name a program cargo runs.
@@ -299,7 +309,7 @@ impl Checker<'_> {
                 .flatten()
         });
         if let Some(file) = settings {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "takes options from a file the guard does not read",
                 Some(&file),
@@ -308,9 +318,11 @@ impl Checker<'_> {
     }
 }
 
-/// The arguments after `run` or `create` of a container program's line: its
-/// options, then the image and the command. This covers `docker run`, `docker
-/// container create`, `docker compose run` and the compose programs' `run`.
+/// The arguments after `run` or `create` of a container program's line.
+///
+/// They are its options, then the image and the command. This covers
+/// `docker run`, `docker container create`, `docker compose run` and the
+/// compose programs' `run`.
 fn run_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
     let compose = |args| {
         let (command, rest) = resources::command(args, resources::COMPOSE_VALUES)?;
@@ -362,21 +374,20 @@ fn given_mounts(unit: &Unit, options: &[Arg]) -> Vec<MountOption> {
     while let Some((mut at, mut rootfs)) = walk.ahead.pop() {
         while seen.insert((at, rootfs)) {
             let Some(arg) = options.get(at) else { break };
-            // The option the word is, as it is written. A word only known when
-            // it runs may still be one word: an option with an expansion in
-            // quotes in it (`--env="A=$B"`, `-u"$(id -u)"`). It is read by its
-            // name and the value written with it, which is only known when it
-            // runs.
+            // The option the word is, as it is written. A dynamic word may
+            // still be one word: an option with an expansion in quotes in it
+            // (`--env="A=$B"`, `-u"$(id -u)"`). It is read by its name and the
+            // value written with it, which is dynamic.
             let kept = arg.known().is_none();
             let option = arg
                 .known()
                 .or_else(|| spelled_option(arg, unit.shell).filter(|_| !rootfs));
             let Some(text) = option else {
-                // A word only known when it runs, where an option or the image
-                // stands, may be several options and the image, or no more than
-                // the image. With a word after it, it may be options. As the
-                // image after `--rootfs`, it is the path. One that starts as an
-                // option and is not read as one may be any.
+                // A dynamic word, where an option or the image stands, may be
+                // several options and the image, or no more than the image.
+                // With a word after it, it may be options. As the image after
+                // `--rootfs`, it is the path. One that starts as an option and
+                // is not read as one may be any.
                 if rootfs {
                     walk.given.push(MountOption::Rootfs(arg.clone()));
                 } else if (at + 1 < options.len() && may_split(arg, unit.shell))
@@ -422,8 +433,10 @@ struct MountWalk<'a> {
 
 impl MountWalk<'_> {
     /// Reads the long option `long` (its `--` taken off) of the word `arg` at
-    /// `at`. Gives where the next option stands, or none when the options are
-    /// read to their end.
+    /// `at`.
+    ///
+    /// Gives where the next option stands, or none when the options are read to
+    /// their end.
     fn long_option(
         &mut self,
         at: usize,
@@ -479,9 +492,10 @@ impl MountWalk<'_> {
         Some(at + used)
     }
 
-    /// Reads the bundle of short options `bundle` (its `-` taken off) of the
-    /// word `arg` at `at`. Gives where the next option stands, or none when the
-    /// options are read to their end.
+    /// Reads the bundle of short options `bundle` of the word `arg` at `at`.
+    ///
+    /// The bundle has its `-` taken off. This gives where the next option
+    /// stands, or none when the options are read to their end.
     fn bundle(&mut self, at: usize, arg: &Arg, kept: bool, bundle: &str) -> Option<usize> {
         let (unit, options) = (self.unit, self.options);
         let mut used = 1;
@@ -524,7 +538,7 @@ impl MountWalk<'_> {
 ///   or devices (`--device-cgroup-rule`);
 /// - it turns the confinement off (`--security-opt seccomp=unconfined`).
 ///
-/// A value only known when it runs may be any of them.
+/// A dynamic value may be any of them.
 fn reach(name: &str, value: &Arg) -> Option<&'static str> {
     let shared = match name {
         "pid" => "shares the processes of this machine",
@@ -572,8 +586,10 @@ fn reach(name: &str, value: &Arg) -> Option<&'static str> {
 }
 
 /// The capabilities that give a container a way to the machine (`CAP_` taken
-/// off). They are all of them, and those over the system, its modules, its
-/// processes, its devices and its files' permissions.
+/// off).
+///
+/// They are all of them, and those over the system, its modules, its processes,
+/// its devices and its files' permissions.
 const REACHING_CAPABILITIES: &[&str] = &[
     "ALL",
     "SYS_ADMIN",

@@ -1,5 +1,7 @@
-//! Where a mount reads from: the value of `-v` and `--mount`, and whether its source is a path
-//! of this machine.
+//! Where a mount reads from.
+//!
+//! This reads the value of `-v` and `--mount`, and whether its source is a
+//! path of this machine.
 
 use super::build::{build_options, spelled_long};
 use super::{FolderWrites, MountOption};
@@ -7,10 +9,11 @@ use crate::detect::resources::{self, ENGINE_VALUES};
 use crate::unit::{may_split, option_start, written_option, Arg, Unit};
 use crate::Shell;
 
-/// The options of the commands that mount and have no image or container before
-/// a command of their own. These are read wherever they stand: a build (see
-/// [`build_options`]), `pod create` and `service update`. It is `None` for any
-/// other command.
+/// The options of a command that mounts with no image or container first.
+///
+/// Such a command has no image or container before a command of its own. Its
+/// options are read wherever they stand: a build (see [`build_options`]),
+/// `pod create` and `service update`. It is `None` for any other command.
 pub(super) fn scanned_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
     if let Some(options) = build_options(key, args) {
         return Some(options);
@@ -34,13 +37,12 @@ pub(super) fn scanned_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg
 
 /// What the options of a command, wherever they stand, give to mount.
 ///
-/// These are the value of `-v` and `--volume`, `--mount` and `--mount-add`.
-/// The source of a file a build is given as a secret (`--secret
-/// id=k,src=PATH`) is read as a mount is. A word only known when it runs
-/// that may be options, or that starts as one, may be any of them. In a
-/// `build`, [`sent_to_build`] reads some words as what the build is sent:
-/// one that does not start as an option, and `--ssh` and `--file` written
-/// with an expansion.
+/// These are the value of `-v` and `--volume`, `--mount` and `--mount-add`. The
+/// source of a file a build is given as a secret (`--secret id=k,src=PATH`) is
+/// read as a mount is. A dynamic word that may be options, or that starts as
+/// one, may be any of them. In a `build`, [`sent_to_build`] reads some words as
+/// what the build is sent: one that does not start as an option, and `--ssh`
+/// and `--file` written with an expansion.
 pub(super) fn scanned_mounts(unit: &Unit, options: &[Arg], build: bool) -> Vec<MountOption> {
     let mut given = Vec::new();
     let mut at = 0;
@@ -94,7 +96,7 @@ pub(super) fn is_name_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '-' | '_')
 }
 
-/// The text of a one-word option only known when it runs, as it is written.
+/// The text of a dynamic one-word option, as it is written.
 ///
 /// See [`written_option`]. `None` for a word that may be several (see
 /// [`may_split`]), and for one that is not written so.
@@ -102,18 +104,19 @@ pub(super) fn spelled_option(arg: &Arg, shell: Shell) -> Option<&str> {
     written_option(arg).filter(|_| !may_split(arg, shell))
 }
 
-/// Whether a word only known when it runs starts as an option, with the
-/// dash a quote or an escape may hide.
+/// Whether a dynamic word starts as an option.
+///
+/// The dash may be hidden by a quote or an escape.
 pub(super) fn starts_as_option(arg: &Arg, shell: Shell) -> bool {
     option_start(arg, shell).is_some_and(|start| start.starts_with('-'))
 }
 
-/// The value of the option at `at`, and how many words the option and its value
-/// take. The value is `attached` when it is written with the word: after the
-/// `=` of `--volume=`, or the rest of a cluster. Otherwise it is the next word.
-/// In PowerShell, a comma list with no quotes (`--mount
-/// type=bind,src=C:\,dst=/h`) is one word for a native program, joined by
-/// commas.
+/// The value of the option at `at`, and how many words the two take.
+///
+/// The value is `attached` when it is written with the word: after the `=` of
+/// `--volume=`, or the rest of a cluster. Otherwise it is the next word. In
+/// PowerShell, a comma list with no quotes (`--mount type=bind,src=C:\,dst=/h`)
+/// is one word for a native program, joined by commas.
 pub(super) fn value_of(
     unit: &Unit,
     options: &[Arg],
@@ -152,9 +155,10 @@ fn joined(parts: &[String], known: bool) -> Arg {
 }
 
 /// The path of this machine that the value of `-v` (`SOURCE:TARGET[:OPTIONS]`)
-/// mounts. A value with no target is a volume of the container's own, and a
-/// source that is a plain name is a named volume. A value only known when it
-/// runs may be any path.
+/// mounts.
+///
+/// A value with no target is a volume of the container's own, and a source that
+/// is a plain name is a named volume. A dynamic value may be any path.
 pub(super) fn volume_source(value: &Arg, folders: FolderWrites) -> Option<Arg> {
     let Some(text) = value.known() else {
         return Some(unknown_source(value, folders));
@@ -240,15 +244,15 @@ pub(super) fn mount_source(value: &Arg, folders: FolderWrites, option: MountedBy
     None
 }
 
-/// The source of a `--mount` whose value is only known when it runs.
+/// The source of a `--mount` whose value is dynamic.
 ///
 /// An example is `type=bind,source="$(pwd)",target=/app`. The source is the
 /// workspace when its one source is the folder the line is in and no other
 /// field holds an expansion. Any of them may add a source of its own, and
-/// docker takes the last. Otherwise it is any path only known when it runs.
-/// The value is read from the word as it is written. So it is only read when
-/// nothing in it is a quote or an escape that the shell or the program takes
-/// out before CSV reads it ([`plain_mount`]).
+/// docker takes the last. Otherwise it is any dynamic path. The value is read
+/// from the word as it is written. So it is only read when nothing in it is a
+/// quote or an escape that the shell or the program takes out before CSV reads
+/// it ([`plain_mount`]).
 fn unknown_mount(value: &Arg, folders: FolderWrites) -> Arg {
     // The word's own quotes are the shell's, not CSV's.
     let text = value.text();
@@ -316,15 +320,18 @@ fn plain_mount(text: &str, shell: Shell) -> bool {
     })
 }
 
-/// Whether a field of a mount may hold an expansion: a variable or a command
-/// in any shell, cmd's `%` and `!`, and PowerShell's parenthesis.
+/// Whether a field of a mount may hold an expansion.
+///
+/// That is a variable or a command in any shell, cmd's `%` and `!`, and
+/// PowerShell's parenthesis.
 fn holds_expansion(field: &str, shell: Shell) -> bool {
     field.contains(['$', '`', '%', '!']) || (shell == Shell::PowerShell && field.contains('('))
 }
 
-/// The fields of one line of CSV, as Go's `encoding/csv` reads them. A field
-/// that starts with a quote ends at the next one that is not doubled. A quote
-/// anywhere else is kept.
+/// The fields of one line of CSV, as Go's `encoding/csv` reads them.
+///
+/// A field that starts with a quote ends at the next one that is not doubled. A
+/// quote anywhere else is kept.
 fn csv_fields(text: &str) -> Vec<String> {
     let mut fields = Vec::new();
     let mut field = String::new();
@@ -356,11 +363,11 @@ fn csv_fields(text: &str) -> Vec<String> {
     fields
 }
 
-/// The source of a mount whose value is only known when it runs.
+/// The source of a mount whose value is dynamic.
 ///
 /// It is the folder the line is in when the value starts with that (`$PWD`,
-/// `$(pwd)`) and has no more than a path written out after it. That path is
-/// the workspace's. Otherwise it is a path only known when it runs.
+/// `$(pwd)`) and has no more than a path written out after it. That path is the
+/// workspace's. Otherwise it is a dynamic path.
 pub(super) fn unknown_source(value: &Arg, folders: FolderWrites) -> Arg {
     let text = value.text();
     // A source written in quotes (`"$PWD":/app`) ends before the colon.
@@ -378,10 +385,11 @@ pub(super) fn unknown_source(value: &Arg, folders: FolderWrites) -> Arg {
 }
 
 impl FolderWrites {
-    /// What follows the folder the line is in, when `source` starts with it. A
-    /// POSIX shell's names are in the case they are written in. PowerShell and
-    /// cmd read them in any case, and cmd's `^` is an escape that is not there
-    /// when the line runs.
+    /// What follows the folder the line is in, when `source` starts with it.
+    ///
+    /// A POSIX shell's names are in the case they are written in. PowerShell
+    /// and cmd read them in any case, and cmd's `^` is an escape that is not
+    /// there when the line runs.
     pub(super) fn rest(self, source: &str) -> Option<String> {
         let (text, forms): (String, &[(&str, bool)]) = match self.shell {
             Shell::Posix => (
@@ -440,8 +448,9 @@ pub(super) fn plain_temporary(source: &Arg) -> bool {
         })
 }
 
-/// The part of a `-v` value before the target: a drive letter and its colon
-/// are part of the source (`C:\x:/target`).
+/// The part of a `-v` value before the target.
+///
+/// A drive letter and its colon are part of the source (`C:\x:/target`).
 pub(super) fn first_field(text: &str) -> &str {
     let drive = text.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
         && text

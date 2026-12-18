@@ -1,29 +1,35 @@
-//! The options of the programs that read files, as one table row each,
-//! saying which take a value or a file.
+//! The options of the programs that read files, one table row each.
+//!
+//! Each row says which options take a value or a file.
 
-/// How a program's arguments divide: which options take a value that is not
-/// a place, which take a file, and whether the first operand is a pattern.
+/// How a program's arguments divide.
+///
+/// It says which options take a value that is not a place, and which take a
+/// file. It also says whether the first operand is a pattern.
 #[derive(Default)]
-pub(super) struct Spec {
+pub(super) struct OperandSpec {
     /// Short options whose value is not a place.
     pub(super) valued: &'static str,
     pub(super) valued_longs: &'static [&'static str],
     /// Short options whose value is a file the program reads.
     pub(super) files: &'static str,
     pub(super) file_longs: &'static [&'static str],
-    /// Options whose value is a file that lists files to open: the guard
-    /// never sees the list, so the line is `Unknown` whatever it names.
+    /// Options whose value is a file that lists files to open.
+    ///
+    /// The guard never sees the list, so the line is `Unknown` whatever it
+    /// names.
     pub(super) lists: &'static str,
     pub(super) list_longs: &'static [&'static str],
     /// Whether the first operand is a pattern.
     pub(super) pattern: bool,
-    /// The options that give the pattern or the places instead, so that no
-    /// operand is the pattern.
+    /// The options that give the pattern or the places instead.
+    ///
+    /// When one is given, no operand is the pattern.
     pub(super) given: &'static str,
     pub(super) given_longs: &'static [&'static str],
 }
 
-pub(super) const LS: Spec = Spec {
+pub(super) const LS: OperandSpec = OperandSpec {
     valued: "IwT",
     valued_longs: &[
         "hide",
@@ -41,12 +47,12 @@ pub(super) const LS: Spec = Spec {
     ],
     ..none()
 };
-pub(super) const HEAD: Spec = Spec {
+pub(super) const HEAD: OperandSpec = OperandSpec {
     valued: "nc",
     valued_longs: &["lines", "bytes"],
     ..none()
 };
-pub(super) const TAIL: Spec = Spec {
+pub(super) const TAIL: OperandSpec = OperandSpec {
     valued: "ncs",
     valued_longs: &[
         "lines",
@@ -57,16 +63,16 @@ pub(super) const TAIL: Spec = Spec {
     ],
     ..none()
 };
-pub(super) const STAT: Spec = Spec {
+pub(super) const STAT: OperandSpec = OperandSpec {
     valued: "c",
     valued_longs: &["format", "printf"],
     ..none()
 };
-pub(super) const WC: Spec = Spec {
+pub(super) const WC: OperandSpec = OperandSpec {
     list_longs: &["files0-from"],
     ..none()
 };
-pub(super) const DU: Spec = Spec {
+pub(super) const DU: OperandSpec = OperandSpec {
     valued: "dBtI",
     valued_longs: &[
         "max-depth",
@@ -81,16 +87,16 @@ pub(super) const DU: Spec = Spec {
     list_longs: &["files0-from"],
     ..none()
 };
-pub(super) const DF: Spec = Spec {
+pub(super) const DF: OperandSpec = OperandSpec {
     valued: "Btx",
     valued_longs: &["block-size", "type", "exclude-type"],
     ..none()
 };
-pub(super) const REALPATH: Spec = Spec {
+pub(super) const REALPATH: OperandSpec = OperandSpec {
     file_longs: &["relative-to", "relative-base"],
     ..none()
 };
-pub(super) const DIFF: Spec = Spec {
+pub(super) const DIFF: OperandSpec = OperandSpec {
     valued: "UCxILDWF",
     valued_longs: &[
         "unified",
@@ -106,7 +112,7 @@ pub(super) const DIFF: Spec = Spec {
     file_longs: &["starting-file", "exclude-from", "from-file", "to-file"],
     ..none()
 };
-pub(super) const SORT: Spec = Spec {
+pub(super) const SORT: OperandSpec = OperandSpec {
     valued: "ktST",
     valued_longs: &[
         "key",
@@ -120,7 +126,7 @@ pub(super) const SORT: Spec = Spec {
     list_longs: &["files0-from"],
     ..none()
 };
-pub(super) const FILE: Spec = Spec {
+pub(super) const FILE: OperandSpec = OperandSpec {
     valued: "eP",
     files: "m",
     file_longs: &["magic-file"],
@@ -128,12 +134,12 @@ pub(super) const FILE: Spec = Spec {
     list_longs: &["files-from"],
     ..none()
 };
-pub(super) const LESS: Spec = Spec {
+pub(super) const LESS: OperandSpec = OperandSpec {
     valued: "bhjpPtxyz#",
     files: "T",
     ..none()
 };
-pub(super) const GREP: Spec = Spec {
+pub(super) const GREP: OperandSpec = OperandSpec {
     valued: "mABCdDe",
     valued_longs: &[
         "max-count",
@@ -159,7 +165,7 @@ pub(super) const GREP: Spec = Spec {
     given_longs: &["regexp", "file"],
     ..none()
 };
-pub(super) const RG: Spec = Spec {
+pub(super) const RG: OperandSpec = OperandSpec {
     valued: "gtTmABCjEMrde",
     valued_longs: &[
         "glob",
@@ -201,7 +207,7 @@ pub(super) const RG: Spec = Spec {
     given_longs: &["regexp", "file", "files", "type-list", "help", "version"],
     ..none()
 };
-pub(super) const FD: Spec = Spec {
+pub(super) const FD: OperandSpec = OperandSpec {
     valued: "eEtdSjco",
     valued_longs: &[
         "extension",
@@ -226,8 +232,8 @@ pub(super) const FD: Spec = Spec {
 };
 
 /// A spec with nothing set, for `..none()` in the constants.
-pub(super) const fn none() -> Spec {
-    Spec {
+pub(super) const fn none() -> OperandSpec {
+    OperandSpec {
         valued: "",
         valued_longs: &[],
         files: "",
@@ -241,14 +247,14 @@ pub(super) const fn none() -> Spec {
 }
 
 /// A spec with nothing set.
-pub(super) const NONE: Spec = none();
+pub(super) const NONE: OperandSpec = none();
 
 // Programs that show or pass on what is in the files they open, for the
 // rule that reports a read of a secret. They are not reads-only: they may
 // write, or `effect` has not been taught them. Each entry says what the
 // program's own options take, so a value is not mistaken for a file.
 
-pub(super) const NL: Spec = Spec {
+pub(super) const NL: OperandSpec = OperandSpec {
     valued: "bfhdilnsvw",
     valued_longs: &[
         "body-numbering",
@@ -264,22 +270,22 @@ pub(super) const NL: Spec = Spec {
     ],
     ..none()
 };
-pub(super) const TAC: Spec = Spec {
+pub(super) const TAC: OperandSpec = OperandSpec {
     valued: "s",
     valued_longs: &["separator"],
     ..none()
 };
-pub(super) const FOLD: Spec = Spec {
+pub(super) const FOLD: OperandSpec = OperandSpec {
     valued: "w",
     valued_longs: &["width"],
     ..none()
 };
-pub(super) const PASTE: Spec = Spec {
+pub(super) const PASTE: OperandSpec = OperandSpec {
     valued: "d",
     valued_longs: &["delimiters"],
     ..none()
 };
-pub(super) const CUT: Spec = Spec {
+pub(super) const CUT: OperandSpec = OperandSpec {
     valued: "bcdf",
     valued_longs: &[
         "bytes",
@@ -290,12 +296,12 @@ pub(super) const CUT: Spec = Spec {
     ],
     ..none()
 };
-pub(super) const EXPAND: Spec = Spec {
+pub(super) const EXPAND: OperandSpec = OperandSpec {
     valued: "t",
     valued_longs: &["tabs"],
     ..none()
 };
-pub(super) const UNIQ: Spec = Spec {
+pub(super) const UNIQ: OperandSpec = OperandSpec {
     valued: "fsw",
     valued_longs: &[
         "skip-fields",
@@ -306,12 +312,12 @@ pub(super) const UNIQ: Spec = Spec {
     ],
     ..none()
 };
-pub(super) const CMP: Spec = Spec {
+pub(super) const CMP: OperandSpec = OperandSpec {
     valued: "ni",
     valued_longs: &["bytes", "ignore-initial"],
     ..none()
 };
-pub(super) const OD: Spec = Spec {
+pub(super) const OD: OperandSpec = OperandSpec {
     valued: "AjNtSwv",
     valued_longs: &[
         "address-radix",
@@ -323,28 +329,28 @@ pub(super) const OD: Spec = Spec {
     ],
     ..none()
 };
-pub(super) const XXD: Spec = Spec {
+pub(super) const XXD: OperandSpec = OperandSpec {
     valued: "cglosn",
     ..none()
 };
-pub(super) const HEXDUMP: Spec = Spec {
+pub(super) const HEXDUMP: OperandSpec = OperandSpec {
     valued: "nseL",
     files: "f",
     valued_longs: &["length", "skip", "format", "color"],
     file_longs: &["format-file"],
     ..none()
 };
-pub(super) const STRINGS: Spec = Spec {
+pub(super) const STRINGS: OperandSpec = OperandSpec {
     valued: "nTte",
     valued_longs: &["bytes", "target", "encoding", "radix"],
     ..none()
 };
-pub(super) const BASE64: Spec = Spec {
+pub(super) const BASE64: OperandSpec = OperandSpec {
     valued: "w",
     valued_longs: &["wrap"],
     ..none()
 };
-pub(super) const BAT: Spec = Spec {
+pub(super) const BAT: OperandSpec = OperandSpec {
     valued: "lLHrm",
     valued_longs: &[
         "language",
@@ -367,7 +373,7 @@ pub(super) const BAT: Spec = Spec {
 };
 // The first operand is the program, unless `-e` or `-f` gives it; `-f FILE`
 // is a program file.
-pub(super) const AWK: Spec = Spec {
+pub(super) const AWK: OperandSpec = OperandSpec {
     valued: "Fv",
     valued_longs: &["field-separator", "assign"],
     files: "f",
@@ -377,7 +383,7 @@ pub(super) const AWK: Spec = Spec {
     given_longs: &["file"],
     ..none()
 };
-pub(super) const SED: Spec = Spec {
+pub(super) const SED: OperandSpec = OperandSpec {
     valued: "el",
     valued_longs: &["expression", "line-length"],
     files: "f",
@@ -388,7 +394,7 @@ pub(super) const SED: Spec = Spec {
     ..none()
 };
 // `tar -cf out.tar dir`, `-C dir`, `-T list`: every other operand is read.
-pub(super) const TAR: Spec = Spec {
+pub(super) const TAR: OperandSpec = OperandSpec {
     valued: "CILbNVgHKs",
     valued_longs: &[
         "directory",
@@ -407,18 +413,18 @@ pub(super) const TAR: Spec = Spec {
     file_longs: &["file", "files-from", "exclude-from"],
     ..none()
 };
-pub(super) const ARCHIVE: Spec = Spec {
+pub(super) const ARCHIVE: OperandSpec = OperandSpec {
     valued: "STMbBo",
     valued_longs: &["suffix", "threads", "memlimit", "output"],
     files: "D",
     file_longs: &["dictionary"],
     ..none()
 };
-pub(super) const ZIP: Spec = Spec {
+pub(super) const ZIP: OperandSpec = OperandSpec {
     valued: "bnPtTOsF",
     ..none()
 };
-pub(super) const GPG: Spec = Spec {
+pub(super) const GPG: OperandSpec = OperandSpec {
     valued: "ruRoz",
     valued_longs: &[
         "recipient",

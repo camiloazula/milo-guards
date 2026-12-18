@@ -735,7 +735,7 @@ A PowerShell line can give a command a new name and then use it.
 So
 `Set-Alias x Remove-Item; x -Recurse -Force ~` deletes the home directory.
 Before its commands are judged, the walk reads every name the line sets, anywhere in it.
-That is `Walker::define`, kept in `powershell::Aliases`.
+That is `PowerShellWalker::define`, kept in `powershell::Aliases`.
 
 ### What sets a name
 
@@ -754,7 +754,7 @@ That is `Walker::define`, kept in `powershell::Aliases`.
 - An assignment to
   `$alias:x` or `${alias:x}`.
 
-The arguments are bound as PowerShell binds them (`Walker::bound_args`):
+The arguments are bound as PowerShell binds them (`PowerShellWalker::bound_args`):
 
 - a list (`-Option ReadOnly,AllScope`) is one argument, so it moves neither the name nor the command;
 - a bare `--` ends the parameters, so `Set-Alias -- x Remove-Item` sets `x`.

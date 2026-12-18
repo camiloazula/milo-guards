@@ -5,13 +5,13 @@ use tree_sitter::Node;
 use crate::act_sink::ActSink;
 use crate::{named_path, Act};
 
-use super::args::Args;
+use super::args::PythonArgs;
 use super::node_kinds;
 use super::tables::{
     BUILTINS, CONFIG, METHODS_OF_PATHS, METHODS_OF_TEXT, NAMES_ONLY, NAMES_ONLY_MORE, TAR, ZIP,
 };
 use super::walk::opens_for_writing;
-use super::Reader;
+use super::PythonReader;
 
 /// What a node added to `sys.path` holds.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -22,7 +22,7 @@ pub(super) enum Entries {
     List,
 }
 
-impl Reader<'_> {
+impl PythonReader<'_> {
     /// A call the reader has no row for.
     ///
     /// It is not a delete, a write, a read or a command it follows. It may
@@ -35,7 +35,7 @@ impl Reader<'_> {
         &mut self,
         function: Node<'_>,
         name: Option<&str>,
-        args: &Args<'_>,
+        args: &PythonArgs<'_>,
         call: Node<'_>,
     ) {
         if self.touches_nothing(function, name, args) {
@@ -68,19 +68,21 @@ impl Reader<'_> {
         }
     }
 
-    /// Whether a call the reader has no row for touches nothing. Such a call is
-    /// a builtin that only computes (`print`, `len`). It may be a function or
-    /// class the code defines, whose own calls are read where they are written.
-    /// It may be a function of a module that only looks at names or computes
-    /// (`os.path`, `json`, `re`, `math`). Or it is a method of a string, a
-    /// list, a dictionary, a file object or a regular expression on a value of
-    /// the code's own. Anything else (a function of any other module, a method
-    /// it has no row for, a name it does not know, a call of a call) is not.
+    /// Whether a call the reader has no row for touches nothing.
+    ///
+    /// Such a call is a builtin that only computes (`print`, `len`). It may be
+    /// a function or class the code defines, whose own calls are read where
+    /// they are written. It may be a function of a module that only looks at
+    /// names or computes (`os.path`, `json`, `re`, `math`). Or it is a method
+    /// of a string, a list, a dictionary, a file object or a regular expression
+    /// on a value of the code's own. Anything else (a function of any other
+    /// module, a method it has no row for, a name it does not know, a call of a
+    /// call) is not.
     pub(super) fn touches_nothing(
         &mut self,
         function: Node<'_>,
         name: Option<&str>,
-        args: &Args<'_>,
+        args: &PythonArgs<'_>,
     ) -> bool {
         match function.kind() {
             node_kinds::IDENTIFIER => match name {
@@ -146,7 +148,7 @@ impl Reader<'_> {
     /// It is one of the functions of a module that do only that. A `sys.path`
     /// entry is where an import looks for code, so one outside the workspace is
     /// not.
-    pub(super) fn names_only(&mut self, name: &str, args: &Args<'_>) -> bool {
+    pub(super) fn names_only(&mut self, name: &str, args: &PythonArgs<'_>) -> bool {
         if matches!(
             name,
             "sys.path.insert" | "sys.path.append" | "sys.path.extend"
@@ -161,7 +163,7 @@ impl Reader<'_> {
     /// The calls are `insert(0, p)`, `append(p)` and `extend([p])`. A workspace
     /// folder here is a string that is not an absolute path, `~`, `..` or a
     /// `file:` URL. A dynamic value may be any.
-    pub(super) fn path_entries_stay(&mut self, name: &str, args: &Args<'_>) -> bool {
+    pub(super) fn path_entries_stay(&mut self, name: &str, args: &PythonArgs<'_>) -> bool {
         if args.splat {
             return false;
         }
@@ -211,7 +213,7 @@ impl Reader<'_> {
     /// A method call on something the reader cannot name.
     ///
     /// That is `Path` methods, and files' and archives' own.
-    pub(super) fn method(&mut self, function: Node<'_>, args: &Args<'_>) {
+    pub(super) fn method(&mut self, function: Node<'_>, args: &PythonArgs<'_>) {
         if function.kind() != node_kinds::ATTRIBUTE {
             return;
         }
@@ -264,7 +266,7 @@ impl Reader<'_> {
     ///
     /// They are `rename`, `replace`, `move`, `move_into`, `copy` and
     /// `copy_into`.
-    fn path_move_or_copy(&mut self, receiver: Node<'_>, args: &Args<'_>, name: &str) {
+    fn path_move_or_copy(&mut self, receiver: Node<'_>, args: &PythonArgs<'_>, name: &str) {
         match name {
             // `Path.rename(target)` and `Path.replace(target=…)`; a string's
             // `replace(old, new)` has two.
@@ -337,10 +339,14 @@ impl Reader<'_> {
         }
     }
 
-    /// `Path.open(mode)`, `archive.open(name, mode)`, `shelve.open(file,
-    /// flag)`. Any object has an `open`, and most take a file name or a URL:
-    /// a string is a way of opening for writing only when it can be one.
-    fn open_method(&mut self, receiver: Node<'_>, args: &Args<'_>) {
+    /// Reads a method call named `open`.
+    ///
+    /// Examples are `Path.open(mode)`, `archive.open(name, mode)` and
+    /// `shelve.open(file, flag)`.
+    ///
+    /// Any object has an `open`, and most take a file name or a URL: a string
+    /// is a way of opening for writing only when it can be one.
+    fn open_method(&mut self, receiver: Node<'_>, args: &PythonArgs<'_>) {
         let keywords = args
             .keywords
             .iter()
@@ -399,7 +405,7 @@ impl Reader<'_> {
     /// `ZipFile.write(filename)` reads the file. `ConfigParser.read(filenames)`
     /// reads each. Only a name the code set to such an object counts: any other
     /// object has an `add`, a `write` and a `read`. `method` is which.
-    fn archive_method(&mut self, receiver: Node<'_>, args: &Args<'_>, method: &str) {
+    fn archive_method(&mut self, receiver: Node<'_>, args: &PythonArgs<'_>, method: &str) {
         match method {
             "add" if self.is_object(receiver, TAR) => {
                 for source in self.read_target(args, 0, &["name"]) {

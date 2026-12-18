@@ -5,14 +5,15 @@ use std::ops::Range;
 use tree_sitter::Node;
 
 use super::params::{parameter, Params};
-use super::Walker;
+use super::PowerShellWalker;
 use crate::powershell::node_kinds;
 use crate::unit::Arg;
 use crate::{unit, Shell};
 
-impl Walker<'_> {
-    /// The folder a `Start-Job` among `own` starts its job in: its
-    /// `-WorkingDirectory`, or where the line is when it names none.
+impl PowerShellWalker<'_> {
+    /// The folder a `Start-Job` among `own` starts its job in.
+    ///
+    /// It is its `-WorkingDirectory`, or where the line is when it names none.
     pub(super) fn job_folder(&self, own: Range<usize>) -> Option<Arg> {
         let unit = self
             .split
@@ -28,14 +29,14 @@ impl Walker<'_> {
 
     /// Read the script blocks of a `Start-Job`.
     ///
-    /// They are the descendants of `node` with the ids in `blocks`. They run
-    /// in a process of its own, which starts in `folder` when one is given.
-    /// So a `cd` in them does not move the line. They are read after the
-    /// rest of the command, as the session runs its arguments before the
-    /// job starts. They are read together, in the order they are written.
-    /// When one of several moves, the walk does not read which runs first.
-    /// (An `-InitializationScript` runs before the block.) Every path in
-    /// them is then only known when it runs.
+    /// They are the descendants of `node` with the ids in `blocks`. They run in
+    /// a process of its own, which starts in `folder` when one is given. So a
+    /// `cd` in them does not move the line. They are read after the rest of the
+    /// command, as the session runs its arguments before the job starts. They
+    /// are read together, in the order they are written. When one of several
+    /// moves, the walk does not read which runs first. (An
+    /// `-InitializationScript` runs before the block.) Every path in them is
+    /// then dynamic.
     pub(super) fn job(
         &mut self,
         node: Node<'_>,
@@ -67,9 +68,10 @@ impl Walker<'_> {
         self.split.restore_dir(outer);
     }
 
-    /// Whether a command among `own` named `key` runs its blocks in a
-    /// runspace of its own: `Start-ThreadJob`, and `ForEach-Object
-    /// -Parallel`.
+    /// Whether a command among `own` named `key` runs its blocks in its own
+    /// runspace.
+    ///
+    /// These are `Start-ThreadJob`, and `ForEach-Object -Parallel`.
     pub(super) fn own_runspace(&self, key: Option<&str>, own: Range<usize>) -> bool {
         match key {
             Some("start-threadjob") => true,
@@ -87,8 +89,10 @@ impl Walker<'_> {
     }
 
     /// Note that the loop or the function `node` has been read (see
-    /// [`Split::end_body`]). Kept off the frame of [`Self::walk`], which the
-    /// deepest nesting recurses through.
+    /// [`Split::end_body`]).
+    ///
+    /// Kept off the frame of [`Self::walk`], which the deepest nesting recurses
+    /// through.
     #[inline(never)]
     pub(super) fn end_body(&mut self, node: Node<'_>) {
         let name = (node.kind() == node_kinds::FUNCTION_STATEMENT)

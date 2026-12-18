@@ -1,18 +1,19 @@
-//! Redirects: a redirect to a file, a word that may be one, and the tokens
-//! that glue a target to its operator.
+//! Redirects: a redirect to a file, and a word that may be one.
+//!
+//! This also covers the tokens that glue a target to its operator.
 
 use std::ops::Range;
 
 use tree_sitter::Node;
 
 use super::words::unescape;
-use super::{is_script_block, Walker};
+use super::{is_script_block, PowerShellWalker};
 use crate::powershell::node_kinds;
 use crate::unit::{self, Arg, FileNaming, OpensFrom, WordSpan};
 use crate::{Rule, Shell};
 
 /// Where the redirects of one command are opened from (see
-/// [`Walker::command_children`]).
+/// [`PowerShellWalker::command_children`]).
 pub(super) struct Redirects {
     /// The command's own units.
     pub(super) own: Range<usize>,
@@ -20,18 +21,25 @@ pub(super) struct Redirects {
     pub(super) seen: usize,
     /// Whether an argument that came before has moved the line.
     pub(super) moved: bool,
-    /// Whether the last word was a redirect operator alone (`1>`), so that
-    /// the next argument is the file it writes.
+    /// Whether the last word was a redirect operator alone (`1>`).
+    ///
+    /// Then the next argument is the file it writes.
     pub(super) pending: bool,
-    /// For `Start-Job`, the script blocks it is given, read after the rest of
-    /// the command in the job's own process (see [`Walker::job`]); `None`
-    /// for any other command.
+    /// For `Start-Job`, the script blocks it is given.
+    ///
+    /// They are read after the rest of the command, in the job's own process
+    /// (see [`PowerShellWalker::job`]). It is `None` for any other command.
     pub(super) job: Option<Vec<usize>>,
-    /// Whether the arguments are still read from where the command starts
-    /// (see [`Split::enter_start`]): not once one of them has moved the line.
+    /// Whether the arguments are still read from where the command starts.
+    ///
+    /// They stop once one of them has moved the line (see
+    /// [`Split::enter_start`]).
     pub(super) at_start: bool,
-    /// Once one of them has, the command's unit that moves the line on from
-    /// there when it runs, after the rest are read (see [`Split::step_out`]).
+    /// The command's unit that moves the line on, once an argument has moved
+    /// it.
+    ///
+    /// It moves the line on from there when it runs, after the rest are read
+    /// (see [`Split::step_out`]).
     pub(super) then: Option<usize>,
 }
 
@@ -50,8 +58,10 @@ pub(super) enum Bare<'t> {
     /// `x` in `x>f`, nothing for `1>f` or `*>f`. The `target` is the file
     /// glued to it, or empty when the next argument is the file.
     Redirect { word: &'t str, target: &'t str },
-    /// A `>` the guard cannot place: in a quote or after an escape, or more
-    /// than one in the word (`a>b>c`).
+    /// A `>` the guard cannot place.
+    ///
+    /// It is in a quote or after an escape, or more than one is in the word
+    /// (`a>b>c`).
     Unclear,
 }
 
@@ -61,13 +71,16 @@ enum Arrow {
     At(usize),
     /// Every `>` is text, in a closed quote (`--format="%an <%ae>"`).
     Quoted,
-    /// A `>` the guard cannot place: in a quote that is not closed or that
-    /// holds `$(` or a backtick, or after an escape.
+    /// A `>` the guard cannot place.
+    ///
+    /// It is after an escape, or in a quote that is not closed or that holds
+    /// `$(` or a backtick.
     Unclear,
 }
 
-/// Find the first `>` of a word that is outside its quotes. PowerShell reads
-/// one inside a closed `'...'` or `"..."` as text.
+/// Find the first `>` of a word that is outside its quotes.
+///
+/// PowerShell reads one inside a closed `'...'` or `"..."` as text.
 fn first_arrow(text: &str) -> Arrow {
     let mut quote: Option<(char, usize)> = None;
     for (index, c) in text.char_indices() {
@@ -122,8 +135,10 @@ pub(super) fn bare_redirect(text: &str) -> Bare<'_> {
     Bare::Redirect { word, target }
 }
 
-impl<'a> Walker<'a> {
-    /// A redirect. An arm of [`Self::walk`], kept out of its frame.
+impl<'a> PowerShellWalker<'a> {
+    /// A redirect.
+    ///
+    /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     pub(super) fn redirection_node(&mut self, node: Node<'_>, level: usize) {
         self.redirect(node);
@@ -169,8 +184,9 @@ impl<'a> Walker<'a> {
         self.redirect_child(child, &bare, target, level, state);
     }
 
-    /// How a part of a command holds a `>`, when it is not the file a `1>`
-    /// is followed by (`target`).
+    /// How a part of a command holds a `>`.
+    ///
+    /// This is when it is not the file a `1>` is followed by (`target`).
     fn bare_kind(&self, child: Node<'_>, target: bool) -> Bare<'a> {
         let text = unit::text(&child, self.source);
         match child.kind() {
@@ -201,9 +217,10 @@ impl<'a> Walker<'a> {
         }
     }
 
-    /// Reads a part of a command that is a redirect, or the file one is
-    /// followed by: the redirect is placed where the parts before it moved the
-    /// line.
+    /// Read a part of a command that is a redirect, or a redirect's file.
+    ///
+    /// The file is the one a redirect is followed by. The redirect is placed
+    /// where the parts before it moved the line.
     fn redirect_child(
         &mut self,
         child: Node<'_>,
@@ -252,8 +269,8 @@ impl<'a> Walker<'a> {
         self.moved_on(state);
     }
 
-    /// Once what the command's parts run has moved the line, the rest is
-    /// read from where it went.
+    /// Read the rest from where the line went, once the command's parts moved
+    /// it.
     ///
     /// The command moves it on from there once all is read (see
     /// [`Split::step_out`]).
@@ -267,7 +284,7 @@ impl<'a> Walker<'a> {
     /// The file glued to a redirect operator (`..\x.txt` in `1>..\x.txt`).
     ///
     /// A variable by itself is read as one. Anything else with a `$` in it is
-    /// only known when it runs.
+    /// dynamic.
     fn glued_target(&self, text: &str) -> Arg {
         if !text.contains('$') {
             Arg::Known(unescape(text))
@@ -281,9 +298,10 @@ impl<'a> Walker<'a> {
         }
     }
 
-    /// A redirect to a file: `>`, `>>`, `2>`, `*>`. A merge (`2>&1`) writes
-    /// nothing, and neither does the `<` the grammar reads as one, which
-    /// makes the line unreadable (see [`refused_input`]).
+    /// A redirect to a file: `>`, `>>`, `2>`, `*>`.
+    ///
+    /// A merge (`2>&1`) writes nothing, and neither does the `<` the grammar
+    /// reads as one, which makes the line unreadable (see [`refused_input`]).
     fn redirect(&mut self, node: Node<'_>) {
         let mut cursor = node.walk();
         let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();

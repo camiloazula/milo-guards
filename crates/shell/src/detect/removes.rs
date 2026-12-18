@@ -1,5 +1,6 @@
-//! The rules about what a line deletes and moves away: `rm`, `Remove-Item`,
-//! `mv`, and the links they follow.
+//! The rules about what a line deletes and moves away.
+//!
+//! They cover `rm`, `Remove-Item`, `mv`, and the links they follow.
 
 use milo_guards_core::reasons::DELETE_INSIDE;
 
@@ -9,9 +10,10 @@ use crate::path::{Access, Place};
 use crate::unit::{Arg, Scope, Unit};
 use crate::{path, Rule};
 
-/// How the wildcards of a delete match. It holds whether the program matches
-/// names that start with a dot itself. When it is a search, it also holds which
-/// names of file it may act on.
+/// How the wildcards of a delete match.
+///
+/// It holds whether the program matches names that start with a dot itself.
+/// When it is a search, it also holds which names of file it may act on.
 #[derive(Clone, Copy, Default)]
 struct DeleteMatch<'a> {
     hidden: bool,
@@ -28,11 +30,11 @@ enum LinkTarget {
 }
 
 impl Checker<'_> {
-    pub(super) fn delete(&mut self, unit: &Unit, targets: &[&Arg], verb: &str) {
-        self.delete_picked(unit, targets, verb, &DeleteMatch::default());
+    pub(super) fn judge_delete(&mut self, unit: &Unit, targets: &[&Arg], verb: &str) {
+        self.judge_delete_picked(unit, targets, verb, &DeleteMatch::default());
     }
 
-    /// [`Checker::delete`] by a program that deletes a link, not what it points to.
+    /// [`Checker::judge_delete`] by a program that deletes a link, not what it points to.
     ///
     /// Such programs are `rm`, `unlink` and `rd /s`. A path that ends at a
     /// link the caller named is the link, unless a trailing separator says to
@@ -41,29 +43,30 @@ impl Checker<'_> {
     /// - one that empties a folder it is given (`del`);
     /// - one that may follow a junction (`Remove-Item` in Windows PowerShell
     ///   5.1, which the line does not tell from 7).
-    pub(super) fn delete_link(&mut self, unit: &Unit, targets: &[&Arg], verb: &str) {
+    pub(super) fn judge_delete_link(&mut self, unit: &Unit, targets: &[&Arg], verb: &str) {
         for target in targets {
-            self.judging(target, |checker| {
+            self.judge_values_of(target, |checker| {
                 let link = if unit.acts.followed {
                     LinkTarget::Followed
                 } else {
                     LinkTarget::Itself
                 };
-                checker.delete_one(unit, target, verb, &DeleteMatch::default(), link);
+                checker.judge_delete_one(unit, target, verb, &DeleteMatch::default(), link);
             });
         }
     }
 
-    /// [`Checker::delete`], where `hidden` says the program matches the
-    /// wildcards itself, with names that start with a dot among them.
-    pub(super) fn delete_matching(
+    /// Runs [`Checker::judge_delete`] for a program that matches wildcards itself.
+    ///
+    /// `hidden` says the names it matches include those that start with a dot.
+    pub(super) fn judge_delete_matching(
         &mut self,
         unit: &Unit,
         targets: &[&Arg],
         verb: &str,
         hidden: bool,
     ) {
-        self.delete_picked(
+        self.judge_delete_picked(
             unit,
             targets,
             verb,
@@ -74,16 +77,18 @@ impl Checker<'_> {
         );
     }
 
-    /// [`Checker::delete`] of what a search finds, where `picks` says which
-    /// names of file it may act on (see [`ShellResolver::place_picked`]).
-    pub(super) fn delete_found(
+    /// Runs [`Checker::judge_delete`] on what a search finds.
+    ///
+    /// `picks` says which names of file it may act on (see
+    /// [`ShellResolver::place_picked`]).
+    pub(super) fn judge_delete_found(
         &mut self,
         unit: &Unit,
         targets: &[&Arg],
         verb: &str,
         picks: &dyn Fn(&str) -> bool,
     ) {
-        self.delete_picked(
+        self.judge_delete_picked(
             unit,
             targets,
             verb,
@@ -94,7 +99,7 @@ impl Checker<'_> {
         );
     }
 
-    fn delete_picked(
+    fn judge_delete_picked(
         &mut self,
         unit: &Unit,
         targets: &[&Arg],
@@ -102,15 +107,17 @@ impl Checker<'_> {
         matching: &DeleteMatch<'_>,
     ) {
         for target in targets {
-            self.judging(target, |checker| {
-                checker.delete_one(unit, target, verb, matching, LinkTarget::Followed);
+            self.judge_values_of(target, |checker| {
+                checker.judge_delete_one(unit, target, verb, matching, LinkTarget::Followed);
             });
         }
     }
 
-    /// [`Checker::delete_picked`] of one target; `link` says whether the
-    /// program deletes a link it is given (see [`Checker::delete_link`]).
-    fn delete_one(
+    /// Runs [`Checker::judge_delete_picked`] on one target.
+    ///
+    /// `link` says whether the program deletes a link it is given (see
+    /// [`Checker::judge_delete_link`]).
+    fn judge_delete_one(
         &mut self,
         unit: &Unit,
         target: &Arg,
@@ -132,25 +139,21 @@ impl Checker<'_> {
                     None => arg,
                 };
                 let place = match picks {
-                    Some(picks) => {
+                    Some(picks) => self.resolver.place_picked(scope, &arg, unit.shell, picks),
+                    None if link == LinkTarget::Itself => {
                         self.resolver
-                            .place_picked(scope.dir, &arg, unit.shell, scope.hidden, picks)
+                            .place_name(scope, &arg, unit.shell, Access::Item)
                     }
-                    None if link == LinkTarget::Itself => self.resolver.place_name(
-                        scope.dir,
-                        &arg,
-                        unit.shell,
-                        scope.hidden,
-                        Access::Item,
-                    ),
                     None => self.landing_of(unit.shell, scope, &arg, Access::Item),
                 };
                 match place {
                     place if place.harmless() => {}
                     Place::Registry => {
-                        self.add(Rule::SystemSettings, "changes the registry", Some(&arg));
+                        self.add_finding(Rule::SystemSettings, "changes the registry", Some(&arg));
                     }
-                    Place::Disk => self.add(Rule::WipeDisk, format!("{verb} a disk"), Some(&arg)),
+                    Place::Disk => {
+                        self.add_finding(Rule::WipeDisk, format!("{verb} a disk"), Some(&arg));
+                    }
                     place => {
                         let reason = format!("{verb} {}", place.words());
                         let said = if beyond_workspace(place) {
@@ -158,51 +161,53 @@ impl Checker<'_> {
                         } else {
                             Message::from(reason)
                         };
-                        self.add(Rule::Delete, said, Some(&arg));
+                        self.add_finding(Rule::Delete, said, Some(&arg));
                     }
                 }
             }
         }
     }
 
-    /// Sources a move takes away: anything beyond the workspace and its
-    /// temporary files is lost where it was (`mv ~/x /tmp` and then
-    /// `rm -rf /tmp/x` deletes it). A registry key moved is a registry
-    /// change.
-    pub(super) fn move_away(&mut self, unit: &Unit, sources: &[&Arg], verb: &str) {
-        self.move_from(unit, sources, verb, LinkTarget::Followed);
+    /// Judges the sources a move takes away.
+    ///
+    /// Anything beyond the workspace and its temporary files is lost where it
+    /// was. For example, `mv ~/x /tmp` and then `rm -rf /tmp/x` deletes it. A
+    /// registry key moved is a registry change.
+    pub(super) fn judge_move_away(&mut self, unit: &Unit, sources: &[&Arg], verb: &str) {
+        self.judge_move_from(unit, sources, verb, LinkTarget::Followed);
     }
 
-    /// [`Checker::move_away`] by POSIX `mv`, which moves a link it is given,
-    /// not what it points to. A source that ends at a link the caller named is
-    /// the link, unless a trailing separator says to go through it. Every other
-    /// move is judged through the link.
-    pub(super) fn move_link(&mut self, unit: &Unit, sources: &[&Arg], verb: &str) {
+    /// Runs [`Checker::judge_move_away`] for POSIX `mv`, which moves a link itself.
+    ///
+    /// `mv` moves a link it is given, not what it points to. A source that ends
+    /// at a link the caller named is the link, unless a trailing separator says
+    /// to go through it. Every other move is judged through the link.
+    pub(super) fn judge_move_link(&mut self, unit: &Unit, sources: &[&Arg], verb: &str) {
         let link = if unit.acts.followed {
             LinkTarget::Followed
         } else {
             LinkTarget::Itself
         };
-        self.move_from(unit, sources, verb, link);
+        self.judge_move_from(unit, sources, verb, link);
     }
 
-    /// [`Checker::move_away`]; `link` says what the program moves of a link
-    /// it is given (see [`Checker::move_link`]).
-    fn move_from(&mut self, unit: &Unit, sources: &[&Arg], verb: &str, link: LinkTarget) {
+    /// [`Checker::judge_move_away`]; `link` says what the program moves of a link
+    /// it is given (see [`Checker::judge_move_link`]).
+    fn judge_move_from(&mut self, unit: &Unit, sources: &[&Arg], verb: &str, link: LinkTarget) {
         for source in sources {
             let scope = unit.scope();
             let place = if link == LinkTarget::Itself {
                 self.resolver
-                    .place_name(scope.dir, source, unit.shell, scope.hidden, Access::Item)
+                    .place_name(scope, source, unit.shell, Access::Item)
             } else {
                 self.landing_of(unit.shell, scope, source, Access::Item)
             };
             match place {
                 place if place.harmless() => {}
                 Place::Registry => {
-                    self.add(Rule::SystemSettings, "changes the registry", Some(source));
+                    self.add_finding(Rule::SystemSettings, "changes the registry", Some(source));
                 }
-                place => self.add(
+                place => self.add_finding(
                     Rule::Delete,
                     format!("{verb} {}", place.words()),
                     Some(source),

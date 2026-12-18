@@ -160,8 +160,10 @@ impl Resolver {
     }
 
     /// `loc` is the location as spelled, `strip` the same with a Mac's links
-    /// dropped. The workspace and the temporary folders are matched by the
-    /// spelling on any system but a Mac, the secrets always by the stripped.
+    /// dropped.
+    ///
+    /// The workspace and the temporary folders are matched by the spelling on
+    /// any system but a Mac, the secrets always by the stripped.
     pub(super) fn judge_plain(&self, spelled: &Loc, strip: &Loc, flavour: Flavour) -> Place {
         let loc = if self.mac { strip } else { spelled };
         for workspace in &self.workspaces {

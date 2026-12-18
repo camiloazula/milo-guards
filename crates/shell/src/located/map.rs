@@ -1,5 +1,6 @@
-//! The map from a joined text back to where its bytes were written, with
-//! the edits that made it.
+//! The map from a joined text back to where its bytes were written.
+//!
+//! It also holds the edits that made the text.
 
 use std::ops::Range;
 
@@ -8,11 +9,13 @@ use std::ops::Range;
 pub(crate) enum Fit {
     /// Byte for byte: the line holds the same bytes there.
     Exact,
-    /// Its two ends land where they are, but some byte between is not the
-    /// line's (a non-ASCII space written as an ASCII one).
+    /// Its two ends land where they are, but a byte between is not the line's.
+    ///
+    /// An example is a non-ASCII space written as an ASCII one.
     Ends,
-    /// An end fell inside a part of the text that is not the line's byte for
-    /// byte, and the range was widened to the whole of that part.
+    /// An end fell inside a part that is not the line's byte for byte.
+    ///
+    /// The range was widened to the whole of that part.
     ///
     /// Such a part is a script decoded, or an escape read.
     Wide,
@@ -27,8 +30,10 @@ pub(super) struct Piece {
     /// Where it lands in the line.
     pub(super) start: usize,
     pub(super) end: usize,
-    /// Whether each byte of it is the same byte of the line (and the two
-    /// runs are as long); otherwise only the run as a whole lands there.
+    /// Whether each byte of the run is the same byte of the line.
+    ///
+    /// The two runs are then as long. Otherwise only the run as a whole lands
+    /// there.
     pub(super) exact: bool,
     /// For a run that is not exact, whether it is the line's text spelled
     /// again.
@@ -40,8 +45,10 @@ pub(super) struct Piece {
     pub(super) respelled: bool,
 }
 
-/// The most bytes an edit may make, and replace, to be a spelling again of
-/// what it replaces (see [`Piece::respelled`]): one character.
+/// The most bytes an edit may make, and replace, to count as a respelling.
+///
+/// That is one character. A respelling spells again what it replaces (see
+/// [`Piece::respelled`]).
 pub(super) const RESPELLED: usize = 4;
 
 /// Where each byte of a text the guard reads is in the caller's line.
@@ -53,23 +60,27 @@ pub(super) const RESPELLED: usize = 4;
 #[derive(Debug, Clone)]
 pub(crate) struct Map {
     pub(super) pieces: Vec<Piece>,
-    /// The part of the line the whole text lands in: what an empty text,
-    /// which has no piece, is placed at.
+    /// The part of the line the whole text lands in.
+    ///
+    /// An empty text has no piece, so it is placed here.
     pub(super) all: Range<usize>,
 }
 
-/// A change the guard made to a text before its grammar read it: `old`, in
-/// the text before, became `new`, in the text after. Edits are in order and
-/// apart.
+/// A change the guard made to a text before its grammar read it.
+///
+/// The run `old`, in the text before, became `new`, in the text after. Edits
+/// are in order and apart.
 #[derive(Debug, Clone)]
 pub(crate) struct Edit {
     pub(crate) old: Range<usize>,
     pub(crate) new: Range<usize>,
 }
 
-/// `edits`, when they are what made `new` of `old`: what they leave is the
-/// same bytes in both. Otherwise one edit of the whole text, which places it
-/// as a whole: a range is never placed by edits that do not hold.
+/// The edits that made `new` of `old`, checked to hold.
+///
+/// The `edits` are kept when what they leave is the same bytes in both texts.
+/// Otherwise this returns one edit of the whole text, which places it as a
+/// whole. A range is never placed by edits that do not hold.
 pub(crate) fn verified(old: &str, new: &str, edits: Vec<Edit>) -> Vec<Edit> {
     let (mut at_new, mut at_old) = (0, 0);
     let mut holds = true;
@@ -117,8 +128,7 @@ impl Map {
         }
     }
 
-    /// A text of `len` bytes that lands in `range` of the line only as a
-    /// whole.
+    /// A text of `len` bytes that lands in `range` only as a whole.
     ///
     /// It is a script decoded, joined from several words, or read from a
     /// word with escapes in it.
@@ -138,8 +148,9 @@ impl Map {
         Self { pieces, all: range }
     }
 
-    /// The text `len` bytes long that starts `at` bytes into this one, as
-    /// this one places it.
+    /// The part of this text `len` bytes long, starting `at` bytes in.
+    ///
+    /// It is placed as this text places it.
     pub(crate) fn slice(&self, at: usize, len: usize) -> Self {
         let end = at + len;
         let (all, _) = self.locate(at, end);
@@ -217,8 +228,9 @@ impl Map {
         }
     }
 
-    /// Add to `pieces` the run `new` of an edited text, kept as it was from
-    /// `old` on in this one.
+    /// Add to `pieces` the run `new` of an edited text.
+    ///
+    /// The run is kept as it was in this text, from `old` on.
     pub(super) fn kept(&self, pieces: &mut Vec<Piece>, new: Range<usize>, old: usize) {
         if new.is_empty() {
             return;
@@ -260,8 +272,9 @@ impl Map {
         self.pieces.get(first..last.max(first)).unwrap_or_default()
     }
 
-    /// Where the line goes on after `to` of the text, when the guard took
-    /// bytes out of it there.
+    /// Where the line goes on after `to` of the text.
+    ///
+    /// This is for a text the guard took bytes out of at `to`.
     ///
     /// It is the start of the piece that starts at `to`, when a gap is before
     /// it.
@@ -281,8 +294,10 @@ impl Map {
         (next > before.end).then_some(next)
     }
 
-    /// [`Self::locate`], with the steps it takes added to `work`: one, and
-    /// one for each piece between the two ends, which it looks over.
+    /// [`Self::locate`], also adding the steps it takes to `work`.
+    ///
+    /// It takes one step, and one more for each piece between the two ends,
+    /// which it looks over.
     pub(crate) fn locate_counted(
         &self,
         (from, to): (usize, usize),

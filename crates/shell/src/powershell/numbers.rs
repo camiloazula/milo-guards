@@ -11,8 +11,9 @@ use std::borrow::Cow;
 /// The multipliers a number may end in.
 const MULTIPLIERS: [&[u8]; 5] = [b"kb", b"mb", b"gb", b"tb", b"pb"];
 
-/// How deep subexpressions in double-quoted strings in subexpressions are
-/// followed (`"$("$(1MB)")"`); a deeper line is left whole.
+/// How deep nested subexpressions in double-quoted strings are followed.
+///
+/// An example is `"$("$(1MB)")"`. A deeper line is left whole.
 const MAX_NESTING: usize = 64;
 
 /// `text` with the letters of each number in code written in lower case.
@@ -51,10 +52,12 @@ struct NumberScan<'a> {
 }
 
 impl NumberScan<'_> {
-    /// Read code from `at`: at `depth` 0 to the end of the line, deeper (in a
-    /// subexpression of a double-quoted string) to the `)` that closes it.
-    /// Where it stopped, past that `)`; `None` when it cannot follow the
-    /// line.
+    /// Read code from `at`, as far as `depth` says.
+    ///
+    /// At `depth` 0 it reads to the end of the line. Deeper, in a subexpression
+    /// of a double-quoted string, it reads to the `)` that closes it. The
+    /// answer is where it stopped, past that `)`. It is `None` when it cannot
+    /// follow the line.
     fn code(&mut self, mut at: usize, depth: usize) -> Option<usize> {
         if depth > MAX_NESTING {
             return None;
@@ -123,8 +126,10 @@ impl NumberScan<'_> {
         (depth == 0).then_some(at)
     }
 
-    /// Read the double-quoted string that starts at `at`, its subexpressions
-    /// as code; where it ends, past its closing quote.
+    /// Read the double-quoted string that starts at `at`.
+    ///
+    /// Its subexpressions are read as code. The answer is where it ends, past
+    /// its closing quote.
     fn string(&mut self, at: usize, depth: usize) -> Option<usize> {
         let mut end = at + 1;
         loop {
@@ -140,8 +145,9 @@ impl NumberScan<'_> {
     }
 }
 
-/// Whether a number may start at `at`: a digit, or a `.` before one, where
-/// a word can begin.
+/// Whether a number may start at `at`, where a word can begin.
+///
+/// It starts with a digit, or a `.` before one.
 fn starts(bytes: &[u8], at: usize) -> bool {
     let first = bytes.get(at).copied();
     let digit = first.is_some_and(|byte| byte.is_ascii_digit())
@@ -155,9 +161,11 @@ fn starts(bytes: &[u8], at: usize) -> bool {
         .is_none_or(opens)
 }
 
-/// Whether a number can begin after `byte`: white space, a bracket, a
-/// separator or an operator. After a `-` or `+` it may also be the end of a
-/// word (`a-1MB`), which the grammar reads either way.
+/// Whether a number can begin after `byte`.
+///
+/// That is after white space, a bracket, a separator or an operator. After a
+/// `-` or `+` it may also be the end of a word (`a-1MB`), which the grammar
+/// reads either way.
 fn opens(byte: u8) -> bool {
     byte.is_ascii_whitespace()
         || matches!(

@@ -1,11 +1,13 @@
-//! Small helpers over the text of the line the walkers read and the escapes
-//! in its words.
+//! Small helpers over the text of the line the walkers read.
+//!
+//! They also cover the escapes in its words.
 
 use std::ops::RangeBounds;
 use std::slice::SliceIndex;
 
-/// The text of `source` at `range`, or nothing when the range is not on
-/// characters of it.
+/// The text of `source` at `range`.
+///
+/// It is nothing when the range is not on characters of it.
 pub(crate) fn slice<R>(source: &str, range: R) -> &str
 where
     R: RangeBounds<usize> + SliceIndex<str, Output = str>,
@@ -13,8 +15,9 @@ where
     source.get(range).unwrap_or_default()
 }
 
-/// `text` as a program receives it when `escape` keeps the character after
-/// it (`\rm` is `rm`): a trailing `escape` is dropped.
+/// `text` as a program receives it when `escape` keeps the next character.
+///
+/// An example is `\rm`, which is `rm`. A trailing `escape` is dropped.
 pub(crate) fn unescape_with(text: &str, escape: char) -> String {
     let mut value = String::with_capacity(text.len());
     let mut chars = text.chars();

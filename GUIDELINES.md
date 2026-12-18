@@ -207,13 +207,14 @@ crates depend on each other and how that is enforced is in
 - **A comment starts with one summary line**: what the item is or does, in
   15 words at most, ending with a full stop. Details follow after a blank
   comment line. The test `tools/repo-check/tests/comment_style.rs` counts
-  the doc comments in each crate whose summary is missing or longer. A
-  crate's count only goes down.
+  two kinds of doc comment in each crate. The first has a summary that is
+  missing or longer. The second runs its summary into a second sentence
+  before the blank line. A crate's count only goes down.
 - **One idea per sentence, 30 words at most.**
   `tools/repo-check/tests/comment_style.rs` counts the sentences over 30
-  words in each crate, and a crate's count only goes down. Only the frozen
-  lexers still hold any. A sentence with a second "which", a nested parenthesis, or
-  a colon followed by a list cut by semicolons is two sentences or a list.
+  words in each crate, and every crate's count is 0. A sentence with a
+  second "which", a nested parenthesis, or a colon followed by a list cut by
+  semicolons is two sentences or a list.
 - **Three or more parallel cases are a list**, one case per line, each with
   its example in backticks.
 - **Say what and why, not history.** No "used to", no ticket, no review.

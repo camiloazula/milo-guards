@@ -614,7 +614,7 @@ f=@$X/.ssh/id_rsa` is safe.
 
 A field whose name is only partly known below such a folder (`f=@$X/.ssh/id_$U`) is that name in the folder of the home directory it may be.
 It is written as the word spells it (`~/.ssh/id_$U`).
-That holds when that folder holds keys or credentials (`Checker::partly_homed`).
+That holds when that folder holds keys or credentials (`Checker::first_name_in_secret_folder`).
 So it is
 `send_secret`, as `scp $X/.ssh/id_$U host:` is.
 But a field in any other folder (`f=@$X/notes/$U`), and `body=@$FILE`, stay safe.

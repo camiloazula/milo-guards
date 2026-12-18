@@ -91,6 +91,7 @@ pub(crate) use self::literals::{
     mode, writes,
 };
 pub use self::literals::{is_data_url, is_foreign_module};
+use self::read_whole::ReadWhole;
 pub(crate) use self::reader::reader;
 pub(crate) use self::source::{named_path, path, read_path, shorten, walk, Ancestor, Parts};
 pub use parse_budget::{Arg, Budget, MAX_DEPTH, MAX_LEN, MAX_TREE_DEPTH};
@@ -102,15 +103,18 @@ pub enum Language {
     Python,
     /// JavaScript, as Node, Bun and Deno read it.
     JavaScript,
-    /// Ruby, as the reference interpreter (`CRuby`) reads it. Read only with
-    /// the crate's `ruby` feature (on by default): without it, Ruby code is
-    /// not read (an [`Act::Unread`] alone, not understood, not taken to
-    /// parse).
+    /// Ruby, as the reference interpreter (`CRuby`) reads it.
+    ///
+    /// Read only with the crate's `ruby` feature (on by default): without it,
+    /// Ruby code is not read (an [`Act::Unread`] alone, not understood, not
+    /// taken to parse).
     Ruby,
-    /// Perl, as `perl` 5 reads it. Read only with the crate's `perl` feature
-    /// (on by default): without it, Perl code is not read (an
-    /// [`Act::Unread`] alone, not understood, not taken to parse). With it,
-    /// the acts it is certain to do are found; it is not understood yet.
+    /// Perl, as `perl` 5 reads it.
+    ///
+    /// Read only with the crate's `perl` feature (on by default): without it,
+    /// Perl code is not read (an [`Act::Unread`] alone, not understood, not
+    /// taken to parse). With it, the acts it is certain to do are found; it is
+    /// not understood yet.
     Perl,
 }
 
@@ -132,10 +136,11 @@ pub enum Act {
     /// It is judged as `grep -r` is. So a folder that holds a key, or the home
     /// directory, is a read of one.
     ReadTree(Arg),
-    /// A path handed to a call the reader does not know. The call may read it,
-    /// write it or delete it, so the caller cannot take the code for
-    /// understood. A path that is a key is the exception: it is judged as `cat
-    /// PATH` is.
+    /// A path handed to a call the reader does not know.
+    ///
+    /// The call may read it, write it or delete it, so the caller cannot take
+    /// the code for understood. A path that is a key is the exception: it is
+    /// judged as `cat PATH` is.
     Opaque(Arg),
     /// `mv FROM TO`.
     Move {
@@ -241,7 +246,7 @@ pub fn read(language: Language, code: &str) -> Reading {
     read_counted(language, code).0
 }
 
-/// [`read`], and what its parses did.
+/// The same as [`read`], with what its parses did.
 pub(crate) fn read_counted(language: Language, code: &str) -> (Reading, parse_budget::Spent) {
     counted(code, |budget| budget.read(language, code))
 }
@@ -260,18 +265,26 @@ impl Budget {
     /// Code whose reading is stopped is not understood.
     #[must_use]
     pub fn understand(&self, language: Language, code: &str) -> Understanding {
-        match read_whole::reads_whole(language, code, self) {
-            Some(imports) if !self.is_spent() => Understanding::Understood { imports },
-            _ => Understanding::NotUnderstood,
-        }
+        self.understanding(read_whole::reads_whole(language, code, self))
     }
 
     /// [`understand_python2`] `code`, within what is left of this budget.
     #[must_use]
     pub fn understand_python2(&self, code: &str) -> Understanding {
-        match read_whole::reads_whole_python2(code, self) {
-            Some(imports) if !self.is_spent() => Understanding::Understood { imports },
-            _ => Understanding::NotUnderstood,
+        self.understanding(read_whole::reads_whole_python2(code, self))
+    }
+
+    /// The answer of `understand` for code read as `whole`.
+    ///
+    /// Code is not understood once a reading within this budget was stopped.
+    fn understanding(&self, whole: ReadWhole) -> Understanding {
+        if self.is_spent() {
+            return Understanding::NotUnderstood;
+        }
+        match whole {
+            ReadWhole::No => Understanding::NotUnderstood,
+            ReadWhole::Yes => Understanding::Understood { imports: false },
+            ReadWhole::YesWithImports => Understanding::Understood { imports: true },
         }
     }
 
@@ -329,7 +342,7 @@ pub fn refusal(language: Language, code: &str) -> Option<&'static str> {
     reader(language).refusal(code)
 }
 
-/// [`parses`], and what its parse did.
+/// The same as [`parses`], with what its parse did.
 pub(crate) fn parses_counted(language: Language, code: &str) -> (bool, parse_budget::Spent) {
     counted(code, |budget| budget.parses(language, code))
 }
@@ -363,13 +376,15 @@ pub fn gives_input(language: Language, code: &str) -> bool {
     gives_input_counted(language, code).0
 }
 
-/// [`gives_input`], and what its parse did.
+/// The same as [`gives_input`], with what its parse did.
 pub(crate) fn gives_input_counted(language: Language, code: &str) -> (bool, parse_budget::Spent) {
     counted(code, |budget| budget.gives_input(language, code))
 }
 
-/// Whether `code` in `language` may hand a shell a list of words. It answers
-/// "may": yes wherever the reader cannot tell that no shell is given one.
+/// Whether `code` in `language` may hand a shell a list of words.
+///
+/// It answers "may": yes wherever the reader cannot tell that no shell is given
+/// one.
 ///
 /// - Python: a call whose first argument, or `args=`, is a list or a tuple.
 ///   The call is given `shell=` with anything but `False`
@@ -393,7 +408,7 @@ pub fn gives_shell_a_list(language: Language, code: &str) -> bool {
     gives_shell_a_list_counted(language, code).0
 }
 
-/// [`gives_shell_a_list`], and what its parse did.
+/// The same as [`gives_shell_a_list`], with what its parse did.
 pub(crate) fn gives_shell_a_list_counted(
     language: Language,
     code: &str,
@@ -457,7 +472,7 @@ pub fn understand(language: Language, code: &str) -> Understanding {
     understand_counted(language, code).0
 }
 
-/// [`understand`], and what its parse did.
+/// The same as [`understand`], with what its parse did.
 pub(crate) fn understand_counted(
     language: Language,
     code: &str,

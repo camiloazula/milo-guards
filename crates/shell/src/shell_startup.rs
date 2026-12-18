@@ -11,7 +11,7 @@
 //!
 //! An assignment is read where it is written:
 //! - a value with code in it is a script that runs later;
-//! - a value only known when it runs is a script nobody can read;
+//! - a dynamic value is a script nobody can read;
 //! - a `BASH_ENV` file is a script the shell it is handed to runs.
 //!
 //! `ENV` names a file an interactive POSIX `sh` runs the same way. So it is
@@ -27,16 +27,21 @@ use crate::{Rule, Shell};
 /// The variables read here.
 pub(crate) const VARIABLES: [&str; 6] = ["PS0", "PS1", "PS2", "PS4", PROMPT_COMMAND, "BASH_ENV"];
 
-/// The variable whose value is a script, not a prompt: bash runs it before it
-/// prints each prompt, every element of it when it is an array.
+/// The variable whose value is a script, not a prompt.
+///
+/// Bash runs it before it prints each prompt, and every element of it when it
+/// is an array.
 const PROMPT_COMMAND: &str = "PROMPT_COMMAND";
 
-/// How many different `BASH_ENV` files a line may set before it is too many to
-/// judge each shell against: past it the line is `unknown`.
+/// How many different `BASH_ENV` files a line may set and still be judged.
+///
+/// Each shell is judged against each file. Past this count the line is
+/// `unknown`.
 const MOST: usize = 16;
 
-/// The most digits a subscript may have to be read as the number it spells:
-/// eighteen digits are below 2^63, so they cannot wrap.
+/// The most digits a subscript may have to be read as its number.
+///
+/// Eighteen digits are below 2^63, so they cannot wrap.
 const MOST_DIGITS: usize = 18;
 
 /// The POSIX special builtins.
@@ -63,21 +68,24 @@ pub(crate) const SH_SHELLS: [&str; 10] = [
 /// A file `BASH_ENV` or `ENV` names, and where it was named.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Startup {
-    /// The file, or a value only known when it runs that names it.
+    /// The file, or a dynamic value that names it.
     pub(crate) file: Arg,
     /// Whether `ENV` names it, which only the shells of [`SH_SHELLS`] run.
     pub(crate) sh_only: bool,
-    /// Whether the name went through an expansion (`$PWD/e.sh`): the shell
-    /// that assigned it resolved it where the assignment ran, not where the
-    /// shell that runs the file is. A name written out is the child's to
-    /// resolve.
+    /// Whether the name went through an expansion (`$PWD/e.sh`).
+    ///
+    /// Then the shell that assigned it resolved it where the assignment ran.
+    /// That is not where the shell that runs the file is. A name written out is
+    /// the child's to resolve.
     pub(crate) expanded: bool,
     /// The folder the line had moved to when it was assigned.
     pub(crate) assigned: Dir,
 }
 
-/// Add `entry` to `list` unless it is there already: `false` when the list
-/// is full, so the line has more files than are read.
+/// Add `entry` to `list` unless it is there already.
+///
+/// It returns `false` when the list is full, so the line has more files than
+/// are read.
 pub(crate) fn push(list: &mut Rc<Vec<Startup>>, entry: Startup) -> bool {
     if list.contains(&entry) {
         return true;
@@ -89,8 +97,9 @@ pub(crate) fn push(list: &mut Rc<Vec<Startup>>, entry: Startup) -> bool {
     true
 }
 
-/// Variables whose value is a number, a place or a name the shell sets
-/// itself: in a `PS4` they are text, not code (`"+ $LINENO: "`).
+/// Variables whose value is a number, a place or a name the shell sets itself.
+///
+/// In a `PS4` they are text, not code (`"+ $LINENO: "`).
 const PLAIN: [&str; 11] = [
     "LINENO",
     "BASH_SOURCE",
@@ -139,9 +148,10 @@ pub(crate) fn variable(name: &str) -> &str {
     }
 }
 
-/// Whether `text`, a value the shell expands, holds code it runs: `$(…)`, a
-/// backtick, or a funsub (`${ cmd; }`, `${| cmd; }`), which bash 5.3 runs as
-/// a command.
+/// Whether `text`, a value the shell expands, holds code it runs.
+///
+/// Such code is `$(…)`, a backtick, or a funsub (`${ cmd; }`, `${| cmd; }`),
+/// which bash 5.3 runs as a command.
 pub(crate) fn runs(text: &str) -> bool {
     text.contains("$(")
         || text.contains('`')
@@ -150,12 +160,15 @@ pub(crate) fn runs(text: &str) -> bool {
             .any(|(at, _)| matches!(text[at + 2..].chars().next(), Some(' ' | '\t' | '\n' | '|')))
 }
 
-/// A prompt as bash prints it: the text, and whether it holds an escape the
-/// guard cannot decode.
+/// A prompt as bash prints it.
+///
+/// It holds the text, and whether it holds an escape the guard cannot decode.
 pub(crate) struct Prompt<'a> {
     pub(crate) text: Cow<'a, str>,
-    /// An escape whose output is only known when it prints (`\D{fmt}` is
-    /// `strftime`'s output), left as written.
+    /// An escape whose output is dynamic, left as written.
+    ///
+    /// An example is `\D{fmt}`, which is `strftime`'s output when the prompt
+    /// prints.
     pub(crate) undecoded: bool,
 }
 
@@ -240,8 +253,10 @@ pub(crate) fn prompt(text: &str) -> Prompt<'_> {
 pub(crate) struct AssignmentForm {
     /// Whether the name was written with an expansion in it.
     pub(crate) expanded: bool,
-    /// Whether the value may hold `$PWD`: it is judged against every `cd` of
-    /// the line, wherever it sits (see `Split::note_pwd_used`).
+    /// Whether the value may hold `$PWD`.
+    ///
+    /// Such a value is judged against every `cd` of the line, wherever it sits
+    /// (see `Split::note_pwd_used`).
     pub(crate) pwd: bool,
 }
 
@@ -251,7 +266,7 @@ pub(crate) fn read_here(name: &str) -> bool {
     VARIABLES.contains(&name) || name == SH_ENV || function_variable(name, Names::Exact)
 }
 
-/// The start of the name of a variable that holds a function for bash to import.
+/// The start of a variable name that holds a function for bash to import.
 ///
 /// The variable `BASH_FUNC_name%%` holds `() { body }`. Every bash that
 /// starts with it in its environment defines that as the function `name`.
@@ -314,8 +329,9 @@ pub(crate) fn named_file(name: &str) -> bool {
     name.eq_ignore_ascii_case("BASH_ENV") || name.eq_ignore_ascii_case(SH_ENV)
 }
 
-/// Note `value`, given to the variable `name`, when the variable names a file
-/// a shell the line starts runs (see [`entry`]).
+/// Note `value`, given to the variable `name`, when it names a startup file.
+///
+/// That is a file that a shell the line starts runs (see [`entry`]).
 ///
 /// The value is given by PowerShell (`$env:BASH_ENV = …`, `Set-Item
 /// Env:BASH_ENV …`, .NET) or by cmd (`set BASH_ENV=…`).
@@ -329,8 +345,9 @@ pub(crate) fn environment(split: &mut Split, name: Option<&str>, value: Arg, dep
     }
 }
 
-/// The file `value` names for a shell, given to the variable `name` in
-/// PowerShell or cmd.
+/// The file `value` names for a shell.
+///
+/// The `value` is given to the variable `name` in PowerShell or cmd.
 ///
 /// This is when the variable names a file that a shell the line starts
 /// runs. The name may be in any case, as on Windows. The file's code is not
@@ -355,8 +372,10 @@ pub(crate) fn entry(split: &Split, name: Option<&str>, value: Arg) -> Option<Sta
     })
 }
 
-/// Read the assignment `name=value`: the findings it carries, and the file
-/// `BASH_ENV` or `ENV` names when it names one.
+/// Read the assignment `name=value`.
+///
+/// It gives the findings the assignment carries, and the file `BASH_ENV` or
+/// `ENV` names when it names one.
 pub(crate) fn read(
     split: &mut Split,
     name: &str,
@@ -388,8 +407,10 @@ pub(crate) fn read(
     read_runs_later(split, name, value, depth, written)
 }
 
-/// Read the assignment of `name`, one of the [`VARIABLES`] whose value a
-/// shell runs later or reads as a startup file.
+/// Read the assignment of `name`, one of the [`VARIABLES`].
+///
+/// A shell runs the value of such a variable later, or reads it as a startup
+/// file.
 fn read_runs_later(
     split: &mut Split,
     name: &str,
@@ -435,8 +456,10 @@ fn read_runs_later(
     }
 }
 
-/// The text of a variable's `value` as the shell reads it, with whether it
-/// runs code, which is read as a script the line runs later.
+/// The text of a variable's `value` as the shell reads it.
+///
+/// It comes with whether the value runs code. That code is read as a script the
+/// line runs later.
 ///
 /// A `PROMPT_COMMAND` (`command`) is a script and `BASH_ENV` a file name;
 /// any other is a prompt, whose escapes are decoded first.
@@ -478,10 +501,10 @@ fn run_text<'v>(
 /// `f() { … }` is. What follows its closing brace is read with it, since an
 /// old bash runs that as the shell imports it.
 ///
-/// A value or a name that is not that shape is only known when it runs.
-/// Examples are a name bash does not import, and a body only known when it
-/// runs. A variable set to nothing (an empty value, `$null`) holds no
-/// function. The name is compared as `names` says.
+/// A value or a name that is not that shape is dynamic. Examples are a name
+/// bash does not import, and a dynamic body. A variable set to nothing (an
+/// empty value, `$null`) holds no function. The name is compared as `names`
+/// says.
 pub(crate) fn function(split: &mut Split, name: &str, value: &Arg, depth: usize, names: Names) {
     if matches!(value, Arg::Null) || value.known().is_some_and(str::is_empty) {
         return;
@@ -534,8 +557,10 @@ pub(crate) fn env(split: &mut Split, words: &[Arg], depth: usize) -> Vec<Startup
         .collect()
 }
 
-/// The name and the value of `text`, an assignment: the name ends at the
-/// first `=` outside a subscript (`a[i=1]=x`), without the `+` of `+=`.
+/// The name and the value of `text`, an assignment.
+///
+/// The name ends at the first `=` outside a subscript (`a[i=1]=x`), without the
+/// `+` of `+=`.
 fn assignment(text: &str) -> Option<(&str, &str)> {
     let mut depth = 0_usize;
     for (at, c) in text.char_indices() {
@@ -569,8 +594,9 @@ pub(crate) fn appends(arg: &Arg) -> bool {
     false
 }
 
-/// A word that is a `NAME=value` assignment (`env 'PS4=…'`, `export
-/// "PS4=…"`): the name and the value.
+/// The name and the value of a word that is a `NAME=value` assignment.
+///
+/// Examples are `env 'PS4=…'` and `export "PS4=…"`.
 pub(crate) fn word(arg: &Arg) -> Option<(String, Arg)> {
     match arg {
         Arg::Known(text) => assignment(text)
@@ -590,9 +616,10 @@ pub(crate) fn word(arg: &Arg) -> Option<(String, Arg)> {
     }
 }
 
-/// Whether a command sets a variable of [`VARIABLES`] by reading it in or
-/// printing into it (`read PS4`, `printf -v PS4 …`): to a value the line does
-/// not show.
+/// Whether a command sets a variable of [`VARIABLES`] by reading or printing.
+///
+/// Examples are `read PS4` and `printf -v PS4 …`. The value it sets is one the
+/// line does not show.
 pub(crate) fn read_into(program: &str, args: &[Arg]) -> bool {
     let names = |at: usize| {
         args.get(at)
@@ -613,8 +640,10 @@ pub(crate) fn read_into(program: &str, args: &[Arg]) -> bool {
     }
 }
 
-/// Whether the expansions in `value`, as written, are all of variables the
-/// shell sets to plain text.
+/// Whether each expansion in `value` names a variable the shell sets to plain
+/// text.
+///
+/// The expansions are read as written.
 fn plain(value: &Arg, split: &Split) -> bool {
     let Arg::Template { source, .. } = value else {
         return false;
@@ -651,8 +680,9 @@ fn plain(value: &Arg, split: &Split) -> bool {
     true
 }
 
-/// `FUNCNAME[0]` as `FUNCNAME`: a number, `@` or `*` as the subscript. Any
-/// other subscript is arithmetic, which can hold code.
+/// `FUNCNAME[0]` as `FUNCNAME`: a number, `@` or `*` as the subscript.
+///
+/// Any other subscript is arithmetic, which can hold code.
 fn subscripted(name: &str) -> &str {
     match name.split_once('[') {
         Some((base, index))
@@ -702,8 +732,9 @@ fn later_script(split: &mut Split, script: &str, depth: usize) {
     split.end_later(began, ActionCopied::BySubshells);
 }
 
-/// How deep `$(…)`, `${…}`, backticks and quotes may nest in a value before
-/// it is not read.
+/// How deep `$(…)`, `${…}`, backticks and quotes may nest in a value.
+///
+/// Past this depth the value is not read.
 const NESTING: usize = 32;
 
 /// `text` as a command that quotes the text around its code and keeps the
@@ -835,8 +866,10 @@ fn letter(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
-/// The index after the quote that closes the one opened at `at`: `'` ends at
-/// the next `'`, `"` at the next `"` a backslash does not take.
+/// The index after the quote that closes the one opened at `at`.
+///
+/// A `'` ends at the next `'`. A `"` ends at the next `"` a backslash does not
+/// take.
 fn quoted(text: &[u8], at: usize) -> Option<usize> {
     let quote = text[at];
     let mut rest = at + 1;
@@ -850,8 +883,9 @@ fn quoted(text: &[u8], at: usize) -> Option<usize> {
     None
 }
 
-/// The index after the `'` that ends the `$'…'` string whose text begins at
-/// `at`: a backslash takes the next character.
+/// The index after the `'` that ends a `$'…'` string.
+///
+/// The string's text begins at `at`. A backslash takes the next character.
 fn ansi(text: &[u8], at: usize) -> Option<usize> {
     let mut rest = at;
     while rest < text.len() {

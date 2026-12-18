@@ -14,9 +14,10 @@ use crate::path;
 use crate::unit::{self, has_flag, operands, option_values, Arg};
 use crate::Shell;
 
-/// The files and folders `key`, a program of this module, writes when it is
-/// given `args` (`sort` as GNU reads its long options: see
-/// [`crate::programs::gnu_long_options`]). A file only known when it runs is
+/// The files and folders `key`, a program of this module, writes.
+///
+/// It writes them when it is given `args`. `sort` is read as GNU reads its
+/// long options (see [`crate::programs::gnu_long_options`]). A dynamic file is
 /// kept as it is.
 pub(super) fn saved_files(key: &str, args: &[Arg], shell: Shell) -> Vec<Arg> {
     match key {
@@ -48,9 +49,10 @@ fn windows_sort(args: &[Arg]) -> Vec<Arg> {
     files
 }
 
-/// The local file a copy `verbs` names writes: the operands after the
-/// command word, when two follow it, where the last is the one that lands
-/// (see [`landing`]).
+/// The local file a copy `verbs` names writes.
+///
+/// It is the operands after the command word, when two follow it. The last
+/// is the one that lands (see [`landing`]).
 fn fetched_last(args: &[Arg], verbs: &[&str]) -> Vec<Arg> {
     let words = words(args);
     let Some(at) = words
@@ -94,16 +96,18 @@ fn landing(operands: &[SavedOperand], remote: fn(&Arg) -> bool) -> Vec<Arg> {
     places
 }
 
-/// A word of a command that is no option. Also whether an option the guard does
-/// not know the arity of comes right before it, which may have taken it as its
-/// value.
+/// A word of a command that is no option.
+///
+/// Also whether an option the guard does not know the arity of comes right
+/// before it, which may have taken it as its value.
 struct SavedOperand {
     arg: Arg,
     shifted: bool,
 }
 
-/// The words of `args` that are no options: any option that is not a flag by
-/// itself may take the word after it.
+/// The words of `args` that are no options.
+///
+/// Any option that is not a flag by itself may take the word after it.
 fn words(args: &[Arg]) -> Vec<SavedOperand> {
     let mut words = Vec::new();
     let mut shifted = false;
@@ -177,8 +181,10 @@ fn azure(args: &[Arg]) -> Vec<Arg> {
     )
 }
 
-/// `kubectl cp POD:PATH LOCAL`: the local file or folder a copy out of a pod
-/// writes (a pod's path starts with its name and a `:`).
+/// Judges `kubectl cp POD:PATH LOCAL`, a copy out of a pod.
+///
+/// It gives the local file or folder the copy writes. A pod's path starts
+/// with its name and a `:`.
 fn kubectl_cp(args: &[Arg]) -> Vec<Arg> {
     let words = words(args);
     let Some(at) = words.iter().position(|word| word.arg.known() == Some("cp")) else {
@@ -197,8 +203,9 @@ fn kubectl_cp(args: &[Arg]) -> Vec<Arg> {
     landing(operands, is_pod_path)
 }
 
-/// Whether a word is a pod's path, `[NAMESPACE/]POD:PATH`: a `:` before any
-/// `/` that is not the namespace's.
+/// Whether a word is a pod's path, `[NAMESPACE/]POD:PATH`.
+///
+/// It is when a `:` comes before any `/` that is not the namespace's.
 fn is_pod_path(arg: &Arg) -> bool {
     let Some(text) = arg.known() else {
         return false;
@@ -207,8 +214,9 @@ fn is_pod_path(arg: &Arg) -> bool {
     name.is_some_and(|name| !name.is_empty() && name.matches('/').count() <= 1)
 }
 
-/// The short options of `az storage blob download` that take a value and are
-/// not the files it writes:
+/// The short options of `az storage blob download` that take a value.
+///
+/// None of them names the files it writes:
 ///
 /// - the container (`-c`)
 /// - the blob (`-n`)
@@ -218,13 +226,15 @@ fn is_pod_path(arg: &Arg) -> bool {
 /// - a pattern (`-p`)
 const AZ_VALUED: &str = "cnsgop";
 
-/// The short options of `gh release download` and `gh run download` that
-/// take a value and are not the files they write: `-R`, `-p`, `-A` and `-n`.
+/// The short options of `gh release download` and `gh run download` with values.
+///
+/// They are `-R`, `-p`, `-A` and `-n`, and none names the files they write.
 const GH_VALUED: &str = "RpAn";
 
-/// The short options of `git format-patch` that take a value and are not
-/// its folder: the diff's `-S`, `-G`, `-O`, `-U` and `-L`, and `-v`, the
-/// number of the reroll.
+/// The short options of `git format-patch` that take a value.
+///
+/// None of them names its folder. They are the diff's `-S`, `-G`, `-O`, `-U`
+/// and `-L`, and `-v`, the number of the reroll.
 const FORMAT_PATCH_VALUED: &str = "SGOULv";
 
 /// `gh release download -D DIR -O FILE` (`--dir`, `--output`), and `gh run
@@ -281,8 +291,10 @@ fn git(args: &[Arg], shell: Shell) -> Vec<Arg> {
         .collect()
 }
 
-/// The arguments with each long option written as the start of one of
-/// `names` (and no other of them) read by its whole name, as git takes it.
+/// The arguments with each long option prefix read by its whole name.
+///
+/// An option written as the start of one of `names`, and no other of them, is
+/// read so. That is how git takes it.
 fn whole(args: &[Arg], names: &[&str]) -> Vec<Arg> {
     let mut ended = false;
     args.iter()
@@ -323,8 +335,10 @@ fn whole(args: &[Arg], names: &[&str]) -> Vec<Arg> {
 }
 
 /// `git config --file FILE KEY VALUE` (also `-f`) writes the file, unless it
-/// only reads. It only reads with a read option (`--get`, `--list`), the verb
-/// `get` or `list`, or no value to give a key. The repository's own config
+/// only reads.
+///
+/// It only reads with a read option (`--get`, `--list`), the verb `get` or
+/// `list`, or no value to give a key. The repository's own config
 /// (`.git/config`) is `--local`'s.
 fn config_file(rest: &[Arg]) -> Vec<Arg> {
     let rest = whole(rest, &["file", "get", "get-all", "get-regexp", "list"]);
@@ -368,6 +382,7 @@ fn config_file(rest: &[Arg]) -> Vec<Arg> {
 }
 
 /// `git clone URL DIR`: the folder, and the one `--separate-git-dir` names.
+///
 /// Every operand but the first, which is the repository, may be the folder,
 /// whatever an option the guard does not know may have taken.
 fn clone_folders(rest: &[Arg]) -> Vec<Arg> {

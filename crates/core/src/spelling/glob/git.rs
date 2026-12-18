@@ -243,10 +243,11 @@ pub(super) fn hex_shapes(short: ShortNames) -> Vec<NameShape> {
     shapes
 }
 
-/// Whether the (non-cmd) pattern can match a name of one of `shapes`. As in
-/// [`matches()`](super::matches), a pattern on POSIX may be read by bash or by zsh (`[.x.]`
-/// and `[=x=]` differ), and can match when either reading does. Names
-/// compare without case on Windows, and with `fold`.
+/// Whether the (non-cmd) pattern can match a name of one of `shapes`.
+///
+/// As in [`matches()`](super::matches), a pattern on POSIX may be read by bash or by zsh
+/// (`[.x.]` and `[=x=]` differ), and can match when either reading does. Names compare
+/// without case on Windows, and with `fold`.
 pub(super) fn can_match_shape(
     pattern: &str,
     flavour: Flavour,

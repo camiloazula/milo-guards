@@ -2,15 +2,16 @@
 
 use super::{
     bundle_command, bundle_word, folder_option, gem_file, gemfile_folder, locate, located,
-    packages, rake_values, requires_bundler, uv_run, variable_values, Opts, ShortValue,
+    packages, rake_values, requires_bundler, uv_run, variable_values, RunnerOptions, ShortValue,
     WrapperWord, UV_VALUES,
 };
 use crate::unit::{Arg, ArgMarks, Unit};
 use crate::Shell;
 use std::rc::Rc;
 
-/// The unit a runner runs: the program at `program`, as a package without
-/// its version, with the arguments after it.
+/// The unit a runner runs: the program at `program`, with the arguments after.
+///
+/// The program is taken as a package without its version.
 pub(crate) fn running(unit: &Unit, key: &str, program: usize) -> Unit {
     let mut wrappers = unit.wrappers.clone();
     wrappers.push(key.to_string());
@@ -49,8 +50,10 @@ pub(crate) fn running_package(unit: &Unit, key: &str, program: usize) -> Unit {
     run
 }
 
-/// `rimraf@5` and `@scope/tool@1.2` name a package and its version: the
-/// program is the package. A path or a URL is left as it is.
+/// `rimraf@5` and `@scope/tool@1.2` name a package and its version: the program
+/// is the package.
+///
+/// A path or a URL is left as it is.
 pub(crate) fn without_version(program: &Arg) -> Arg {
     let Arg::Known(text) = program else {
         return program.clone();
@@ -106,16 +109,17 @@ pub(crate) fn project_folders(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
     found
 }
 
-/// The folder the Ruby `key` runs in once every `-C` and `-X` has moved it,
-/// from the one the line runs in; `None` when none does. Each moves from
-/// where the one before it moved to.
+/// The folder the Ruby `key` runs in once every `-C` and `-X` has moved it.
+///
+/// The moves start from the folder the line runs in. It is `None` when none
+/// moves it. Each moves from where the one before it moved to.
 pub(crate) fn ruby_moved(key: &str, unit: &Unit) -> Option<Arg> {
     if !super::super::interpreters::is_ruby(key) {
         return None;
     }
     let dirs = super::super::interpreters::options(key, &unit.args).dirs;
-    // Past a count the folders joined are too long to be read again for
-    // each of them: where it lands is only known when it runs.
+    // Past a count, the folders joined are too long to be read again for each
+    // of them. Where it lands is dynamic.
     if dirs.len() > MOST_MOVES {
         return Some(Arg::Unknown("where ruby moves to".to_string()));
     }
@@ -124,8 +128,7 @@ pub(crate) fn ruby_moved(key: &str, unit: &Unit) -> Option<Arg> {
     })
 }
 
-/// The most `-C`, `-X` and `-x` folders of a Ruby that are placed one after
-/// the other.
+/// The most `-C`, `-X` and `-x` folders of a Ruby that are placed in turn.
 pub(crate) const MOST_MOVES: usize = 32;
 
 /// `path` from the folder `moved` to, when one moved.
@@ -223,8 +226,9 @@ fn bundle_project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
     found
 }
 
-/// How an option of `list` is read: one in it takes a value, any other is a
-/// flag.
+/// How an option of `list` is read.
+///
+/// One in the list takes a value, and any other is a flag.
 fn value_words(list: &'static [&'static str]) -> impl Fn(&str, Option<&Arg>) -> WrapperWord {
     move |text: &str, _: Option<&Arg>| {
         if list.contains(&text) {
@@ -235,9 +239,10 @@ fn value_words(list: &'static [&'static str]) -> impl Fn(&str, Option<&Arg>) -> 
     }
 }
 
-/// The folders of the `Gemfile` a Ruby that `key` may start evaluates: the
-/// one `BUNDLE_GEMFILE` names, or the one of the folder it runs in when it
-/// requires `bundler`.
+/// The folders of the `Gemfile` that a Ruby `key` may start evaluates.
+///
+/// It is the one `BUNDLE_GEMFILE` names, or the one of the folder it runs in
+/// when it requires `bundler`.
 fn ruby_gemfile_folders(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
     let moved = ruby_moved(key, unit);
     let mut found: Vec<(Arg, bool)> = variable_values(unit, "BUNDLE_GEMFILE")
@@ -258,8 +263,10 @@ fn ruby_gemfile_folders(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
     found
 }
 
-/// The folder of the project `uv` builds: the one `--project` or
-/// `--directory` names, or the one it runs in for `uv run`.
+/// The folder of the project `uv` builds.
+///
+/// It is the one `--project` or `--directory` names, or the one it runs in for
+/// `uv run`.
 fn uv_project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
     let args = unit.args.as_slice();
     let Some((_, program)) = located(key, args) else {
@@ -270,9 +277,13 @@ fn uv_project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
         .unwrap_or_default();
     // `uv run` builds the project of the folder it runs in; `uv tool
     // run` runs a tool of its own.
-    let runs = locate(args, &[(Opts::List(&[]), &["run"])], Opts::List(UV_VALUES))
-        .or_else(|| uv_run(args))
-        .is_some();
+    let runs = locate(
+        args,
+        &[(RunnerOptions::List(&[]), &["run"])],
+        RunnerOptions::List(UV_VALUES),
+    )
+    .or_else(|| uv_run(args))
+    .is_some();
     let directory = folder_option(
         own,
         &["--directory"],

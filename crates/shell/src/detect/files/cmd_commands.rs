@@ -1,5 +1,6 @@
-//! cmd's built-in commands and the Windows tools that delete or copy, by the switches each
-//! takes.
+//! cmd's built-in commands and the Windows tools that delete or copy.
+//!
+//! Each is read by the switches it takes.
 
 use crate::detect::Checker;
 use crate::path::{Access, Place};
@@ -18,7 +19,7 @@ impl Checker<'_> {
     /// folders too. That is not checked on Windows, and a false safe is the
     /// worse mistake. A pattern deeper in the workspace is the agent's, as
     /// `.git` there is not the model's to protect.
-    pub(super) fn search_deletes(&mut self, unit: &Unit, targets: &[Arg]) {
+    pub(super) fn judge_del_search(&mut self, unit: &Unit, targets: &[Arg]) {
         for target in targets {
             let Arg::Known(text) = target else {
                 continue;
@@ -39,7 +40,7 @@ impl Checker<'_> {
                     Place::Workspace { exact: true }
                 )
             {
-                self.add(
+                self.add_finding(
                     Rule::Delete,
                     "deletes files in every folder below the workspace, the repository's history among them",
                     Some(target),
@@ -49,9 +50,10 @@ impl Checker<'_> {
     }
 }
 
-/// Whether the program is written with its `.exe` (`sort.exe`,
-/// `C:\Windows\System32\SORT.EXE`): the program itself, where the bare name
-/// may be a PowerShell alias.
+/// Whether the program is written with its `.exe`.
+///
+/// Examples are `sort.exe` and `C:\Windows\System32\SORT.EXE`. That is the
+/// program itself, where the bare name may be a PowerShell alias.
 pub(super) fn names_exe(unit: &Unit) -> bool {
     unit.program.known().is_some_and(|program| {
         let name = program.rsplit(['/', '\\']).next().unwrap_or(program);
@@ -61,10 +63,12 @@ pub(super) fn names_exe(unit: &Unit) -> bool {
     })
 }
 
-/// What `sdelete` is given: its operands, and whether `-z` or `-c` makes
-/// them drives whose free space it overwrites, not files it deletes. Its
-/// options start with `-` or `/` (`-s`, `/q`, `-p 3`); `-p` takes the number
-/// of passes.
+/// What `sdelete` is given.
+///
+/// It is given its operands. It also says whether `-z` or `-c` makes them
+/// drives whose free space it overwrites, not files it deletes. Its options
+/// start with `-` or `/` (`-s`, `/q`, `-p 3`). The option `-p` takes the
+/// number of passes.
 pub(super) fn sdelete(args: &[Arg]) -> (Vec<&Arg>, bool) {
     let mut operands = Vec::new();
     let mut free = false;
@@ -86,22 +90,23 @@ pub(super) fn sdelete(args: &[Arg]) -> (Vec<&Arg>, bool) {
     (operands, free)
 }
 
-/// The switches of `robocopy` that name a log file it writes: `/LOG+:` and
-/// `/UNILOG+:` add to it, the others replace it.
+/// The switches of `robocopy` that name a log file it writes.
+///
+/// `/LOG+:` and `/UNILOG+:` add to it, and the others replace it.
 pub(super) const ROBOCOPY_LOGS: [&str; 4] = ["log", "log+", "unilog", "unilog+"];
 
-/// Whether `arg` is a `/NAME:value` switch with one of `names`, its value
-/// known or only known when it runs (`/LOG:%X%`).
+/// Whether `arg` is a `/NAME:value` switch with one of `names`.
+///
+/// Its value may be known or dynamic (`/LOG:%X%`).
 pub(super) fn valued(arg: &Arg, names: &[&str]) -> bool {
     written(arg).is_some_and(|text| switch_value(&text, names).is_some())
 }
 
 /// The text of `arg` as the program reads a switch.
 ///
-/// It is its value. For one known only when it runs, it is its text with each
-/// expansion as written and without the quotes a program never sees
-/// (`/LOG:%X%`, `"/LOG:%X%"`). It is `None` for the input of a pipeline and for
-/// `$null`.
+/// It is its value. For a dynamic one, it is its text with each expansion as
+/// written and without the quotes a program never sees (`/LOG:%X%`,
+/// `"/LOG:%X%"`). It is `None` for the input of a pipeline and for `$null`.
 pub(super) fn written(arg: &Arg) -> Option<Cow<'_, str>> {
     match arg {
         Arg::Known(text) => Some(Cow::Borrowed(text)),
@@ -153,10 +158,12 @@ pub(super) fn taken<'a>(program: &str, args: &'a [Arg]) -> Vec<&'a Arg> {
         .collect()
 }
 
-/// The operands of cmd's built-in commands (`del`, `rd`, `copy`, `move`),
-/// which also end an argument at `,`, `;` and `=`: `rd /s /q x,C:\Users\me`
-/// is two folders. Each part is a switch `program` takes (see [`takes`]) or
-/// an operand of its own, so `/q;//evil/s` is the switch `/q` and a share.
+/// The operands of cmd's built-in commands (`del`, `rd`, `copy`, `move`).
+///
+/// These commands also end an argument at `,`, `;` and `=`. So
+/// `rd /s /q x,C:\Users\me` is two folders. Each part is a switch `program`
+/// takes (see [`takes`]) or an operand of its own. So `/q;//evil/s` is the
+/// switch `/q` and a share.
 pub(super) fn builtin<'a>(
     program: &str,
     args: impl IntoIterator<Item = &'a Arg>,

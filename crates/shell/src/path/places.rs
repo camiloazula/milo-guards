@@ -5,33 +5,22 @@ use milo_guards_core::{Flavour, Place, Spelling};
 use super::Scope;
 use super::{
     brace_list, device, device_in_any_folder, flavour, in_temp, marked_folder, session, start,
-    user_homes, within, Access, Hold, LocateMode, PlacedKey, ShellResolver, Start, FOUND,
+    user_homes, within, Access, Hold, LocateMode, PathStart, PlacedKey, ShellResolver, FOUND,
     LONGEST_PLACED, MOST_PLACED, REGISTRY, WHOLE,
 };
 use crate::arg::Arg;
 use crate::Shell;
 
 impl ShellResolver {
-    /// Where `arg` lands when `shell` runs it from `dir`, where an earlier
-    /// `cd` moved; `hidden` says a wildcard in it may match a leading dot
-    /// (`dotglob`). A device is the same in any folder, so it is read as
-    /// written, before `arg` is joined to `dir`; in PowerShell only where
-    /// that holds (see [`Access`]).
-    pub(crate) fn place(
-        &self,
-        dir: Option<&Arg>,
-        arg: &Arg,
-        shell: Shell,
-        hidden: bool,
-        access: Access,
-    ) -> Place {
-        self.locate(
-            Scope { dir, hidden },
-            arg,
-            shell,
-            access,
-            LocateMode::Holding,
-        )
+    /// Where `arg` lands when `shell` runs it in `scope`.
+    ///
+    /// The folder `scope.dir` is where an earlier `cd` moved. `scope.hidden`
+    /// says a wildcard in `arg` may match a leading dot (`dotglob`). A device
+    /// is the same in any folder, so it is read as written, before `arg` is
+    /// joined to the folder. In PowerShell that holds only in some cases (see
+    /// [`Access`]).
+    pub(crate) fn place(&self, scope: Scope<'_>, arg: &Arg, shell: Shell, access: Access) -> Place {
+        self.locate(scope, arg, shell, access, LocateMode::Holding)
     }
 
     /// As [`place`](Self::place), for what a search finds (see [`FOUND`]).
@@ -41,32 +30,25 @@ impl ShellResolver {
     /// (see [`milo_guards_core::Resolver::holds_protected_picked`]).
     pub(crate) fn place_picked(
         &self,
-        dir: Option<&Arg>,
+        scope: Scope<'_>,
         arg: &Arg,
         shell: Shell,
-        hidden: bool,
         picks: &dyn Fn(&str) -> bool,
     ) -> Place {
-        self.locate(
-            Scope { dir, hidden },
-            arg,
-            shell,
-            Access::Item,
-            LocateMode::Picked(picks),
-        )
+        self.locate(scope, arg, shell, Access::Item, LocateMode::Picked(picks))
     }
 
-    /// As [`place`](Self::place), for a path something is written into: a
-    /// folder that only holds a protected path is not a write of it.
+    /// As [`place`](Self::place), for a path something is written into.
+    ///
+    /// A folder that only holds a protected path is not a write of it.
     pub(crate) fn place_into(
         &self,
-        dir: Option<&Arg>,
+        scope: Scope<'_>,
         arg: &Arg,
         shell: Shell,
-        hidden: bool,
         access: Access,
     ) -> Place {
-        self.locate(Scope { dir, hidden }, arg, shell, access, LocateMode::Into)
+        self.locate(scope, arg, shell, access, LocateMode::Into)
     }
 
     /// As [`place`](Self::place), for what acts on the name itself (`rm`,
@@ -76,10 +58,9 @@ impl ShellResolver {
     /// when a trailing separator says to go through it.
     pub(crate) fn place_name(
         &self,
-        dir: Option<&Arg>,
+        scope: Scope<'_>,
         arg: &Arg,
         shell: Shell,
-        hidden: bool,
         access: Access,
     ) -> Place {
         let through = arg.known().is_some_and(|text| text.ends_with(['/', '\\']));
@@ -88,11 +69,12 @@ impl ShellResolver {
         } else {
             LocateMode::Name
         };
-        self.locate(Scope { dir, hidden }, arg, shell, access, reading)
+        self.locate(scope, arg, shell, access, reading)
     }
 
-    /// Where `arg` lands, a path already joined to where the line runs: a
-    /// bare device name is read as written, as it is with no `cd` before it.
+    /// Where `arg` lands, a path already joined to where the line runs.
+    ///
+    /// A bare device name is read as written, as it is with no `cd` before it.
     pub(crate) fn place_joined(&self, arg: &Arg, shell: Shell, hidden: bool) -> Place {
         self.locate(
             Scope { dir: None, hidden },
@@ -238,7 +220,7 @@ impl ShellResolver {
         if brace_list(text) {
             // A link the caller named may be named with braces (`{a,b}`),
             // and a quoted word is that name: where it lands is a place too.
-            if self.wild_links() && matches!(start(text, shell), Start::Plain) {
+            if self.wild_links() && matches!(start(text, shell), PathStart::Plain) {
                 let place = place_core(Spelling::Plain(text), flavour(shell));
                 if !place.harmless() {
                     return place;
@@ -261,25 +243,25 @@ impl ShellResolver {
         }
         let flavour = flavour(shell);
         match start(text, shell) {
-            Start::Plain => place_core(Spelling::Plain(text), flavour),
-            Start::Home(rest) => place_core(Spelling::Home(rest), flavour),
-            Start::Temp(rest) => place_core(Spelling::Home(&in_temp(rest)), flavour),
-            Start::Provider(name, _) if REGISTRY.contains(&name.as_str()) => Place::Registry,
+            PathStart::Plain => place_core(Spelling::Plain(text), flavour),
+            PathStart::Home(rest) => place_core(Spelling::Home(rest), flavour),
+            PathStart::Temp(rest) => place_core(Spelling::Home(&in_temp(rest)), flavour),
+            PathStart::Provider(name, _) if REGISTRY.contains(&name.as_str()) => Place::Registry,
             // `Env:` and `Variable:` are the session's own; `Alias:` and
             // `Function:` change what a later command runs, and any other
             // provider's items are beyond the workspace.
-            Start::Provider(name, _) => session(&name).unwrap_or(Place::Outside),
-            // cmd keeps a working directory for every drive, and the line
-            // never shows where each is. So `C:x` is a place only known when
-            // it runs, whichever drive the line is on. Read from the line's
-            // own folder it may land somewhere that matters (`C:..\..\.ssh`).
-            // Then that is what it is judged as.
-            Start::DriveRelative(letter, rest) if shell == Shell::Cmd => self
+            PathStart::Provider(name, _) => session(&name).unwrap_or(Place::Outside),
+            // cmd keeps a working directory for every drive, and the line never
+            // shows where each is. So `C:x` is a dynamic place, whichever drive
+            // the line is on. Read from the line's own folder it may land
+            // somewhere that matters (`C:..\..\.ssh`). Then that is what it is
+            // judged as.
+            PathStart::DriveRelative(letter, rest) if shell == Shell::Cmd => self
                 .on_cwd_drive(letter, rest)
                 .map(|rest| place_core(Spelling::Plain(rest), flavour))
                 .filter(|place| !place.harmless())
                 .unwrap_or(Place::Unknown),
-            Start::DriveRelative(letter, rest) => match self.on_cwd_drive(letter, rest) {
+            PathStart::DriveRelative(letter, rest) => match self.on_cwd_drive(letter, rest) {
                 Some(rest) => place_core(Spelling::Plain(rest), flavour),
                 None => Place::Outside,
             },
@@ -289,7 +271,7 @@ impl ShellResolver {
             // read as each place it may be, and lands where the most serious
             // of them does. It is never read as a path of the workspace, as
             // the home of another user is not one.
-            Start::Unknown => match self.own_home(text, shell) {
+            PathStart::Unknown => match self.own_home(text, shell) {
                 Some(rest) => place_core(Spelling::Home(rest), flavour),
                 None if shell == Shell::Posix => self.other_home_place(text, hidden, holding),
                 None => Place::Unknown,
@@ -327,9 +309,10 @@ impl ShellResolver {
         }
     }
 
-    /// The place of another user's home in a POSIX shell (`~alice/x`): the
-    /// most serious of the places the system may keep it, or `Unknown` for a
-    /// word that names none.
+    /// The place of another user's home in a POSIX shell (`~alice/x`).
+    ///
+    /// It is the most serious of the places the system may keep it. It is
+    /// `Unknown` for a word that names none.
     fn other_home_place(&self, text: &str, hidden: bool, holding: Hold) -> Place {
         let homes_flavour = if self.windows_machine() {
             Flavour::Windows

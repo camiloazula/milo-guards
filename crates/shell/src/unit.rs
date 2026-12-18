@@ -1,5 +1,6 @@
-//! A command line split into units, one per program it runs, whichever
-//! grammar split it, and the walk that makes them.
+//! A command line split into units, and the walk that makes them.
+//!
+//! There is one unit per program the line runs, whichever grammar split it.
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -48,7 +49,7 @@ pub(crate) use limits::{Recovery, MAX_ALIAS_WORDS, MAX_DEPTH, MAX_LEN, MAX_TREE_
 #[cfg(feature = "__testing")]
 pub(crate) use limits::{LEXED_PIECE, MAX_LEXED, MAX_LEXED_BASE};
 pub(crate) use split::{
-    ActionCopied, Added, Began, Binding, Exit, FileNaming, Importing, Link, List, LoopStart,
+    ActionCopied, Appended, Began, Binding, Exit, FileNaming, Importing, Link, List, LoopStart,
     OpensBefore, ReadingShell, RepeatBody, SavedLocation, Split, StartRead,
 };
 pub(crate) use variables::{
@@ -60,7 +61,7 @@ pub(crate) use variables::{
 };
 use walk_types::referenced_in;
 pub(crate) use walk_types::{
-    referenced, AliasCommands, Certainty, Defining, Hidden, Nested, OpensFrom, RedirectForm,
+    referenced, AliasCommands, Certainty, Defining, Hidden, NestedUnits, OpensFrom, RedirectForm,
     WordSpan,
 };
 
@@ -73,8 +74,10 @@ pub(crate) struct Stage {
     pub(crate) index: usize,
 }
 
-/// What a unit reads its commands from, when it is a shell or an
-/// interpreter that reads them from its input rather than an argument.
+/// What a unit reads its commands from on its input.
+///
+/// This is for a shell or an interpreter that reads them from its input rather
+/// than from an argument.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum InputReader {
     /// It reads no commands from its input.
@@ -90,13 +93,16 @@ pub(crate) enum InputReader {
 pub(crate) struct Unit {
     /// The shell whose syntax its arguments are in.
     pub(crate) shell: Shell,
-    /// The program it runs, as the word the line names it with (`rm`,
-    /// `/usr/bin/env`, `$EDITOR`), once its wrappers are off.
+    /// The program it runs, as the word the line names it with.
+    ///
+    /// Examples are `rm`, `/usr/bin/env` and `$EDITOR`. Its wrappers are off.
     pub(crate) program: Arg,
     /// The words after the program, each as the walk read it.
     pub(crate) args: Vec<Arg>,
-    /// What the walk marked on each of `args`: an assignment lookalike, a
-    /// `Get-Process` listing, a word on a comma list.
+    /// What the walk marked on each of `args`.
+    ///
+    /// A mark is an assignment lookalike, a `Get-Process` listing, or a word on
+    /// a comma list.
     pub(crate) arg_marks: ArgMarks,
     /// What shape the unit's program word has.
     pub(crate) form: Form,
@@ -104,34 +110,38 @@ pub(crate) struct Unit {
     pub(crate) wrappers: Vec<String>,
     /// Where it sits in a pipeline, or `None` when it is in none.
     pub(crate) stage: Option<Stage>,
-    /// What it reads commands from on its input, when it is a shell or an
-    /// interpreter given none in its arguments (`curl … | sh`).
+    /// What it reads commands from on its input.
+    ///
+    /// This is set when it is a shell or an interpreter given none in its
+    /// arguments (`curl … | sh`).
     pub(crate) reads: InputReader,
     /// What a here-document or here-string hands the program as its input.
     ///
-    /// It is the text when that is plain text. It is an unknown when the
-    /// input is read from a file or the text is only known when it runs.
-    /// `None` for a program whose input is not redirected.
+    /// It is the text when that is plain text. It is an unknown when the input
+    /// is read from a file or the text is dynamic. It is `None` for a program
+    /// whose input is not redirected.
     pub(crate) stdin: Option<Arg>,
-    /// Where an earlier `cd` in the line moved to, when one did: relative
-    /// paths resolve from there.
+    /// Where an earlier `cd` in the line moved to, when one did.
+    ///
+    /// Relative paths resolve from there.
     pub(crate) dir: Dir,
     /// The other folders the line may be in when it runs.
     ///
     /// A `cd` before it may not have run (see [`Locations::elsewhere`]). A
     /// script it runs may be the file of that name in any of them.
     pub(crate) elsewhere: Vec<Dir>,
-    /// The folders the line is still in when a plain `cd` before it failed
-    /// (see [`Locations::stayed`]).
+    /// The folders the line is still in when a plain `cd` before it failed.
+    ///
+    /// See [`Locations::stayed`].
     ///
     /// A script it runs may be the file of that name in any of them.
     pub(crate) stayed: Vec<Dir>,
     /// The folders a loop or function body it sits in may run it again from.
     ///
     /// See [`Split::end_body`]. It is empty when none may. A pass of the loop
-    /// after the first starts where the last left the line. A call starts
-    /// where the line is when it is made. A folder only known when it runs is
-    /// always among them. The ones the walk knows are there too:
+    /// after the first starts where the last left the line. A call starts where
+    /// the line is when it is made. A dynamic folder is always among them. The
+    /// ones the walk knows are there too:
     /// - where each call is made;
     /// - where the line ends, for a zsh `TRAP…` function;
     /// - where the body of a loop ends.
@@ -140,10 +150,12 @@ pub(crate) struct Unit {
     pub(crate) rerun: Folders,
     /// What the line was like where the unit stands.
     pub(crate) standing: LineStateAtUnit,
-    /// The files `BASH_ENV` names for this unit alone (`BASH_ENV=f cmd`,
-    /// `env BASH_ENV=f cmd`): a bash it starts runs each before its own
-    /// script. The files the line sets for every shell it starts are in
-    /// [`Split::startup_files`] (see [`crate::shell_startup`]).
+    /// The files `BASH_ENV` names for this unit alone.
+    ///
+    /// Examples are `BASH_ENV=f cmd` and `env BASH_ENV=f cmd`. A bash it starts
+    /// runs each before its own script. The files the line sets for every shell
+    /// it starts are in [`Split::startup_files`] (see
+    /// [`crate::shell_startup`]).
     pub(crate) startup: Rc<Vec<Startup>>,
     /// What running the unit does beyond what its words say.
     pub(crate) acts: UnitActs,
@@ -188,20 +200,23 @@ pub(crate) struct Unit {
     /// So does one the guard makes up for a .NET call, whose variables are
     /// read from its arguments' text (see [`Unit::variables`]).
     pub(crate) names: Option<Vec<String>>,
-    /// Where in the caller's line it was read, when the line is read for
-    /// its ranges (see [`crate::located`]); it takes no part in what the
-    /// unit is.
+    /// Where in the caller's line it was read.
+    ///
+    /// It is set when the line is read for its ranges (see [`crate::located`]).
+    /// It takes no part in what the unit is.
     pub(crate) line_part: LinePart,
-    /// The words its program and arguments were read from, when the line
-    /// is read for its ranges (see [`crate::located::Words`]); it takes no
-    /// part in what the unit is.
+    /// The words its program and arguments were read from.
+    ///
+    /// It is set when the line is read for its ranges (see
+    /// [`crate::located::Words`]). It takes no part in what the unit is.
     pub(crate) words: Worded,
     /// How the walk came to read the unit.
     pub(crate) read_as: ReadAs,
 }
 
-/// A `Get-Process` written inside an argument: its own arguments, and what
-/// follows it before the value is used.
+/// A `Get-Process` written inside an argument.
+///
+/// It holds its own arguments, and what follows it before the value is used.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Listing {
     /// The arguments of the `Get-Process`.
@@ -213,8 +228,9 @@ pub(crate) struct Listing {
 /// A stage between a `Get-Process` listing and the `Stop-Process` it feeds.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Between {
-    /// `Where-Object`, with its arguments (a block that is a simple
-    /// comparison is read into `Name -eq value`).
+    /// `Where-Object`, with its arguments.
+    ///
+    /// A block that is a simple comparison is read into `Name -eq value`.
     Where(Vec<Arg>),
     /// `Sort-Object`, and a `Select-Object` that only picks (see
     /// [`Between::select`]): some of the same processes.
@@ -283,8 +299,10 @@ impl Unit {
         }
     }
 
-    /// Whether the argument at `at` reads as a `NAME=value` assignment but
-    /// is not written as one (see [`arg_marks::ArgMark::lookalike`]).
+    /// Whether the argument at `at` reads as an assignment but is not written
+    /// so.
+    ///
+    /// The assignment is `NAME=value` (see [`arg_marks::ArgMark::lookalike`]).
     ///
     /// Such a word is the program, where a word that starts a command of its
     /// own steps over assignments.
@@ -295,8 +313,11 @@ impl Unit {
         self.arg_marks.lookalikes_set() == self.args.len() && self.arg_marks.at(at).lookalike
     }
 
-    /// The lookalike marks of what is left of the unit when its first
-    /// `start` arguments come off and the one at `start` is the program.
+    /// The lookalike marks of what is left when the unit's first arguments come
+    /// off.
+    ///
+    /// The first `start` arguments come off, and the one at `start` is the
+    /// program.
     pub(crate) fn lookalikes_after(&self, start: usize) -> Vec<bool> {
         if self.arg_marks.lookalikes_set() == self.args.len() {
             self.arg_marks
@@ -315,8 +336,9 @@ impl Unit {
         self.arg_marks.at(at).listed
     }
 
-    /// Whether the unit knows which of its arguments go on a comma list:
-    /// the walk marked them, for the arguments it has now.
+    /// Whether the unit knows which of its arguments go on a comma list.
+    ///
+    /// It does when the walk marked them, for the arguments it has now.
     pub(crate) fn knows_lists(&self) -> bool {
         self.arg_marks.joined_set() == self.args.len()
     }
@@ -339,15 +361,17 @@ impl Unit {
         Some(items)
     }
 
-    /// Whether `arg`, one of the unit's arguments, goes on the list of the
-    /// one before it; `None` when the unit does not know its lists (see
-    /// [`Unit::list`]).
+    /// Whether `arg`, one of the unit's arguments, goes on the list before it.
+    ///
+    /// The list is the one of the argument before it. It is `None` when the
+    /// unit does not know its lists (see [`Unit::list`]).
     pub(crate) fn continues(&self, arg: &Arg) -> Option<bool> {
         self.at(arg).map(|at| self.arg_marks.at(at).joined)
     }
 
-    /// Where `arg` is among the unit's arguments, when it is one of them
-    /// and the unit knows its lists.
+    /// Where `arg` is among the unit's arguments.
+    ///
+    /// It is set when `arg` is one of them and the unit knows its lists.
     fn at(&self, arg: &Arg) -> Option<usize> {
         if !self.knows_lists() {
             return None;
@@ -362,9 +386,10 @@ impl Unit {
             .map(|_| at)
     }
 
-    /// The variables the unit's arguments read: [`Unit::names`] when the
-    /// grammar gave them, and otherwise the ones its arguments that are only
-    /// known when it runs name.
+    /// The variables the unit's arguments read.
+    ///
+    /// They are [`Unit::names`] when the grammar gave them. Otherwise they are
+    /// the ones its dynamic arguments name.
     pub(crate) fn variables(&self) -> Vec<String> {
         match &self.names {
             Some(names) => names.clone(),
@@ -389,7 +414,7 @@ impl Unit {
     /// These are besides [`Self::dir`]:
     /// - where a `cd` before it left the line, when that `cd` may not have
     ///   run ([`Self::elsewhere`]) or may have failed ([`Self::stayed`]);
-    /// - a folder only known when it runs, past the most the guard follows;
+    /// - a dynamic folder, past the most the guard follows;
     /// - the one a loop or a function body may run it again from
     ///   ([`Self::again`]).
     ///
@@ -401,8 +426,10 @@ impl Unit {
         folders
     }
 
-    /// [`Self::others`] but [`Self::again`]: the folders a `cd` before it
-    /// that may not have run or may have failed left the line in.
+    /// The folders of [`Self::others`] but those of [`Self::again`].
+    ///
+    /// They are the folders a `cd` before it left the line in, when that `cd`
+    /// may not have run or may have failed.
     pub(crate) fn moved_off(&self) -> Vec<Dir> {
         others(
             self.dir.as_deref(),
@@ -412,14 +439,15 @@ impl Unit {
         )
     }
 
-    /// The folders a loop or a function body may run it again from (see
-    /// [`Self::rerun`]), each once, but the ones the unit is judged from
-    /// already.
+    /// The folders a loop or a function body may run it again from, each once.
+    ///
+    /// See [`Self::rerun`]. The ones the unit is judged from already are left
+    /// out.
     pub(crate) fn again(&self) -> Vec<Dir> {
         self.again_from(&self.moved_off())
     }
 
-    /// [`Self::again`], given what [`Self::moved_off`] gives.
+    /// Gives [`Self::again`], given what [`Self::moved_off`] gives.
     fn again_from(&self, moved_off: &[Dir]) -> Vec<Dir> {
         let mut folders: Vec<Dir> = Vec::new();
         for folder in self.rerun.iter() {
@@ -474,7 +502,7 @@ impl Unit {
 /// its path ends in it. The key is in lower case, so a function whose name
 /// differs only in case counts too.
 #[derive(Debug, Default)]
-struct Names {
+struct FunctionNames {
     /// The functions of each name as written.
     ///
     /// A later definition that surely runs in the line's own shell replaces
@@ -485,16 +513,18 @@ struct Names {
     exact: HashMap<String, Vec<usize>>,
     /// The functions by their name in lower case.
     lower: HashMap<String, Vec<usize>>,
-    /// The first unit whose program is the name as written, and the first
-    /// whose key is the name.
+    /// The first unit whose program is the name as written.
+    ///
+    /// It also holds the first unit whose key is the name.
     first_exact: HashMap<String, usize>,
     first_key: HashMap<String, usize>,
 }
 
-impl Names {
-    /// Note that the function `name` is `at` in [`Definitions::reaching`]. When
-    /// `replaces`, the definition surely runs in the line's own shell, so it
-    /// takes the place of the earlier functions of the same name; otherwise
+impl FunctionNames {
+    /// Note that the function `name` is `at` in [`Definitions::reaching`].
+    ///
+    /// When `replaces`, the definition surely runs in the line's own shell, so
+    /// it takes the place of the earlier functions of the same name; otherwise
     /// it is kept beside them.
     fn add(&mut self, name: &str, at: usize, replaces: bool) {
         let earlier = self.exact.entry(name.to_string()).or_default();
@@ -509,8 +539,10 @@ impl Names {
         lower.push(at);
     }
 
-    /// Note that the unit `unit` is the one at `at`, and give the functions
-    /// it may call, each once and in the order they were added.
+    /// Note that the unit `unit` is the one at `at`.
+    ///
+    /// It gives the functions the unit may call, each once and in the order
+    /// they were added.
     fn note(&mut self, unit: &Unit, at: usize) -> Vec<usize> {
         if unit.shell != Shell::Posix {
             return Vec::new();
@@ -617,8 +649,10 @@ pub(crate) fn key(program: &str, shell: Shell) -> String {
     }
 }
 
-/// Whether the Windows path `path` starts at the root of a drive (`C:\x`,
-/// `\x`, `\\server\share`), not at the folder the line is in.
+/// Whether the Windows path `path` starts at the root of a drive.
+///
+/// Examples are `C:\x`, `\x` and `\\server\share`. Such a path does not start
+/// at the folder the line is in.
 fn rooted(path: &str) -> bool {
     match path.as_bytes() {
         [b'/' | b'\\', ..] => true,
@@ -627,8 +661,9 @@ fn rooted(path: &str) -> bool {
     }
 }
 
-/// The option and the value of a word that is an option with its value
-/// attached (`--post-file=f`, `-x=f`).
+/// The option and the value of a word that is an option with its value.
+///
+/// The value is attached, as in `--post-file=f` and `-x=f`.
 ///
 /// The word is a `-` or `--` and a plain name, then `=` and the value.
 pub(crate) fn attached(word: &str) -> Option<(&str, &str)> {
@@ -666,8 +701,9 @@ pub(crate) struct Write {
     pub(crate) hidden: bool,
     /// As [`Unit::line_part`]: the command it is on.
     pub(crate) line_part: LinePart,
-    /// The word of its file, when the line is read for its ranges: by its
-    /// place in [`crate::located::Placing::spots`].
+    /// The word of its file, when the line is read for its ranges.
+    ///
+    /// It is given by its place in [`crate::located::Placing::spots`].
     pub(crate) spot: Option<usize>,
     /// Whether `dir` is one of the other folders the line may be in.
     ///

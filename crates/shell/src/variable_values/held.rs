@@ -1,5 +1,6 @@
-//! What the line gives the variables a command's words expand, read
-//! together: the values as loop bindings, and the words each is read with.
+//! What the line gives the variables a command's words expand, read together.
+//!
+//! It gives the values as loop bindings, and the words each is read with.
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -14,8 +15,9 @@ const MOST_HELD_NAMES: usize = 3;
 /// The most readings the values of those make together.
 const MOST_HELD_READINGS: usize = 64;
 
-/// The most words one value is read as when a command expands it outside
-/// quotes: a value that splits into more is not read, and the word is `lost`.
+/// The most words one value is read as when expanded outside quotes.
+///
+/// A value that splits into more is not read, and the word is `lost`.
 const MOST_SPLIT: usize = 16;
 
 /// What the line gives the variables a command's words expand.
@@ -30,20 +32,22 @@ pub(crate) struct Held {
     /// more variables than are read together. It is also when the values
     /// make more readings than are read together.
     pub(crate) lost: bool,
-    /// Whether a word expands, outside quotes, a value that splits
-    /// differently at the `IFS` the line sets.
+    /// Whether a word expands, outside quotes, a value split by the line's
+    /// `IFS`.
     ///
-    /// That `IFS` is only known when it runs. A value of letters and digits
-    /// alone is the same wherever it splits.
+    /// The value splits differently at the `IFS` the line sets.
+    ///
+    /// That `IFS` is dynamic. A value of letters and digits alone is the same
+    /// wherever it splits.
     pub(crate) split_unknown: bool,
 }
 
 /// The values the line gives the variables the words `args` expand.
 ///
-/// They are given as loop bindings, to read the words with each value in
-/// place of its variable. This is for a word only known when it runs that
-/// expands variables the line gives a value written out. Every value of a
-/// variable counts, whichever the variable holds where the words are read.
+/// They are given as loop bindings, to read the words with each value in place
+/// of its variable. This is for a dynamic word that expands variables the line
+/// gives a value written out. Every value of a variable counts, whichever the
+/// variable holds where the words are read.
 ///
 /// The bindings come in groups, each read with its variables together:
 ///
@@ -98,8 +102,7 @@ pub(crate) fn held(values: &Values, args: &[Arg]) -> Held {
     held
 }
 
-/// The source of `arg` when it is a word only known when it runs, which may
-/// expand variables.
+/// The source of `arg` when it is a dynamic word, which may expand variables.
 fn expanding_source(arg: &Arg) -> Option<&str> {
     match arg {
         Arg::Unknown(source) => Some(source.as_str()),
@@ -123,9 +126,10 @@ fn split_variables(args: &[Arg]) -> HashSet<String> {
     split
 }
 
-/// How many readings the bindings at `of` make together, or `None` when more
-/// than [`MOST_HELD_READINGS`], or when they are more than
-/// [`MOST_HELD_NAMES`].
+/// How many readings the bindings at `of` make together.
+///
+/// It is `None` when they make more than [`MOST_HELD_READINGS`], or when they
+/// are more than [`MOST_HELD_NAMES`].
 fn readings(bindings: &[unit::Binding], of: &[usize]) -> Option<usize> {
     of.iter()
         .try_fold(1_usize, |count, index| {
@@ -135,8 +139,9 @@ fn readings(bindings: &[unit::Binding], of: &[usize]) -> Option<usize> {
         .filter(|_| of.len() <= MOST_HELD_NAMES)
 }
 
-/// The variables the words expand that the line gives values, once each, and
-/// by word the ones it expands.
+/// The variables the words expand that the line gives values, once each.
+///
+/// It also holds, by word, the ones each word expands.
 struct Gathered {
     bindings: Vec<unit::Binding>,
     words: Vec<Vec<usize>>,
@@ -192,8 +197,10 @@ impl Gathered {
 }
 
 impl Gathering<'_> {
-    /// The place of the binding of the variable `name`, made at the first
-    /// word that expands it; `None` when the line gives it no value to read.
+    /// The place of the binding of the variable `name`.
+    ///
+    /// The binding is made at the first word that expands it. It is `None` when
+    /// the line gives the variable no value to read.
     fn binding_of(&mut self, name: String, held: &mut Held) -> Option<usize> {
         if let Some(index) = self.binding_index.get(&name) {
             return *index;

@@ -1,29 +1,34 @@
-//! What the walk knows of cmd: the drive it is on and whether command
-//! extensions are on.
+//! What the walk knows of cmd.
+//!
+//! That is the drive it is on and whether command extensions are on.
 
 use crate::arg::is_switch;
 use crate::unit::cd_target::cmd_drive_switch;
 use crate::unit::Split;
 use crate::unit::{Arg, Unit};
 
-/// What the walk knows of cmd: the drive it is on and whether command
-/// extensions are on.
+/// What the walk knows of cmd.
+///
+/// That is the drive it is on and whether command extensions are on.
 #[derive(Debug, Default)]
 pub(crate) struct CmdState {
     /// In cmd, the drive the line is on, in upper case.
     ///
     /// It is where the line started, then where a drive switch, `cd /d` or
-    /// `pushd` took it. It is `None` when the line is on no drive, or the
-    /// drive is only known when it runs.
+    /// `pushd` took it. It is `None` when the line is on no drive, or the drive
+    /// is dynamic.
     pub(in crate::unit) current: Option<char>,
-    /// Whether `drive` is only a guess: the move that put the line there
-    /// (`cd /d`, `pushd`, `D:`) may not have run.
+    /// Whether `drive` is only a guess.
+    ///
+    /// The move that put the line there (`cd /d`, `pushd`, `D:`) may not have
+    /// run.
     pub(in crate::unit) guess: bool,
     /// The drive the home directory is on.
     pub(in crate::unit) home: Option<char>,
-    /// Whether the line may start a cmd that has command extensions off
-    /// (`cmd /e:off`), where the variables cmd defines itself are not
-    /// defined.
+    /// Whether the line may start a cmd that has command extensions off.
+    ///
+    /// An example is `cmd /e:off`. There the variables cmd defines itself are
+    /// not defined.
     pub(in crate::unit) extensions_off: bool,
 }
 
@@ -62,7 +67,7 @@ impl CmdState {
             _ => return Some(target),
         }
         let Some(text) = target.known() else {
-            // A path only known when it runs may carry `/d`.
+            // A dynamic path may carry `/d`.
             self.change_drive(None);
             return Some(target);
         };
@@ -116,8 +121,10 @@ impl CmdState {
         }
     }
 
-    /// The line is now on `to` (`None`: not known). It is surely there only
-    /// when it surely was, and the move did not change the drive.
+    /// The line is now on `to` (`None`: not known).
+    ///
+    /// It is surely there only when it surely was, and the move did not change
+    /// the drive.
     pub(in crate::unit::split) fn change_drive(&mut self, to: Option<char>) {
         self.guess = !(to.is_some() && to == self.current && !self.guess);
         self.current = to;

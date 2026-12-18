@@ -1,6 +1,7 @@
-//! What a finding says: its reason, and what to do instead where there is a
-//! real way out. A rule states both in one place, so the advice sits beside
-//! the reason it answers.
+//! What a finding says: its reason, and what to do instead.
+//!
+//! The advice is given where there is a real way out. A rule states both in one
+//! place, so the advice sits beside the reason it answers.
 
 #[cfg(feature = "inline")]
 use milo_guards_core::reasons::{DOWNLOAD_FIRST, RUNS_DOWNLOADED};

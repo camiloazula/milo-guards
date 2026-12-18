@@ -3,9 +3,9 @@
 //! They are OpenBSD's `rcctl`, FreeBSD's `sysrc`, s6's `s6-svc` and
 //! `s6-rc`, `dinitctl`, `insserv` and Homebrew's `brew services`. Each reads
 //! as the `systemctl` verb it matches. A stop is a stop of each service it
-//! names, judged by the same names ([`Checker::stop_service`]). Taking a
+//! names, judged by the same names ([`Checker::judge_stop_service`]). Taking a
 //! service out of what starts at boot is a disable of it, whatever the
-//! service ([`Checker::disable_service`]).
+//! service ([`Checker::judge_disable_service`]).
 
 use super::literal_start;
 use super::options::{first_word, getopt_walk, has_long, short_options, ShortOptionValue, Word};
@@ -14,27 +14,34 @@ use crate::path::Access;
 use crate::unit::{has_flag, operands, Arg, Unit};
 use crate::Rule;
 
-/// What a command word only known when it runs may change.
+/// What a dynamic command word may change.
 pub(super) const UNKNOWN_VERB: &str = "changes a system service only known when it runs";
 
-/// The short options of `sysrc` that take a value: the file (`-f`), the
-/// jail (`-j`), the root folder (`-R`) and the service (`-s`).
+/// The short options of `sysrc` that take a value.
+///
+/// They are the file (`-f`), the jail (`-j`), the root folder (`-R`) and the
+/// service (`-s`).
 const SYSRC_VALUED: &str = "fjRs";
 
-/// The short options of `s6-svc` that take a value: the timeout (`-T`),
-/// what to wait for (`-w`) and the signal (`-s`).
+/// The short options of `s6-svc` that take a value.
+///
+/// They are the timeout (`-T`), what to wait for (`-w`) and the signal
+/// (`-s`).
 const S6_SVC_VALUED: &str = "Tws";
 
-/// The short options of `s6-rc` that take a value: the verbosity (`-v`),
-/// the dry run's throttle (`-n`), the timeout (`-t`) and the live folder
-/// (`-l`).
+/// The short options of `s6-rc` that take a value.
+///
+/// They are the verbosity (`-v`), the dry run's throttle (`-n`), the timeout
+/// (`-t`) and the live folder (`-l`).
 const S6_RC_VALUED: &str = "vntl";
 
 /// The options of `dinitctl` that take the next word as their value.
 const DINITCTL_VALUED: [&str; 5] = ["-p", "--socket-path", "-d", "--services-dir", "--from"];
 
-/// Whether an `rc.conf` value turns a service on: `rc.subr` reads `YES`,
-/// `TRUE`, `ON` and `1`, without case, as on, and anything else as off.
+/// Whether an `rc.conf` value turns a service on.
+///
+/// `rc.subr` reads `YES`, `TRUE`, `ON` and `1`, without case, as on. It reads
+/// anything else as off.
 fn is_yes(value: &str) -> bool {
     ["yes", "true", "on", "1"]
         .iter()
@@ -55,8 +62,8 @@ fn is_enable(name: &str) -> bool {
 ///   read as on;
 /// - removes it (`removes`, under `-x` or `-X`).
 ///
-/// A word only known when it runs is such a variable, unless what is known
-/// of it names another one (`sshd_flags=$f`).
+/// A dynamic word is such a variable, unless what is known of it names another
+/// one (`sshd_flags=$f`).
 fn sysrc_disables(word: &Arg, removes: bool) -> bool {
     let (text, whole) = match word.known() {
         Some(text) => (text, true),
@@ -80,28 +87,33 @@ fn sysrc_disables(word: &Arg, removes: bool) -> bool {
 /// s6 follows each with a start unless `-O`, `-o` or `-Q` says not to.
 const S6_SVC_ENDS: &str = "tkKabqhi12rl";
 
-/// Whether a signal `s6-svc -s` sends may end the process. Any it accepts may,
-/// except `CONT` and `WINCH`, given by name, with or without `SIG`, or by
-/// number (18 and 28). Signal 19, `CONT` on the BSDs, is [`pauses`].
+/// Whether a signal `s6-svc -s` sends may end the process.
+///
+/// Any it accepts may, except `CONT` and `WINCH`, given by name, with or
+/// without `SIG`, or by number (18 and 28). Signal 19, `CONT` on the BSDs, is
+/// [`pauses`].
 fn ends(signal: &str) -> bool {
     let upper = signal.to_ascii_uppercase();
     let name = upper.strip_prefix("SIG").unwrap_or(&upper);
     !matches!(name, "CONT" | "WINCH" | "18" | "28")
 }
 
-/// Whether a signal `s6-svc -s` sends pauses the service: `STOP`, with or
-/// without `SIG`, or its number on Linux (19) and the BSDs and macOS (17).
+/// Whether a signal `s6-svc -s` sends pauses the service.
+///
+/// That is `STOP`, with or without `SIG`. It is also its number on Linux (19)
+/// and on the BSDs and macOS (17).
 fn pauses(signal: &str) -> bool {
     let upper = signal.to_ascii_uppercase();
     let name = upper.strip_prefix("SIG").unwrap_or(&upper);
     matches!(name, "STOP" | "19" | "17")
 }
 
-/// Whether the legacy arguments of `update-rc.d name start|stop NN runlevel...
-/// .` stop the service in a runlevel the system runs in. Those are `2` to `5`,
-/// or `S`, the one it boots through. These may be one of them: a group that
-/// names no runlevel (`update-rc.d ssh stop`), or a runlevel or keyword only
-/// known when it runs. The `words` start at the first keyword.
+/// Whether legacy `update-rc.d` arguments stop the service in a live runlevel.
+///
+/// The arguments are `update-rc.d name start|stop NN runlevel... .`. The live
+/// runlevels are `2` to `5`, and `S`, the one it boots through. A group that
+/// names no runlevel (`update-rc.d ssh stop`) may be one of them. So may a
+/// dynamic runlevel or keyword. The `words` start at the first keyword.
 pub(super) fn legacy_stops(words: &[&Arg]) -> bool {
     let mut iter = words.iter();
     while let Some(keyword) = iter.next() {
@@ -148,16 +160,16 @@ impl Checker<'_> {
     /// - `disable` and `set daemon status off` take it out of what starts at
     ///   boot.
     ///
-    /// A command, a variable or a value of `set status` only known when it runs
-    /// may be any of them. The tool refuses `set daemon flags NO`, so no value
-    /// of `flags` disables the daemon.
-    pub(super) fn rcctl(&mut self, args: &[Arg]) {
+    /// A dynamic command, variable or value of `set status` may be any of them.
+    /// The tool refuses `set daemon flags NO`, so no value of `flags` disables
+    /// the daemon.
+    pub(super) fn judge_rcctl(&mut self, args: &[Arg]) {
         let words = operands(args, &[]);
         let rest = words.get(1..).unwrap_or_default();
         let command = match first_word(&words) {
             Word::Missing => return,
             Word::Unknown => {
-                self.add(Rule::SystemSettings, UNKNOWN_VERB, None);
+                self.add_finding(Rule::SystemSettings, UNKNOWN_VERB, None);
                 return;
             }
             Word::Is(command) => command,
@@ -165,12 +177,12 @@ impl Checker<'_> {
         match command.as_str() {
             "stop" => {
                 for daemon in rest {
-                    self.stop_service("stops", daemon);
+                    self.judge_stop_service("stops", daemon);
                 }
             }
             "disable" => {
                 if let Some(daemon) = rest.first() {
-                    self.disable_service(Some(daemon));
+                    self.judge_disable_service(Some(daemon));
                 }
             }
             "set" => {
@@ -186,7 +198,7 @@ impl Checker<'_> {
                     Some(_) => false,
                 };
                 if off {
-                    self.disable_service(Some(daemon));
+                    self.judge_disable_service(Some(daemon));
                 }
             }
             _ => {}
@@ -199,9 +211,9 @@ impl Checker<'_> {
     /// ([`sysrc_disables`]) is a disable of it. `-c` only checks whether a
     /// value would change. A file of the workspace's own (`-f ./rc.conf`) is
     /// not the system's. That changes when `-R` or `-j` has `sysrc` run again
-    /// in another root or a jail, which reads the file there. An option only
-    /// known when it runs may be `-x`.
-    pub(super) fn sysrc(&mut self, unit: &Unit) {
+    /// in another root or a jail, which reads the file there. A dynamic option
+    /// may be `-x`.
+    pub(super) fn judge_sysrc(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let options = short_options(args, SYSRC_VALUED);
         let given = |letters: &[char]| options.iter().any(|(letter, _)| letters.contains(letter));
@@ -233,20 +245,20 @@ impl Checker<'_> {
             .iter()
             .find(|word| sysrc_disables(word, removes))
         {
-            self.disable_service(Some(word));
+            self.judge_disable_service(Some(word));
         }
     }
 
     /// `s6-svc [options] servicedir...`: what it does to each service.
     ///
     /// `-d` and `-D` take each service down. Pausing with `-p` or `-P` (or `-s
-    /// STOP`) freezes it. The options `-u`, `-r`, `-o` and the signals that
-    /// end the process, which s6 then starts again, are everyday work. But
-    /// after `-O`, `-o` or `-Q`, s6 does not start it again. So then a signal
-    /// that ends it ([`ends`]) or a restart (`-r`, `-l`) stops it. An option
-    /// only known when it runs may be any of them. A folder is named as
-    /// [`Checker::service_folder`] reads it.
-    pub(super) fn s6_svc(&mut self, unit: &Unit) {
+    /// STOP`) freezes it. The options `-u`, `-r`, `-o` and the signals that end
+    /// the process, which s6 then starts again, are everyday work. But after
+    /// `-O`, `-o` or `-Q`, s6 does not start it again. So then a signal that
+    /// ends it ([`ends`]) or a restart (`-r`, `-l`) stops it. A dynamic option
+    /// may be any of them. A folder is named as [`Checker::service_folder`]
+    /// reads it.
+    pub(super) fn judge_s6_svc(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let walk = getopt_walk(args, S6_SVC_VALUED, &[]);
         let options = short_options(args, S6_SVC_VALUED);
@@ -266,7 +278,7 @@ impl Checker<'_> {
         if stops {
             for service in &walk.operands {
                 let service = self.service_folder(unit, service);
-                self.stop_service("stops", &service);
+                self.judge_stop_service("stops", &service);
             }
         }
     }
@@ -276,9 +288,9 @@ impl Checker<'_> {
     /// `change` with `-d` or `-D` (`-u` is its default) and `stop` take each
     /// service down. Under `-a` they take down every service that is up. The
     /// option `-p` (prune) takes down every service it is not given, as
-    /// `systemctl isolate` does. The option `-n` only shows what it would do.
-    /// A command or an option only known when it runs may be any of them.
-    pub(super) fn s6_rc(&mut self, args: &[Arg]) {
+    /// `systemctl isolate` does. The option `-n` only shows what it would do. A
+    /// dynamic command or option may be any of them.
+    pub(super) fn judge_s6_rc(&mut self, args: &[Arg]) {
         let walk = getopt_walk(args, S6_RC_VALUED, &[]);
         let letters: Vec<char> = short_options(args, S6_RC_VALUED)
             .iter()
@@ -299,7 +311,7 @@ impl Checker<'_> {
             },
         };
         if walk.unknown || letters.contains(&'p') {
-            self.add(
+            self.add_finding(
                 Rule::SystemSettings,
                 "changes which services the system runs",
                 None,
@@ -309,10 +321,10 @@ impl Checker<'_> {
             return;
         }
         if letters.contains(&'a') {
-            self.add(Rule::SystemSettings, "stops every system service", None);
+            self.add_finding(Rule::SystemSettings, "stops every system service", None);
         }
         for service in walk.operands.get(1..).unwrap_or_default() {
-            self.stop_service("stops", service);
+            self.judge_stop_service("stops", service);
         }
     }
 
@@ -329,8 +341,8 @@ impl Checker<'_> {
     /// - a `-s` (`--system`)
     /// - a socket (`-p`, `--socket-path`), which `dinitctl` uses whatever `-u`
     ///   says
-    /// - an option only known when it runs
-    pub(super) fn dinitctl(&mut self, args: &[Arg]) {
+    /// - a dynamic option
+    pub(super) fn judge_dinitctl(&mut self, args: &[Arg]) {
         let mut user = false;
         let mut socket = false;
         let mut unknown = false;
@@ -357,7 +369,7 @@ impl Checker<'_> {
         let command = match first_word(&words) {
             Word::Missing => return,
             Word::Unknown => {
-                self.add(Rule::SystemSettings, UNKNOWN_VERB, None);
+                self.add_finding(Rule::SystemSettings, UNKNOWN_VERB, None);
                 return;
             }
             Word::Is(command) => command,
@@ -365,20 +377,20 @@ impl Checker<'_> {
         match command.as_str() {
             "stop" | "release" => {
                 for service in rest {
-                    self.stop_service("stops", service);
+                    self.judge_stop_service("stops", service);
                 }
             }
             "signal" => {
                 if let Some(service) = rest.get(1) {
-                    self.stop_service("kills", service);
+                    self.judge_stop_service("kills", service);
                 }
             }
             "disable" => {
                 if let Some(service) = rest.first() {
-                    self.disable_service(Some(service));
+                    self.judge_disable_service(Some(service));
                 }
             }
-            "shutdown" => self.add(
+            "shutdown" => self.add_finding(
                 Rule::StopSystem,
                 "shuts the computer down or restarts it",
                 None,
@@ -388,32 +400,35 @@ impl Checker<'_> {
     }
 
     /// `insserv -r script` takes a script out of the boot sequence, whatever
-    /// the service. The option may be `--remove`, or a prefix of it such as
-    /// `--rem`, as `getopt_long` reads one. With `-n` (`--dryrun`) it only
-    /// shows what it would do. An option only known when it runs may be `-r`.
-    pub(super) fn insserv(&mut self, args: &[Arg]) {
+    /// the service.
+    ///
+    /// The option may be `--remove`, or a prefix of it such as `--rem`, as
+    /// `getopt_long` reads one. With `-n` (`--dryrun`) it only shows what it
+    /// would do. A dynamic option may be `-r`.
+    pub(super) fn judge_insserv(&mut self, args: &[Arg]) {
         if has_flag(args, Some('n'), Some("dryrun")) {
             return;
         }
         let walk = getopt_walk(args, "cop", &["config", "override", "path"]);
         if walk.unknown || has_flag(args, Some('r'), None) || has_long(args, "remove", 3) {
             if let Some(script) = walk.operands.first() {
-                self.disable_service(Some(script));
+                self.judge_disable_service(Some(script));
             }
         }
     }
 
-    /// `brew services command formula...`, Homebrew's: `stop` and `kill`
-    /// stop each formula's service, and under `--all` every one Homebrew
-    /// runs, any of which may protect the machine. A command only known when
-    /// it runs may be either, and a subcommand only known when it runs may
-    /// be `services` and what follows it.
-    pub(super) fn brew_services(&mut self, args: &[Arg]) {
+    /// Judges Homebrew's `brew services command formula...`.
+    ///
+    /// `stop` and `kill` stop each formula's service. Under `--all` they stop
+    /// every one Homebrew runs, any of which may protect the machine. A dynamic
+    /// command may be either. A dynamic subcommand may be `services` and what
+    /// follows it.
+    pub(super) fn judge_brew_services(&mut self, args: &[Arg]) {
         let words = operands(args, &["--file", "--sudo-service-user", "--max-wait"]);
         match first_word(&words) {
             Word::Is(sub) if sub == "services" => {}
             Word::Unknown => {
-                self.add(Rule::SystemSettings, UNKNOWN_VERB, None);
+                self.add_finding(Rule::SystemSettings, UNKNOWN_VERB, None);
                 return;
             }
             _ => return,
@@ -428,14 +443,14 @@ impl Checker<'_> {
             return;
         }
         if has_long(args, "all", 3) {
-            self.add(
+            self.add_finding(
                 Rule::SystemSettings,
                 "stops services that may protect the system",
                 None,
             );
         }
         for formula in &rest[1..] {
-            self.stop_service("stops", formula);
+            self.judge_stop_service("stops", formula);
         }
     }
 }

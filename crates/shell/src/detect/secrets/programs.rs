@@ -10,10 +10,11 @@ use crate::unit::{has_flag, option_values, plain, Arg, Unit};
 use crate::Shell;
 use std::borrow::Cow;
 
-/// Whether the program opens the contents of the files it is given, for the
-/// rule to look at them. The list is what the guard knows: a program named
-/// here and not in `effect`'s table is not reads-only, but it shows or passes
-/// on what it opens.
+/// Whether the program opens the contents of the files it is given.
+///
+/// The rule looks at what it opens. The list is what the guard knows. A
+/// program named here and not in `effect`'s table is not reads-only, but it
+/// shows or passes on what it opens.
 pub(super) fn opens(shell: Shell, key: &str) -> bool {
     match shell {
         Shell::Posix => opens_posix(key),
@@ -236,8 +237,9 @@ pub(super) fn posix<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'
     }
 }
 
-/// The files a program that shows or searches what they hold reads: `cat`,
-/// `grep`, `sort` and their kin.
+/// The files a program that shows or searches what they hold reads.
+///
+/// Such programs are `cat`, `grep`, `sort` and their kin.
 fn shown<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
     let mut places = table::path_places(unit, key);
     // The file `sort --files0-from` reads the names of its files from.
@@ -372,12 +374,13 @@ fn cmd<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
     }
 }
 
-/// The path a `file:` URL names, for a program that opens it:
+/// The path a `file:` URL names, for a program that opens it.
+///
 /// `file:///etc/shadow`, `file://localhost/etc/shadow` and `file:/etc/shadow`
 /// are `/etc/shadow`. A word may be the URL or hold it after an `=`
 /// (`--url=file://...`). `$HOME` in it is already `~` (`file://$HOME/.ssh/x`),
 /// which is the home directory as in a plain path. In PowerShell and cmd a
-/// drive stands after the slashes (`file:///C:/Users/me`), and the path is
+/// drive stands after the slashes (`file:///C:/Users/me`). The path is then
 /// the drive's (`C:/Users/me`).
 pub(super) fn file_url(text: &str, shell: Shell) -> Option<String> {
     let value = text.split_once('=').map(|(_, value)| value);

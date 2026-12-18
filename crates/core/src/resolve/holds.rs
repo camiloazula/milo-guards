@@ -135,8 +135,9 @@ impl Resolver {
             })
     }
 
-    /// [`holds_protected`](Self::holds_protected) of one place a path lands,
-    /// cut at its first wildcard part.
+    /// Runs [`holds_protected`](Self::holds_protected) for one place a path lands.
+    ///
+    /// The path is cut at its first wildcard part.
     pub(super) fn holds_at(
         &self,
         loc: &Loc,

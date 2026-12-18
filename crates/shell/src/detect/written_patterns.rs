@@ -1,5 +1,6 @@
-//! The files the line writes, kept by name or by pattern. A script the line
-//! runs is matched against them.
+//! The files the line writes, kept by name or by pattern.
+//!
+//! A script the line runs is matched against them.
 
 use milo_guards_core::spelling::glob;
 use milo_guards_core::Flavour;
@@ -16,14 +17,17 @@ use crate::Shell;
 /// runs. Past this many, the line is read as writing any file.
 pub(super) const MAX_PATTERNS: usize = 8;
 
-/// The longest file name part of a pattern the line is read for: matching
-/// costs the length of the pattern times the length of the name. A longer one
-/// is read as writing any file.
+/// The longest file name part of a pattern the line is read for.
+///
+/// Matching costs the length of the pattern times the length of the name. A
+/// longer one is read as writing any file.
 const MAX_PATTERN_LEN: usize = 64;
 
-/// The longest name of a script that is matched against the patterns, for
-/// the same reason. No file has a longer one, but the guard does not rely on
-/// that: a run of one is read as of a file the pattern may match.
+/// The longest name of a script that is matched against the patterns.
+///
+/// The reason is the same. No file has a longer one, but the guard does not
+/// rely on that. A run of a longer one is read as of a file the pattern may
+/// match.
 const MAX_NAME_LEN: usize = 255;
 
 /// A pattern the line writes by (`Set-Content *.ps1 x`): every file it
@@ -38,8 +42,9 @@ pub(super) struct WrittenPattern {
     shell: Shell,
 }
 
-/// `path` as the folder it is in (the working folder, `.`, when it has no
-/// separator) and its file name.
+/// `path` as the folder it is in and its file name.
+///
+/// The folder is the working folder, `.`, when it has no separator.
 fn split_name(path: &str, shell: Shell) -> (String, &str) {
     match path.rsplit_once(separators(shell)) {
         Some(("", name)) => ("/".to_string(), name),
@@ -63,7 +68,7 @@ impl Checker<'_> {
                 // A folder that cannot be placed (a pattern in it too) is
                 // any folder.
                 let folder = self.resolver.file_key(dir, &Arg::Known(folder), shell);
-                self.add_pattern(WrittenPattern {
+                self.note_written_pattern(WrittenPattern {
                     folder,
                     name: name.to_string(),
                     shell,
@@ -72,10 +77,12 @@ impl Checker<'_> {
         }
     }
 
-    /// Note a file the line writes from a folder it may not have when a later
-    /// run is read (see [`Split::unsure_writes`]). A script of that name, in
-    /// any folder, may be that file.
-    pub(super) fn written_anywhere(&mut self, target: &Arg, shell: Shell) {
+    /// Note a file the line writes from a folder it may not have.
+    ///
+    /// That is the folder when a later run is read (see
+    /// [`Split::unsure_writes`]). A script of that name, in any folder, may be
+    /// that file.
+    pub(super) fn note_written_anywhere(&mut self, target: &Arg, shell: Shell) {
         let Arg::Known(text) = target else {
             return;
         };
@@ -84,7 +91,7 @@ impl Checker<'_> {
             return;
         }
         if glob::has_wildcard(name) {
-            self.add_pattern(WrittenPattern {
+            self.note_written_pattern(WrittenPattern {
                 folder: None,
                 name: name.to_string(),
                 shell,
@@ -94,9 +101,11 @@ impl Checker<'_> {
         }
     }
 
-    /// Note a pattern the line writes by: the same pattern again adds
-    /// nothing; too many, or one too long to match cheaply, is any file.
-    pub(super) fn add_pattern(&mut self, pattern: WrittenPattern) {
+    /// Note a pattern the line writes by.
+    ///
+    /// The same pattern again adds nothing. Too many, or one too long to match
+    /// cheaply, is any file.
+    pub(super) fn note_written_pattern(&mut self, pattern: WrittenPattern) {
         if pattern.name.len() > MAX_PATTERN_LEN {
             self.anywhere = true;
         } else if !self.patterns.contains(&pattern) {
@@ -108,7 +117,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether the line may write the script's file other than by a name it can read.
+    /// Whether the line may write the script's file other than by a readable name.
     ///
     /// `script` is named from `dir`. The line may write it in one of three ways:
     /// - it writes any file (see [`Self::anywhere`]);
@@ -120,7 +129,12 @@ impl Checker<'_> {
     /// Each call costs a bounded amount: at most [`MAX_PATTERNS`] matches of
     /// at most [`MAX_PATTERN_LEN`] bytes against a name of at most
     /// [`MAX_NAME_LEN`].
-    pub(super) fn pattern_written(&self, dir: Option<&Arg>, script: &str, shell: Shell) -> bool {
+    pub(super) fn may_write_by_pattern(
+        &self,
+        dir: Option<&Arg>,
+        script: &str,
+        shell: Shell,
+    ) -> bool {
         if self.anywhere {
             return true;
         }

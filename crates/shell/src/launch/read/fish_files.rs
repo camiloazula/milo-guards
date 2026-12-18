@@ -17,7 +17,7 @@
 //! had not. That is as risky as where it writes, or riskier.
 //!
 //! These files are fish's. Code known to be another shell's is not read for
-//! them: `zsh -c`, `bash -c`, csh and tcsh ([`Code::Other`]). Where the shell
+//! them: `zsh -c`, `bash -c`, csh and tcsh ([`LineShell::Other`]). Where the shell
 //! is not known (the top of a line), a `set` is fish's when it has an option
 //! bash's does not. That option is `-U`: bash has no such option, and `set --
 //! -U x` sets positional parameters, which no option reads past a `--`.
@@ -28,12 +28,12 @@
 //! operand is `NAME=BODY` is zsh's. Inside `fish -c`, either form is a save.
 
 use super::interpreters::{fish_codes, ShellFamily};
-use super::wrappers::OptionPlaces;
+use super::wrappers::{OptionPlaces, Takes};
 use crate::unit::Arg;
 
 /// What is known of the shell that reads the line.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(in crate::launch) enum Code {
+pub(in crate::launch) enum LineShell {
     /// fish's own commands: `fish -c '…'`.
     Fish,
     /// Another shell's: `zsh -c`, `bash -c`, csh and tcsh.
@@ -48,15 +48,18 @@ const VARIABLES: &str = "~/.config/fish/fish_variables";
 /// Where fish keeps the functions it saves.
 const FUNCTIONS: &str = "~/.config/fish/functions";
 
-/// One option of a builtin or a function: its short letter (a space for
-/// none), its long name, and whether it takes a value.
-type Opt = (char, &'static str, bool);
+/// One option of a builtin or a function.
+///
+/// It holds its short letter (a space for none), its long name, and whether it
+/// takes a value.
+type FishOption = (char, &'static str, Takes);
 
 /// What a command line says of the options in `spec`.
 #[derive(Default)]
 struct Read<'a> {
-    /// The long names of the options given, each once or more, in order. An
-    /// option only known when it runs is `"?"`.
+    /// The long names of the options given, each once or more, in order.
+    ///
+    /// A dynamic option is `"?"`.
     flags: Vec<&'static str>,
     /// Those of them given by their long name (`--save`).
     longs: Vec<&'static str>,
@@ -83,9 +86,11 @@ impl Read<'_> {
     }
 }
 
-/// The long option of `spec` that `name` names: exactly, or by the one
-/// option it is the start of, as `getopt_long` reads it.
-fn long_of(spec: &[Opt], name: &str) -> Option<Opt> {
+/// The long option of `spec` that `name` names.
+///
+/// It names it exactly, or by being the start of only that one option, as
+/// `getopt_long` reads it.
+fn long_of(spec: &[FishOption], name: &str) -> Option<FishOption> {
     if let Some(exact) = spec.iter().find(|(_, long, _)| *long == name) {
         return Some(*exact);
     }
@@ -96,15 +101,15 @@ fn long_of(spec: &[Opt], name: &str) -> Option<Opt> {
     starts.next().is_none().then_some(*first)
 }
 
-/// `args` read by `spec`, with options where `places` says. An option `spec`
-/// does not hold is skipped, and a word only known when it runs is an
-/// operand.
-fn read<'a>(args: &'a [Arg], spec: &[Opt], places: OptionPlaces) -> Read<'a> {
+/// `args` read by `spec`, with options where `places` says.
+///
+/// An option `spec` does not hold is skipped, and a dynamic word is an operand.
+fn read<'a>(args: &'a [Arg], spec: &[FishOption], places: OptionPlaces) -> Read<'a> {
     let mut found = Read::default();
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let Some(text) = arg.known() else {
-            // `-$x`: a word only known when it runs may be an option.
+            // `-$x`: a dynamic word may be an option.
             if arg.text().starts_with('-') {
                 found.flags.push("?");
             }
@@ -122,7 +127,7 @@ fn read<'a>(args: &'a [Arg], spec: &[Opt], places: OptionPlaces) -> Read<'a> {
             if let Some((_, long, valued)) = long_of(spec, name) {
                 found.flags.push(long);
                 found.longs.push(long);
-                if valued {
+                if valued == Takes::Value {
                     let value = match attached {
                         Some(value) => Some(Arg::Known(value.to_string())),
                         None => iter.next().cloned(),
@@ -137,7 +142,7 @@ fn read<'a>(args: &'a [Arg], spec: &[Opt], places: OptionPlaces) -> Read<'a> {
                     continue;
                 };
                 found.flags.push(long);
-                if *valued {
+                if *valued == Takes::Value {
                     let rest = &letters[at + letter.len_utf8()..];
                     let value = if rest.is_empty() {
                         iter.next().cloned()
@@ -160,70 +165,72 @@ fn read<'a>(args: &'a [Arg], spec: &[Opt], places: OptionPlaces) -> Read<'a> {
 }
 
 /// The options of fish's `set`, none of which takes a value.
-const SET: [Opt; 16] = [
-    ('U', "universal", false),
-    ('e', "erase", false),
-    ('q', "query", false),
-    ('S', "show", false),
-    ('n', "names", false),
-    ('h', "help", false),
-    ('L', "long", false),
-    ('x', "export", false),
-    ('u', "unexport", false),
-    ('g', "global", false),
-    ('l', "local", false),
-    ('f', "function", false),
-    ('a', "append", false),
-    ('p', "prepend", false),
-    (' ', "path", false),
-    (' ', "unpath", false),
+const SET: [FishOption; 16] = [
+    ('U', "universal", Takes::Nothing),
+    ('e', "erase", Takes::Nothing),
+    ('q', "query", Takes::Nothing),
+    ('S', "show", Takes::Nothing),
+    ('n', "names", Takes::Nothing),
+    ('h', "help", Takes::Nothing),
+    ('L', "long", Takes::Nothing),
+    ('x', "export", Takes::Nothing),
+    ('u', "unexport", Takes::Nothing),
+    ('g', "global", Takes::Nothing),
+    ('l', "local", Takes::Nothing),
+    ('f', "function", Takes::Nothing),
+    ('a', "append", Takes::Nothing),
+    ('p', "prepend", Takes::Nothing),
+    (' ', "path", Takes::Nothing),
+    (' ', "unpath", Takes::Nothing),
 ];
 
-/// The options of fish's `abbr` that matter, and those that take a value
-/// (`-f`, `-r`, `--position`) so that their value is no name.
-const ABBR: [Opt; 14] = [
-    ('a', "add", false),
-    ('e', "erase", false),
-    (' ', "rename", false),
-    ('s', "show", false),
-    ('l', "list", false),
-    ('q', "query", false),
-    ('h', "help", false),
-    ('g', "global", false),
-    ('U', "universal", false),
-    ('f', "function", true),
-    ('r', "regex", true),
-    (' ', "position", true),
-    (' ', "set-cursor", false),
-    (' ', "color", true),
+/// The options of fish's `abbr` that matter.
+///
+/// It marks those that take a value (`-f`, `-r`, `--position`), so that their
+/// value is no name.
+const ABBR: [FishOption; 14] = [
+    ('a', "add", Takes::Nothing),
+    ('e', "erase", Takes::Nothing),
+    (' ', "rename", Takes::Nothing),
+    ('s', "show", Takes::Nothing),
+    ('l', "list", Takes::Nothing),
+    ('q', "query", Takes::Nothing),
+    ('h', "help", Takes::Nothing),
+    ('g', "global", Takes::Nothing),
+    ('U', "universal", Takes::Nothing),
+    ('f', "function", Takes::Value),
+    ('r', "regex", Takes::Value),
+    (' ', "position", Takes::Value),
+    (' ', "set-cursor", Takes::Nothing),
+    (' ', "color", Takes::Value),
 ];
 
 /// The options of `fish_add_path`, none of which takes a value.
-const ADD_PATH: [Opt; 9] = [
-    ('h', "help", false),
-    ('g', "global", false),
-    ('U', "universal", false),
-    ('P', "path", false),
-    ('a', "append", false),
-    ('p', "prepend", false),
-    ('v', "verbose", false),
-    ('n', "dry-run", false),
-    ('m', "move", false),
+const ADD_PATH: [FishOption; 9] = [
+    ('h', "help", Takes::Nothing),
+    ('g', "global", Takes::Nothing),
+    ('U', "universal", Takes::Nothing),
+    ('P', "path", Takes::Nothing),
+    ('a', "append", Takes::Nothing),
+    ('p', "prepend", Takes::Nothing),
+    ('v', "verbose", Takes::Nothing),
+    ('n', "dry-run", Takes::Nothing),
+    ('m', "move", Takes::Nothing),
 ];
 
-const ALIAS: [Opt; 2] = [('s', "save", false), ('h', "help", false)];
+const ALIAS: [FishOption; 2] = [('s', "save", Takes::Nothing), ('h', "help", Takes::Nothing)];
 
-const FUNCED: [Opt; 4] = [
-    ('e', "editor", true),
-    ('i', "interactive", false),
-    ('s', "save", false),
-    ('h', "help", false),
+const FUNCED: [FishOption; 4] = [
+    ('e', "editor", Takes::Value),
+    ('i', "interactive", Takes::Nothing),
+    ('s', "save", Takes::Nothing),
+    ('h', "help", Takes::Nothing),
 ];
 
-const FUNCSAVE: [Opt; 3] = [
-    ('q', "quiet", false),
-    ('d', "directory", true),
-    ('h', "help", false),
+const FUNCSAVE: [FishOption; 3] = [
+    ('q', "quiet", Takes::Nothing),
+    ('d', "directory", Takes::Value),
+    ('h', "help", Takes::Nothing),
 ];
 
 /// The files that `key`, run with `args`, writes beyond its output.
@@ -232,11 +239,16 @@ const FUNCSAVE: [Opt; 3] = [
 /// cmd. They also come from the builtins and functions above, which only a
 /// POSIX shell (`posix`) runs, and only when the code is not known to be
 /// another shell's.
-pub(in crate::launch) fn written(key: &str, args: &[Arg], posix: bool, code: Code) -> Vec<Arg> {
+pub(in crate::launch) fn written(
+    key: &str,
+    args: &[Arg],
+    posix: bool,
+    code: LineShell,
+) -> Vec<Arg> {
     if ShellFamily::of(key) == Some(ShellFamily::Fish) {
         return fish_codes(args).files;
     }
-    if !posix || code == Code::Other {
+    if !posix || code == LineShell::Other {
         return Vec::new();
     }
     match key {
@@ -252,6 +264,7 @@ pub(in crate::launch) fn written(key: &str, args: &[Arg], posix: bool, code: Cod
 }
 
 /// A universal variable is set or erased: `set -U NAME …`, `set -Ue NAME`.
+///
 /// With no name `set -U` lists them, and `-q`, `-S`, `-n` and `-h` read.
 fn set(args: &[Arg]) -> Vec<Arg> {
     let read = read(args, &SET, OptionPlaces::BeforeOperands);
@@ -267,7 +280,9 @@ fn set(args: &[Arg]) -> Vec<Arg> {
     }
 }
 
-/// An abbreviation is added, erased or renamed: before fish 3.6 each is a
+/// The variables an `abbr` line saves.
+///
+/// An abbreviation is added, erased or renamed. Before fish 3.6 each is a
 /// universal variable, and the guard cannot tell the version. The flag `-g`
 /// keeps it to the session in every version. A name alone (`abbr foo`) adds
 /// nothing.
@@ -289,9 +304,9 @@ fn abbr(args: &[Arg]) -> Vec<Arg> {
 
 /// `fish_add_path PATH…` saves `fish_user_paths` as a universal variable.
 ///
-/// It does unless a scope says otherwise: the last of `-g`, `-U` and `-P`
-/// wins, and one only known when it runs is a write. The options `-n` and
-/// `-h` change nothing, and no path is nothing to add.
+/// It does unless a scope says otherwise: the last of `-g`, `-U` and `-P` wins,
+/// and a dynamic one is a write. The options `-n` and `-h` change nothing, and
+/// no path is nothing to add.
 fn add_path(args: &[Arg]) -> Vec<Arg> {
     let read = read(args, &ADD_PATH, OptionPlaces::Anywhere);
     let scope = read
@@ -311,9 +326,10 @@ fn add_path(args: &[Arg]) -> Vec<Arg> {
 }
 
 /// `fish_config prompt save` writes the prompt functions, `fish_config theme
-/// save` the colours as universal variables. Any other subcommand does not.
-/// A subcommand only known when it runs may be a `save`, and a first word only
-/// known when it runs may be either (`fish_config $sub save`).
+/// save` the colours as universal variables.
+///
+/// Any other subcommand does not. A dynamic subcommand may be a `save`, and a
+/// dynamic first word may be either (`fish_config $sub save`).
 fn config(args: &[Arg]) -> Vec<Arg> {
     let saves = match args.get(1) {
         Some(Arg::Known(word)) => word == "save",
@@ -338,14 +354,14 @@ fn config(args: &[Arg]) -> Vec<Arg> {
 /// `alias -s` is the same in fish. zsh's suffix alias (`alias -s txt=vim`,
 /// every operand a `NAME=BODY`) saves nothing. Where the shell is not known,
 /// it is read as zsh's.
-fn alias(args: &[Arg], code: Code) -> Vec<Arg> {
+fn alias(args: &[Arg], code: LineShell) -> Vec<Arg> {
     let read = read(args, &ALIAS, OptionPlaces::Anywhere);
     let suffix = !read.operands.is_empty()
         && read
             .operands
             .iter()
             .all(|operand| operand.text().contains('='));
-    if code == Code::Unknown && !read.long("save") && suffix {
+    if code == LineShell::Unknown && !read.long("save") && suffix {
         return Vec::new();
     }
     saved(&read, |read| alias_names(&read.operands))
@@ -383,8 +399,7 @@ fn funcsave(args: &[Arg]) -> Vec<Arg> {
         .collect()
 }
 
-/// The names of functions in `operands`, each `None` when only known when it
-/// runs.
+/// The names of functions in `operands`, each `None` when it is dynamic.
 fn names(operands: &[&Arg]) -> Vec<Option<String>> {
     operands
         .iter()
@@ -392,8 +407,9 @@ fn names(operands: &[&Arg]) -> Vec<Option<String>> {
         .collect()
 }
 
-/// The name `alias` defines: `NAME=BODY` or `NAME BODY`. An alias with no
-/// body, or with more words than that, defines none in fish.
+/// The name `alias` defines: `NAME=BODY` or `NAME BODY`.
+///
+/// An alias with no body, or with more words than that, defines none in fish.
 fn alias_names(operands: &[&Arg]) -> Vec<Option<String>> {
     match operands {
         [first] => match first.known() {
@@ -409,9 +425,10 @@ fn alias_names(operands: &[&Arg]) -> Vec<Option<String>> {
     }
 }
 
-/// The file `funcsave` writes a function to: `NAME.fish` in `folder`, or in
-/// fish's `functions`. A name only known when it runs is any file of the
-/// folder, a folder only known when it runs is only known when it runs.
+/// The file `funcsave` writes a function to.
+///
+/// It is `NAME.fish` in `folder`, or in fish's `functions`. A dynamic name is
+/// any file of the folder. With a dynamic folder, the file is dynamic.
 fn function_file(folder: Option<&Arg>, name: Option<&str>) -> Arg {
     let file = match name {
         Some(name) => format!("{name}.fish"),

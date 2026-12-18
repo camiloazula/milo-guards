@@ -3,7 +3,7 @@
 use milo_guards_core::spelling::glob;
 use milo_guards_core::Flavour;
 
-use super::flavour;
+use super::{flavour, WILDCARD_MATCHES_DOT};
 use crate::Shell;
 
 /// The name that stands for an entry a search or a filtered listing finds.
@@ -25,8 +25,9 @@ pub(crate) const FOUND: &str = "\u{2026}";
 /// the folder holds. It is read as [`FOUND`] is.
 pub(crate) const WHOLE: &str = "\u{22ef}";
 
-/// What a pattern finds when its last part matches in every folder below the
-/// one it starts in.
+/// What a pattern finds when its last part matches in every folder below.
+///
+/// The folders are below the one the pattern starts in.
 ///
 /// Examples are `Get-ChildItem *.yaml -Recurse` and `del /s *.yaml`. They find
 /// an entry at any depth below that folder (see [`FOUND`]).
@@ -49,8 +50,10 @@ pub(crate) fn whole_of(folder: &str) -> String {
     format!("{folder}/{WHOLE}")
 }
 
-/// The folder `text` stands for when it is exactly a folder handed on whole
-/// (see [`WHOLE`]), not a path made from one: what a delete of it deletes.
+/// The folder `text` stands for when it is exactly a folder handed on whole.
+///
+/// See [`WHOLE`]. A path made from one does not count. The folder is what a
+/// delete of `text` deletes.
 pub(crate) fn whole_folder(text: &str) -> Option<&str> {
     let folder = text.strip_suffix(WHOLE)?.strip_suffix(['/', '\\'])?;
     Some(if folder.is_empty() { "/" } else { folder })
@@ -78,7 +81,7 @@ pub(crate) fn climb(text: &str, shell: Shell) -> Option<String> {
     for part in text.split(flavour.separators()) {
         if part.starts_with('.')
             && glob::has_wildcard(part)
-            && glob::matches(part, "..", flavour, true)
+            && glob::matches(part, "..", flavour, WILDCARD_MATCHES_DOT)
         {
             return Some(format!("{}..", &text[..start]));
         }
@@ -87,8 +90,10 @@ pub(crate) fn climb(text: &str, shell: Shell) -> Option<String> {
     None
 }
 
-/// How the absolute path `text`, a folder the caller names, is spelled: the
-/// Windows way when it starts with a drive or a backslash, else `flavour`.
+/// How the absolute path `text`, a folder the caller names, is spelled.
+///
+/// It is spelled the Windows way when it starts with a drive or a backslash.
+/// Otherwise it is spelled as `flavour`.
 pub(super) fn spelled_flavour(text: &str, flavour: Flavour) -> Flavour {
     let windows = matches!(text.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic())
         || text.starts_with('\\');

@@ -6,8 +6,9 @@
 
 use crate::arg::{dashed, has_flag, Arg};
 
-/// What one unit or one line does, before a line that only reads is given its
-/// reach: the answer the tables give.
+/// What one unit or one line does, as the tables give it.
+///
+/// This is the answer before a line that only reads is given its reach.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum OptionKind {
     Reads,
@@ -29,8 +30,9 @@ pub(crate) fn wrapper(key: &str, own: &[Arg]) -> OptionKind {
     }
 }
 
-/// The options the wrapper `key` takes, one row for each wrapper; `None` for
-/// a program that is no wrapper.
+/// The options the wrapper `key` takes, one row for each wrapper.
+///
+/// It is `None` for a program that is no wrapper.
 fn wrapper_options(key: &str) -> Option<EffectOptions> {
     let none = EffectOptions::default();
     let spec = match key {
@@ -117,9 +119,11 @@ fn wrapper_options(key: &str) -> Option<EffectOptions> {
     Some(spec)
 }
 
-/// The options of a wrapper: short letters that stand alone, that take a
-/// value, and that write; long names the same. A value follows an option
-/// as the rest of its bundle (`-n5`), after `=`, or as the next argument.
+/// The options of a wrapper.
+///
+/// Short letters may stand alone, take a value, or write. Long names are the
+/// same. A value follows an option as the rest of its bundle (`-n5`), after
+/// `=`, or as the next argument.
 #[derive(Default)]
 pub(super) struct EffectOptions {
     pub(super) flags: &'static str,
@@ -130,8 +134,10 @@ pub(super) struct EffectOptions {
     pub(super) write_longs: &'static [&'static str],
 }
 
-/// `Changes` when a writing option is given, `Unknown` when one the spec
-/// does not name is, or one known only when it runs.
+/// What a wrapper's own options do, as the spec says.
+///
+/// It is `Changes` when a writing option is given. It is `Unknown` when an
+/// option the spec does not name is given, or a dynamic one.
 pub(super) fn options(own: &[Arg], spec: &EffectOptions) -> OptionKind {
     let (mut changes, mut unknown) = (false, false);
     let mut iter = own.iter();
@@ -262,8 +268,9 @@ pub(super) fn given(args: &[Arg], flags: &[Flag]) -> bool {
         .any(|&(short, long)| has_flag(args, short, long))
 }
 
-/// A reader some of whose flags write or run something. An argument known
-/// only when it runs is judged with the places the program opens (see
+/// A reader some of whose flags write or run something.
+///
+/// A dynamic argument is judged with the places the program opens (see
 /// `effect`'s `operands`), where it is not a value or a pattern.
 pub(crate) fn guarded(args: &[Arg], writes: &[Flag], runs: &[Flag]) -> OptionKind {
     if given(args, writes) {

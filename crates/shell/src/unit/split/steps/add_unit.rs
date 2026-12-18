@@ -1,12 +1,14 @@
-//! How a unit is added to the walk: stamped with where the line is, then the
-//! shell options, folders and environment it changes are noted.
+//! How a unit is added to the walk.
+//!
+//! It is stamped with where the line is. Then the shell options, folders and
+//! environment it changes are noted.
 
 use super::folders::CdRan;
 use crate::unit::cd_target::{by_cdpath, cdable, makes_physical, moves_to, names_defaults};
 use crate::unit::driver::sets_environment;
 use crate::unit::split::Split;
 use crate::unit::{Arg, Unit};
-use crate::words::dotglob::Flag;
+use crate::words::dotglob::DotglobOption;
 use crate::words::extended_glob::{AUTO_CD, EXTENDED_GLOB};
 use crate::{words::dotglob, words::extended_glob, Shell};
 
@@ -24,7 +26,7 @@ impl Split {
         let autocd = self.autocd_on() && self.runs_as_cd(&unit);
         unit.read_as.autocd = autocd && !self.readings.spelled;
         // Where it would be one and the line as written is not, the line is
-        // somewhere only known when it runs.
+        // somewhere dynamic.
         if autocd && self.readings.spelled {
             self.move_unknown("the folder an autocd moves it to");
         }
@@ -38,8 +40,10 @@ impl Split {
         self.output.units.push(unit);
     }
 
-    /// Give `unit` what the line is like where it stands: the folders it may
-    /// be run from, the options it is read with, and the variables it is given.
+    /// Give `unit` what the line is like where it stands.
+    ///
+    /// That is the folders it may be run from, the options it is read with, and
+    /// the variables it is given.
     fn stamp(&mut self, unit: &mut Unit) {
         if unit.line_part.0.is_none() && self.placing.is_some() {
             unit.line_part = self.placing.placed_here();
@@ -66,7 +70,10 @@ impl Split {
             .filter(|_| unit.shell == Shell::Posix)
             .and_then(|key| dotglob::change(&key, &unit.args))
         {
-            for (flag, on) in [(Flag::Bash, change.bash), (Flag::Zsh, change.zsh)] {
+            for (flag, on) in [
+                (DotglobOption::Bash, change.bash),
+                (DotglobOption::Zsh, change.zsh),
+            ] {
                 // Behind `env` or `nohup` a builtin runs in a process of its
                 // own, and behind zsh's `noglob` bash runs nothing.
                 let certain = dotglob::in_shell(&unit.wrappers, flag) && unit.stage.is_none();
@@ -84,7 +91,7 @@ impl Split {
         {
             if on {
                 self.options.extend_glob();
-            } else if dotglob::in_shell(&unit.wrappers, Flag::Zsh)
+            } else if dotglob::in_shell(&unit.wrappers, DotglobOption::Zsh)
                 && unit.stage.is_none()
                 && self.depth.branches == 0
             {
@@ -93,8 +100,10 @@ impl Split {
         }
     }
 
-    /// Note what `unit` changes of the session besides its folder: `PWD`
-    /// made physical, a PowerShell drive made, `autocd` turned on.
+    /// Note what `unit` changes of the session besides its folder.
+    ///
+    /// Examples are `PWD` made physical, a PowerShell drive made, and `autocd`
+    /// turned on.
     fn change_session(&mut self, unit: &Unit) {
         if unit.shell == Shell::Posix && makes_physical(unit) {
             self.locations.pwd.physical = true;
@@ -115,8 +124,10 @@ impl Split {
         }
     }
 
-    /// Whether the `cd` that `unit` is may not have moved the line, noting it
-    /// where the next `cd` then starts from a place that is not certain.
+    /// Whether the `cd` that `unit` is may not have moved the line.
+    ///
+    /// When so, it notes where the next `cd` then starts from a place that is
+    /// not certain.
     fn unsure_move(&mut self, unit: &Unit) -> bool {
         let mut unsure = false;
         // A `cd` in a loop or a function body starts from where the last
@@ -155,11 +166,13 @@ impl Split {
         unsure | forced
     }
 
-    /// The folder `unit`'s `cd` goes to, `moved`, as its shell reads it: cmd's
-    /// drive switches, a `cdable_vars` name and a `CDPATH` search.
+    /// The folder `unit`'s `cd` goes to, `moved`, as its shell reads it.
+    ///
+    /// That takes in cmd's drive switches, a `cdable_vars` name and a `CDPATH`
+    /// search.
     fn retarget(&mut self, unit: &Unit, mut moved: Option<Arg>) -> Option<Arg> {
         if unit.shell == Shell::Cmd {
-            // A program only known when it runs may be a drive switch.
+            // A dynamic program may be a drive switch.
             if unit.program.is_unknown() {
                 self.cmd.change_drive(None);
             }
@@ -175,8 +188,10 @@ impl Split {
         moved
     }
 
-    /// Move the line to where `unit`'s `cd` (`moved`) goes, or back to a
-    /// folder a `Pop-Location` it is certain to run takes it to.
+    /// Move the line to where `unit`'s `cd` (`moved`) goes.
+    ///
+    /// Or move it back to a folder a `Pop-Location` it is certain to run takes
+    /// it to.
     fn move_the_line(&mut self, unit: &Unit, moved: Option<Arg>, unsure: bool) {
         // A `Pop-Location` the line is certain to run, of a folder the line
         // saved, goes back to it.
@@ -203,8 +218,10 @@ impl Split {
         }
     }
 
-    /// Note on `unit` and the line how the walk came to read it, and what it
-    /// does to the environment of the programs after it.
+    /// Note on `unit` and the line how the walk came to read it.
+    ///
+    /// It also notes what the unit does to the environment of the programs
+    /// after it.
     fn note_how_read(&mut self, unit: &mut Unit) {
         unit.read_as.spelled = self.readings.spelled;
         if self.readings.valued_other {

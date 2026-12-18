@@ -15,11 +15,12 @@
 //! - a parenthesis (an extended pattern);
 //! - a character class (`[[:alpha:]]`).
 //!
-//! The caller then reads the use as one only known when it runs.
+//! The caller then reads the use as dynamic.
 
-/// The most steps of matching one value against one pattern may take: past
-/// it, what the operator makes is not known. A path is short, and a pattern
-/// that is a literal or one `*` and a literal takes a few steps for each
+/// The most steps matching one value against one pattern may take.
+///
+/// Past it, what the operator makes is not known. A path is short. A pattern
+/// that is a literal, or one `*` and a literal, takes a few steps for each
 /// place in it.
 const MOST_WORK: usize = 1 << 14;
 
@@ -42,9 +43,10 @@ enum Op {
     Suffix { longest: bool },
     /// `#` and `##`: take the shortest, or longest, match off the start.
     Prefix { longest: bool },
-    /// `/`, `//`, `/#` and `/%`: put the word in place of the longest
-    /// match, the first one or each one, anywhere or only at the start or
-    /// the end.
+    /// `/`, `//`, `/#` and `/%`: put the word in place of a match.
+    ///
+    /// The match is the longest one, the first one or each one. It is anywhere,
+    /// or only at the start or the end.
     Replace { all: bool, anchor: Anchor },
 }
 
@@ -118,8 +120,9 @@ enum End {
 }
 
 impl Trimmed<'_> {
-    /// What the operator makes of `value`, the variable's value; `None`
-    /// when it is not known (see the module's page).
+    /// What the operator makes of `value`, the variable's value.
+    ///
+    /// It is `None` when that is not known (see the module's page).
     pub(crate) fn apply(&self, value: &str) -> Option<String> {
         let unread = |text: &str| text.contains(['\'', '"', '\\', '$', '`', '(', ')', '{', '}']);
         if unread(self.pattern) || unread(self.with) {
@@ -177,51 +180,57 @@ impl Trimmed<'_> {
 
 /// One part of a pattern.
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Part {
+enum PatternPart {
     Char(char),
     /// `?`.
     One,
     /// `*`.
     Any,
-    /// `[…]`: the ranges it holds, and whether it is negated (`[!…]`,
-    /// `[^…]`).
-    Set(Vec<(char, char)>, bool),
+    /// `[…]`: a set of characters.
+    Set {
+        /// The ranges it holds, low and high.
+        ranges: Vec<(char, char)>,
+        /// Whether it is negated (`[!…]`, `[^…]`).
+        negated: bool,
+    },
 }
 
-/// The parts of `pattern`; `None` for a character class (`[[:alpha:]]`),
-/// an equivalence class or a collating symbol, which are not read. A `[`
-/// that is not closed is the character itself.
-fn parse(pattern: &str) -> Option<Vec<Part>> {
+/// The parts of `pattern`.
+///
+/// It is `None` for a character class (`[[:alpha:]]`), an equivalence class or
+/// a collating symbol, which are not read. A `[` that is not closed is the
+/// character itself.
+fn parse(pattern: &str) -> Option<Vec<PatternPart>> {
     let chars: Vec<char> = pattern.chars().collect();
     let mut parts = Vec::with_capacity(chars.len());
     let mut at = 0;
     while let Some(&c) = chars.get(at) {
         at += 1;
         match c {
-            '?' => parts.push(Part::One),
+            '?' => parts.push(PatternPart::One),
             '*' => {
-                if parts.last() != Some(&Part::Any) {
-                    parts.push(Part::Any);
+                if parts.last() != Some(&PatternPart::Any) {
+                    parts.push(PatternPart::Any);
                 }
             }
             '[' => match set(&chars, at) {
-                Bracket::Closed(part, next) => {
+                TrimBracket::Closed(part, next) => {
                     parts.push(part);
                     at = next;
                 }
-                Bracket::Open => parts.push(Part::Char('[')),
-                Bracket::Unread => return None,
+                TrimBracket::Open => parts.push(PatternPart::Char('[')),
+                TrimBracket::Unread => return None,
             },
-            other => parts.push(Part::Char(other)),
+            other => parts.push(PatternPart::Char(other)),
         }
     }
     Some(parts)
 }
 
 /// A bracket expression, as [`set`] reads it.
-enum Bracket {
+enum TrimBracket {
     /// Closed: the set, and where after it the pattern goes on.
-    Closed(Part, usize),
+    Closed(PatternPart, usize),
     /// Not closed: the `[` is the character itself.
     Open,
     /// It holds a class, an equivalence class or a collating symbol.
@@ -229,7 +238,7 @@ enum Bracket {
 }
 
 /// The bracket expression whose `[` is just before `at`.
-fn set(chars: &[char], mut at: usize) -> Bracket {
+fn set(chars: &[char], mut at: usize) -> TrimBracket {
     let negated = matches!(chars.get(at), Some('!' | '^'));
     if negated {
         at += 1;
@@ -238,13 +247,13 @@ fn set(chars: &[char], mut at: usize) -> Bracket {
     let mut first = true;
     loop {
         let Some(&c) = chars.get(at) else {
-            return Bracket::Open;
+            return TrimBracket::Open;
         };
         if c == ']' && !first {
-            return Bracket::Closed(Part::Set(ranges, negated), at + 1);
+            return TrimBracket::Closed(PatternPart::Set { ranges, negated }, at + 1);
         }
         if c == '[' && matches!(chars.get(at + 1), Some(':' | '.' | '=')) {
-            return Bracket::Unread;
+            return TrimBracket::Unread;
         }
         first = false;
         match (chars.get(at + 1), chars.get(at + 2)) {
@@ -260,23 +269,25 @@ fn set(chars: &[char], mut at: usize) -> Bracket {
     }
 }
 
-/// Whether `pattern` matches all of `text`, with one `*` taken back at a
-/// time, each step counted against `work`; `None` past it.
-fn matches(pattern: &[Part], text: &[char], work: &mut usize) -> Option<bool> {
+/// Whether `pattern` matches all of `text`.
+///
+/// It takes back one `*` at a time, and each step is counted against `work`. It
+/// is `None` past that.
+fn matches(pattern: &[PatternPart], text: &[char], work: &mut usize) -> Option<bool> {
     let (mut p, mut t) = (0, 0);
     let mut star: Option<(usize, usize)> = None;
     while t < text.len() {
         *work = work.checked_sub(1)?;
         let one = match pattern.get(p) {
-            Some(Part::Char(c)) => Some(*c == text[t]),
-            Some(Part::One) => Some(true),
-            Some(Part::Set(ranges, negated)) => Some(
+            Some(PatternPart::Char(c)) => Some(*c == text[t]),
+            Some(PatternPart::One) => Some(true),
+            Some(PatternPart::Set { ranges, negated }) => Some(
                 ranges
                     .iter()
                     .any(|(low, high)| (*low..=*high).contains(&text[t]))
                     != *negated,
             ),
-            Some(Part::Any) => {
+            Some(PatternPart::Any) => {
                 star = Some((p, t));
                 p += 1;
                 continue;
@@ -294,7 +305,7 @@ fn matches(pattern: &[Part], text: &[char], work: &mut usize) -> Option<bool> {
             return Some(false);
         }
     }
-    Some(pattern[p..].iter().all(|part| *part == Part::Any))
+    Some(pattern[p..].iter().all(|part| *part == PatternPart::Any))
 }
 
 /// The text `text` with what the pattern matches replaced by `with`.

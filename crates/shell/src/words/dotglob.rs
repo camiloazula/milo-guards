@@ -1,6 +1,7 @@
-//! The shell options that let a wildcard match a name's leading dot: bash's
-//! `dotglob`, zsh's `globdots` (also spelled `dotglob`), and a non-empty
-//! `GLOBIGNORE`.
+//! The shell options that let a wildcard match a name's leading dot.
+//!
+//! They are bash's `dotglob`, zsh's `globdots` (also spelled `dotglob`), and a
+//! non-empty `GLOBIGNORE`.
 //!
 //! While one is on, `rm -rf *git` takes `.git`, so the rest of the line is
 //! judged as if every wildcard could match a hidden name. This module reads
@@ -11,7 +12,7 @@ use crate::arg::Arg;
 
 /// One of the two options a [`Change`] turns on or off: bash's or zsh's.
 #[derive(Debug, Clone, Copy)]
-pub(crate) enum Flag {
+pub(crate) enum DotglobOption {
     Bash,
     Zsh,
 }
@@ -33,7 +34,7 @@ impl Change {
     pub(crate) const ZSH_ON: Self = Self::new(None, Some(true));
     #[cfg(test)]
     pub(crate) const ZSH_OFF: Self = Self::new(None, Some(false));
-    /// What a name or file only known when it runs may do.
+    /// What a dynamic name or file may do.
     pub(crate) const BOTH_ON: Self = Self::new(Some(true), Some(true));
 
     const fn new(bash: Option<bool>, zsh: Option<bool>) -> Self {
@@ -69,8 +70,9 @@ pub(crate) const GLOBIGNORE: &str = "GLOBIGNORE";
 /// The variable a bash reads its `shopt` options from when it starts.
 const BASHOPTS: &str = "BASHOPTS";
 
-/// zsh's precommand modifiers, which run the builtin after them in zsh. In
-/// bash and sh they are not words the shell knows, so nothing runs behind
+/// zsh's precommand modifiers, which run the builtin after them in zsh.
+///
+/// In bash and sh they are not words the shell knows, so nothing runs behind
 /// them.
 const ZSH_MODIFIERS: [&str; 3] = ["noglob", "nocorrect", "-"];
 
@@ -83,21 +85,21 @@ const ZSH_MODIFIERS: [&str; 3] = ["noglob", "nocorrect", "-"];
 /// So like `time` it counts only in front: first, or after a leading `time`
 /// or `nocorrect`. After any other wrapper zsh looks it up as a command and
 /// fails.
-pub(crate) fn in_shell(wrappers: &[String], flag: Flag) -> bool {
+pub(crate) fn in_shell(wrappers: &[String], flag: DotglobOption) -> bool {
     wrappers
         .iter()
         .enumerate()
         .all(|(at, wrapper)| match wrapper.as_str() {
             "time" => at == 0,
-            "command" => !matches!(flag, Flag::Zsh),
+            "command" => !matches!(flag, DotglobOption::Zsh),
             "builtin" => true,
             "nocorrect" => {
-                matches!(flag, Flag::Zsh)
+                matches!(flag, DotglobOption::Zsh)
                     && wrappers[..at]
                         .iter()
                         .all(|before| matches!(before.as_str(), "time" | "nocorrect"))
             }
-            modifier => matches!(flag, Flag::Zsh) && ZSH_MODIFIERS.contains(&modifier),
+            modifier => matches!(flag, DotglobOption::Zsh) && ZSH_MODIFIERS.contains(&modifier),
         })
 }
 
@@ -115,8 +117,9 @@ pub(crate) fn hides(name: &str, value: Option<&Arg>) -> bool {
     }
 }
 
-/// Whether an argument that is a `NAME=value` assignment (`env`, `export`,
-/// `declare`, `let`) switches the option on.
+/// Whether a `NAME=value` assignment argument switches the option on.
+///
+/// The assignment is an argument of `env`, `export`, `declare` or `let`.
 pub(crate) fn assigns_hiding(arg: &Arg) -> bool {
     let text = match arg {
         Arg::Known(text) => text.as_str(),
@@ -203,9 +206,10 @@ fn step(chars: &[char], from: usize, side: Side) -> bool {
     near == ['+', '+'] || near == ['-', '-']
 }
 
-/// Whether the `=` at `at` in `chars` gives `name` a value: an assignment,
-/// alone or after an operator, not a comparison. A subscript after the name
-/// (`GLOBIGNORE[0]`, its first element) is skipped.
+/// Whether the `=` at `at` in `chars` gives `name` a value.
+///
+/// That is an assignment, alone or after an operator, not a comparison. A
+/// subscript after the name (`GLOBIGNORE[0]`, its first element) is skipped.
 fn assigns(chars: &[char], name: &[char], at: usize) -> bool {
     let previous = at.checked_sub(1).map(|before| chars[before]);
     let doubled = chars.get(at + 1) == Some(&'=');
@@ -250,9 +254,10 @@ enum Side {
     Left,
 }
 
-/// What the builtin `key` does to the option when run with `args`: `shopt`
-/// is bash's, `setopt`, `unsetopt` and `set` are zsh's. A name only known when
-/// it runs is taken to switch both on. `source` and `.` run a file the guard
+/// What the builtin `key` does to the option when run with `args`.
+///
+/// `shopt` is bash's, and `setopt`, `unsetopt` and `set` are zsh's. A dynamic
+/// name is taken to switch both on. `source` and `.` run a file the guard
 /// cannot read, which may switch either on.
 pub(crate) fn change(key: &str, args: &[Arg]) -> Option<Change> {
     match key {
@@ -265,8 +270,10 @@ pub(crate) fn change(key: &str, args: &[Arg]) -> Option<Change> {
     }
 }
 
-/// zsh's reading of an option name: `Some(true)` for `globdots` or `dotglob`
-/// in any case and with any underscores, `Some(false)` for the `no` forms.
+/// zsh's reading of an option name.
+///
+/// It is `Some(true)` for `globdots` or `dotglob` in any case and with any
+/// underscores, and `Some(false)` for the `no` forms.
 fn zsh(name: &str) -> Option<bool> {
     let name: String = name
         .chars()
@@ -280,15 +287,16 @@ fn zsh(name: &str) -> Option<bool> {
     }
 }
 
-/// Whether a shell's own flags turn the option on when it starts: bash's `-O
-/// dotglob`, zsh's `-o globdots` or `-o dotglob`, `-4`, `--globdots`. A name
-/// or flag only known when it runs counts as on. Only the flags before the
-/// script are read.
+/// Whether a shell's own flags turn the option on when it starts.
+///
+/// Such flags are bash's `-O dotglob`, and zsh's `-o globdots`, `-o dotglob`,
+/// `-4` and `--globdots`. A dynamic name or flag counts as on. Only the flags
+/// before the script are read.
 pub(crate) fn starts_with(args: &[Arg]) -> bool {
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let Some(text) = arg.known() else {
-            // An option value or flag only known when it runs.
+            // A dynamic option value or flag.
             return true;
         };
         if text == "--" || !text.starts_with(['-', '+']) || text.len() < 2 {
@@ -328,8 +336,9 @@ pub(crate) fn starts_with(args: &[Arg]) -> bool {
     false
 }
 
-/// `shopt -s dotglob` turns bash's flag on, `shopt -u dotglob` off. An
-/// argument only known when it runs counts as both on.
+/// `shopt -s dotglob` turns bash's flag on, `shopt -u dotglob` off.
+///
+/// A dynamic argument counts as both on.
 fn shopt(args: &[Arg]) -> Option<Change> {
     let (mut set, mut unset, mut unknown, mut named) = (false, false, false, false);
     let mut options = true;
@@ -355,12 +364,13 @@ fn shopt(args: &[Arg]) -> Option<Change> {
     }
 }
 
-/// `setopt globdots` turns zsh's flag on and `unsetopt globdots` off;
-/// `noglobdots` is the other way round, and `dotglob` is another name for
-/// `globdots`. On wins when a line names it both ways. `-4` is the flag for
-/// it (`+4` undoes it) and a `-m` pattern may name it, so both count as on. A
-/// name only known when it runs counts as both flags on.
 /// Which way zsh's `setopt` or `unsetopt` turns the options it names.
+///
+/// `setopt globdots` turns zsh's flag on and `unsetopt globdots` off.
+/// `noglobdots` is the other way round, and `dotglob` is another name for
+/// `globdots`. On wins when a line names it both ways. `-4` is the flag for it
+/// (`+4` undoes it), and a `-m` pattern may name it, so both count as on. A
+/// dynamic name counts as both flags on.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Turn {
     /// On, as `setopt` does.
@@ -394,9 +404,10 @@ fn options(args: &[Arg], turn: Turn) -> Option<Change> {
     change
 }
 
-/// `set -o globdots` turns zsh's flag on and `set +o globdots` off, `set -4`
-/// and `set +4` likewise. The option name is the argument after a bundle
-/// holding `o` (`-o`, `-eo`).
+/// `set -o globdots` turns zsh's flag on, and `set +o globdots` off.
+///
+/// `set -4` and `set +4` do likewise. The option name is the argument after a
+/// bundle holding `o` (`-o`, `-eo`).
 fn set(args: &[Arg]) -> Option<Change> {
     let mut change = None;
     let mut iter = args.iter();
@@ -610,7 +621,7 @@ mod tests {
         let wrappers = |names: &[&str]| -> Vec<String> {
             names.iter().map(|name| (*name).to_string()).collect()
         };
-        for flag in [Flag::Bash, Flag::Zsh] {
+        for flag in [DotglobOption::Bash, DotglobOption::Zsh] {
             assert!(in_shell(&[], flag));
             assert!(in_shell(&wrappers(&["time", "builtin"]), flag));
             assert!(in_shell(&wrappers(&["builtin"]), flag));
@@ -627,36 +638,39 @@ mod tests {
         }
     }
 
-    /// `noglob`, `nocorrect` and `-` are zsh's: in bash the command after them
-    /// is not found, so the builtin never runs.
+    /// `noglob`, `nocorrect` and `-` run the builtin in zsh only.
+    ///
+    /// In bash the command after them is not found, so the builtin never runs.
     #[test]
     fn zsh_modifiers_run_the_builtin_in_zsh_only() {
         for name in ["noglob", "nocorrect", "-"] {
             let wrappers = vec![name.to_string()];
-            assert!(in_shell(&wrappers, Flag::Zsh), "{name}");
-            assert!(!in_shell(&wrappers, Flag::Bash), "{name}");
+            assert!(in_shell(&wrappers, DotglobOption::Zsh), "{name}");
+            assert!(!in_shell(&wrappers, DotglobOption::Bash), "{name}");
             let mixed = vec!["command".to_string(), name.to_string()];
-            assert!(!in_shell(&mixed, Flag::Zsh), "command {name}");
-            assert!(!in_shell(&mixed, Flag::Bash), "command {name}");
+            assert!(!in_shell(&mixed, DotglobOption::Zsh), "command {name}");
+            assert!(!in_shell(&mixed, DotglobOption::Bash), "command {name}");
             let before = vec![name.to_string(), "command".to_string()];
-            assert!(!in_shell(&before, Flag::Zsh), "{name} command");
+            assert!(!in_shell(&before, DotglobOption::Zsh), "{name} command");
             let timed = vec!["time".to_string(), name.to_string()];
-            assert!(in_shell(&timed, Flag::Zsh), "time {name}");
+            assert!(in_shell(&timed, DotglobOption::Zsh), "time {name}");
             // `nocorrect` is a reserved word, found only in front; the
             // other two are looked up as commands and work after `builtin`.
             let built = vec!["builtin".to_string(), name.to_string()];
             assert_eq!(
-                in_shell(&built, Flag::Zsh),
+                in_shell(&built, DotglobOption::Zsh),
                 name != "nocorrect",
                 "builtin {name}"
             );
             let after = vec![name.to_string(), "time".to_string()];
-            assert!(!in_shell(&after, Flag::Zsh), "{name} time");
+            assert!(!in_shell(&after, DotglobOption::Zsh), "{name} time");
         }
     }
 
     /// `nocorrect` counts only in front: alone, or after a leading `time` or
-    /// `nocorrect`. After `noglob`, `-` or `builtin` zsh fails to find it.
+    /// `nocorrect`.
+    ///
+    /// After `noglob`, `-` or `builtin` zsh fails to find it.
     #[test]
     fn nocorrect_counts_only_in_front() {
         let wrappers = |names: &[&str]| -> Vec<String> {
@@ -668,8 +682,8 @@ mod tests {
             &["nocorrect", "nocorrect"],
             &["time", "nocorrect", "nocorrect"],
         ] {
-            assert!(in_shell(&wrappers(ok), Flag::Zsh), "{ok:?}");
-            assert!(!in_shell(&wrappers(ok), Flag::Bash), "{ok:?}");
+            assert!(in_shell(&wrappers(ok), DotglobOption::Zsh), "{ok:?}");
+            assert!(!in_shell(&wrappers(ok), DotglobOption::Bash), "{ok:?}");
         }
         for bad in [
             &["noglob", "nocorrect"][..],
@@ -678,7 +692,7 @@ mod tests {
             &["builtin", "-", "nocorrect"],
             &["time", "builtin", "nocorrect"],
         ] {
-            assert!(!in_shell(&wrappers(bad), Flag::Zsh), "{bad:?}");
+            assert!(!in_shell(&wrappers(bad), DotglobOption::Zsh), "{bad:?}");
         }
         // `noglob` and `-` still count behind `builtin`, `noglob` or `-`.
         for ok in [
@@ -687,7 +701,7 @@ mod tests {
             &["-", "noglob"],
             &["builtin", "-"],
         ] {
-            assert!(in_shell(&wrappers(ok), Flag::Zsh), "{ok:?}");
+            assert!(in_shell(&wrappers(ok), DotglobOption::Zsh), "{ok:?}");
         }
     }
 
@@ -695,7 +709,7 @@ mod tests {
     #[test]
     fn command_runs_the_builtin_in_bash_only() {
         let wrappers = vec!["command".to_string()];
-        assert!(in_shell(&wrappers, Flag::Bash));
-        assert!(!in_shell(&wrappers, Flag::Zsh));
+        assert!(in_shell(&wrappers, DotglobOption::Bash));
+        assert!(!in_shell(&wrappers, DotglobOption::Zsh));
     }
 }

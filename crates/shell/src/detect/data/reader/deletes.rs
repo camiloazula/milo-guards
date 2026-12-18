@@ -1,19 +1,25 @@
-//! Whether a `DELETE` or `UPDATE` has a `WHERE` that picks some rows, and whether a `DROP` takes
-//! away data.
+//! Whether a statement deletes, changes or drops data.
+//!
+//! This says whether a `DELETE` or `UPDATE` has a `WHERE` that picks some
+//! rows. It also says whether a `DROP` takes away data.
 
 use super::tokenize::{is_word, Token};
 use super::Dialect;
 
-/// Words that, before `DELETE` or `UPDATE`, show it is not a statement but part
-/// of one: `DO UPDATE SET`, `FOR UPDATE`, `AFTER UPDATE`, `GRANT UPDATE`. A
-/// `THEN` is one only in a `MERGE`. An `ON` is one only when what follows the
-/// verb is a referential action (see [`REFERENTIAL`]), so `SET NOCOUNT ON
-/// DELETE FROM t` is a statement.
+/// Words that show a `DELETE` or `UPDATE` after them is part of a statement.
+///
+/// Such a verb is not a statement of its own. Examples are `DO UPDATE SET`,
+/// `FOR UPDATE`, `AFTER UPDATE` and `GRANT UPDATE`. A `THEN` is one only in a
+/// `MERGE`. An `ON` is one only when what follows the verb is a referential
+/// action (see [`REFERENTIAL`]). So `SET NOCOUNT ON DELETE FROM t` is a
+/// statement.
 pub(super) const NOT_A_VERB_AFTER: [&str; 10] = [
     "DO", "KEY", "FOR", "OR", "AFTER", "BEFORE", "OF", "GRANT", "REVOKE", "DENY",
 ];
 
-/// The words after `ON DELETE` or `ON UPDATE` when it is a rule, not a statement.
+/// The words after `ON DELETE` or `ON UPDATE` that make it a rule.
+///
+/// With them it is a rule, not a statement.
 ///
 /// The rule is of a foreign key, a column or a rewrite rule. Examples are
 /// `ON DELETE CASCADE`, `ON DELETE SET NULL`, `ON DELETE NO ACTION`, `ON
@@ -31,29 +37,33 @@ const REFERENTIAL: [&str; 9] = [
     "LOCALTIMESTAMP",
 ];
 
-/// Words that end the part of a statement that can hold its `WHERE`: the
-/// next statement of a batch with no `;` between.
+/// Words that end the part of a statement that can hold its `WHERE`.
+///
+/// Each starts the next statement of a batch with no `;` between.
 pub(super) const STARTS_A_STATEMENT: [&str; 11] = [
     "DELETE", "UPDATE", "INSERT", "DROP", "TRUNCATE", "ALTER", "CREATE", "SELECT", "EXEC",
     "EXECUTE", "PRINT",
 ];
 
-/// Words after `DROP` that take away something other than data: `ALTER
-/// COLUMN c DROP NOT NULL`, `DROP DEFAULT`, `DROP CONSTRAINT`. They are
-/// reserved words, so no column has the name.
+/// Words after `DROP` that take away something other than data.
+///
+/// Examples are `ALTER COLUMN c DROP NOT NULL`, `DROP DEFAULT` and
+/// `DROP CONSTRAINT`. They are reserved words, so no column has the name.
 const DROPS_NO_DATA: [&str; 3] = ["NOT", "DEFAULT", "CONSTRAINT"];
 
-/// The words after `DROP` that take away something other than data only in
-/// `ALTER [COLUMN] c DROP IDENTITY` and `DROP EXPRESSION`. They are not
-/// reserved, so `ALTER TABLE t DROP identity` drops a column of that name.
+/// The words after `DROP` that keep data only when a column is altered.
+///
+/// That is `ALTER [COLUMN] c DROP IDENTITY` and `DROP EXPRESSION`. They are
+/// not reserved, so `ALTER TABLE t DROP identity` drops a column of that name.
 const DROPS_NO_DATA_OF_A_COLUMN: [&str; 2] = ["IDENTITY", "EXPRESSION"];
 
-/// For every `DELETE` or `UPDATE` of the statement `tokens`, whether it has a
-/// `WHERE` that picks rows; the answers are at the verb's index. A `WHERE`
-/// that picks all of them (`WHERE 1`, `WHERE TRUE`, `WHERE 1 = 1`) does not.
-/// A verb's `WHERE` is the first one at its own depth of parentheses, before a
-/// `)` that closes it or a word that starts the next statement. All of them
-/// are found in one pass, so a statement of many verbs is read in linear time.
+/// Whether each `DELETE` or `UPDATE` of `tokens` has a `WHERE` that picks rows.
+///
+/// The answers are at the verb's index. A `WHERE` that picks all of them
+/// (`WHERE 1`, `WHERE TRUE`, `WHERE 1 = 1`) does not count. A verb's `WHERE`
+/// is the first one at its own depth of parentheses. It comes before a `)`
+/// that closes it or a word that starts the next statement. All of them are
+/// found in one pass, so a statement of many verbs is read in linear time.
 pub(super) fn wheres(tokens: &[Token]) -> Vec<bool> {
     let mut found = vec![false; tokens.len()];
     // The verbs still looking for their `WHERE`, with the depth each is at;
@@ -146,9 +156,10 @@ pub(super) fn is_merge(tokens: &[Token]) -> bool {
     }
 }
 
-/// Whether the `THEN` before a verb ends a `WHEN [NOT] MATCHED …` clause, given
-/// where the last `WHEN` before it is. Only there is `THEN DELETE` or `THEN
-/// UPDATE` part of a `MERGE`, which picks its rows with its `ON`.
+/// Whether the `THEN` before a verb ends a `WHEN [NOT] MATCHED …` clause.
+///
+/// `when` is where the last `WHEN` before it is. Only there is `THEN DELETE`
+/// or `THEN UPDATE` part of a `MERGE`, which picks its rows with its `ON`.
 pub(super) fn in_matched_clause(tokens: &[Token], when: Option<usize>) -> bool {
     let Some(when) = when else {
         return false;
@@ -174,8 +185,9 @@ pub(super) fn drops_no_data(tokens: &[Token], at: usize, dialect: Dialect) -> bo
             && alters_a_column(tokens, at))
 }
 
-/// Whether what is before the `DROP` at `at` is `ALTER [COLUMN] name`: the
-/// statement changes one column and does not drop it.
+/// Whether what is before the `DROP` at `at` is `ALTER [COLUMN] name`.
+///
+/// The statement then changes one column and does not drop it.
 fn alters_a_column(tokens: &[Token], at: usize) -> bool {
     let name = |token: Option<&Token>| match token {
         Some(Token::Word(_)) => true,
@@ -188,9 +200,10 @@ fn alters_a_column(tokens: &[Token], at: usize) -> bool {
             || (is_word(before(2), "COLUMN") && is_word(before(3), "ALTER")))
 }
 
-/// Whether the `DELETE` or `UPDATE` at `at` is part of another statement
-/// and not one: a foreign key's `ON DELETE CASCADE`, a temporary table's
-/// `ON COMMIT DELETE ROWS`.
+/// Whether the `DELETE` or `UPDATE` at `at` is part of another statement.
+///
+/// It is then not a statement of its own. Examples are a foreign key's
+/// `ON DELETE CASCADE` and a temporary table's `ON COMMIT DELETE ROWS`.
 pub(super) fn is_clause(tokens: &[Token], at: usize) -> bool {
     let before = at.checked_sub(1).and_then(|i| tokens.get(i));
     let after = tokens.get(at + 1);

@@ -1,25 +1,32 @@
-//! The flags of the programs that list or search a folder, as tables, and
-//! which of them go below it.
+//! The flags of the programs that list or search a folder, as tables.
+//!
+//! They say which flags go below the folder.
 
 use crate::arg::shape;
 use crate::unit::Arg;
 
-/// The flags of one walker that are known not to make it open what it finds
-/// through symbolic links, for [`follows_links`]. Everything else is not on
-/// the list.
+/// The flags of one walker known not to follow symbolic links.
+///
+/// Such a flag does not make the walker open what it finds through a link. It
+/// is for [`follows_links`]. Everything else is not on the list.
 pub(super) struct Flags {
     /// Short flags that take no value, in a bundle (`-rn`).
     pub(super) short: &'static str,
-    /// Short flags that take a value, attached or in the next word: the rest
-    /// of the bundle is that value.
+    /// Short flags that take a value, attached or in the next word.
+    ///
+    /// The rest of the bundle is that value.
     pub(super) valued: &'static str,
-    /// Long flags that take no value, spelled out (an abbreviation is not on
-    /// the list: programs read it, so it could be any flag).
+    /// Long flags that take no value, spelled out.
+    ///
+    /// An abbreviation is not on the list. Programs read it, so it could be any
+    /// flag.
     pub(super) long: &'static [&'static str],
     /// Long flags that take a value (`--glob=x` or `--glob x`).
     pub(super) long_valued: &'static [&'static str],
     /// Words with a single dash, for the programs that spell their flags so
-    /// (`find -name`). Empty for the rest, whose single dash is a bundle.
+    /// (`find -name`).
+    ///
+    /// Empty for the rest, whose single dash is a bundle.
     pub(super) words: &'static [&'static str],
 }
 
@@ -303,9 +310,10 @@ pub(super) const FIND: Flags = Flags {
     ],
 };
 
-/// Whether every flag in `args` is one `flags` lists. What is not a flag (an
-/// operand, a pattern, a value) is not judged; a flag that is only partly
-/// known is not on the list.
+/// Whether every flag in `args` is one `flags` lists.
+///
+/// What is not a flag (an operand, a pattern, a value) is not judged; a flag
+/// that is only partly known is not on the list.
 pub(super) fn only_listed(args: &[Arg], flags: &Flags) -> bool {
     for arg in args {
         let Some((head, tail)) = shape(arg) else {

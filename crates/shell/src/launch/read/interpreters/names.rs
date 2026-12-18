@@ -4,9 +4,10 @@
 
 use crate::unit::Arg;
 
-/// The shells the guard tells apart. Each reads its options and its script as
-/// it does. A name that stands for another shell's (`rbash`, `posh`) is read as
-/// that shell.
+/// The shells the guard tells apart.
+///
+/// Each reads its options and its script as it does. A name that stands for
+/// another shell's (`rbash`, `posh`) is read as that shell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ShellFamily {
     Sh,
@@ -49,8 +50,9 @@ const SHELLS: [(&str, ShellFamily); 17] = [
 ];
 
 impl ShellFamily {
-    /// The shell `key` is read as, by its name or a version or a build of
-    /// it: `None` for a program that is no shell (`bashtop`, `zshdb`,
+    /// The shell `key` names, alone or as a version or a build of it.
+    ///
+    /// It is `None` for a program that is no shell (`bashtop`, `zshdb`,
     /// `fishnet`).
     pub(crate) fn of(key: &str) -> Option<Self> {
         SHELLS.iter().find_map(|(name, family)| {
@@ -65,9 +67,10 @@ pub(super) const BUILDS: [&str; 9] = [
     "static", "release", "debug", "minimal", "portable", "dynamic", "musl", "glibc", "git",
 ];
 
-/// Whether `rest`, what follows a shell's name, is nothing, or a version
-/// (`5`, `-5.2`, `93u+m`) and builds (`-static`, `-5.2-release`), and no
-/// other word.
+/// Whether `rest`, what follows a shell's name, is only a version or builds.
+///
+/// It may be nothing, or a version (`5`, `-5.2`, `93u+m`) and builds
+/// (`-static`, `-5.2-release`), and no other word.
 pub(super) fn named_build(rest: &str) -> bool {
     if rest.is_empty() {
         return true;
@@ -79,8 +82,10 @@ pub(super) fn named_build(rest: &str) -> bool {
         .all(|(at, piece)| version(piece) || (!(attached && at == 0) && BUILDS.contains(&piece)))
 }
 
-/// Whether `piece` is a version: digits and dots, and at most three letters or
-/// a `+` after them (`93u+m`).
+/// Whether `piece` is a version.
+///
+/// A version is digits and dots, and at most three letters or a `+` after them
+/// (`93u+m`).
 pub(super) fn version(piece: &str) -> bool {
     let end = piece
         .find(|c: char| !(c.is_ascii_digit() || c == '.'))
@@ -167,8 +172,10 @@ pub(super) fn versioned_build(key: &str, name: &str) -> bool {
             && version.chars().all(|c| c.is_ascii_digit() || c == '.'))
 }
 
-/// Whether `key` is `PyPy`, by any of its names: `pypy` of a version and build
-/// (`versioned_build`), and `pypy-c`, its old program.
+/// Whether `key` is `PyPy`, by any of its names.
+///
+/// The names are `pypy` of a version and build (`versioned_build`), and
+/// `pypy-c`, its old program.
 pub(super) fn is_pypy(key: &str) -> bool {
     key == "pypy-c" || versioned_build(key, "pypy")
 }
@@ -183,15 +190,17 @@ pub(super) fn versioned(key: &str, name: &str) -> bool {
     })
 }
 
-/// Whether `key` is the `gem` of `RubyGems`, or one of a version (`gem3.3`,
-/// `gem-3.3`), or `jgem`, `JRuby`'s.
+/// Whether `key` is the `gem` of `RubyGems`, a versioned one, or `jgem`.
+///
+/// A versioned one is `gem3.3` or `gem-3.3`. `jgem` is `JRuby`'s.
 pub(crate) fn is_gem(key: &str) -> bool {
     key == "jgem" || versioned(key, "gem") || versioned(key, "gem-")
 }
 
 /// Whether `key` is `JRuby` or `TruffleRuby`, or one of a version (`jruby9.4`,
-/// `jruby-9.4`, `truffleruby24`, `truffleruby-24.0`). These read `-X` as an
-/// option of their own and not as a folder to move to.
+/// `jruby-9.4`, `truffleruby24`, `truffleruby-24.0`).
+///
+/// These read `-X` as an option of their own and not as a folder to move to.
 pub(crate) fn is_jruby(key: &str) -> bool {
     ["jruby", "truffleruby"].iter().any(|name| {
         versioned(key, name)
@@ -202,8 +211,9 @@ pub(crate) fn is_jruby(key: &str) -> bool {
     })
 }
 
-/// Whether the interpreter `key` is `CRuby` or one that reads its options and
-/// runs its code:
+/// Whether the interpreter `key` is `CRuby` or reads its options like it.
+///
+/// Such an interpreter also runs its code. They are:
 ///
 /// - `ruby` and a `ruby` of a version (`ruby3.3`, `ruby-3.3`)
 /// - `rubyw` (Windows' without a console)
@@ -236,8 +246,7 @@ pub(crate) fn is_python(key: &str) -> bool {
             .any(|name| versioned(key, name))
 }
 
-/// Whether `key` is the Python launcher of Windows, `py`, or `pyw`, the one
-/// that opens no console.
+/// Whether `key` is Windows' Python launcher, `py`, or its console-less `pyw`.
 pub(crate) fn is_py_launcher(key: &str) -> bool {
     matches!(key, "py" | "pyw")
 }
@@ -261,17 +270,19 @@ pub(crate) fn is_ts_node(key: &str) -> bool {
     )
 }
 
-/// Whether the interpreter `key` is node, or a runner of TypeScript built on
-/// it that reads node's options (`tsx`, `ts-node`).
+/// Whether the interpreter `key` is node, or a TypeScript runner built on it.
+///
+/// Such a runner reads node's options (`tsx`, `ts-node`).
 pub(crate) fn is_node(key: &str) -> bool {
     matches!(key, "node" | "nodejs" | "tsx") || is_ts_node(key)
 }
 
-/// The arguments the interpreter `key` reads as its own options: all of them,
-/// but for the Python launcher `py`. Its first word may pick the Python it
-/// starts (`-3`, `-3.12`, `-3.12-64`, `-V:3.12`), which reads the rest.
-/// PowerShell reads `-3` as a number, a word it computes, but as written it is
-/// the same word.
+/// The arguments the interpreter `key` reads as its own options.
+///
+/// That is all of them, but for the Python launcher `py`. Its first word may
+/// pick the Python it starts (`-3`, `-3.12`, `-3.12-64`, `-V:3.12`), which
+/// reads the rest. PowerShell reads `-3` as a number, a word it computes, but
+/// as written it is the same word.
 pub(crate) fn own_args<'a>(key: &str, args: &'a [Arg]) -> &'a [Arg] {
     match args.split_first() {
         Some((first, rest)) if is_py_launcher(key) && picks_python(first.text()) => rest,
@@ -292,8 +303,10 @@ pub(super) fn picks_python(text: &str) -> bool {
     })
 }
 
-/// The Python `py` starts is Python 3 when its first word says so (`-3`,
-/// `-3.12`, `-V:3.12`); otherwise it is the default its own settings name.
+/// Whether the Python `py` starts is Python 3.
+///
+/// It is when its first word says so (`-3`, `-3.12`, `-V:3.12`). Otherwise it
+/// is the default its own settings name.
 pub(crate) fn py_picks_three(args: &[Arg]) -> bool {
     args.first()
         .map(Arg::text)
@@ -306,8 +319,9 @@ pub(crate) fn py_picks_three(args: &[Arg]) -> bool {
         })
 }
 
-/// Whether `py` is only asked to list the Pythons it knows (`-0`, `-0p`,
-/// `--list`, `--list-paths`), which runs none.
+/// Whether `py` is only asked to list the Pythons it knows.
+///
+/// Those are `-0`, `-0p`, `--list` and `--list-paths`, which run none.
 pub(super) fn py_lists(args: &[Arg]) -> bool {
     matches!(
         args.first().and_then(Arg::known),

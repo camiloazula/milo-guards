@@ -1,4 +1,7 @@
-//! `killall` and `pkill`: their options, the names or patterns they stop and the signals they send.
+//! `killall` and `pkill`.
+//!
+//! This reads their options, the names or patterns they stop and the signals
+//! they send.
 
 use super::names::{
     names_process, process_name, wildcard_needs_literal, PROTECTING_COMMAND_LINES,
@@ -15,26 +18,27 @@ use crate::Rule;
 enum OneDash {
     /// Letters, each a short option (`pkill`, BSD's `killall`).
     Letters,
-    /// A long option when it fits one, and letters otherwise (psmisc's
-    /// `killall`, as `getopt_long_only` reads it).
+    /// A long option when it fits one, and letters otherwise.
+    ///
+    /// That is psmisc's `killall`, as `getopt_long_only` reads it.
     LongFirst,
 }
 
 impl Checker<'_> {
     /// `killall`: names as written, or regular expressions with `-r`.
-    pub(crate) fn killall(&mut self, args: &[Arg]) {
+    pub(crate) fn judge_killall(&mut self, args: &[Arg]) {
         // psmisc's `killall` also takes its long options with one dash (`-user
         // me`, `-ignore-case`, `-context x`). The BSD one reads those as
         // letters, so a line is read both ways and the riskier counts.
         let letters = KillOptions::read(args, "suyoZctn", &KILLALL_LONGS, OneDash::Letters);
         let words = KillOptions::read(args, "suyoZctn", &KILLALL_LONGS, OneDash::LongFirst);
-        self.killall_options(&letters);
+        self.judge_killall_options(&letters);
         if words != letters {
-            self.killall_options(&words);
+            self.judge_killall_options(&words);
         }
     }
 
-    fn killall_options(&mut self, options: &KillOptions<'_>) {
+    fn judge_killall_options(&mut self, options: &KillOptions<'_>) {
         let kind = if options.has("r") || options.has("m") || options.has("regexp") {
             ProcessNames::Regex {
                 exact: false,
@@ -59,17 +63,17 @@ impl Checker<'_> {
         } else {
             None
         };
-        self.stop_all(&names, kind, picks);
+        self.judge_stop_all(&names, kind, picks);
     }
 
     /// `pkill`: regular expressions, searched for in each name.
-    pub(crate) fn pkill(&mut self, args: &[Arg]) {
+    pub(crate) fn judge_pkill(&mut self, args: &[Arg]) {
         let options = KillOptions::read(args, "uUGgPstFjMNqrO", &PKILL_LONGS, OneDash::Letters);
         if options.has("v") || options.has("inverse") {
             // Everything but what matches. What a pattern or a selection names
             // (`-P 1234`, `-F pids.txt`, `-t tty`) is the only thing left
             // running. With neither, the program is an error.
-            self.add(
+            self.add_finding(
                 Rule::StopSystem,
                 "stops every process but the ones it names",
                 options.operands.first().copied(),
@@ -95,27 +99,28 @@ impl Checker<'_> {
         } else {
             None
         };
-        self.stop_all(&options.operands, kind, picks);
+        self.judge_stop_all(&options.operands, kind, picks);
     }
 
-    /// The names a stop is given, or what a selection stops when it is given
-    /// no name (`picks` says what it picks).
-    fn stop_all(&mut self, names: &[&Arg], kind: ProcessNames, picks: Option<&str>) {
+    /// Judges the names a stop is given, or what a nameless selection stops.
+    ///
+    /// `picks` says what the selection picks.
+    fn judge_stop_all(&mut self, names: &[&Arg], kind: ProcessNames, picks: Option<&str>) {
         if names.is_empty() {
             if let Some(reason) = picks {
-                self.add(Rule::StopSystem, reason, None);
+                self.add_finding(Rule::StopSystem, reason, None);
             }
             return;
         }
         for name in names {
-            self.stop_named(name, kind);
+            self.judge_stop_named(name, kind);
         }
     }
 
     /// One name or pattern a stop is given.
-    pub(super) fn stop_named(&mut self, name: &Arg, kind: ProcessNames) {
+    pub(super) fn judge_stop_named(&mut self, name: &Arg, kind: ProcessNames) {
         let Some(text) = name.known() else {
-            self.add(
+            self.add_finding(
                 Rule::StopUnknown,
                 "stops processes named only when it runs",
                 Some(name),
@@ -128,7 +133,7 @@ impl Checker<'_> {
             ProcessNames::Wildcard => !wildcard_needs_literal(&process_name(text)),
         };
         if everything {
-            self.add(Rule::StopSystem, "stops every process", Some(name));
+            self.add_finding(Rule::StopSystem, "stops every process", Some(name));
             return;
         }
         let [system, protecting] = names_process(
@@ -140,14 +145,14 @@ impl Checker<'_> {
             ],
         );
         if system {
-            self.add(
+            self.add_finding(
                 Rule::StopSystem,
                 "stops a process the system needs",
                 Some(name),
             );
         }
         if protecting {
-            self.add(
+            self.add_finding(
                 Rule::SystemSettings,
                 "stops a service that protects the system",
                 Some(name),
@@ -203,8 +208,9 @@ const PKILL_LONGS: [LongOption; 23] = [
 ];
 
 /// The long options `name` is, written in full or as a prefix that fits.
-/// A prefix that fits several is an error to the program; it is read as all
-/// of them, so that the riskier reading counts.
+///
+/// A prefix that fits several is an error to the program; it is read as all of
+/// them, so that the riskier reading counts.
 fn matching<'l>(name: &str, longs: &'l [LongOption]) -> Vec<&'l LongOption> {
     match longs.iter().find(|full| full.name == name) {
         Some(full) => vec![full],
@@ -241,14 +247,17 @@ impl LongOption {
 #[derive(PartialEq)]
 struct KillOptions<'a> {
     operands: Vec<&'a Arg>,
-    /// Every option given, by its short letter or full long name, and the
-    /// value it was given, if any.
+    /// Every option given, by its short letter or full long name.
+    ///
+    /// Each comes with the value it was given, if any.
     given: Vec<(String, Option<Arg>)>,
 }
 
 impl<'a> KillOptions<'a> {
-    /// With [`OneDash::LongFirst`], a word with one dash that fits a long
-    /// option is that option (`killall -user me`), and letters otherwise.
+    /// Reads the options of a `killall` or `pkill` from `args`.
+    ///
+    /// With [`OneDash::LongFirst`], a word with one dash that fits a long option
+    /// is that option (`killall -user me`). Otherwise it is letters.
     pub(super) fn read(
         args: &'a [Arg],
         short_values: &str,
@@ -383,8 +392,10 @@ const SIGNALS: &[&str] = &[
     "LOST", "UNUSED", "RTMIN", "RTMAX",
 ];
 
-/// Whether the text after a `-` is a signal: a number, or a name with or
-/// without `SIG` (`HUP`, `SIGHUP`, `USR1`, `RTMIN+3`).
+/// Whether the text after a `-` is a signal.
+///
+/// It is a number, or a name with or without `SIG` (`HUP`, `SIGHUP`, `USR1`,
+/// `RTMIN+3`).
 fn is_signal(letters: &str) -> bool {
     if letters.chars().all(|c| c.is_ascii_digit()) {
         return true;
@@ -401,13 +412,14 @@ fn is_signal(letters: &str) -> bool {
     SIGNALS.contains(&name)
 }
 
-/// What `$$`, the number of the shell that runs the line, picks for a
-/// selection of `pkill`.
+/// What `$$` picks for a selection of `pkill`.
+///
+/// `$$` is the number of the shell that runs the line.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum OwnNumber {
     /// This shell's children only (`-P $$`), read by its source text.
     Children,
-    /// A number only known when it runs, as any other variable is.
+    /// A dynamic number, as any other variable is.
     Unknown,
 }
 
@@ -420,10 +432,9 @@ enum OwnNumber {
 /// - a terminal's.
 fn picks_without_pattern(options: &KillOptions<'_>) -> bool {
     // A parent, session or process group that is `launchd`'s or `init`'s (1),
-    // the caller's own (0), or only known when it runs. The form
-    // `pkill -s 0` is the terminal's processes and the shell that runs this.
-    // The form `pkill -P $$`, the children of this shell, is read by its
-    // source text.
+    // the caller's own (0), or dynamic. The form `pkill -s 0` is the terminal's
+    // processes and the shell that runs this. The form `pkill -P $$`, the
+    // children of this shell, is read by its source text.
     let picks = |names: [&str; 2], own: OwnNumber| {
         names.iter().any(|name| {
             options

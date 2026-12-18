@@ -9,14 +9,13 @@ use std::borrow::Cow;
 impl Checker<'_> {
     /// `arg` as the path in the home directory it may be.
     ///
-    /// This is when it is a name below a folder only known when it runs, and
-    /// that path is a key or a credential (see
-    /// [`crate::path::below_unknown_folder`]). The folder is any folder, the
-    /// home directory or one that holds it or sits below it among them. What
-    /// stands before the file in the word stays. That is an option's name and
-    /// `=`, and what curl puts before the name of a file in a value (see
-    /// [`Via`]). Nothing when the word names no file, as a value of a curl
-    /// option that reads none does not.
+    /// This is when it is a name below a dynamic folder, and that path is a key
+    /// or a credential (see [`crate::path::below_unknown_folder`]). The folder
+    /// is any folder, the home directory or one that holds it or sits below it
+    /// among them. What stands before the file in the word stays. That is an
+    /// option's name and `=`, and what curl puts before the name of a file in a
+    /// value (see [`Via`]). Nothing when the word names no file, as a value of
+    /// a curl option that reads none does not.
     pub(crate) fn home_path_of(
         &self,
         arg: &Arg,
@@ -44,7 +43,7 @@ impl Checker<'_> {
         // [`Self::home_places`]). The word is that path, with its name as
         // written, which names a file in that folder.
         if matches!(via, Via::Plain) {
-            if let Some(home) = self.partly_homed(arg, &partly, shell, hidden) {
+            if let Some(home) = self.first_name_in_secret_folder(arg, &partly, shell, hidden) {
                 return Some(Arg::Known(format!("{prefix}{home}")));
             }
         }
@@ -72,7 +71,7 @@ impl Checker<'_> {
     /// `partly` are the paths in the home directory `arg` may be whose name
     /// is only partly known (see [`Self::home_path_of`]). Each expansion in it is as
     /// `arg` spells it (`~/.ssh/id_$U`).
-    fn partly_homed(
+    fn first_name_in_secret_folder(
         &self,
         arg: &Arg,
         partly: &[String],
@@ -96,8 +95,10 @@ impl Checker<'_> {
     }
 
     /// The paths in the home directory `arg` may be a name below (see
-    /// [`Self::home_path_of`]). A name only partly known in them is read as the folder
-    /// it is a name in, whatever the rest is.
+    /// [`Self::home_path_of`]).
+    ///
+    /// A name only partly known in them is read as the folder it is a name in,
+    /// whatever the rest is.
     pub(crate) fn home_places(arg: &Arg, shell: Shell, windows: bool) -> Vec<Arg> {
         crate::path::below_unknown_folder(arg, shell, windows)
             .into_iter()
@@ -111,9 +112,11 @@ impl Checker<'_> {
             .collect()
     }
 
-    /// `unit` with each word that is a key below a folder only known when it
-    /// runs as the path in the home directory it may be (see [`Self::home_path_of`]).
-    pub(crate) fn homed_unit<'u>(&self, unit: &'u Unit) -> Cow<'u, Unit> {
+    /// `unit` with each key below a dynamic folder put in the home directory.
+    ///
+    /// Each such word becomes the path in the home directory it may be (see
+    /// [`Self::home_path_of`]).
+    pub(crate) fn unit_with_homes_placed<'u>(&self, unit: &'u Unit) -> Cow<'u, Unit> {
         let curl = unit.key().as_deref() == Some("curl");
         let homes: Vec<Option<Arg>> = unit
             .args

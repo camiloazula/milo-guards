@@ -459,12 +459,23 @@ pub fn glob(path: &str, rest: &str) -> ReadPath {
     }
 }
 
-/// A walk of the folder at `path`, and whether it opens what it finds
-/// through links.
-pub fn walk(path: &str, follows_links: bool) -> ReadPath {
+/// A walk of the folder at `path` that never opens what links lead to.
+pub fn walk(path: &str) -> ReadPath {
     ReadPath {
         path: PathBuf::from(path),
-        how: How::Tree { follows_links },
+        how: How::Tree {
+            follows_links: false,
+        },
+    }
+}
+
+/// A walk of the folder at `path` that opens what links lead to.
+pub fn walk_through_links(path: &str) -> ReadPath {
+    ReadPath {
+        path: PathBuf::from(path),
+        how: How::Tree {
+            follows_links: true,
+        },
     }
 }
 

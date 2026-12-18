@@ -214,8 +214,10 @@ pub(crate) fn scan(rows: &[Row], reading: &Reading<'_>, lower: &str, out: &mut V
     }
 }
 
-/// Runs one row over `text`. When `reading` is given, `text` is the written
-/// text and the hits are carried to the read one.
+/// Runs one row over `text`.
+///
+/// When `reading` is given, `text` is the written text and the hits are carried
+/// to the read one.
 fn run(
     spec: &Spec,
     regex: &Regex,

@@ -101,8 +101,9 @@ pub enum Spelling<'a> {
     /// A path as written: absolute, or relative to the working directory.
     Plain(&'a str),
     /// The part of a path below the home directory (`.ssh/id_rsa` for
-    /// `~/.ssh/id_rsa`). However it starts, it is read from the home
-    /// directory.
+    /// `~/.ssh/id_rsa`).
+    ///
+    /// However it starts, it is read from the home directory.
     Home(&'a str),
 }
 

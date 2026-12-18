@@ -1,5 +1,7 @@
-//! `7z`, `rar`, `Expand-Archive` and `Compress-Archive`: the folder each unpacks into, the
-//! archive it writes and the files it removes.
+//! What `7z`, `rar`, `Expand-Archive` and `Compress-Archive` write and remove.
+//!
+//! For each program this finds the folder it unpacks into, the archive it
+//! writes and the files it removes.
 
 use crate::powershell::Params;
 use crate::programs::archives::tar::from_list;
@@ -54,9 +56,11 @@ pub(super) fn seven_zip(args: &[Arg]) -> Option<Vec<Arg>> {
     Some(folders)
 }
 
-/// The folder `Expand-Archive` unpacks into: `-DestinationPath`, or the
-/// second positional argument (the first when `-Path` is named), or the
-/// working directory.
+/// The folder `Expand-Archive` unpacks into.
+///
+/// It is `-DestinationPath`, or the second positional argument. It is the
+/// first one when `-Path` is named. Without either, it is the working
+/// directory.
 pub(super) fn expand_archive(args: &[Arg]) -> Vec<Arg> {
     let params = Params::read(args);
     let named = params.values(&["destinationpath"]);
@@ -71,8 +75,10 @@ pub(super) fn expand_archive(args: &[Arg]) -> Vec<Arg> {
     vec![folder]
 }
 
-/// The archive `Compress-Archive` writes: `-DestinationPath`, or the second
-/// positional argument (the first when `-Path` or `-LiteralPath` is named).
+/// The archive `Compress-Archive` writes.
+///
+/// It is `-DestinationPath`, or the second positional argument. It is the
+/// first one when `-Path` or `-LiteralPath` is named.
 pub(super) fn compress_archive(args: &[Arg]) -> Vec<Arg> {
     let params = Params::read(args);
     let named = params.values(&["destinationpath"]);
@@ -88,10 +94,10 @@ pub(super) fn compress_archive(args: &[Arg]) -> Vec<Arg> {
         .collect()
 }
 
-/// The archive `7z a`, `u`, `d` and `rn` write: the operand after the
-/// command. A command only known when it runs may be one of them. An
-/// argument whose readable start is `-` is a switch. With it, whether the
-/// command is only known when it runs.
+/// The archive `7z a`, `u`, `d` and `rn` write: the operand after the command.
+///
+/// A dynamic command may be one of them. An argument whose readable start is
+/// `-` is a switch. With it, whether the command is dynamic.
 pub(super) fn seven_zip_written(args: &[Arg]) -> (Vec<Arg>, bool) {
     let mut positional = args.iter().filter(|arg| {
         let start = readable(arg);
@@ -120,11 +126,11 @@ pub(super) fn seven_zip_written(args: &[Arg]) -> (Vec<Arg>, bool) {
 /// packs its input, not files, so with it there is no `*`.
 ///
 /// An argument whose readable start is `-` is a switch whatever follows
-/// (`-p"$PASS"`). One that may be `-i` adds a member only known when it
-/// runs. An argument wholly unknown (`$OPTS`) may be a switch too. So the
-/// default `*` stays among the members when the operands that are known
-/// leave none. One that may be `-sdel` (see [`may_be_option`]) may delete
-/// them. With the members comes whether only such an argument does.
+/// (`-p"$PASS"`). One that may be `-i` adds a dynamic member. An argument
+/// wholly unknown (`$OPTS`) may be a switch too. So the default `*` stays among
+/// the members when the operands that are known leave none. One that may be
+/// `-sdel` (see [`may_be_option`]) may delete them. With the members comes
+/// whether only such an argument does.
 pub(super) fn seven_zip_removes(args: &[Arg], shell: Shell) -> (Vec<Arg>, bool) {
     let unread = may_be_switch_from(args, shell, "-sdel");
     let recurses = if may_be_switch_from(args, shell, "-r") {
@@ -164,8 +170,9 @@ pub(super) fn seven_zip_removes(args: &[Arg], shell: Shell) -> (Vec<Arg>, bool) 
     }
 }
 
-/// Whether an argument only known when it runs may be the `7z` switch
-/// `switch`, in any case (see [`may_be_option`]).
+/// Whether a dynamic argument may be the `7z` switch `switch`, in any case.
+///
+/// See [`may_be_option`].
 fn may_be_switch_from(args: &[Arg], shell: Shell, switch: &str) -> bool {
     may_be_option(args, shell, |start| {
         let start = start.to_ascii_lowercase();
@@ -173,8 +180,9 @@ fn may_be_switch_from(args: &[Arg], shell: Shell, switch: &str) -> bool {
     })
 }
 
-/// What the arguments of `7z a` or `7z u` say, read one by one for
-/// [`seven_zip_removes`].
+/// What the arguments of `7z a` or `7z u` say.
+///
+/// They are read one by one for [`seven_zip_removes`].
 #[allow(
     clippy::struct_excessive_bools,
     reason = "each is one thing a switch of 7z may say, read in any order"
@@ -190,8 +198,9 @@ struct SevenZipAdd {
     /// `-si`: it packs its input.
     input: bool,
     positional: usize,
-    /// The operands that cannot be a switch: the command, the archive and
-    /// the names after it.
+    /// The operands that cannot be a switch.
+    ///
+    /// They are the command, the archive and the names after it.
     definite: usize,
     members: Vec<Arg>,
     /// The `-i!` patterns, and how each is looked for in the folders below.
@@ -223,7 +232,7 @@ impl SevenZipAdd {
         match arg.known() {
             Some(text) if is_switch => self.switch(text),
             None if is_switch => {
-                // Only known when it runs: a switch, which may be `-i`.
+                // A dynamic switch, which may be `-i`.
                 let letter = start[1..].chars().next();
                 if letter.is_none_or(|c| c.eq_ignore_ascii_case(&'i') || !c.is_ascii_alphabetic()) {
                     self.included = true;
@@ -267,14 +276,17 @@ impl SevenZipAdd {
     }
 }
 
-/// The members a list of `7z` names (`@list`) stands for: files the line
-/// does not show.
+/// The members a list of `7z` names (`@list`) stands for.
+///
+/// They are files the line does not show.
 fn seven_zip_list() -> Arg {
     Arg::Unknown("<files from a list>".to_string())
 }
 
-/// Read the operand `arg` of `7z`, its `positional`th: the command, which
-/// says whether it `adds`, the archive, then the members.
+/// Read the operand `arg` of `7z`, its `positional`th.
+///
+/// The first is the command, which says whether it `adds`. Then come the
+/// archive and the members.
 fn seven_zip_operand(positional: usize, arg: &Arg, adds: &mut bool, members: &mut Vec<Arg>) {
     match positional {
         // The command: one that is not known may add.
@@ -291,8 +303,9 @@ fn seven_zip_operand(positional: usize, arg: &Arg, adds: &mut bool, members: &mu
     }
 }
 
-/// Add the members a `7z` `-i` switch `text` includes, and each pattern with
-/// how it is looked for in the folders below.
+/// Add the members a `7z` `-i` switch `text` includes.
+///
+/// Each pattern is added with how it is looked for in the folders below.
 fn add_included(text: &str, members: &mut Vec<Arg>, recursive_members: &mut Vec<(Arg, Recursion)>) {
     match include_switch(text) {
         Include::Pattern(pattern, recursion) => {
@@ -335,9 +348,10 @@ fn include_switch(text: &str) -> Include<'_> {
     }
 }
 
-/// The names a tracked-file listing adds to what 7-Zip packs: the files git
-/// reaches below the members, and below each `-i!` pattern as it is looked
-/// for.
+/// The names a tracked-file listing adds to what 7-Zip packs.
+///
+/// They are the files git reaches below the members. They are also those
+/// below each `-i!` pattern, as it is looked for.
 fn git_members(
     members: &[Arg],
     recursive_members: &[(Arg, Recursion)],
@@ -360,12 +374,13 @@ fn git_members(
     git
 }
 
-/// The archive `rar` (and `WinRAR.exe`) writes with a command that makes, adds
-/// to or changes one. That command is `a`, `m`, `mf`, `u`, `f`, `d`, `c`, `ch`,
-/// `k`, `rn`, `rr` or `s`, in any case. The archive is the operand after the
-/// command. A command only known when it runs may be one of them. Switches are
-/// single words that start with `-`, anywhere before `--`. With it, whether the
-/// command is only known when it runs.
+/// The archive `rar` (and `WinRAR.exe`) writes with a command that changes one.
+///
+/// Such a command makes an archive, adds to one or changes one. It is `a`,
+/// `m`, `mf`, `u`, `f`, `d`, `c`, `ch`, `k`, `rn`, `rr` or `s`, in any case.
+/// The archive is the operand after the command. A dynamic command may be one
+/// of them. Switches are single words that start with `-`, anywhere before
+/// `--`. With the archive comes whether the command is dynamic.
 pub(crate) fn rar_written(args: &[Arg]) -> (Vec<Arg>, bool) {
     let mut options_done = false;
     let mut positional = args.iter().filter(|arg| {
@@ -392,13 +407,14 @@ pub(crate) fn rar_written(args: &[Arg]) -> (Vec<Arg>, bool) {
     (positional.next().cloned().into_iter().collect(), unsure)
 }
 
-/// The files `rar` deletes after adding them: those of `m` and `mf`, and of
-/// `a`, `u` and `f` given `-df`, `-dr` (to the recycle bin) or `-dw` (wiped).
-/// They are the operands after the archive's name, and the lists named with
-/// `@`; with none, everything under the working directory (`*`). Switches
-/// are single words, not case-sensitive, and may stand anywhere before
-/// `--`. A command only known when it runs may be `m`, and a switch only
-/// known when it runs may be `-df`.
+/// The files `rar` deletes after adding them.
+///
+/// They are those of `m` and `mf`. They are also those of `a`, `u` and `f`
+/// given `-df`, `-dr` (to the recycle bin) or `-dw` (wiped). They are the
+/// operands after the archive's name, and the lists named with `@`. With
+/// none, they are everything under the working directory (`*`). Switches are
+/// single words, not case-sensitive, and may stand anywhere before `--`. A
+/// dynamic command may be `m`, and a dynamic switch may be `-df`.
 pub(super) fn rar_removes(args: &[Arg]) -> Vec<Arg> {
     let mut deletes = false;
     let mut positional: Vec<&Arg> = Vec::new();

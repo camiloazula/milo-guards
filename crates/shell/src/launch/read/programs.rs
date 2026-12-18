@@ -12,11 +12,14 @@ use crate::unit::{OptionArgs, OptionSpec};
 use crate::{unit, Shell};
 
 /// `aria2c`: itself alone, or with the programs its hook options run
-/// (`--on-download-complete` and the others). Each is run with the download's
-/// number and files as its arguments, which are only known when it runs.
+/// (`--on-download-complete` and the others).
+///
+/// Each is run with the download's number and files as its arguments, which are
+/// dynamic.
 #[inline(never)]
-/// The string of code `Invoke-Expression` runs: its `-Command`, or the first
-/// word that is no parameter's.
+/// The string of code `Invoke-Expression` runs.
+///
+/// It is its `-Command`, or the first word that is no parameter's.
 pub(crate) fn expression_script(args: &[Arg]) -> Option<&Arg> {
     let params = Params::read(args);
     params
@@ -53,9 +56,11 @@ pub(super) fn aria2c(unit: &Unit) -> Launch {
     }
 }
 
-/// `install -s --strip-program=PROG`: `install` runs the program on each
-/// file it copies, with the file as its argument, which is only known when it
-/// runs. A long option may be any start of its name (see [`crate::programs::gnu_long_options`]).
+/// `install -s --strip-program=PROG`: the program `install` runs on each file.
+///
+/// It runs the program on each file it copies, with the file as its argument,
+/// which is dynamic. A long option may be any start of its name (see
+/// [`crate::programs::gnu_long_options`]).
 #[inline(never)]
 pub(super) fn strip_program(args: &[Arg]) -> Launch {
     let programs = unit::option_values(args, "", &["strip-program"], "gmoSt");
@@ -83,9 +88,8 @@ pub(super) fn strip_program(args: &[Arg]) -> Launch {
 ///
 /// bash evaluates the callback each time it has read as many lines as `-c`
 /// says. Its arguments are the index of the next element and the line, which
-/// are only known when it runs. The options are read as bash reads them. A
-/// letter that takes a value (`d n O s u C c`) takes the rest of its word or
-/// the next one.
+/// are dynamic. The options are read as bash reads them. A letter that takes a
+/// value (`d n O s u C c`) takes the rest of its word or the next one.
 #[inline(never)]
 pub(super) fn mapfile(args: &[Arg]) -> Launch {
     let mut commands = Vec::new();
@@ -131,8 +135,9 @@ pub(super) fn mapfile(args: &[Arg]) -> Launch {
     }
 }
 
-/// What an archiver that may run commands through a shell besides does:
-/// itself alone, or with the commands its arguments give.
+/// What an archiver does that may also run commands through a shell.
+///
+/// It runs itself alone, or with the commands its arguments give.
 #[inline(never)]
 pub(super) fn archiver(key: &str, unit: &Unit) -> Launch {
     let (commands, moves) = crate::programs::archives::commands(key, &unit.args, unit.shell);
@@ -151,8 +156,9 @@ pub(super) fn archiver(key: &str, unit: &Unit) -> Launch {
     }
 }
 
-/// `faketime [OPTIONS] TIME PROGRAM…`: the program after the time it fakes,
-/// which may start with a dash (`-15d`). `--date-prog PROG` runs `PROG` as
+/// `faketime [OPTIONS] TIME PROGRAM…`: the program after the time it fakes.
+///
+/// The time may start with a dash (`-15d`). `--date-prog PROG` runs `PROG` as
 /// well, to read the time.
 pub(super) fn faketime(args: &[Arg]) -> Launch {
     let start = after_options_by(args, |text, _| match text {
@@ -240,8 +246,10 @@ const BWRAP_TWO: [&str; 14] = [
     "--chmod",
 ];
 
-/// `bwrap [OPTIONS] PROGRAM…`: its options take none, one, two or three
-/// values; past one it does not know, where the program starts is not read.
+/// `bwrap [OPTIONS] PROGRAM…`: the program after bwrap's options.
+///
+/// Its options take none, one, two or three values. Past one it does not know,
+/// where the program starts is not read.
 pub(super) fn bwrap(args: &[Arg]) -> Launch {
     let mut at = 0;
     while let Some(arg) = args.get(at) {
@@ -275,9 +283,11 @@ pub(super) fn bwrap(args: &[Arg]) -> Launch {
     mapped(Launch::Itself)
 }
 
-/// `proot [OPTIONS] PROGRAM…`: a root (`-r`, `-R`, `-S`) or a bind (`-b`, `-m`)
-/// maps the file system the program sees. Without one it is the same. `-w DIR`
-/// starts the program in `DIR`.
+/// `proot [OPTIONS] PROGRAM…`: the program, in the file system proot maps.
+///
+/// A root (`-r`, `-R`, `-S`) or a bind (`-b`, `-m`) maps the file system the
+/// program sees. Without one it is the same. `-w DIR` starts the program in
+/// `DIR`.
 pub(super) fn proot(args: &[Arg]) -> Launch {
     const VALUES: [&str; 20] = [
         "-r",
@@ -334,10 +344,10 @@ pub(super) fn proot(args: &[Arg]) -> Launch {
 /// The commands `man` is told to run, which it hands to a shell.
 ///
 /// They are the pager (`-P CMD`, `-PCMD`, `--pager=CMD`) and the browser
-/// (`-HCMD`, `--html=CMD`). Its short options are read as getopt reads them,
-/// in a bundle (`-aP CMD`). An option that takes a value takes the rest of
-/// the word, or the next word when the rest is empty. `-H` takes only what
-/// is attached. A word only known when it runs may be any of them.
+/// (`-HCMD`, `--html=CMD`). Its short options are read as getopt reads them, in
+/// a bundle (`-aP CMD`). An option that takes a value takes the rest of the
+/// word, or the next word when the rest is empty. `-H` takes only what is
+/// attached. A dynamic word may be any of them.
 pub(super) fn man_commands(args: &[Arg]) -> Vec<Arg> {
     /// The short options of man-db that take a value.
     const VALUED: &str = "CRLmMSepPrE";
@@ -388,8 +398,9 @@ pub(super) fn man_commands(args: &[Arg]) -> Vec<Arg> {
     commands
 }
 
-/// `fzf --preview CMD` runs `CMD` through a shell for each line it shows; a
-/// key binding may run any command (`--bind 'enter:execute(…)'`), which is
+/// `fzf --preview CMD` runs `CMD` through a shell for each line it shows.
+///
+/// A key binding may run any command (`--bind 'enter:execute(…)'`), which is
 /// not read.
 pub(super) fn fzf(args: &[Arg]) -> Launch {
     let binds = args.iter().filter_map(Arg::known).any(|text| {
@@ -401,9 +412,11 @@ pub(super) fn fzf(args: &[Arg]) -> Launch {
     each_script(Shell::Posix, preview_commands(args)).unwrap_or(Launch::Itself)
 }
 
-/// The script zsh's `emulate` runs: the word after its `-c`, alone or among its
-/// other flags (`-c`, `-Lc`, `-LRc`). It is found past the value of each `-o`
-/// and `+o`. It is `None` when there is none.
+/// The script zsh's `emulate` runs.
+///
+/// It is the word after its `-c`, alone or among its other flags (`-c`, `-Lc`,
+/// `-LRc`). It is found past the value of each `-o` and `+o`. It is `None` when
+/// there is none.
 pub(super) fn emulated(args: &[Arg]) -> Option<Arg> {
     let mut words = args.iter();
     while let Some(arg) = words.next() {
@@ -425,9 +438,10 @@ pub(super) fn emulated(args: &[Arg]) -> Option<Arg> {
     None
 }
 
-/// The commands `fzf` runs for each line, each `--preview`, wherever it
-/// stands among the options, also past a `--`, and also when it is only known
-/// when it runs. Each is read, as a later one replaces an earlier one.
+/// The commands `fzf` runs for each line: each `--preview`.
+///
+/// The option may stand anywhere among the options, also past a `--`. It may
+/// also be dynamic. Each is read, as a later one replaces an earlier one.
 fn preview_commands(args: &[Arg]) -> Vec<Arg> {
     let spec = OptionSpec::new().longs(&["preview"]).past_dashes();
     OptionArgs::read(args, spec).values("", &["preview"])

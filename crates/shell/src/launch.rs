@@ -26,7 +26,7 @@ use read::wrappers::start_process;
 // What the rules and the walkers read of a program's arguments. Each name is
 // defined in `read/`; this list is the only way in from outside `launch`.
 pub(super) use read::commands::{coproc, is_stdin, sourced};
-pub(crate) use read::commands::{coproc_name, is_assignment, opens_group, Operands};
+pub(crate) use read::commands::{coproc_name, is_assignment, opens_group, CommandPrefixArgs};
 pub(crate) use read::find::{
     find_may_act_on, find_outputs, find_starts, find_targets, find_unread_primary, FIND_VALUED,
 };
@@ -56,17 +56,21 @@ pub(crate) use read::wrappers::{
     uv_script, MOST_MOVES, RUNNERS,
 };
 
-/// How many wrappers may stand in front of a program before the line is
-/// too wrapped to read.
+/// How many wrappers may stand in front of a program.
+///
+/// Past this, the line is too wrapped to read.
 const MAX_WRAPPERS: usize = 16;
 
-/// How many times one line may fork into two readings (see
-/// [`Launch::Either`]): each fork is one more reading to judge, so this
-/// bounds the work whatever the line does. A plain line has none or a few.
+/// How many times one line may fork into two readings (see [`Launch::Either`]).
+///
+/// Each fork is one more reading to judge. So this bounds the work, whatever
+/// the line does. A plain line has none or a few.
 const MAX_FORKS: usize = 32;
 
-/// The most commands a line may give fish in all, nested ones too, when each
-/// unit gives it more than one: each is read alone and with the others.
+/// The most commands a line may give fish in all, nested ones too.
+///
+/// This holds when each unit gives fish more than one. Each is read alone and
+/// with the others.
 const MAX_FISH_CODES: usize = 16;
 
 /// What a program does with the rest of its arguments.
@@ -76,27 +80,33 @@ pub(super) enum Launch {
     Itself,
     /// It runs the program at `start` with the arguments after it.
     Runs(usize),
-    /// `xargs`: it runs the program at `start` with what its input gives,
-    /// put where `replace` stands or after the arguments.
+    /// `xargs`: it runs the program at `start` with what its input gives.
+    ///
+    /// The input is put where `replace` stands, or after the arguments.
     Input {
         start: usize,
         replace: Option<String>,
     },
     /// It runs another unit, built from its own parameters.
     Replace(Box<Unit>),
-    /// It runs `script` in `shell`; the [`Source`] says which of its
-    /// arguments the script is, for the ranges of the line's findings.
+    /// It runs `script` in `shell`.
+    ///
+    /// The [`Source`] says which of its arguments the script is, for the ranges
+    /// of the line's findings.
     Script(Shell, Arg, Source),
-    /// It runs `script` in `shell`, in a folder of its own choosing that
-    /// the line does not say (`git submodule foreach`).
+    /// It runs `script` in `shell`, in a folder the line does not say.
+    ///
+    /// The program chooses the folder (`git submodule foreach`).
     Elsewhere(Shell, Arg, Source),
     /// It runs a script given encoded.
     Encoded,
     /// It reads its commands from its input.
     Reads(InputReader),
-    /// It is the program the rules judge. Besides, it runs each of these
-    /// commands through `shell` (`tar --to-command`, `zip -TT`). It runs them
-    /// from a folder only known when it runs when `moves` (`tar -C`).
+    /// It is the program the rules judge.
+    ///
+    /// Besides, it runs each of these commands through `shell` (`tar
+    /// --to-command`, `zip -TT`). It runs them from a dynamic folder when
+    /// `moves` (`tar -C`).
     Commands {
         shell: Shell,
         commands: Vec<Arg>,
@@ -106,23 +116,27 @@ pub(super) enum Launch {
     Inline(Language, Code),
     /// It runs a script it downloads.
     Downloaded,
-    /// It runs a script only known when it runs: a variable, a substitution,
-    /// a process substitution, which is a download when what it runs
-    /// downloads (`python3 <(curl …)`).
+    /// It runs a dynamic script.
+    ///
+    /// The script is a variable, a substitution, or a process substitution. A
+    /// process substitution is a download when what it runs downloads (`python3
+    /// <(curl …)`).
     Unread(Arg),
     /// It runs commands the grammar cannot read, said in the reason.
     Opaque(&'static str),
-    /// It is read as the inner launch says, as far as it can be. The line is
-    /// unknown for the reason: what is read is not all it says (fish syntax the
-    /// guard cannot spell as POSIX).
+    /// It is read as the inner launch says, as far as it can be.
+    ///
+    /// The line is unknown for the reason: what is read is not all it says
+    /// (fish syntax the guard cannot spell as POSIX).
     Unsure(&'static str, Box<Launch>),
     /// The line reads two ways and each is judged, so the riskier one
     /// counts.
     Either(Box<Launch>, Box<Launch>),
-    /// It does what the inner launch says, with the `time` of the script it
-    /// runs the program and not the shell's word. This is the second reading of
-    /// a script handed to a `sh`, which may be dash (see `both_readings`, in
-    /// `add/scripts.rs`).
+    /// It does what the inner launch says, with `time` read as the program.
+    ///
+    /// In the script it runs, `time` is the program and not the shell's word.
+    /// This is the second reading of a script handed to a `sh`, which may be
+    /// dash (see `both_readings`, in `add/scripts.rs`).
     Plain(Box<Launch>),
     /// It does what the inner launch says, started in the folder its own option names.
     ///
@@ -158,7 +172,7 @@ pub(crate) fn add(split: &mut Split, unit: Unit, depth: usize) {
 ///   name or path, with or without `.exe`;
 /// - a wrapper that runs the program after it (`env`, `sudo`, `wsl`,
 ///   `timeout`, `xargs` and the others [`launch`] reads);
-/// - a program only known when it runs.
+/// - a dynamic program.
 ///
 /// Any other program is the program the rules judge, and starts nothing the
 /// guard reads.
@@ -190,10 +204,11 @@ pub(crate) fn starts_node(unit: &Unit) -> bool {
 }
 
 /// Add `units`, the readings of one command (cmd's `echo\x.exe` may run `echo`
-/// or the file). Each is judged, so the riskier one counts. Each of two or more
-/// may be the one that does not run, so each is read as a branch. So a `cd`
-/// among them may not have moved the line (`cd.\a\b.bat` moves it or runs the
-/// file).
+/// or the file).
+///
+/// Each is judged, so the riskier one counts. Each of two or more may be the
+/// one that does not run, so each is read as a branch. So a `cd` among them may
+/// not have moved the line (`cd.\a\b.bat` moves it or runs the file).
 pub(crate) fn add_readings(split: &mut Split, units: Vec<Unit>, depth: usize) {
     let mut units = units.into_iter();
     let Some(mut first) = units.next() else {
@@ -222,10 +237,11 @@ pub(crate) fn add_readings(split: &mut Split, units: Vec<Unit>, depth: usize) {
     split.leave_branches(1);
 }
 
-/// Add `unit`, and each of `others` as another reading of it: the same
-/// command with its words read as zsh reads them with `extendedglob` on.
-/// Each is judged, so the riskier counts; each is a fork, as
-/// [`Launch::Either`] makes, so a line past [`MAX_FORKS`] of them is
+/// Add `unit`, and each of `others` as another reading of it.
+///
+/// Each other reading is the same command with its words read as zsh reads them
+/// with `extendedglob` on. Each is judged, so the riskier counts. Each is a
+/// fork, as [`Launch::Either`] makes. So a line past [`MAX_FORKS`] of them is
 /// unreadable.
 pub(crate) fn add_either(split: &mut Split, unit: Unit, others: Vec<Unit>, depth: usize) {
     let program = unit.program.text().to_string();

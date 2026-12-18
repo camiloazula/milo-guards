@@ -1,4 +1,6 @@
-//! git's commands that throw work away: a forced push, a clean, a reset and a checkout.
+//! git's commands that throw work away.
+//!
+//! They are a forced push, a clean, a reset and a checkout.
 
 use super::git_config::{
     config_executes, config_set, environment_config, harmless_setting, Environment, TemplateCopy,
@@ -10,7 +12,7 @@ use crate::launch::{git_global, git_long, is_submodule, Global};
 use crate::unit::{could_be, has_flag, may_be_option, operands, unknown_start, Arg, Unit};
 use crate::{Rule, Shell};
 
-/// How [`Subcommand::judge`] reads an argument only known when it runs.
+/// How [`Subcommand::judge`] reads a dynamic argument.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum UnknownWords {
     /// As no option: only the options the line shows count.
@@ -22,11 +24,11 @@ enum UnknownWords {
 impl Checker<'_> {
     /// git's commands that throw work away.
     ///
-    /// An argument only known when it runs may be the option that makes one
-    /// do so (`git push $F origin main`, `git push "-$F" origin main`, see
-    /// [`may_be_option`]). It is taken as given, and the finding says it may
-    /// (see [`hedged`]). An option that keeps work is taken only as written.
-    pub(super) fn git(&mut self, unit: &Unit) {
+    /// A dynamic argument may be the option that makes one do so (`git push $F
+    /// origin main`, `git push "-$F" origin main`, see [`may_be_option`]). It
+    /// is taken as given, and the finding says it may (see [`hedged`]). An
+    /// option that keeps work is taken only as written.
+    pub(super) fn judge_git(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let global = git_global(args);
         // The config the line gives git through its environment, as `-c`
@@ -39,7 +41,7 @@ impl Checker<'_> {
             .copied()
             .chain(environment.configs.iter().map(String::as_str))
             .collect();
-        self.git_global_config(unit, &global, &environment, &configs);
+        self.judge_git_global_config(unit, &global, &environment, &configs);
         let Some(sub) = self.git_subcommand(args, global.at) else {
             return;
         };
@@ -49,7 +51,7 @@ impl Checker<'_> {
         // repository, which the clone itself already uses (its
         // `core.sshCommand`), as `git -c` does.
         if sub == "clone" {
-            self.clone_config(rest, unit.shell);
+            self.judge_clone_config(rest, unit.shell);
         }
         // Both copy a template folder, hooks included, into the repository
         // they make.
@@ -62,7 +64,7 @@ impl Checker<'_> {
                 given,
                 environment,
             };
-            self.template_hooks(unit, clone_or_init);
+            self.judge_template_hooks(unit, clone_or_init);
         }
         let command = Subcommand {
             name: sub,
@@ -77,13 +79,13 @@ impl Checker<'_> {
             }),
         };
         if let Some((rule, said)) = command.judge(UnknownWords::Operands) {
-            self.add(rule, said, repository);
+            self.add_finding(rule, said, repository);
         } else if let Some((rule, said)) = command.judge(UnknownWords::MayBeOptions) {
             let said = Message {
                 reason: hedged(&said.reason),
                 ..said
             };
-            self.add(rule, said, repository);
+            self.add_finding(rule, said, repository);
         }
     }
 
@@ -91,8 +93,8 @@ impl Checker<'_> {
     ///
     /// - a setting that makes it run a command
     /// - the files, repository and programs folder it is pointed at
-    /// - a setting only known when it runs
-    fn git_global_config(
+    /// - a dynamic setting
+    fn judge_git_global_config(
         &mut self,
         unit: &Unit,
         global: &Global<'_>,
@@ -103,19 +105,18 @@ impl Checker<'_> {
         // alias body starting `!`, or a program git calls (pager, editor,
         // ssh, hooks).
         if configs.iter().any(|config| config_executes(config)) {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "runs a command through git config",
                 global.repository,
             );
         }
-        self.git_config_files(unit);
-        self.git_config_includes(unit, configs);
-        self.git_repository(unit, &global.folders, &global.places);
-        self.git_exec_path(unit, &global.exec_paths);
-        // A setting whose value is only known when it runs may be any of
-        // those, unless what is written of it names a key whose value git
-        // never runs.
+        self.judge_git_config_files(unit);
+        self.judge_git_config_includes(unit, configs);
+        self.judge_git_repository(unit, &global.folders, &global.places);
+        self.judge_git_exec_path(unit, &global.exec_paths);
+        // A setting whose value is dynamic may be any of those, unless what is
+        // written of it names a key whose value git never runs.
         let unread_setting = global
             .unread
             .iter()
@@ -123,7 +124,7 @@ impl Checker<'_> {
             .map(|setting| setting.arg)
             .or(environment.unread.as_ref());
         if let Some(setting) = unread_setting {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "gives git config only known when it runs",
                 Some(setting),
@@ -131,16 +132,17 @@ impl Checker<'_> {
         }
     }
 
-    /// The git subcommand at `at` in `args`, when it is written. A
-    /// subcommand only known when it runs may be any of them, those that
-    /// throw work away among them (`git $CMD`: `clean -fdx`, `reset
-    /// --hard`, `push --force`). PowerShell's `"$null"` is an empty string,
-    /// which git refuses as a subcommand.
+    /// The git subcommand at `at` in `args`, when it is written.
+    ///
+    /// A dynamic subcommand may be any of them, those that throw work away
+    /// among them (`git $CMD`: `clean -fdx`, `reset --hard`, `push --force`).
+    /// PowerShell's `"$null"` is an empty string, which git refuses as a
+    /// subcommand.
     fn git_subcommand<'a>(&mut self, args: &'a [Arg], at: usize) -> Option<&'a str> {
         let sub = args.get(at).filter(|arg| !matches!(arg, Arg::Null))?;
         let known = sub.known();
         if known.is_none() {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "runs a git command only known when it runs",
                 args.get(at),
@@ -200,26 +202,29 @@ impl Beside {
 }
 
 impl Subcommand<'_> {
-    /// Whether the option is written, in its short or long form (a long one
-    /// as git takes it, see [`git_flag`]).
+    /// Whether the option is written, in its short or long form.
+    ///
+    /// A long one counts as git takes it (see [`git_flag`]).
     fn flag(&self, short: Option<char>, long: Option<&str>) -> bool {
         git_flag(self.rest, short, long)
     }
 
-    /// Whether an argument only known when it runs may be the option.
+    /// Whether a dynamic argument may be the option.
     fn unread(&self, short: Option<char>, long: Option<&str>) -> bool {
         may_be_option(self.rest, self.shell, |start| could_be(start, short, long))
     }
 
-    /// Whether the option is written, or, with `maybe`, may be one an
-    /// argument only known when it runs is.
+    /// Whether the option is written, or a dynamic argument may be it.
+    ///
+    /// The dynamic argument counts only with `maybe`.
     fn may(&self, maybe: bool, short: Option<char>, long: Option<&str>) -> bool {
         self.flag(short, long) || (maybe && self.unread(short, long))
     }
 
-    /// As [`Self::may`], but an argument only known when it runs is no delete
-    /// beside a listing. Both `git branch` and `git tag` refuse a delete beside
-    /// `-l`, and a tag beside `-v` too.
+    /// As [`Self::may`], but a dynamic argument is no delete beside a listing.
+    ///
+    /// Both `git branch` and `git tag` refuse a delete beside `-l`, and a tag
+    /// beside `-v` too.
     fn deletes(
         &self,
         maybe: bool,
@@ -235,9 +240,10 @@ impl Subcommand<'_> {
         self.operands.first().and_then(|arg| arg.known())
     }
 
-    /// What the line does with the options it shows, or, with
-    /// [`UnknownWords::MayBeOptions`], with an argument only known when it
-    /// runs taken as an option that throws work away.
+    /// What the line does with the options it shows.
+    ///
+    /// With [`UnknownWords::MayBeOptions`], a dynamic argument is also taken as
+    /// an option that throws work away.
     fn judge(&self, unknown: UnknownWords) -> Option<(Rule, Message)> {
         let maybe = unknown == UnknownWords::MayBeOptions;
         match self.name {
@@ -360,8 +366,9 @@ impl Subcommand<'_> {
         })
     }
 
-    /// Whether a `git checkout` is given paths to overwrite: any after `--`,
-    /// or the whole folder (`.`).
+    /// Whether a `git checkout` is given paths to overwrite.
+    ///
+    /// That is any path after `--`, or the whole folder (`.`).
     fn discards_paths(&self) -> bool {
         self.rest
             .iter()
@@ -370,8 +377,10 @@ impl Subcommand<'_> {
             || self.operands.iter().any(|arg| arg.known() == Some("."))
     }
 
-    /// A `git gc` that prunes at once: `--prune=now` or `--prune=all`, also
-    /// as a prefix of the option, or an argument that may be it.
+    /// A `git gc` that prunes at once.
+    ///
+    /// That is `--prune=now` or `--prune=all`, also as a prefix of the option.
+    /// An argument that may be one of them counts too.
     fn gc_said(&self, maybe: bool) -> Option<(Rule, Message)> {
         let prunes = (maybe && self.unread(None, Some("prune")))
             || self.rest.iter().filter_map(Arg::known).any(|text| {
@@ -387,8 +396,10 @@ impl Subcommand<'_> {
         })
     }
 
-    /// A push that rewrites or deletes: a force (in any form), a mirror, a
-    /// delete or a prune, or a refspec that forces or deletes.
+    /// A push that rewrites or deletes.
+    ///
+    /// That is a force (in any form), a mirror, a delete or a prune. It is also a
+    /// refspec that forces or deletes.
     fn push_said(&self, maybe: bool) -> Option<(Rule, Message)> {
         let pushes = self.may(maybe, Some('f'), Some("force"))
             || self.flag(None, Some("force-with-lease"))
@@ -408,8 +419,8 @@ impl Subcommand<'_> {
     /// - A force says to lease instead.
     /// - A lease alone (`git push --force-with-lease`) rewrites a branch only
     ///   when nobody pushed to it since, and says so.
-    /// - A lease beside anything that forces, deletes or is only known when it
-    ///   runs is read as a plain force, with no advice.
+    /// - A lease beside anything that forces, deletes or is dynamic is read as
+    ///   a plain force, with no advice.
     ///
     /// The lease is already written there, and leasing a delete still deletes.
     fn push(&self, maybe: bool) -> Message {
@@ -459,7 +470,7 @@ const REWRITES: &str = "rewrites or deletes branches on the remote";
 ///
 /// The dry run cannot be spelled out from the line in two cases. One is when it
 /// moves git to another repository. The other is when an argument that may be
-/// an option is only known when it runs.
+/// an option is dynamic.
 const CLEAN_SAME: &str = "list what would go first with `git clean -n` and the same options";
 
 /// What to do instead of throwing changes away.
@@ -468,14 +479,18 @@ const STASH_FIRST: &str = "stash the changes first (`git stash`)";
 /// What a checkout, restore or switch that throws changes away says.
 const CHANGES: &str = "throws away changes to files";
 
-/// Whether a `git push` operand is a refspec that forces (`+main`) or
-/// deletes (`:main`) a branch on the remote (see [`refspec_starts`]).
+/// Whether a `git push` operand is a refspec that forces or deletes a branch.
+///
+/// It forces with `+main` and deletes with `:main` on the remote (see
+/// [`refspec_starts`]).
 fn forced_refspec(arg: &Arg, shell: Shell) -> bool {
     refspec_starts(arg, shell, '+') || refspec_starts(arg, shell, ':')
 }
 
-/// Whether a `git push` operand starts with `start`: written so, or only
-/// known when it runs and starting so (`"+$B"`), whatever the rest holds.
+/// Whether a `git push` operand starts with `start`.
+///
+/// It counts when written so, or when dynamic and starting so (`"+$B"`),
+/// whatever the rest holds.
 fn refspec_starts(arg: &Arg, shell: Shell, start: char) -> bool {
     match arg.known() {
         Some(text) => text.starts_with(start),
@@ -485,12 +500,11 @@ fn refspec_starts(arg: &Arg, shell: Shell, start: char) -> bool {
 
 /// The dry run of a `git clean` that deletes.
 ///
-/// It is `git clean -n`, with the `-d`, `-x` and `-X` it is given. So it
-/// lists what the same clean would delete in its folders and among the
-/// ignored files. Its options are read as [`git_dry_run`] reads them: the
-/// value of `-e`/`--exclude` is a pattern. `None` when an argument before
-/// `--` is only known when it runs. It may hold a `-d` or `-x` the dry run
-/// would then leave out.
+/// It is `git clean -n`, with the `-d`, `-x` and `-X` it is given. So it lists
+/// what the same clean would delete in its folders and among the ignored files.
+/// Its options are read as [`git_dry_run`] reads them: the value of
+/// `-e`/`--exclude` is a pattern. `None` when an argument before `--` is
+/// dynamic. It may hold a `-d` or `-x` the dry run would then leave out.
 fn clean_dry_run(args: &[Arg]) -> Option<String> {
     let mut options = String::from("n");
     let mut words = args.iter();
@@ -559,8 +573,10 @@ fn git_dry_run(args: &[Arg]) -> bool {
     dry
 }
 
-/// A git option: as [`has_flag`], and also a long option given as a prefix
-/// of it, as git takes one (`--h` is `--hard`, see [`git_long`]).
+/// A git option, as [`has_flag`] finds one, or a prefix of a long one.
+///
+/// git takes a prefix of a long option as the option (`--h` is `--hard`, see
+/// [`git_long`]).
 pub(super) fn git_flag(args: &[Arg], short: Option<char>, long: Option<&str>) -> bool {
     has_flag(args, short, long)
         || long.is_some_and(|long| {

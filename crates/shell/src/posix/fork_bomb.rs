@@ -22,22 +22,25 @@ use std::rc::Rc;
 
 use tree_sitter::Node;
 
-use super::Walker;
+use super::PosixWalker;
 use crate::launch::{self, Launch};
 use crate::posix::node_kinds;
 use crate::unit::{self, Arg};
 use crate::Rule;
 
-/// The function a call is made from, and the functions the scan follows by
-/// their names.
+/// The function a call is made from, and the functions the scan follows.
+///
+/// The scan follows functions by their names.
 #[derive(Clone, Copy)]
 struct Caller<'a> {
     from: usize,
     index: &'a HashMap<&'a str, usize>,
 }
 
-/// A call to the function `to` from the function `from`: whether it starts a
-/// copy in the background, and the words it passes.
+/// A call to the function `to` from the function `from`.
+///
+/// It holds whether the call starts a copy in the background, and the words it
+/// passes.
 #[derive(Clone, Copy)]
 struct Edge<'a> {
     from: usize,
@@ -49,23 +52,27 @@ struct Edge<'a> {
 /// Where a command stands in a function's body.
 #[derive(Clone, Default)]
 struct BodyPosition {
-    /// It starts a process of its own: in the background, as a stage of a
-    /// pipeline, in a subshell or a substitution, or through `coproc`.
+    /// It starts a process of its own.
+    ///
+    /// That is in the background, as a stage of a pipeline, in a subshell or a
+    /// substitution, or through `coproc`.
     forks: bool,
-    /// It runs only when a condition that reads a value known when it runs
-    /// holds (`[ -d "$d" ] && …`, `case $1 in …`).
+    /// It runs only when a condition that reads a dynamic value holds.
+    ///
+    /// Examples are `[ -d "$d" ] && …` and `case $1 in …`.
     conditional: bool,
     /// It may run more than once each time the function runs.
     ///
     /// That is in a `while` or `until` loop, a `select`, a `for ((…))`, or a
     /// loop over two or more words or a brace list.
     many: bool,
-    /// The loops over a word known only when it runs, or over the arguments,
-    /// it is in: innermost first.
+    /// The loops it is in, innermost first.
+    ///
+    /// These are loops over a dynamic word, or over the arguments.
     loops: Option<Rc<Loop>>,
 }
 
-/// A loop over a word known only when it runs, or over the arguments.
+/// A loop over a dynamic word, or over the arguments.
 ///
 /// Examples are `for d in "$1"/*`, `for i in $(seq 2)`, `for x; do` and
 /// `for x in "$@"`. It runs its body as many times as that word gives names.
@@ -75,8 +82,9 @@ struct Loop {
     outer: Option<Rc<Loop>>,
 }
 
-/// A call from one function the line defines to another, or to itself, and
-/// where it stands.
+/// A call from one function the line defines to another, or to itself.
+///
+/// It also holds where the call stands.
 struct FunctionCall {
     from: usize,
     to: usize,
@@ -89,7 +97,7 @@ struct FunctionCall {
 }
 
 /// What a command runs, of what the scan follows.
-enum Called<'t> {
+enum ScannedCall<'t> {
     /// A function the line defines, by its index, with the arguments it is
     /// given.
     Function {
@@ -101,10 +109,11 @@ enum Called<'t> {
     Eval { line: String, forks: bool },
 }
 
-impl Walker<'_> {
-    /// After the line is read: each set of functions that start copies of
-    /// themselves without end is `stop_system`, however the line calls them,
-    /// even when it only defines them.
+impl PosixWalker<'_> {
+    /// Find the sets of functions that start copies of themselves without end.
+    ///
+    /// This runs after the line is read. Each such set is `stop_system`,
+    /// however the line calls them, even when it only defines them.
     pub(super) fn fork_bombs(&mut self, root: Node<'_>) {
         let definitions = definitions(root);
         if definitions.is_empty() {
@@ -180,7 +189,7 @@ impl Walker<'_> {
         while let Some((node, scope)) = stack.pop() {
             if node.kind() == node_kinds::COMMAND {
                 match self.called(node, index) {
-                    Some(Called::Function { to, forks, args }) => {
+                    Some(ScannedCall::Function { to, forks, args }) => {
                         let edge = Edge {
                             from,
                             to,
@@ -190,7 +199,7 @@ impl Walker<'_> {
                         calls.push(self.placed(&scope, &edge, varies));
                     }
                     // What `eval` runs stands where the `eval` does.
-                    Some(Called::Eval { line, forks }) => {
+                    Some(ScannedCall::Eval { line, forks }) => {
                         let mut scope = scope.clone();
                         scope.forks |= forks;
                         self.eval_calls(&line, scope, caller, calls);
@@ -213,8 +222,10 @@ impl Walker<'_> {
         }
     }
 
-    /// The calls in `line`, which `eval` runs at `scope`: read as a line of
-    /// its own, each command at its own place in it.
+    /// The calls in `line`, which `eval` runs at `scope`.
+    ///
+    /// The `line` is read as a line of its own, each command at its own place
+    /// in it.
     fn eval_calls(
         &mut self,
         line: &str,
@@ -242,7 +253,7 @@ impl Walker<'_> {
         };
         let root = tree.root_node();
         let varies = varying(root, line);
-        let mut walker = Walker {
+        let mut walker = PosixWalker {
             source: line,
             marks: &[],
             depth: self.depth + 1,
@@ -273,9 +284,9 @@ impl Walker<'_> {
     /// A call to `to` from `from` with `args`, standing at `scope`.
     ///
     /// The call is guarded when either holds:
-    /// - a condition holds it and it passes on a value known when it runs;
-    /// - in each loop over a word known when it runs, it passes on the
-    ///   loop's variable (`walk "$d"`).
+    /// - a condition holds it and it passes on a dynamic value;
+    /// - in each loop over a dynamic word, it passes on the loop's variable
+    ///   (`walk "$d"`).
     ///
     /// In such a loop it starts many copies otherwise. It does too when the
     /// loop is over the arguments and it passes two or more words, which may
@@ -329,7 +340,11 @@ impl Walker<'_> {
     ///   own.
     /// - the line `eval` runs, also behind `builtin` and `command`, which skip
     ///   functions but not `eval`.
-    fn called<'t>(&self, command: Node<'t>, index: &HashMap<&str, usize>) -> Option<Called<'t>> {
+    fn called<'t>(
+        &self,
+        command: Node<'t>,
+        index: &HashMap<&str, usize>,
+    ) -> Option<ScannedCall<'t>> {
         let mut cursor = command.walk();
         let words: Vec<Node<'t>> = command
             .child_by_field_name("name")
@@ -345,7 +360,7 @@ impl Walker<'_> {
             if functions {
                 if let Some(&to) = index.get(word) {
                     let args = words.get(at + 1..).unwrap_or_default().to_vec();
-                    return Some(Called::Function { to, forks, args });
+                    return Some(ScannedCall::Function { to, forks, args });
                 }
             }
             let rest = args.get(at + 1..).unwrap_or_default();
@@ -356,7 +371,7 @@ impl Walker<'_> {
                         _ => rest,
                     };
                     let line = launch::join(rest);
-                    return line.known().map(|line| Called::Eval {
+                    return line.known().map(|line| ScannedCall::Eval {
                         line: line.to_string(),
                         forks,
                     });
@@ -377,7 +392,8 @@ impl Walker<'_> {
                 }
                 "noglob" | "nocorrect" | "-" if functions => at += 1,
                 "coproc" if functions => {
-                    let Launch::Runs(start) = launch::coproc(launch::Operands::of_values(rest))
+                    let Launch::Runs(start) =
+                        launch::coproc(launch::CommandPrefixArgs::of_values(rest))
                     else {
                         return None;
                     };
@@ -391,17 +407,20 @@ impl Walker<'_> {
     }
 }
 
-/// What the children of a compound node are: for each kind that changes how
-/// often, or on what, what it holds runs.
+/// What the children of a compound node are.
+///
+/// It is given for each kind that changes how often, or on what, what it holds
+/// runs.
 struct Inner {
     /// The ids of the children that are its condition, run before the rest.
     condition: HashSet<usize>,
-    /// Whether the condition reads a value known when it runs.
+    /// Whether the condition reads a dynamic value.
     varies: bool,
     /// Whether the rest may run more than once.
     many: bool,
-    /// For a loop over a word known when it runs, or over the arguments:
-    /// its variable, and whether it is over the arguments.
+    /// Its variable, for a loop over a dynamic word or over the arguments.
+    ///
+    /// It comes with whether the loop is over the arguments.
     over: Option<(String, bool)>,
 }
 
@@ -460,11 +479,10 @@ impl Inner {
 
     /// [`Self::of`] for a `for` or `select` loop.
     ///
-    /// `for x in a b` runs once for each word. So it runs more than
-    /// once for two or more words, or a brace list, which may stand
-    /// for many. A `select` runs until the user stops it. A word known
-    /// only when it runs gives as many names as it holds. So do the
-    /// arguments (`for x; do`, `for x in "$@"`).
+    /// `for x in a b` runs once for each word. So it runs more than once for
+    /// two or more words, or a brace list, which may stand for many. A `select`
+    /// runs until the user stops it. A dynamic word gives as many names as it
+    /// holds. So do the arguments (`for x; do`, `for x in "$@"`).
     fn of_for(
         node: Node<'_>,
         children: &[Node<'_>],
@@ -588,8 +606,9 @@ fn brace_list(value: Node<'_>, source: &str) -> bool {
     found
 }
 
-/// Whether `value`, a word a `for` loops over, holds the arguments: `$@`,
-/// `$*`, quoted or not.
+/// Whether `value`, a word a `for` loops over, holds the arguments.
+///
+/// The arguments are `$@` or `$*`, quoted or not.
 fn arguments(value: Node<'_>, source: &str) -> bool {
     let mut found = false;
     unit::for_each_node(value, |node| {
@@ -612,8 +631,10 @@ fn variables<'s>(args: &[Node<'_>], source: &'s str) -> HashSet<&'s str> {
     read
 }
 
-/// The name of each function the line defines, once, in the order the line
-/// first defines it, and each name's index in that list.
+/// The name of each function the line defines, once, with its index.
+///
+/// The names are in the order the line first defines them. The index is each
+/// name's place in that list.
 fn distinct_names<'s>(
     definitions: &[(Node<'_>, Node<'_>)],
     source: &'s str,
@@ -642,8 +663,9 @@ struct Cycles {
     branches: Vec<bool>,
 }
 
-/// What each of the `count` components of `component` does through the
-/// `calls` within it, among `functions` functions.
+/// What each of the `count` components of `component` does through its `calls`.
+///
+/// The calls are those within the component, among `functions` functions.
 fn cycles(calls: &[FunctionCall], component: &[usize], count: usize, functions: usize) -> Cycles {
     let mut forks = vec![false; count];
     let mut guarded = vec![false; count];
@@ -685,8 +707,9 @@ fn cycles(calls: &[FunctionCall], component: &[usize], count: usize, functions: 
     }
 }
 
-/// The function definitions in the tree under `root`, inside others
-/// included, each as its name and body.
+/// The function definitions in the tree under `root`, each as name and body.
+///
+/// Definitions inside others are included.
 fn definitions(root: Node<'_>) -> Vec<(Node<'_>, Node<'_>)> {
     let mut found = Vec::new();
     unit::for_each_node(root, |node| {
@@ -702,9 +725,10 @@ fn definitions(root: Node<'_>) -> Vec<(Node<'_>, Node<'_>)> {
     found
 }
 
-/// The ids of the nodes under `root` that hold a value only known when the
-/// line runs: an expansion, a substitution, or a word with a wildcard. Each
-/// node is read once, its children before it.
+/// The ids of the nodes under `root` that hold a dynamic value.
+///
+/// That is an expansion, a substitution, or a word with a wildcard. Each node
+/// is read once, its children before it.
 fn varying(root: Node<'_>, source: &str) -> HashSet<usize> {
     let mut varies = HashSet::new();
     let mut cursor = root.walk();
@@ -734,8 +758,9 @@ fn varying(root: Node<'_>, source: &str) -> HashSet<usize> {
     varies
 }
 
-/// The strongly connected components of `graph`, as a component number for
-/// each node (Kosaraju's, without recursion).
+/// The strongly connected components of `graph`, as a number for each node.
+///
+/// It uses Kosaraju's algorithm, without recursion.
 fn components(graph: &[Vec<usize>]) -> Vec<usize> {
     let count = graph.len();
     let mut seen = vec![false; count];

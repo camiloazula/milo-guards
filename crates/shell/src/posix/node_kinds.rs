@@ -1,7 +1,8 @@
 //! The node kinds of the tree-sitter-bash grammar the posix walk reads, by name.
 
-/// Declare the kinds as constants, and keep them in lists for the test that
-/// each is a kind of the grammar.
+/// Declare the kinds as constants and keep them in lists.
+///
+/// The lists serve the test that each is a kind of the grammar.
 macro_rules! kinds {
     (named: { $($name:ident = $text:literal,)* } anonymous: { $($atoken:ident = $atext:literal,)* }) => {
         $(pub(crate) const $name: &str = $text;)*
@@ -87,16 +88,22 @@ kinds! {
 mod tests {
     use super::{ANONYMOUS, NAMED};
 
+    /// The `named` argument of `id_for_node_kind` for a named kind.
+    const NAMED_KIND: bool = true;
+
+    /// The `named` argument of `id_for_node_kind` for an anonymous kind.
+    const ANONYMOUS_KIND: bool = false;
+
     #[test]
     fn each_kind_named_is_a_kind_of_the_grammar() {
         let language: tree_sitter::Language = tree_sitter_bash::LANGUAGE.into();
         let missing_named: Vec<&&str> = NAMED
             .iter()
-            .filter(|kind| language.id_for_node_kind(kind, true) == 0)
+            .filter(|kind| language.id_for_node_kind(kind, NAMED_KIND) == 0)
             .collect();
         let missing_tokens: Vec<&&str> = ANONYMOUS
             .iter()
-            .filter(|kind| language.id_for_node_kind(kind, false) == 0)
+            .filter(|kind| language.id_for_node_kind(kind, ANONYMOUS_KIND) == 0)
             .collect();
         assert!(
             missing_named.is_empty(),

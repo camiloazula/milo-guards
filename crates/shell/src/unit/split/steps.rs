@@ -1,5 +1,7 @@
-//! The steps of the walk that join two or more groups of
-//! [`Split`](super::Split): `impl Split` blocks, one file to a kind of step.
+//! The steps of the walk that join two or more groups of a split.
+//!
+//! The groups are those of [`Split`](super::Split). The steps are `impl Split`
+//! blocks, one file to a kind of step.
 
 mod add_unit;
 mod bodies;
@@ -16,4 +18,4 @@ mod variables;
 
 pub(crate) use opens_from::{FileNaming, OpensBefore, StartRead};
 pub(crate) use redirects::LoopStart;
-pub(crate) use variables::Added;
+pub(crate) use variables::Appended;

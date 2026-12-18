@@ -1,44 +1,55 @@
-//! What a piped `echo`, `printf` or `Write-Output` says to the client after it, as each shell
-//! reads its escapes.
+//! What a piped `echo`, `printf` or `Write-Output` says to the client after it.
+//!
+//! It is read as each shell reads its escapes.
 
 use super::options::{attached, runs, statement_text, Holes};
 use crate::unit::{Arg, Unit};
 use crate::Shell;
 
-/// How many readings of what a program says are kept: as written, and as
-/// each of the shells that differ in what they decode prints it.
+/// How many readings of what a program says are kept.
+///
+/// One is as written. The others are as each shell that decodes differently
+/// prints it.
 pub(super) const READINGS: usize = 4;
 
-/// What a piped `echo`, `printf` or `Write-Output` says: the text of its
-/// words as they are written (the first), and as each shell prints it (the
-/// others, see [`SHELLS`]).
+/// What a piped `echo`, `printf` or `Write-Output` says.
+///
+/// The first text is its words as they are written. The others are as each
+/// shell prints it (see [`SHELLS`]).
 pub(super) struct Said {
     pub(super) texts: [Arg; READINGS],
     /// Whether it ends the text with a newline.
     pub(super) newline: bool,
     /// Whether it says more than the stage may: the text is not read.
     pub(super) over: bool,
-    /// Whether a word of it runs a command substitution, which prints what
-    /// the line does not show.
+    /// Whether a word of it runs a command substitution.
+    ///
+    /// A substitution prints what the line does not show.
     pub(super) runs: bool,
 }
 
-/// What a shell decodes where shells differ. A line is read as every one of
-/// them says it: it is not known which shell runs the line.
+/// What a shell decodes where shells differ.
+///
+/// A line is read as every one of them says it: it is not known which shell
+/// runs the line.
 #[derive(Clone, Copy)]
 pub(super) struct Quirks {
     /// `\xHH`: dash leaves it as written.
     hex: bool,
-    /// `\NNN` with no 0 in front, in `echo -e` and `%b`: bash's `echo` and
-    /// zsh's leave it as written.
+    /// Whether it leaves `\NNN` with no 0 in front as written.
+    ///
+    /// This is in `echo -e` and `%b`. Bash's `echo` and zsh's leave it as written.
     bare: bool,
-    /// `\"`, `\'` and `\?` in a `printf` format: bash decodes them, zsh and
-    /// dash leave them as written.
+    /// Whether it leaves `\"`, `\'` and `\?` in a `printf` format as written.
+    ///
+    /// Bash decodes them, while zsh and dash leave them as written.
     quotes: bool,
 }
 
-/// Bash (`printf`, `%b`), zsh (`printf`, `%b`, `echo`, and bash's `echo -e`)
-/// and dash (`printf`, `%b`, `echo`).
+/// The shells whose printing differs: bash, zsh and dash.
+///
+/// Bash differs in `printf` and `%b`. Zsh differs in `printf`, `%b`, `echo`,
+/// and bash's `echo -e`. Dash differs in `printf`, `%b` and `echo`.
 const SHELLS: [Quirks; 3] = [
     Quirks {
         hex: true,
@@ -59,23 +70,28 @@ const SHELLS: [Quirks; 3] = [
 
 pub(super) const NOTHING_KNOWN: Arg = Arg::Unknown(String::new());
 
-/// The most programs of one stage that are read as the text fed to the client
-/// after it; a larger group is `unknown`.
+/// The most programs of one stage read as the text fed to the next client.
+///
+/// A larger group is `unknown`.
 pub(super) const MAX_PRODUCERS: usize = 256;
 
-/// The most text a stage is read to say, written and printed together; more
-/// is `unknown`.
+/// The most text a stage is read to say, written and printed together.
+///
+/// More is `unknown`.
 pub(super) const TEXT_LIMIT: usize = 1 << 18;
 
 /// What an escape is, as a program reads it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum EscapeReads {
-    /// A `printf` format: `\NNN` is one to three octal digits, the 0 in front
-    /// counting as one, and an escape it does not know is not read.
+    /// A `printf` format.
+    ///
+    /// In it `\NNN` is one to three octal digits, with a 0 in front counting as
+    /// one. An escape it does not know is not read.
     Format,
-    /// `echo -e` and `printf`'s `%b`: `\0NNN` is a 0 and up to three octal
-    /// digits, `\c` ends the output, and what is not an escape stays as
-    /// written.
+    /// `echo -e` and the `%b` of `printf`.
+    ///
+    /// In them `\0NNN` is a 0 and up to three octal digits, and `\c` ends the
+    /// output. What is not an escape stays as written.
     Echo,
 }
 
@@ -91,9 +107,10 @@ enum Escape {
     Unknown,
 }
 
-/// The one escape that starts at the front of `chars` (the backslash already
-/// read), and what it stands for, put on `out`. The text is left where it was
-/// unless the escape was decoded.
+/// Decodes the one escape at the front of `chars` onto `out`.
+///
+/// The backslash is already read, and what the escape stands for is put on
+/// `out`. The text is left where it was unless the escape was decoded.
 fn escape(
     chars: &mut std::str::Chars<'_>,
     out: &mut String,
@@ -155,8 +172,10 @@ fn escape(
     Escape::Decoded
 }
 
-/// Reads up to `most` digits in `radix` from the front of `ahead`, after
-/// `value`, the digits already read. Gives the value and how many it read.
+/// Reads up to `most` digits in `radix` from the front of `ahead`.
+///
+/// They follow `value`, the digits already read. This gives the value and how
+/// many digits it read.
 fn digits(
     ahead: &mut std::str::Chars<'_>,
     radix: u32,
@@ -175,8 +194,10 @@ fn digits(
     (value, count)
 }
 
-/// What `echo -e` prints for `text` in `shell`: its escapes decoded, and one
-/// that is not an escape left as written. Also whether a `\c` ended it.
+/// What `echo -e` prints for `text` in `shell`.
+///
+/// Its escapes are decoded, and what is not an escape is left as written.
+/// This also gives whether a `\c` ended it.
 fn echoed(text: &str, shell: Quirks) -> (String, bool) {
     let mut out = String::new();
     let mut chars = text.chars();
@@ -194,8 +215,10 @@ fn echoed(text: &str, shell: Quirks) -> (String, bool) {
     (out, false)
 }
 
-/// The longest text `printf` is read to print: a line is no longer than that,
-/// so more is a format blown up on purpose, and is not read.
+/// The longest text `printf` is read to print.
+///
+/// A line is no longer than that. More is a format blown up on purpose, and
+/// is not read.
 const PRINTED_LIMIT: usize = 1 << 16;
 
 /// What `printf` prints, as far as it is read.
@@ -208,8 +231,9 @@ pub(super) enum Printed {
     Over,
 }
 
-/// What `printf FORMAT ARGUMENT…` prints in `shell`, as `printf` reads it. It
-/// reads the format's escapes, and fills `%s`, `%b`, `%d` and `%%` from the
+/// What `printf FORMAT ARGUMENT…` prints in `shell`, as `printf` reads it.
+///
+/// It reads the format's escapes, and fills `%s`, `%b`, `%d` and `%%` from the
 /// arguments. The format is used again while arguments are left. It stops as
 /// soon as it prints more than `left`, the text the stage may still say.
 fn printed(format: &str, args: &[&str], shell: Quirks, left: usize) -> Printed {
@@ -277,8 +301,9 @@ fn fit(out: String, left: usize) -> Printed {
     }
 }
 
-/// The text of `args` joined by `separator`, and whether it has expansions in
-/// it; `None` when a word is only known when it runs.
+/// The text of `args` joined by `separator`, and whether it has expansions.
+///
+/// It is `None` when a word is dynamic.
 fn joined(args: &[&Arg], separator: char) -> Option<(String, bool)> {
     let mut text = String::new();
     let mut holes = false;
@@ -299,8 +324,10 @@ fn echo_option(text: &str) -> bool {
         .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| matches!(c, 'n' | 'e' | 'E')))
 }
 
-/// What a piped `echo` says. A POSIX `echo` may decode escapes (`sh`, `zsh`,
-/// `echo -e`), so the text is read as written and as each shell decodes it.
+/// What a piped `echo` says.
+///
+/// A POSIX `echo` may decode escapes (`sh`, `zsh`, `echo -e`), so the text is
+/// read as written and as each shell decodes it.
 pub(super) fn echo_said(unit: &Unit) -> Said {
     let mut newline = true;
     let mut rest = unit.args.as_slice();
@@ -345,8 +372,10 @@ pub(super) fn echo_said(unit: &Unit) -> Said {
     }
 }
 
-/// What a piped `printf` says: its format filled from its arguments, as far
-/// as `left` of the stage's text allows.
+/// What a piped `printf` says.
+///
+/// It is its format filled from its arguments, as far as `left` of the
+/// stage's text allows.
 pub(super) fn printf_said(unit: &Unit, left: usize) -> Said {
     let mut rest = unit.args.iter();
     let format = printf_format(&mut rest);
@@ -395,8 +424,10 @@ pub(super) fn printf_said(unit: &Unit, left: usize) -> Said {
     }
 }
 
-/// The format of a `printf` given the arguments `rest`, which are left at the
-/// first argument after it. `-v NAME` and any other option come before it.
+/// The format of a `printf` given the arguments `rest`.
+///
+/// `rest` is left at the first argument after the format. `-v NAME` and any
+/// other option come before it.
 fn printf_format<'a>(rest: &mut std::slice::Iter<'a, Arg>) -> Option<&'a Arg> {
     while let Some(arg) = rest.next() {
         match arg.known() {
@@ -411,9 +442,10 @@ fn printf_format<'a>(rest: &mut std::slice::Iter<'a, Arg>) -> Option<&'a Arg> {
     None
 }
 
-/// What a piped `Write-Output` says: its words, as written. PowerShell sends
-/// each argument to a program as a line of its own, and `cmd`'s `echo` says
-/// them with a space between.
+/// What a piped `Write-Output` says: its words, as written.
+///
+/// PowerShell sends each argument to a program as a line of its own, and
+/// `cmd`'s `echo` says them with a space between.
 pub(super) fn output_said(unit: &Unit) -> Said {
     let words: Vec<&Arg> = unit.args.iter().collect();
     let separator = if unit.shell == Shell::PowerShell {
@@ -438,8 +470,9 @@ pub(super) fn output_said(unit: &Unit) -> Said {
     }
 }
 
-/// The text of what several programs said one after the other, as one
-/// statement text: `echo -n DR; echo -n OP TABLE t` says `DROP TABLE t`.
+/// What several programs said one after the other, as one statement text.
+///
+/// An example is `echo -n DR; echo -n OP TABLE t`, which says `DROP TABLE t`.
 pub(super) fn together<'a>(said: impl Iterator<Item = (&'a Arg, bool)>) -> Arg {
     let mut text = String::new();
     let mut holes = false;

@@ -4,16 +4,19 @@ use tree_sitter::Node;
 
 use super::{DECLARERS, SETTERS};
 use crate::posix::node_kinds;
-use crate::posix::Walker;
+use crate::posix::PosixWalker;
 use crate::unit::Arg;
 use crate::variable_values::VariableValue;
 use crate::{unit, variable_values, Rule};
 
-impl Walker<'_> {
-    /// Before the walk reads `node`: the places it reads a value again as
-    /// code. `true` when `node` was read here whole, and the walk is to skip
-    /// it. Kept out of the walk's own frame, which recurses for each level of
-    /// the tree, so that a line nested near the limit still fits the stack.
+impl PosixWalker<'_> {
+    /// Find the places `node` reads a value again as code, before the walk
+    /// reads it.
+    ///
+    /// The answer is `true` when `node` was read here whole, and the walk is to
+    /// skip it. This is kept out of the walk's own frame, which recurses for
+    /// each level of the tree. So a line nested near the limit still fits the
+    /// stack.
     #[inline(never)]
     pub(crate) fn reads_again(&mut self, node: Node<'_>) -> bool {
         self.set_here(node);
@@ -102,7 +105,9 @@ impl Walker<'_> {
     }
 
     /// `a=([k]=v)`, `declare -a a=([k]=v)`: the key of each element of an
-    /// indexed array is arithmetic. An associative array's keys are text.
+    /// indexed array is arithmetic.
+    ///
+    /// An associative array's keys are text.
     pub(super) fn array_keys(&mut self, assignment: Node<'_>) {
         let (Some(name), Some(array)) = (
             assignment.child_by_field_name("name"),
@@ -137,8 +142,7 @@ impl Walker<'_> {
     ///
     /// The text has its quotes and expansions and all. Plain text is read as
     /// the code it holds and the variables it names. Text that expands reads
-    /// the variables it names. The output of a substitution in it is only
-    /// known when it runs.
+    /// the variables it names. The output of a substitution in it is dynamic.
     pub(super) fn written_expression(&mut self, text: &str, site: &str) {
         if text.contains(['$', '`', '\'', '"', '\\']) {
             if text.contains("$(") || text.contains('`') {
@@ -156,9 +160,10 @@ impl Walker<'_> {
         }
     }
 
-    /// `name`, a variable named by a word a builtin reads it from (`read
-    /// 'a[i]'`, `unset 'a[i]'`, `[[ -v a[i] ]]`): its subscript is
-    /// arithmetic.
+    /// Read the subscript of `name` as arithmetic.
+    ///
+    /// The `name` is a variable named by a word a builtin reads it from (`read
+    /// 'a[i]'`, `unset 'a[i]'`, `[[ -v a[i] ]]`).
     pub(super) fn name_index(&mut self, name: &Arg, site: &str) {
         let (text, known) = match name {
             Arg::Known(text) => (text.as_str(), true),

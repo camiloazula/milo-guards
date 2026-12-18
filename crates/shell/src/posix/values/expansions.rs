@@ -1,24 +1,39 @@
-//! What the walk reads from a `${…}` expansion, a backtick substitution and the quotes around them.
+//! What the walk reads from a `${…}`, a backtick substitution and their quotes.
+//!
+//! The quotes are those around them.
 
 use tree_sitter::Node;
 
 use crate::posix::line_continuations::backtick_codes;
 use crate::posix::node_kinds;
-use crate::posix::Walker;
+use crate::posix::PosixWalker;
 use crate::{shell_startup, unit, variable_values, Rule, Shell};
 
-impl Walker<'_> {
-    /// Whether a `${!…}` lists names or keys (`${!x@}`, `${!x*}`,
-    /// `${!a[@]}`) rather than reading the variable a value names.
+/// The `strips` argument of `backtick_codes` outside a `<<-` body.
+///
+/// Only a `<<-` body has the tabs at the start of its lines taken off.
+const NO_TAB_STRIPPING: bool = false;
+
+impl PosixWalker<'_> {
+    /// Whether a `${!…}` lists names or keys, rather than reading a named
+    /// variable.
+    ///
+    /// Listings are `${!x@}`, `${!x*}` and `${!a[@]}`. The other reading is of
+    /// the variable a value names.
     pub(super) fn listing(name: &ExpansionName<'_>, rest: &str) -> bool {
         matches!(rest, "@" | "*") || matches!(name.index, Some("@" | "*")) && rest.is_empty()
     }
 
-    /// A `${…}` that reads a value again: `${!x}` (but not the listings of
-    /// [`Self::listing`]), `${x@P}` and `${!x@P}`, and the offset and length
-    /// of `${x:i:j}`, `${@:i:j}` and `${1:i}`, which are expressions. Inside
-    /// double quotes, single quotes in its word are text, so what they hold
-    /// is read as the inside of double quotes.
+    /// Read a `${…}` that reads a value again.
+    ///
+    /// These are:
+    /// - `${!x}`, but not the listings of [`Self::listing`];
+    /// - `${x@P}` and `${!x@P}`;
+    /// - the offset and length of `${x:i:j}`, `${@:i:j}` and `${1:i}`, which
+    ///   are expressions.
+    ///
+    /// Inside double quotes, single quotes in its word are text. So what they
+    /// hold is read as the inside of double quotes.
     pub(crate) fn expansion(&mut self, node: Node<'_>) {
         let site = unit::text(&node, self.source);
         if let Some((name, rest)) = Self::parts(site) {
@@ -74,8 +89,10 @@ impl Walker<'_> {
         }
     }
 
-    /// Whether `text`, read as the inside of double quotes, holds a `$` or a
-    /// backtick the shell expands: one a backslash escapes is text.
+    /// Whether `text` holds a `$` or a backtick the shell expands.
+    ///
+    /// The `text` is read as the inside of double quotes. One a backslash
+    /// escapes is text.
     pub(super) fn expands_in_quotes(text: &str) -> bool {
         let mut chars = text.chars();
         while let Some(c) = chars.next() {
@@ -90,8 +107,10 @@ impl Walker<'_> {
         false
     }
 
-    /// Read `text`, written in single quotes the shell takes as text, as the
-    /// inside of double quotes: its `$(…)`, backticks and `${…}` run.
+    /// Read `text`, written in single quotes, as the inside of double quotes.
+    ///
+    /// The shell takes it as text there, but its `$(…)`, backticks and `${…}`
+    /// run.
     pub(super) fn quoted_text(&mut self, text: &str) {
         if let Some(quoted) = shell_startup::quote(text) {
             unit::script(self.split, &quoted, Shell::Posix, self.depth + 1);
@@ -104,9 +123,10 @@ impl Walker<'_> {
         }
     }
 
-    /// Whether `node`, a `${…}`, is inside double quotes (or the body of a
-    /// here-document, read the same way), and not inside a substitution in
-    /// them.
+    /// Whether the `${…}` at `node` is inside double quotes.
+    ///
+    /// The body of a here-document is read the same way. It must not be inside
+    /// a substitution in them.
     pub(super) fn in_double_quotes(&self, node: Node<'_>) -> bool {
         let mut up = node.parent();
         while let Some(parent) = up {
@@ -138,7 +158,7 @@ impl Walker<'_> {
         if !inner.contains('\\') {
             return false;
         }
-        match backtick_codes(text, &[], false) {
+        match backtick_codes(text, &[], NO_TAB_STRIPPING) {
             Some(codes) if codes.len() == 1 && codes[0] == inner => false,
             Some(codes) => {
                 for code in codes {
@@ -157,10 +177,12 @@ impl Walker<'_> {
         }
     }
 
-    /// The name a `${…}` reads, and what follows it: `${!x[i]:-y}` is `x`
-    /// with `!` and the index `i`, then `:-y`. A special or positional
-    /// parameter (`${@:1}`, `${1:x}`) is a name too, marked special. `None`
-    /// for a `${…}` the guard does not take apart (a length).
+    /// The name a `${…}` reads, and what follows it.
+    ///
+    /// So `${!x[i]:-y}` is `x` with `!` and the index `i`, then `:-y`. A
+    /// special or positional parameter (`${@:1}`, `${1:x}`) is a name too,
+    /// marked special. The answer is `None` for a `${…}` the guard does not
+    /// take apart (a length).
     pub(super) fn parts(text: &str) -> Option<(ExpansionName<'_>, &str)> {
         let inner = text.strip_prefix("${")?.strip_suffix('}')?;
         if inner.starts_with('#') && inner.len() > 1 {

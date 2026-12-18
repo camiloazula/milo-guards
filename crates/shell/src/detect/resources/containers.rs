@@ -41,7 +41,8 @@ pub(super) fn engine<'a>(args: &'a [Arg], unit: &Unit, split: &Split) -> Say<'a>
     engine_object(name, sub_name, after, unit, split)
 }
 
-/// What a container engine's object command does, such as `volume prune`:
+/// What a container engine's object command does, such as `volume prune`.
+///
 /// `name` is the object, `sub_name` its command and `after` the rest.
 fn engine_object<'a>(
     name: &str,
@@ -97,27 +98,30 @@ fn engine_object<'a>(
     }
 }
 
-/// Whether a line is run by `find -exec`, whose `{}` stands for every name
-/// the search finds: the line acts on several at once.
+/// Whether a line is run by `find -exec`.
+///
+/// The `{}` of `find -exec` stands for every name the search finds. So the
+/// line acts on several at once.
 fn run_by_find(unit: &Unit) -> bool {
     unit.wrappers.iter().any(|wrapper| wrapper == "find")
 }
 
 /// Whether an operand names several containers or images.
 ///
-/// It does when it is one only known when it runs that the shell splits
-/// (see [`computed`]). It also does as a wildcard the shell expands to every
-/// name it matches (`docker rm -f *`). A POSIX shell expands it, and so does
-/// PowerShell on Linux and macOS for a program it runs. cmd never does: the
-/// program is handed the pattern as it is.
+/// It does when it is a dynamic one that the shell splits (see [`computed`]).
+/// It also does as a wildcard the shell expands to every name it matches
+/// (`docker rm -f *`). A POSIX shell expands it, and so does PowerShell on
+/// Linux and macOS for a program it runs. cmd never does: the program is handed
+/// the pattern as it is.
 fn several(arg: &Arg, unit: &Unit, split: &Split) -> bool {
     computed(arg, unit, split)
         || (unit.shell != Shell::Cmd && arg.known().is_some_and(glob::has_wildcard))
 }
 
-/// `docker rm`: one named container is safe, even forced. Several forced at
-/// once, a choice made when the line runs (a wildcard, what `find` finds),
-/// every container, and a container's volumes are not.
+/// `docker rm`: one named container is safe, even forced.
+///
+/// Several forced at once, a choice made when the line runs (a wildcard, what
+/// `find` finds), every container, and a container's volumes are not.
 fn remove_containers<'a>(args: &'a [Arg], unit: &Unit, split: &Split) -> Say<'a> {
     let operands = words(args, RM_VALUES);
     let target = operands.first().copied();
@@ -142,10 +146,14 @@ fn remove_containers<'a>(args: &'a [Arg], unit: &Unit, split: &Split) -> Say<'a>
     Safe
 }
 
-/// `docker rmi` and `image rm`: an image is pulled or built again, so one
-/// named, or a few, is safe. Every image, those a choice made when the line
-/// runs names (`$(docker images -aq)`, a wildcard, what `find` finds), and
-/// several forced at once are not.
+/// Judges `docker rmi` and `image rm`.
+///
+/// An image is pulled or built again, so one named, or a few, is safe. These
+/// are not safe:
+/// - every image;
+/// - those a choice made when the line runs names (`$(docker images -aq)`,
+///   a wildcard, what `find` finds);
+/// - several forced at once.
 fn remove_images<'a>(args: &'a [Arg], unit: &Unit, split: &Split) -> Say<'a> {
     let operands = words(args, RMI_VALUES);
     let target = operands.first().copied();
@@ -163,8 +171,10 @@ fn remove_images<'a>(args: &'a [Arg], unit: &Unit, split: &Split) -> Say<'a> {
     Safe
 }
 
-/// `docker compose`, `docker-compose` and `podman-compose`. `--dry-run`, a
-/// flag of compose itself, runs nothing on either side of the command.
+/// Judges `docker compose`, `docker-compose` and `podman-compose`.
+///
+/// `--dry-run`, a flag of compose itself, runs nothing on either side of the
+/// command.
 pub(super) fn compose(args: &[Arg], shell: Shell) -> Say<'_> {
     if rehearsal(args, COMPOSE_VALUES, "dry-run") {
         return Safe;
@@ -218,10 +228,12 @@ pub(super) fn kubectl(args: &[Arg], shell: Shell) -> Say<'_> {
     kubectl_command(name, rest, shell)
 }
 
-/// The `oc adm` of `OpenShift`: its `drain` is kubectl's, and `prune` deletes old
-/// images, builds or deployments once `--confirm` is given. Without it, the
-/// command only lists them. It gives `Ok` with the arguments after a `drain`,
-/// and `Err` with the answer for every other command.
+/// Judges the `oc adm` of `OpenShift`.
+///
+/// Its `drain` is kubectl's. Its `prune` deletes old images, builds or
+/// deployments once `--confirm` is given. Without it, the command only lists
+/// them. It gives `Ok` with the arguments after a `drain`, and `Err` with the
+/// answer for every other command.
 fn adm(rest: &[Arg], shell: Shell) -> Result<&[Arg], Say<'_>> {
     let Some((sub, after)) = command(rest, KUBECTL_VALUES) else {
         return Err(Safe);
@@ -242,8 +254,9 @@ fn adm(rest: &[Arg], shell: Shell) -> Result<&[Arg], Say<'_>> {
     }
 }
 
-/// What a kubectl command that may destroy does: `name` is the command and
-/// `rest` the arguments after it.
+/// What a kubectl command that may destroy does.
+///
+/// `name` is the command and `rest` the arguments after it.
 fn kubectl_command<'a>(name: &str, rest: &'a [Arg], shell: Shell) -> Say<'a> {
     let operands = words(rest, KUBECTL_VALUES);
     let target = operands.first().copied();
@@ -282,8 +295,10 @@ fn kubectl_command<'a>(name: &str, rest: &'a [Arg], shell: Shell) -> Say<'a> {
     }
 }
 
-/// What a `kubectl delete` of `operands` deletes, in words: a namespace,
-/// objects in every namespace, every object of a kind, or cluster objects.
+/// What a `kubectl delete` of `operands` deletes, in words.
+///
+/// It is a namespace, objects in every namespace, every object of a kind, or
+/// cluster objects.
 fn kubectl_delete_reason(operands: &[&Arg], rest: &[Arg]) -> &'static str {
     let kind = operands
         .first()
@@ -318,8 +333,9 @@ pub(super) fn microk8s(args: &[Arg], shell: Shell) -> Say<'_> {
     }
 }
 
-/// `k3s kubectl …` and `k0s kubectl …` (or `k0s kc …`): `names` are the
-/// program's names for its kubectl.
+/// Judges `k3s kubectl …` and `k0s kubectl …` (or `k0s kc …`).
+///
+/// `names` are the program's names for its kubectl.
 pub(super) fn k3s<'a>(args: &'a [Arg], values: &[&str], names: &[&str], shell: Shell) -> Say<'a> {
     let Some((cmd, rest)) = command(args, values) else {
         return Safe;

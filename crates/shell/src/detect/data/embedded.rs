@@ -30,8 +30,9 @@ pub(super) struct SqliteOptions {
     pub(super) files: &'static [&'static str],
 }
 
-/// Every option of `sqlite3 -help` that takes a value. A missing one would
-/// move the file onto its value.
+/// Every option of `sqlite3 -help` that takes a value.
+///
+/// A missing one would move the file onto its value.
 pub(super) const SQLITE: SqliteOptions = SqliteOptions {
     statement: &["cmd"],
     values: &[
@@ -71,8 +72,10 @@ pub(super) const DUCKDB: SqliteOptions = SqliteOptions {
     files: &["f", "init"],
 };
 
-/// `sqlite3 [options] [FILE [STATEMENT…]]` and `duckdb` alike: single-dash
-/// words, the first operand a file and the rest statements.
+/// Reads `sqlite3 [options] [FILE [STATEMENT…]]`, and `duckdb` alike.
+///
+/// Their options are single-dash words. The first operand is a file and the
+/// rest are statements.
 pub(super) fn embedded<'a>(args: &'a [Arg], options: &SqliteOptions) -> Embedded<'a> {
     let mut found = Embedded {
         file: None,
@@ -124,9 +127,10 @@ pub(super) enum Database {
     Elsewhere,
 }
 
-/// Whether `name` starts with a URI scheme (`md:`, `s3://`). That is a letter,
-/// then letters, digits, `+`, `-` or `.`, then `:`. It must have more than one
-/// letter, so a Windows drive (`C:`) is a path.
+/// Whether `name` starts with a URI scheme (`md:`, `s3://`).
+///
+/// That is a letter, then letters, digits, `+`, `-` or `.`, then `:`. It must
+/// have more than one letter, so a Windows drive (`C:`) is a path.
 fn has_scheme(name: &str) -> bool {
     let Some((scheme, _)) = name.split_once(':') else {
         return false;
@@ -138,8 +142,9 @@ fn has_scheme(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
 }
 
-/// `%HH` escapes of a URI path, decoded; `None` when one is not valid or the
-/// path holds a NUL.
+/// The `%HH` escapes of a URI path, decoded.
+///
+/// It is `None` when one is not valid or the path holds a NUL.
 fn percent_decoded(path: &str) -> Option<String> {
     let mut bytes = Vec::new();
     let mut chars = path.bytes();
@@ -197,9 +202,10 @@ pub(super) fn database(name: &str) -> Database {
 }
 
 impl Checker<'_> {
-    /// Whether the database `name` (as given to `sqlite3` or `duckdb`) is the
-    /// agent's own: in memory, or a file the workspace or a temporary folder
-    /// holds.
+    /// Whether the database `name` is the agent's own.
+    ///
+    /// The name is as given to `sqlite3` or `duckdb`. It is the agent's own in
+    /// memory, or as a file the workspace or a temporary folder holds.
     fn is_own_database(&self, unit: &Unit, name: &str) -> bool {
         // A file in a container or on another machine is not the agent's.
         if self.data.behind > 0 {
@@ -214,9 +220,10 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether the file the client opens is the agent's own: none, run on this
-    /// machine, is a database in memory; a client behind another runs
-    /// elsewhere.
+    /// Whether the file the client opens is the agent's own.
+    ///
+    /// With no file, a client on this machine opens a database in memory. A
+    /// client behind another command runs elsewhere.
     fn opens_own_file(&self, unit: &Unit, found: &Embedded<'_>) -> bool {
         match found.file {
             None => self.data.behind == 0,
@@ -230,9 +237,11 @@ impl Checker<'_> {
         }
     }
 
-    /// `sqlite3` and `duckdb`: a database in a file is the agent's own when
-    /// the file is in the workspace, judged like any file.
-    pub(super) fn embedded_client(
+    /// Judges `sqlite3` and `duckdb`.
+    ///
+    /// A database in a file is the agent's own when the file is in the workspace.
+    /// It is judged like any file.
+    pub(super) fn judge_embedded_client(
         &mut self,
         at: usize,
         unit: &Unit,
@@ -244,7 +253,7 @@ impl Checker<'_> {
             .iter()
             .map(|statement| self.statement_as_read(unit, statement))
             .collect();
-        let up = self.statements_fed_to(at, &mut statements);
+        let up = self.add_statements_fed_to(at, &mut statements);
         let own_file = self.opens_own_file(unit, found);
         let language = ClientLanguage::Sql(dialect);
         let readings: Vec<SqlFindings> = statements
@@ -268,7 +277,7 @@ impl Checker<'_> {
             DatabaseOwner::Other
         };
         // Statements from a file, or from what the line does not show.
-        let unseen = up.unseen || up.stages.iter().any(|&key| self.stage_unseen(key));
+        let unseen = up.unseen || up.stages.iter().any(|&key| self.stage_hands_on_unseen(key));
         let target = found.file.unwrap_or(&unit.program);
         for file in found
             .files

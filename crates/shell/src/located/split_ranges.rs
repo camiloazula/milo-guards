@@ -1,5 +1,6 @@
-//! The steps of [`Ranges`] that need a unit or a count from the walk's
-//! `output`: they place launched code and each finding in the line.
+//! The steps of [`KeptRanges`] that need a unit or a count from the walk's output.
+//!
+//! They place launched code and each finding in the line.
 //!
 //! The walk calls them through the steps of the same names on `Split`, in
 //! `unit/split/steps/placing.rs`, which hand them what `output` holds.
@@ -7,13 +8,13 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use super::{Cut, Fit, From, Here, Launcher, Placing, Ranges, Source, WordKind};
+use super::{Cut, Fit, From, Here, KeptRanges, Launcher, Placing, Source, WordKind};
 use crate::unit::Unit;
 
-impl Ranges {
+impl KeptRanges {
     /// Say that the code about to be read is what `source` says of `unit`'s arguments.
     ///
-    /// It lasts until [`Ranges::launch_done`] (see [`Placing::launched`]).
+    /// It lasts until [`KeptRanges::launch_done`] (see [`Placing::launched`]).
     #[inline(never)]
     pub(crate) fn launch(&mut self, unit: Option<&Unit>, source: Source) {
         let (Some(placing), Some(unit), Some(cut)) = (self.as_deref_mut(), unit, source.0) else {

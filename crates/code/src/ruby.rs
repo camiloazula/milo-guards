@@ -50,7 +50,7 @@ pub(super) fn read(code: &str, budget: &Budget) -> Reading {
         return reading;
     };
     let root = tree.root_node();
-    let mut reader = Reader {
+    let mut reader = RubyReader {
         src: code,
         budget,
         reading,
@@ -104,6 +104,7 @@ pub(super) fn parses(code: &str, budget: &Budget) -> bool {
 }
 
 /// Whether `code` may hand a program it starts something to read on its input.
+///
 /// That is an option `in` or `stdin_data` (`Open3.capture2('sh', stdin_data:
 /// …)`), or a `popen` of `Open3`, which hands back the program's input. It is
 /// also `IO.popen` given more than its command (`IO.popen('sh', 'w')`). Code
@@ -173,11 +174,13 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     found || budget.is_spent()
 }
 
-/// Parse `code` as Ruby, within what is left of `budget`. Some code is not
-/// read. That is code whose openers nest deeper than [`MAX_TREE_DEPTH`], as the
-/// text is read or on its bytes alone. It is also code that goes past what the
-/// grammar's scanner holds, or that holds a character the scanner reads by the
-/// host's C library (see [`pre_parse_scan::ruby`]).
+/// Parse `code` as Ruby, within what is left of `budget`.
+///
+/// Some code is not read. That is code whose openers nest deeper than
+/// [`MAX_TREE_DEPTH`], as the text is read or on its bytes alone. It is also
+/// code that goes past what the grammar's scanner holds, or that holds a
+/// character the scanner reads by the host's C library (see
+/// [`pre_parse_scan::ruby`]).
 pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
     parse_budget::parse(budget, &tree_sitter_ruby::LANGUAGE.into(), code, |code| {
         let scanned = pre_parse_scan::ruby(code);
@@ -238,7 +241,7 @@ enum Receiver {
     Value,
 }
 
-struct Reader<'s, 'b> {
+struct RubyReader<'s, 'b> {
     src: &'s str,
     budget: &'b Budget,
     reading: Reading,
@@ -247,11 +250,11 @@ struct Reader<'s, 'b> {
     /// Whether the code includes `FileUtils`, whose calls it then makes by
     /// their names alone.
     fileutils: bool,
-    /// How deep the evaluation of a string is (see [`Reader::parts`]).
+    /// How deep the evaluation of a string is (see [`RubyReader::parts`]).
     nesting: usize,
 }
 
-impl Reader<'_, '_> {
+impl RubyReader<'_, '_> {
     fn unread(&mut self, node: Node<'_>) {
         let text = self.text(node).to_string();
         self.reading.unread(&text);

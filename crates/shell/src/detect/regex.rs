@@ -36,8 +36,10 @@ enum Re {
 #[derive(Default)]
 struct Set {
     negated: bool,
-    /// Something in it that is not read exactly (a collating element, an
-    /// escape, a range backwards): it matches any character.
+    /// Something in it that is not read exactly, so it matches any character.
+    ///
+    /// Examples are a collating element, an escape and a range written
+    /// backwards.
     unknown: bool,
     chars: Vec<char>,
     ranges: Vec<(char, char)>,
@@ -82,9 +84,10 @@ impl Set {
 /// What a `/` in an expression is.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Slash {
-    /// It ends a folder: what comes before it in a branch is the folder of a
-    /// command line's program, and the program starts where it ends
-    /// (`/sbin/init`).
+    /// It ends a folder.
+    ///
+    /// What comes before it in a branch is the folder of a command line's
+    /// program. The program starts where it ends (`/sbin/init`).
     EndsFolder,
     /// A plain character.
     Plain,
@@ -180,7 +183,9 @@ impl RegexParser<'_> {
     }
 
     /// A `[…]` set, whose `]` may be its first character and which may hold
-    /// `[:alpha:]`. The `[` is read.
+    /// `[:alpha:]`.
+    ///
+    /// The `[` is read.
     fn set(&mut self) -> Option<Set> {
         let mut set = Set::default();
         if self.peek() == Some('^') {
@@ -238,9 +243,10 @@ impl RegexParser<'_> {
         }
     }
 
-    /// The quantifiers after an atom, as the atom they make: `*`, `?`,
-    /// `{0,…}` let it match nothing, and all but `?` and `{0}`/`{1}` let it
-    /// repeat.
+    /// The quantifiers after an atom, as the atom they make.
+    ///
+    /// `*`, `?` and `{0,…}` let it match nothing. All but `?` and `{0}`/`{1}`
+    /// let it repeat.
     fn quantified(&mut self, atom: Re) -> Re {
         let (mut optional, mut repeats) = (false, false);
         loop {
@@ -301,8 +307,10 @@ fn at_most_one(digits: &str) -> bool {
     digits.is_empty() || digits == "1"
 }
 
-/// What `\x` stands for: usually one character (`\w`, `\.`), but `\b` and
-/// `\<` may match no character at all, and `\1` repeats an earlier group.
+/// What `\x` stands for.
+///
+/// It is usually one character (`\w`, `\.`). But `\b` and `\<` may match no
+/// character at all, and `\1` repeats an earlier group.
 fn escape(escaped: char) -> Re {
     match escaped {
         'b' | 'B' | '<' | '>' | '`' | '\'' => Re::Opt(Box::new(Re::Any)),
@@ -362,10 +370,11 @@ pub(super) fn dotnet_only(pattern: &str) -> bool {
     false
 }
 
-/// Whether every match of a regular expression holds a letter or digit the
-/// expression spells out. One that does not matches every process: `.`,
-/// `.*`, `^`, the empty one, `a*`, `(a|)`. What cannot be read as a regular
-/// expression counts as not needing one.
+/// Whether every match of a regular expression holds a spelled-out letter or digit.
+///
+/// The expression must spell out that letter or digit. One that does not
+/// matches every process: `.`, `.*`, `^`, the empty one, `a*`, `(a|)`. What
+/// cannot be read as a regular expression counts as not needing one.
 pub(super) fn needs_literal(pattern: &str) -> bool {
     parse(pattern, Slash::Plain).is_some_and(|re| needs(&re))
 }
@@ -380,8 +389,9 @@ fn needs(re: &Re) -> bool {
     }
 }
 
-/// One instruction of the expression run as a machine that follows every way
-/// it can match at once.
+/// One instruction of the expression, run as a machine.
+///
+/// The machine follows every way the expression can match at once.
 enum Inst<'a> {
     Char(char),
     Any,
@@ -457,11 +467,13 @@ pub(super) struct Comparison {
 /// The kind of expression read: how it treats a `/`.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Syntax {
-    /// A POSIX expression: a `/` ends a folder, as a command line's program
-    /// starts where its folder does.
+    /// A POSIX expression, where a `/` ends a folder.
+    ///
+    /// A command line's program starts where its folder ends.
     Posix,
-    /// A .NET expression, such as PowerShell's `-match`: a process name is
-    /// never a path there, so a `/` is a plain character.
+    /// A .NET expression, such as PowerShell's `-match`.
+    ///
+    /// A process name is never a path there, so a `/` is a plain character.
     DotNet,
 }
 
@@ -470,13 +482,16 @@ pub(super) enum Syntax {
 enum MatchReach {
     /// The name is all that is searched.
     Name,
-    /// The name is only the start of a command line: a match that began in
-    /// it and can go on into a space and what follows counts.
+    /// The name is only the start of a command line.
+    ///
+    /// A match that began in it and can go on into a space and what follows
+    /// counts.
     CommandLine,
 }
 
-/// Which of `tables` hold a name the regular expression can match. It is
-/// searched for in the name, or must match all of it when `exact`. The
+/// Which of `tables` hold a name the regular expression can match.
+///
+/// It is searched for in the name, or must match all of it when `exact`. The
 /// expression is read once for every table. An expression that cannot be read
 /// counts as matching. A `/` in it ends a folder, as a command line's program
 /// starts where its folder does. The exception is .NET's expression (`dotnet`):
@@ -518,10 +533,11 @@ pub(super) fn matches_command_line<const N: usize>(
     search(&re, tables, comparison, MatchReach::CommandLine)
 }
 
-/// Which of `tables` hold a name the expression can match, compared as
-/// `comparison` says and reaching as far as `reach` says (see `run`). The
-/// expression is compiled once, and the machine's sets are kept from one
-/// name to the next.
+/// Which of `tables` hold a name the expression can match.
+///
+/// Names are compared as `comparison` says, and reach as far as `reach` says
+/// (see `run`). The expression is compiled once. The machine's sets are kept
+/// from one name to the next.
 fn search<const N: usize>(
     re: &Re,
     tables: [&[&str]; N],
@@ -563,9 +579,11 @@ fn search<const N: usize>(
     })
 }
 
-/// A character every match of the expression holds, where one is spelled out on
-/// the way every match takes. It is the first such of a sequence, the one of a
-/// run, or the one all branches of an alternation share.
+/// A character every match of the expression holds, if one is spelled out.
+///
+/// It must be spelled out on the way every match takes. It is the first such
+/// of a sequence, the one of a run, or the one all branches of an alternation
+/// share.
 fn required(re: &Re) -> Option<char> {
     match re {
         Re::Char(c) => Some(*c),
@@ -597,11 +615,13 @@ struct Scratch {
     stack: Vec<usize>,
 }
 
-/// Run the program over `scratch.name`, in time proportional to the program's
-/// size times the name's length. The places it can be at after each character
-/// are kept as a set, never followed one by one. With
-/// [`MatchReach::CommandLine`], the name is only the start of what is searched.
-/// A match that began in it and can go on into a space and what follows counts.
+/// Run the program over `scratch.name`.
+///
+/// It takes time proportional to the program's size times the name's length.
+/// The places it can be at after each character are kept as a set, never
+/// followed one by one. With [`MatchReach::CommandLine`], the name is only the
+/// start of what is searched. A match that began in it and can go on into a
+/// space and what follows counts.
 fn run(
     program: &[Inst<'_>],
     comparison: Comparison,
@@ -647,8 +667,9 @@ fn run(
 }
 
 impl Scratch {
-    /// The places the program can be at position `at` of the name, before
-    /// it reads the character there, put in `threads`.
+    /// Put in `threads` the places the program can be at position `at`.
+    ///
+    /// They are the places before it reads the character there.
     ///
     /// They are what each place it entered at leads to. A search starts
     /// anywhere, and an exact match only at the start. Gives how many of

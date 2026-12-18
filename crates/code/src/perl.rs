@@ -40,9 +40,10 @@ mod tables;
 mod values;
 mod walk;
 
-/// The reading of Perl `code`: the acts it is certain to do. Code with an
-/// error, and code whose parse is stopped, is not read through: an `Unread`
-/// alone.
+/// The reading of Perl `code`: the acts it is certain to do.
+///
+/// Code with an error, and code whose parse is stopped, is not read through: an
+/// `Unread` alone.
 pub(super) fn read(code: &str, budget: &Budget) -> Reading {
     let mut reading = Reading::default();
     let Parsed::Tree(tree) = parse(budget, code) else {
@@ -50,7 +51,7 @@ pub(super) fn read(code: &str, budget: &Budget) -> Reading {
         return reading;
     };
     let root = tree.root_node();
-    let mut reader = Reader {
+    let mut reader = PerlReader {
         src: code,
         budget,
         reading,
@@ -108,7 +109,7 @@ pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
     let Parsed::Tree(tree) = parse(budget, code) else {
         return true;
     };
-    let mut reader = Reader::new(code, budget);
+    let mut reader = PerlReader::new(code, budget);
     let mut found = false;
     parse_budget::for_each_node(budget, tree.root_node(), |node| {
         let Some(call) = reader.shape(node) else {
@@ -135,7 +136,7 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     let Parsed::Tree(tree) = parse(budget, code) else {
         return true;
     };
-    let reader = Reader::new(code, budget);
+    let reader = PerlReader::new(code, budget);
     let mut found = false;
     parse_budget::for_each_node(budget, tree.root_node(), |node| {
         let Some(call) = reader.shape(node) else {
@@ -170,7 +171,7 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
 /// there), or with an `unterminated_quote`. And a `pod` that starts a line in
 /// the middle of an expression (`my $x` and then `=foo();`) is read by the
 /// grammar as a document. Perl reads an assignment there. A document is read
-/// only after a statement that ends (see [`Reader::visit`]).
+/// only after a statement that ends (see [`PerlReader::visit`]).
 pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
     let parsed = parse_budget::parse(budget, &ts_parser_perl::LANGUAGE.into(), code, |code| {
         let scanned = pre_parse_scan::perl(code);
@@ -205,7 +206,7 @@ pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
     }
 }
 
-struct Reader<'s, 'b> {
+struct PerlReader<'s, 'b> {
     src: &'s str,
     budget: &'b Budget,
     reading: Reading,
@@ -214,11 +215,11 @@ struct Reader<'s, 'b> {
     /// A call of one is read where the sub is, and is no call the reader does
     /// not know.
     declared: HashSet<String>,
-    /// How deep the evaluation of a string is (see [`Reader::parts`]).
+    /// How deep the evaluation of a string is (see [`PerlReader::parts`]).
     nesting: usize,
 }
 
-impl<'s, 'b> Reader<'s, 'b> {
+impl<'s, 'b> PerlReader<'s, 'b> {
     fn new(src: &'s str, budget: &'b Budget) -> Self {
         Self {
             src,

@@ -1,9 +1,10 @@
-//! Counts taken before a line is parsed, to refuse a line a grammar would take
-//! too long over.
+//! Counts taken before a line is parsed.
+//!
+//! They refuse a line a grammar would take too long over.
 //!
 //! Some shapes make a grammar slow, or nest deeper than the walk reads. These
-//! counts find them by reading bytes, without a parse. [`over_pre_parse_limit`]
-//! is the entry point.
+//! counts find them by reading bytes, without a parse. The entry point is
+//! [`over_pre_parse_limit`].
 //!
 //! # What is counted
 //!
@@ -73,7 +74,9 @@ use posix_literals::{code_lines, posix};
 /// here-documents.
 const MAX_HEREDOCS: usize = 256;
 
-/// The most `&`, and the most `|`, a cmd line may hold before it is not read.
+/// The most `&`, and the most `|`, a cmd line may hold.
+///
+/// A line with more is not read.
 ///
 /// cmd's grammar nests a chain one level for each. Past the depth the walk
 /// goes, the line is unreadable whatever else it holds. The grammar's time to
@@ -81,8 +84,9 @@ const MAX_HEREDOCS: usize = 256;
 /// limit.
 const MAX_CMD_SEPARATORS: usize = MAX_TREE_DEPTH;
 
-/// The most pipes (`|`, not `||`) one POSIX pipeline may hold outside quotes
-/// before the line is not read.
+/// The most pipes one POSIX pipeline may hold outside quotes.
+///
+/// A pipe is `|`, not `||`. A line with more is not read.
 ///
 /// For a pipeline that ends in an error, the bash grammar's time and memory
 /// grow with the square of its stages. Repeating `a|` to the length limit
@@ -105,8 +109,9 @@ const MAX_CMD_SEPARATORS: usize = MAX_TREE_DEPTH;
 /// pull request's body is an example.
 const MAX_PIPES: usize = MAX_TREE_DEPTH;
 
-/// The most pipes one POSIX line may hold in all, its scripts (`bash -c '…'`)
-/// included.
+/// The most pipes one POSIX line may hold in all.
+///
+/// Its scripts (`bash -c '…'`) are included.
 ///
 /// They are counted as for [`MAX_PIPES`], with two exceptions. A `|` a
 /// backslash escapes is not counted: it is a word to the grammar. Nor is a pipe
@@ -126,8 +131,9 @@ const MAX_PIPES: usize = MAX_TREE_DEPTH;
 /// `grep x f | wc -l` has 450.
 const MAX_LINE_PIPES: usize = 4096;
 
-/// Why the grammar of `shell` would take too long over `text`, or `None` if it
-/// would not.
+/// Why the grammar of `shell` would take too long over `text`.
+///
+/// The answer is `None` if it would not.
 ///
 /// The bytes are counted without a parse, outside the literals the module
 /// comment names. A line is refused for any of these:
@@ -224,8 +230,10 @@ fn count(text: &str, shell: Shell, pipelines: &mut Pipelines) -> Option<&'static
 
 /// A text as the counts read it.
 struct Counted {
-    /// The bytes counted. Each literal skipped is left as one `x`, so the words
-    /// beside it stay apart. Each here-document body skipped is left out.
+    /// The bytes counted.
+    ///
+    /// Each literal skipped is left as one `x`, so the words beside it stay
+    /// apart. Each here-document body skipped is left out.
     bytes: Vec<u8>,
     /// What each byte is.
     kinds: Vec<Kind>,
@@ -285,15 +293,18 @@ impl Counted {
     }
 
     /// Add the body of a here-document counted as code, as the grammar reads
-    /// it. The lines it reads as code are code, and the rest is [`Kind::Body`].
+    /// it.
+    ///
+    /// The lines it reads as code are code, and the rest is [`Kind::Body`].
     fn heredoc_body(&mut self, body: &[u8]) {
         let code = code_lines(body);
         self.extend(&body[..code], Kind::Code);
         self.extend(&body[code..], Kind::Body);
     }
 
-    /// Count everything from `at` on, and end the walk. What comes next cannot
-    /// be followed for sure.
+    /// Count everything from `at` on, and end the walk.
+    ///
+    /// What comes next cannot be followed for sure.
     fn rest(mut self, bytes: &[u8], at: usize) -> Self {
         self.extend(bytes.get(at..).unwrap_or_default(), Kind::Code);
         self

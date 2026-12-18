@@ -1,15 +1,19 @@
-//! The bounds on what a line may make the guard read: how deep, how long, how
-//! often. Past them the line is unreadable, and so risky.
+//! The bounds on what a line may make the guard read.
+//!
+//! They bound how deep, how long and how often. Past them the line is
+//! unreadable, and so risky.
 
-/// How deep shells may start shells (`bash -c "sh -c '…'"`) before the line
-/// is too nested to read.
+/// How deep shells may start shells before the line is too nested to read.
+///
+/// An example is `bash -c "sh -c '…'"`.
 pub(crate) const MAX_DEPTH: usize = 8;
 
-/// How deep a parse tree is walked before the line is too nested to read:
-/// walking deeper would risk overflowing the stack.
+/// How deep a parse tree is walked before the line is too nested to read.
+///
+/// Walking deeper would risk overflowing the stack.
 pub(crate) const MAX_TREE_DEPTH: usize = 400;
 
-/// How many of the line's levels may be above inline code for it to be read.
+/// How many of the line's levels may be above inline code that is read.
 ///
 /// See [`MAX_TREE_DEPTH`]. The code reader walks its own tree, up to as many
 /// levels again, with the line's frames under it.
@@ -19,10 +23,11 @@ pub(crate) const MAX_LEVELS_ABOVE_CODE: usize = MAX_TREE_DEPTH / 4;
 /// The longest line read: past it, the line is not read at all.
 pub(crate) const MAX_LEN: usize = 64 * 1024;
 
-/// The most nested script text read for one line, in bytes, with the parts
-/// of the line read again (see [`read_again`]): past it, the line is
-/// unreadable. A nested script is read once for each time the line starts
-/// it, so this bounds the work whatever the nesting does. It is a
+/// The most nested script text read for one line, in bytes.
+///
+/// It counts the parts of the line read again too (see [`read_again`]). Past
+/// it, the line is unreadable. A nested script is read once for each time the
+/// line starts it, so this bounds the work whatever the nesting does. It is a
 /// few times the longest line, which a plain line never nears.
 pub(super) const MAX_NESTED_READ: usize = 4 * MAX_LEN;
 
@@ -49,8 +54,9 @@ pub(crate) const MAX_LEXED: usize = 32;
 /// See [`MAX_LEXED`].
 pub(crate) const MAX_LEXED_BASE: usize = 4 * 1024 * 1024;
 
-/// The most bytes the grammar is handed at once (more only to end where a
-/// character does): see [`MAX_LEXED`].
+/// The most bytes the grammar is handed at once.
+///
+/// It is handed more only to end where a character does. See [`MAX_LEXED`].
 pub(crate) const LEXED_PIECE: usize = 256;
 
 /// How often the POSIX and PowerShell grammars may start to recover from an error.
@@ -105,8 +111,9 @@ pub(super) const MAX_SCANNED: usize = 4;
 /// See [`MAX_SCANNED`].
 pub(super) const MAX_SCANNED_BASE: usize = 512 * 1024;
 
-/// Whether the grammar a text is parsed with has its recoveries from errors
-/// counted (see [`MAX_RECOVERIES`]).
+/// Whether the grammar a text is parsed with has its error recoveries counted.
+///
+/// See [`MAX_RECOVERIES`].
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Recovery {
     /// cmd's grammar: it has few tokens and recovers in microseconds.
@@ -116,9 +123,11 @@ pub(crate) enum Recovery {
     /// reads several times dearer. Its real shapes read hundreds of times
     /// their text (a chain of 400 commands). So the log is not kept.
     Cheap,
-    /// The POSIX and PowerShell grammars: the parse keeps the grammar's log,
-    /// counts the recoveries it starts and the characters its lexer moves
-    /// over, and stops past [`MAX_RECOVERIES`] or [`MAX_SCANNED`].
+    /// The POSIX and PowerShell grammars, which count their work.
+    ///
+    /// The parse keeps the grammar's log, and counts the recoveries it starts
+    /// and the characters its lexer moves over. It stops past
+    /// [`MAX_RECOVERIES`] or [`MAX_SCANNED`].
     Counted,
 }
 
@@ -139,17 +148,17 @@ pub(super) const MAX_ELSEWHERE: usize = 8;
 
 /// The longest spelling of the line's folder that is followed, in bytes.
 ///
-/// The spelling is the `cd`s joined (`a/b/../c`). [`MAX_DIR_PARTS`] bounds
-/// it in separators. Every path the rules read after a `cd` is read from
-/// that folder, so its length is paid once for each. A line that went one
-/// folder down at every `cd` would pay for all its `cd`s again at every
-/// path.
+/// The spelling is the `cd`s joined (`a/b/../c`). The constant
+/// [`MAX_DIR_PARTS`] bounds it in separators. Every path the rules read after a
+/// `cd` is read from that folder, so its length is paid once for each. A line
+/// that went one folder down at every `cd` would pay for all its `cd`s again at
+/// every path.
 ///
-/// A spelling past either limit is folded as a `cd` folds it. Each `..`
-/// after a name is taken off with the name (`a/../a/..` is `.`). So going
-/// down and back up costs nothing. The folder is only known when it runs
-/// when the spelling is past either limit still. The same holds when a `cd`
-/// may have followed a link physically (`cd -P`, `cd link/../etc`).
+/// A spelling past either limit is folded as a `cd` folds it. Each `..` after a
+/// name is taken off with the name (`a/../a/..` is `.`). So going down and back
+/// up costs nothing. The folder is dynamic when the spelling is past either
+/// limit still. The same holds when a `cd` may have followed a link physically
+/// (`cd -P`, `cd link/../etc`).
 ///
 /// 1,024 bytes is the longest path macOS opens (`PATH_MAX`), and no real
 /// folder is 128 deep.

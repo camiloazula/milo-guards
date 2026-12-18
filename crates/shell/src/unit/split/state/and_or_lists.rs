@@ -1,5 +1,6 @@
-//! The lists of commands joined by `&&` or `||`, and what they leave for the
-//! commands after them.
+//! The lists of commands joined by `&&` or `||`.
+//!
+//! It also holds what they leave for the commands after them.
 
 use crate::unit::cd_target::Dir;
 use crate::unit::Split;
@@ -35,8 +36,9 @@ pub(crate) struct Link {
     pub(in crate::unit::split) after_cd: bool,
 }
 
-/// What a list of commands joined by `&&` or `||` (its left sides that are
-/// lists themselves included) leaves for the commands after it.
+/// What a list joined by `&&` or `||` leaves for the commands after it.
+///
+/// Its left sides that are lists themselves are included.
 #[derive(Debug, Default)]
 pub(crate) struct Chain {
     /// The folders the list may have stopped in.
@@ -67,8 +69,9 @@ pub(crate) struct Lists {
     /// The list of commands joined by `&&` or `||` being read (see
     /// [`Chain`]).
     pub(in crate::unit) chain: Chain,
-    /// Whether the next list read is the left side of the one being read,
-    /// and so part of its chain.
+    /// Whether the next list read is the left side of the one being read.
+    ///
+    /// Such a list is part of its chain.
     ///
     /// So `a && b && c` is `(a && b) && c`.
     pub(in crate::unit) joins: bool,
@@ -84,8 +87,9 @@ impl Lists {
         self.joins = head;
     }
 
-    /// Say that the next list read is not a list itself, as
-    /// [`Self::list_head`] would with `false`.
+    /// Say that the next list read is not a list itself.
+    ///
+    /// It does what [`Self::list_head`] would do with `false`.
     pub(in crate::unit) fn no_list_head(&mut self) {
         self.joins = false;
     }

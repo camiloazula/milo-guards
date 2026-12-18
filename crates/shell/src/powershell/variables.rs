@@ -3,10 +3,10 @@
 //!
 //! So `$sb = { Get-ChildItem }; Invoke-Command $sb` runs the block the line
 //! wrote out. And `$new = 'b'; $s -replace 'a', $new` replaces with text. A
-//! variable is read only when the line sets it once, at its top level,
-//! before the use, and nothing else on the line may set it. Any other is
-//! only known when it runs. A table or a list is read only when nothing on
-//! the line may change it in place.
+//! variable is read only when the line sets it once, at its top level, before
+//! the use, and nothing else on the line may set it. Any other is dynamic. A
+//! table or a list is read only when nothing on the line may change it in
+//! place.
 
 use std::collections::{HashMap, HashSet};
 
@@ -41,11 +41,14 @@ pub(super) enum PowerShellHeld {
 /// A variable the line sets once, to a value it shows.
 struct SetOnceValue {
     held: PowerShellHeld,
-    /// A table or a list, which a method, an item or a member set on it
-    /// changes in place without an assignment to the variable.
+    /// A table or a list, which may change in place.
+    ///
+    /// A method, an item or a member set on it changes it without an assignment
+    /// to the variable.
     collection: bool,
-    /// Where the assignment ends: a use before it sees what the variable
-    /// held before the line.
+    /// Where the assignment ends.
+    ///
+    /// A use before it sees what the variable held before the line.
     after: usize,
     /// The assignment, for the walk to read its block as one that runs
     /// later.
@@ -53,25 +56,28 @@ struct SetOnceValue {
     /// The parameters a splat of a table written out binds, as names and
     /// values.
     ///
-    /// Every key of the table is a name, and every value is text with nothing
-    /// in it only known when it runs (`@{ Path = 'x' }`).
+    /// Every key of the table is a name, and every value is text with no
+    /// dynamic part (`@{ Path = 'x' }`).
     table: Option<Vec<(String, String)>>,
 }
 
 /// The variables of a line, read before its commands are judged.
 #[derive(Default)]
-pub(super) struct Variables {
+pub(super) struct LineVariables {
     known: HashMap<String, SetOnceValue>,
-    /// The assignments of a block to a variable a later part of the line
-    /// uses: the block runs where the variable is used, not where it is
-    /// written.
+    /// Block assignments to a variable that a later part of the line uses.
+    ///
+    /// The block runs where the variable is used, not where it is written.
     used_blocks: HashSet<usize>,
-    /// The variables the line sets to something that may reach the session
-    /// (`$ic = $ExecutionContext.InvokeCommand`, `$ec = (Get-Variable
-    /// ExecutionContext).Value`, `$a = $ic`), in any assignment.
+    /// The variables the line sets to something that may reach the session.
+    ///
+    /// Examples are `$ic = $ExecutionContext.InvokeCommand`, `$ec =
+    /// (Get-Variable ExecutionContext).Value` and `$a = $ic`. Any assignment
+    /// counts.
     session: HashSet<String>,
-    /// What [`Variables::reaches_session`] found from each link of a chain,
-    /// by node id and whether the links above it were obscure.
+    /// What [`LineVariables::reaches_session`] found from each link of a chain.
+    ///
+    /// It is kept by node id and whether the links above it were obscure.
     reached: std::cell::RefCell<HashMap<(usize, bool), bool>>,
 }
 
@@ -84,8 +90,9 @@ struct Splat {
     scoped: bool,
 }
 
-/// The state of the walk over a line that [`Variables::read`] makes, with a
-/// method per kind of node.
+/// The state of the walk over a line that [`LineVariables::read`] makes.
+///
+/// It has a method per kind of node.
 struct VariableScan<'s> {
     source: &'s str,
     /// How many times each variable is set.
@@ -102,17 +109,19 @@ struct VariableScan<'s> {
     /// Whether anything on the line may change a table or a list in place.
     changes: bool,
     splats: Vec<Splat>,
-    /// The variables the line reads other than by a splat (`f $p`), which a
-    /// command given one may change.
+    /// The variables the line reads other than by a splat (`f $p`).
+    ///
+    /// A command given one may change it.
     given: HashSet<String>,
-    /// Whether the line runs code that may set its variables where the
-    /// guard does not read it (`. ./x.ps1`, `Import-Module`).
+    /// Whether the line runs code that may set its variables unread.
+    ///
+    /// The code is where the guard does not read it (`. ./x.ps1`,
+    /// `Import-Module`).
     unread: bool,
     /// The stages of pipelines after the first, which their input goes to.
     piped: HashSet<usize>,
     top: HashSet<usize>,
-    /// Whether nothing on the line may set a variable where the guard does
-    /// not see it.
+    /// Whether nothing on the line may set a variable unseen by the guard.
     all: bool,
 }
 
@@ -136,8 +145,10 @@ impl<'s> VariableScan<'s> {
         }
     }
 
-    /// Visit every node under `root`, with whether it is on the left of an
-    /// assignment or declares a parameter.
+    /// Visit every node under `root`.
+    ///
+    /// Each is visited with whether it is on the left of an assignment or
+    /// declares a parameter.
     fn run(&mut self, root: Node<'_>) {
         let mut stack: Vec<(Node<'_>, bool)> = vec![(root, false)];
         while let Some((node, set)) = stack.pop() {
@@ -232,8 +243,10 @@ impl<'s> VariableScan<'s> {
         *at = (*at).max(node.start_byte());
     }
 
-    /// An assignment: a variable the line may set once, and what it makes
-    /// reach the session.
+    /// Read an assignment.
+    ///
+    /// It notes a variable the line may set once, and what it makes reach the
+    /// session.
     fn assignment(&mut self, node: Node<'_>) {
         let source = self.source;
         if let Some((name, value)) = candidate(node, source, &self.top) {
@@ -251,8 +264,10 @@ impl<'s> VariableScan<'s> {
         }
     }
 
-    /// A command: whether it sets variables, or runs code the guard does
-    /// not read, or calls a method of each item.
+    /// Read a command.
+    ///
+    /// It notes whether it sets variables, or runs code the guard does not
+    /// read, or calls a method of each item.
     fn command(&mut self, node: Node<'_>) {
         let source = self.source;
         self.all &= !sets_variables(node, source, self.piped.contains(&node.id()));
@@ -316,10 +331,10 @@ impl<'s> VariableScan<'s> {
     }
 
     /// The variables the line sets once, to a value it shows.
-    fn finish(mut self) -> Variables {
-        let mut variables = Variables {
+    fn finish(mut self) -> LineVariables {
+        let mut variables = LineVariables {
             session: closure(std::mem::take(&mut self.seeds), &self.from),
-            ..Variables::default()
+            ..LineVariables::default()
         };
         self.all &= self.splats_bind_tables();
         if !self.all {
@@ -346,7 +361,7 @@ impl<'s> VariableScan<'s> {
     }
 }
 
-impl Variables {
+impl LineVariables {
     /// Read the variables the line under `root` sets.
     pub(super) fn read(root: Node<'_>, source: &str) -> Self {
         // A line with no variable sets none.
@@ -358,8 +373,9 @@ impl Variables {
         scan.finish()
     }
 
-    /// What the variable `node` is (however the grammar wraps it) holds
-    /// where it is used, when the line shows it.
+    /// What the variable `node` holds where it is used, when the line shows it.
+    ///
+    /// The grammar may wrap `node` in any way.
     pub(super) fn held(&self, node: Node<'_>, source: &str) -> Option<PowerShellHeld> {
         let node = blocks::unwrap(node);
         if node.kind() != node_kinds::VARIABLE {
@@ -375,9 +391,10 @@ impl Variables {
         (node.start_byte() >= value.after).then_some(value.held)
     }
 
-    /// The parameters the splat `node` (however the grammar wraps it)
-    /// binds, as names and values, when it splats a table the line writes
-    /// out (see [`SetOnceValue::table`]).
+    /// The parameters the splat `node` binds, as names and values.
+    ///
+    /// The grammar may wrap `node` in any way. They are given when it splats a
+    /// table the line writes out (see [`SetOnceValue::table`]).
     pub(super) fn splat(&self, node: Node<'_>, source: &str) -> Option<&[(String, String)]> {
         let node = blocks::unwrap(node);
         let text = unit::text(&node, source);
@@ -390,13 +407,15 @@ impl Variables {
             .flatten()
     }
 
-    /// Whether the assignment `node` gives a variable a block that a later
-    /// part of the line runs through it.
+    /// Whether the assignment `node` gives a variable a block run later through
+    /// it.
+    ///
+    /// A later part of the line runs the block through the variable.
     pub(super) fn runs_later(&self, node: Node<'_>) -> bool {
         self.used_blocks.contains(&node.id())
     }
 
-    /// Whether `node` cannot be a script block known only when it runs.
+    /// Whether `node` cannot be a dynamic script block.
     ///
     /// This holds however the grammar wraps it. Such a value is text, a
     /// number, a word, a block written out, a list or table of them, or a
@@ -405,11 +424,11 @@ impl Variables {
         inert(node, source, Some(self), 0)
     }
 
-    /// Whether a chain reaches a member of the session by a way the guard cannot name.
+    /// Whether a chain reaches a session member by a way the guard cannot name.
     ///
     /// The chain is of members, items and calls (`$x.$h`,
     /// `….psobject.Properties[…].Value`). These ways cannot be named:
-    /// - a name only known when it runs;
+    /// - a dynamic name;
     /// - an item;
     /// - the result of a call;
     /// - the object's own view of its members (`psobject` and the like).
@@ -499,22 +518,25 @@ fn normal(text: &str) -> String {
     name.to_string()
 }
 
-/// The variable a chain of members, items and calls starts at
-/// (`$PSDefaultParameterValues['x']`), as [`normal`] names it, when it is
-/// `name`.
+/// Whether the variable a chain starts at is `name`.
+///
+/// A chain is of members, items and calls (`$PSDefaultParameterValues['x']`).
+/// The variable is named as [`normal`] names it.
 pub(super) fn root_is(node: Node<'_>, source: &str, name: &str) -> bool {
     starts_as(node, source, name) && root(node, source).as_deref() == Some(name)
 }
 
-/// Whether the text of `node` starts with the variable `name`: the quick
-/// look of [`root_is`], before the chain is walked.
+/// Whether the text of `node` starts with the variable `name`.
+///
+/// It is the quick look of [`root_is`], before the chain is walked.
 pub(super) fn starts_as(node: Node<'_>, source: &str, name: &str) -> bool {
     leading(unit::text(&node, source)).is_some_and(|(leading, _)| leading == name)
 }
 
-/// The variable the text of a chain starts with, as [`normal`] names it,
-/// and whether it is written with a scope. Only a quick look, which
-/// [`root`] makes sure of.
+/// The variable the text of a chain starts with, as [`normal`] names it.
+///
+/// It comes with whether it is written with a scope. It is only a quick look,
+/// which [`root`] makes sure of.
 fn leading(text: &str) -> Option<(String, bool)> {
     let rest = text
         .trim_start_matches(['(', ' ', '\t'])
@@ -544,8 +566,10 @@ fn root(node: Node<'_>, source: &str) -> Option<String> {
     None
 }
 
-/// One link of the chain [`root`] walks down: the next link, or what the
-/// chain starts at when `node` is the last.
+/// One link of the chain [`root`] walks down.
+///
+/// The answer is the next link, or what the chain starts at when `node` is the
+/// last.
 pub(super) fn root_link<'tree>(
     node: Node<'tree>,
     source: &str,
@@ -564,8 +588,9 @@ pub(super) fn root_link<'tree>(
     }
 }
 
-/// The one variable an assignment sets, when its left side is a variable
-/// alone (`$x = …`, not `$x.y = …` or `$a, $b = …`).
+/// The one variable an assignment sets, when its left side is a variable alone.
+///
+/// An example is `$x = …`, not `$x.y = …` or `$a, $b = …`.
 fn single(node: Node<'_>, source: &str) -> Option<String> {
     let left = node.named_child(0)?;
     let mut target = left;
@@ -621,10 +646,10 @@ fn candidate(node: Node<'_>, source: &str, top: &HashSet<usize>) -> Option<(Stri
 
 /// The parameters a table written out binds when it is splatted.
 ///
-/// An example is `@{ Path = 'x'; Value = "y" }`. Each key is a name, once.
-/// Each value is text that does not start with `-`, with nothing in it only
-/// known when it runs. There are at most [`MAX_SPLATTED`] of them, so the
-/// parameters every splat of it binds stay few. `None` for anything else.
+/// An example is `@{ Path = 'x'; Value = "y" }`. Each key is a name, once. Each
+/// value is text that does not start with `-`, with no dynamic part. There are
+/// at most [`MAX_SPLATTED`] of them, so the parameters every splat of it binds
+/// stay few. The answer is `None` for anything else.
 fn table(value: Node<'_>, source: &str) -> Option<Vec<(String, String)>> {
     let value = blocks::unwrap(value);
     if value.kind() != node_kinds::HASH_LITERAL_EXPRESSION {
@@ -667,9 +692,9 @@ fn table(value: Node<'_>, source: &str) -> Option<Vec<(String, String)>> {
     Some(entries)
 }
 
-/// The text a string written out holds, when nothing in it is only known
-/// when it runs: `'x'` or `"x"` with no `$`, backtick or quote of any kind
-/// inside.
+/// The text a string written out holds, when no part of it is dynamic.
+///
+/// It is `'x'` or `"x"` with no `$`, backtick or quote of any kind inside.
 fn literal_text(node: Node<'_>, source: &str) -> Option<String> {
     let node = blocks::unwrap(node);
     if node.kind() != node_kinds::STRING_LITERAL {
@@ -690,7 +715,7 @@ fn literal_text(node: Node<'_>, source: &str) -> Option<String> {
     (!inner.contains(quotes)).then(|| inner.to_string())
 }
 
-/// The assignments that are statements of their own at the top of the line under `root`.
+/// The assignments under `root` that are top-level statements of their own.
 ///
 /// They are found from the top down. A node's parent is found by a walk from
 /// the root, which on a deep line would cost its depth for each.
@@ -721,7 +746,7 @@ fn top_level(root: Node<'_>) -> HashSet<usize> {
 ///
 /// It may when it is:
 /// - one of [`SETTERS`];
-/// - one whose name is only known when it runs;
+/// - one whose name is dynamic;
 /// - one of [`ITEM_SETTERS`] whose path is not written out, or may be piped
 ///   to it;
 /// - given a parameter that stores into a variable it names.
@@ -771,10 +796,11 @@ fn sets_variables(node: Node<'_>, source: &str, piped: bool) -> bool {
     stores
 }
 
-/// Whether `node` is a value that cannot be a script block known only when
-/// it runs (see [`Variables::inert`]); `variables` reads the variables the
-/// line sets, when given.
-fn inert(node: Node<'_>, source: &str, variables: Option<&Variables>, depth: usize) -> bool {
+/// Whether `node` is a value that cannot be a dynamic script block.
+///
+/// See [`LineVariables::inert`]. When given, `variables` reads the variables the
+/// line sets.
+fn inert(node: Node<'_>, source: &str, variables: Option<&LineVariables>, depth: usize) -> bool {
     if depth > MAX_DEPTH {
         return false;
     }
@@ -819,8 +845,9 @@ fn inert(node: Node<'_>, source: &str, variables: Option<&Variables>, depth: usi
     }
 }
 
-/// Whether an argument is written out: a word, a parameter, text with
-/// nothing in it only known when it runs, or a list of them.
+/// Whether an argument is written out.
+///
+/// That is a word, a parameter, text with no dynamic part, or a list of them.
 fn written_out(node: Node<'_>, source: &str, depth: usize) -> bool {
     if depth > MAX_DEPTH {
         return false;
@@ -831,7 +858,7 @@ fn written_out(node: Node<'_>, source: &str, depth: usize) -> bool {
         | node_kinds::COMMAND_PARAMETER
         | node_kinds::COMMAND_ARGUMENT_SEP => true,
         // A splat is held to a table the line writes out once the line is
-        // read (see [`Variables::read`]).
+        // read (see [`LineVariables::read`]).
         node_kinds::VARIABLE => unit::text(&node, source).starts_with('@'),
         node_kinds::STRING_LITERAL => match node.named_child(0) {
             Some(part) if part.kind() == node_kinds::VERBATIM_STRING_CHARACTERS => true,

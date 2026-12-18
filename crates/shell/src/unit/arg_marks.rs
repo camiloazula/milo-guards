@@ -3,8 +3,10 @@
 /// The marks the walk set on one argument of a unit.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct ArgMark {
-    /// The argument reads as a `NAME=value` assignment but is not written as
-    /// one (`'X'=v`, `"X"=v`, `X\=v`, `{X,Y}=v`).
+    /// The argument reads as an assignment but is not written as one.
+    ///
+    /// The assignment is `NAME=value`. Examples are `'X'=v`, `"X"=v`, `X\=v`
+    /// and `{X,Y}=v`.
     ///
     /// The shell takes such a word for the program, not for an assignment.
     /// A `time` written quoted or escaped (`'time'`, `\time`) is marked too:
@@ -14,8 +16,10 @@ pub(crate) struct ArgMark {
     ///
     /// The listing rules judge those (`-Id (Get-Process node).Id`).
     pub(crate) listed: bool,
-    /// For a PowerShell unit the walk reads, the argument goes on the comma
-    /// list of the one before it (`Set-Content a,b x`: `b`).
+    /// The argument goes on the comma list of the one before it.
+    ///
+    /// This is for a PowerShell unit the walk reads. In `Set-Content a,b x`, it
+    /// is `b`.
     ///
     /// A cmdlet is handed the items of a list as one argument, which the
     /// words alone cannot show: see [`crate::unit::Unit::list`].
@@ -30,8 +34,10 @@ pub(crate) struct ArgMark {
 /// [`crate::unit::Unit::lookalike`] and [`crate::unit::Unit::list`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct ArgMarks {
-    /// The marks, as long as the longest kind set. An argument past the
-    /// arguments a kind was set for does not have that mark.
+    /// The marks, as long as the longest kind set.
+    ///
+    /// An argument past the arguments a kind was set for does not have that
+    /// mark.
     each: Vec<ArgMark>,
     /// How many arguments the lookalike marks were set for.
     lookalikes: usize,
@@ -115,8 +121,9 @@ impl ArgMarks {
         }
     }
 
-    /// Drop the marks past the longest kind set, so two units with the same
-    /// marks compare equal.
+    /// Drop the marks past the longest kind set.
+    ///
+    /// So two units with the same marks compare equal.
     fn trim(&mut self) {
         let longest = self.lookalikes.max(self.listed).max(self.joined);
         self.each.truncate(longest);

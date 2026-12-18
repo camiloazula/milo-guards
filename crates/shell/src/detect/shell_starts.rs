@@ -1,5 +1,7 @@
-//! Which programs start a shell, and so run the file that `BASH_ENV` or
-//! `ENV` names. Also whether a line may change which program a name runs.
+//! Which programs start a shell, and so run the file that `BASH_ENV` or `ENV`
+//! names.
+//!
+//! Also whether a line may change which program a name runs.
 
 use crate::shell_startup;
 use crate::unit::Unit;
@@ -160,10 +162,12 @@ pub(super) fn respells(unit: &Unit) -> bool {
     }
 }
 
-/// Whether `unit` runs a program that starts no shell ([`STARTS_NO_SHELL`]):
-/// in a POSIX shell, named by a bare name, directly or through wrappers that
-/// start it directly ([`EXEC_WRAPPERS`]). The line must not change which
-/// program the name runs (see [`super::Checker::respelled`]).
+/// Whether `unit` runs a program that starts no shell ([`STARTS_NO_SHELL`]).
+///
+/// It must be in a POSIX shell and named by a bare name. It may be run
+/// directly or through wrappers that start it directly ([`EXEC_WRAPPERS`]).
+/// The line must not change which program the name runs (see
+/// [`super::Checker::respelled`]).
 pub(super) fn starts_no_shell(unit: &Unit) -> bool {
     unit.shell == Shell::Posix
         && unit

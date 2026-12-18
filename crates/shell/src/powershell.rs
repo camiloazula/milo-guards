@@ -135,8 +135,9 @@ fn begin_placing(split: &mut Split, texts: [&str; 3], quoted: &[usize], tree: &t
     split.located_text_read(!tree.root_node().has_error());
 }
 
-/// The edits that put a quote at each of `quoted`, the places in the text
-/// after them.
+/// The edits that put a quote at each of `quoted`.
+///
+/// The places in `quoted` are those in the text after the edits.
 fn inserted(quoted: &[usize]) -> Vec<crate::located::Edit> {
     quoted
         .iter()
@@ -200,13 +201,13 @@ fn walk(split: &mut Split, text: &str, tree: &tree_sitter::Tree, depth: usize) {
             }
         }
     });
-    let mut walker = Walker {
+    let mut walker = PowerShellWalker {
         source: text,
         depth,
         split,
         item: None,
         holds: HashSet::new(),
-        variables: variables::Variables::read(tree.root_node(), text),
+        variables: variables::LineVariables::read(tree.root_node(), text),
         streams: HashSet::new(),
         env_location: false,
         variable_location: false,
@@ -220,8 +221,9 @@ fn walk(split: &mut Split, text: &str, tree: &tree_sitter::Tree, depth: usize) {
     walker.walk(tree.root_node(), None, 0);
 }
 
-/// The cmdlets that register a script block to run when an event happens:
-/// the block is read where it is written, and runs later.
+/// The cmdlets that register a script block to run when an event happens.
+///
+/// The block is read where it is written, and runs later.
 const EVENTS: [&str; 4] = [
     "register-engineevent",
     "register-objectevent",
@@ -229,8 +231,9 @@ const EVENTS: [&str; 4] = [
     "register-cimindicationevent",
 ];
 
-/// Whether `node` is a script block written out, however it is wrapped by
-/// the grammar (`{ … }` is an array of one unary expression of the block).
+/// Whether `node` is a script block written out, however the grammar wraps it.
+///
+/// The grammar reads `{ … }` as an array of one unary expression of the block.
 fn is_script_block(node: Node<'_>) -> bool {
     let mut node = node;
     loop {
@@ -249,9 +252,10 @@ fn is_script_block(node: Node<'_>) -> bool {
     }
 }
 
-/// Whether a command's name is a script block written out (`& { … }`,
-/// `. ({ … })`), however the grammar wraps it: its commands are read where
-/// they stand.
+/// Whether a command's name is a script block written out.
+///
+/// Examples are `& { … }` and `. ({ … })`, however the grammar wraps them. The
+/// block's commands are read where they stand.
 fn names_block(node: Node<'_>) -> bool {
     let mut node = node;
     loop {
@@ -337,9 +341,11 @@ pub(crate) fn canonical(name: &str) -> &str {
     }
 }
 
-/// Whether the command `node` holds only plain words, parameters and the
-/// spaces between them: nothing in it runs when the session reads its
-/// arguments (no sub-expression, variable, string or redirection).
+/// Whether the command `node` holds only plain words and parameters.
+///
+/// The spaces between them are allowed too. Nothing in it runs when the session
+/// reads its arguments. It has no sub-expression, variable, string or
+/// redirection.
 fn plain(node: Node<'_>) -> bool {
     let mut cursor = node.walk();
     let plain = node
@@ -363,36 +369,43 @@ fn plain(node: Node<'_>) -> bool {
     plain
 }
 
-struct Walker<'a> {
+struct PowerShellWalker<'a> {
     source: &'a str,
     depth: usize,
     split: &'a mut Split,
     /// Inside a `ForEach-Object` block: the stage whose input `$_` is.
     item: Option<Stage>,
-    /// The nodes with a `Get-Process` somewhere below them, worked out once
-    /// for the whole tree so that each `Stop-Process` reads only the nodes
-    /// that lead to a listing.
+    /// The nodes with a `Get-Process` somewhere below them.
+    ///
+    /// They are worked out once for the whole tree. So each `Stop-Process`
+    /// reads only the nodes that lead to a listing.
     holds: HashSet<usize>,
     /// What the line sets its variables to, where it shows it for certain.
-    variables: variables::Variables,
-    /// The variables set from a network stream (`$s = $tcp.GetStream()`),
-    /// whose `Write` sends what it is given.
+    variables: variables::LineVariables,
+    /// The variables set from a network stream (`$s = $tcp.GetStream()`).
+    ///
+    /// Their `Write` sends what it is given.
     streams: HashSet<String>,
-    /// Whether a word names the `Env:` drive itself (`cd Env:`), so an item
-    /// cmdlet's plain name may be a variable of the environment.
+    /// Whether a word names the `Env:` drive itself (`cd Env:`).
+    ///
+    /// Then an item cmdlet's plain name may be a variable of the environment.
     env_location: bool,
-    /// The same for the `Variable:` drive (`cd Variable:`), so a plain name
-    /// may be a variable of the session.
+    /// The same for the `Variable:` drive (`cd Variable:`).
+    ///
+    /// Then a plain name may be a variable of the session.
     variable_location: bool,
-    /// Whether each link of a chain of members, items and calls read so far
-    /// names a hook as text, by node id (see [`Walker::names_hook`]).
+    /// Whether each link of a chain read so far names a hook as text.
+    ///
+    /// A chain is of members, items and calls. It is kept by node id (see
+    /// [`PowerShellWalker::names_hook`]).
     hooks_named: HashMap<usize, bool>,
-    /// The variable each link of a chain read so far starts at, by node id
-    /// (see [`Walker::root_is`]).
+    /// The variable each link of a chain read so far starts at, by node id.
+    ///
+    /// See [`PowerShellWalker::root_is`].
     roots: HashMap<usize, Option<String>>,
 }
 
-impl Walker<'_> {
+impl PowerShellWalker<'_> {
     /// Run `body` with `count` more branches the line may not take.
     pub(super) fn with_branches<R>(
         &mut self,
@@ -405,8 +418,9 @@ impl Walker<'_> {
         result
     }
 
-    /// Keep the word at `range`, read as `arg`, for the ranges of the
-    /// line's findings (see [`crate::located`]).
+    /// Keep the word at `range`, read as `arg`, for the ranges of findings.
+    ///
+    /// The ranges are those of the line's findings (see [`crate::located`]).
     fn spot(&mut self, range: Range<usize>, arg: &Arg, span: WordSpan) -> Option<usize> {
         let whole = span == WordSpan::Whole;
         self.split.keep_word_spot(self.source, range, arg, whole)
@@ -463,8 +477,9 @@ impl Walker<'_> {
         }
     }
 
-    /// A chain of pipelines joined by `&&` and `||`. An arm of [`Self::walk`],
-    /// kept out of its frame.
+    /// A chain of pipelines joined by `&&` and `||`.
+    ///
+    /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     fn chain_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         self.split.note_statement();
@@ -493,8 +508,9 @@ impl Walker<'_> {
         self.split.list_end(list);
     }
 
-    /// A pipeline, its stages in order. An arm of [`Self::walk`], kept out of
-    /// its frame.
+    /// A pipeline, its stages in order.
+    ///
+    /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     fn pipeline_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         // A statement that is no command (`$x::Open(…)`) is placed at the
@@ -504,7 +520,7 @@ impl Walker<'_> {
         self.split.leave_located_command();
     }
 
-    /// [`Self::pipeline_node`], once it is begun.
+    /// The rest of [`Self::pipeline_node`], once the pipeline is begun.
     fn pipeline_stages(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         self.split.note_statement();
         let pipeline = self.split.new_pipeline(stage.or(self.item));
@@ -534,6 +550,7 @@ impl Walker<'_> {
     }
 
     /// A command, with the blocks and the sub-expressions its arguments hold.
+    ///
     /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     fn command_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
@@ -594,8 +611,9 @@ impl Walker<'_> {
         self.split.leave_located_command();
     }
 
-    /// `trap { … }`, whose block runs later. An arm of [`Self::walk`], kept out
-    /// of its frame.
+    /// `trap { … }`, whose block runs later.
+    ///
+    /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     fn trap_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let began = self.split.begin_later();
@@ -603,8 +621,9 @@ impl Walker<'_> {
         self.split.end_later(began, ActionCopied::NotCopied);
     }
 
-    /// A loop, or a function, which runs what it holds again. An arm of
-    /// [`Self::walk`], kept out of its frame.
+    /// A loop, or a function, which runs what it holds again.
+    ///
+    /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     fn repeated_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         // A function named as a location cmdlet stands in for it.
@@ -618,22 +637,26 @@ impl Walker<'_> {
         self.split.leave_repeats(1);
     }
 
-    /// What a condition guards, or a `try` may stop short of. An arm of
-    /// [`Self::walk`], kept out of its frame.
+    /// What a condition guards, or a `try` may stop short of.
+    ///
+    /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     fn branch_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         self.with_branches(1, |walker| walker.children(node, stage, level));
     }
 
-    /// A comparison, which may replace text with a block. An arm of
-    /// [`Self::walk`], kept out of its frame.
+    /// A comparison, which may replace text with a block.
+    ///
+    /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     fn comparison_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         self.replace(node);
         self.children(node, stage, level);
     }
 
-    /// A method call. An arm of [`Self::walk`], kept out of its frame.
+    /// A method call.
+    ///
+    /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     fn invokation_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         // A method call is no unit, and the rules know only some of
@@ -659,16 +682,17 @@ impl Walker<'_> {
         }
     }
 
-    /// An assignment, which may set a hook, a default or a block held in a
-    /// variable. An arm of [`Self::walk`], kept out of its frame.
+    /// An assignment, which may set a hook, a default or a block in a variable.
+    ///
+    /// It is an arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     fn assignment_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         blocks::hook(self.split, node, self.source);
         let named_hook = self.session_member(node);
         self.env_assignment(node);
-        // `[Environment]::CurrentDirectory = …` moves the process,
-        // whose folder a .NET call and a program the session starts
-        // may take: where the line is, is only known when it runs.
+        // `[Environment]::CurrentDirectory = …` moves the process, whose folder
+        // a .NET call and a program the session starts may take. So where the
+        // line is becomes dynamic.
         if blocks::assigned_member(node, self.source).as_deref() == Some("currentdirectory") {
             self.moves_unknown(node);
         }
@@ -775,10 +799,11 @@ impl Walker<'_> {
         }
     }
 
-    /// A stage that is an expression and not a command: it says its value
-    /// to the next stage, as `Write-Output value` does. A string says its
-    /// text; a variable or anything computed says what is only known when it
-    /// runs.
+    /// A stage that is an expression and not a command.
+    ///
+    /// It says its value to the next stage, as `Write-Output value` does. A
+    /// string says its text. A variable or anything computed says a dynamic
+    /// value.
     fn value_stage(&mut self, node: Node<'_>, stage: Stage) {
         let mut node = node;
         // The chain of expressions a value is wrapped in, one child each.
@@ -902,12 +927,12 @@ impl Walker<'_> {
 
     /// `'a' -replace 'a', $b`: a replacement may be a script block.
     ///
-    /// Since PowerShell 6, such a block runs for each match. A replacement
-    /// that is not text, a number or a block written out may be a block only
-    /// known when it runs. So may a right side that is not a list written
-    /// out (`-replace $pair`), which may hold a pattern and a block. The
-    /// `-split` operator takes a block as its delimiter, first in its list
-    /// (`'a,b' -split $b, 2`), and runs it for each character.
+    /// Since PowerShell 6, such a block runs for each match. A replacement that
+    /// is not text, a number or a block written out may be a dynamic block. So
+    /// may a right side that is not a list written out (`-replace $pair`),
+    /// which may hold a pattern and a block. The `-split` operator takes a
+    /// block as its delimiter, first in its list (`'a,b' -split $b, 2`), and
+    /// runs it for each character.
     fn replace(&mut self, node: Node<'_>) {
         let mut cursor = node.walk();
         let children: Vec<Node<'_>> = node.children(&mut cursor).collect();

@@ -52,17 +52,18 @@ use shells::generic_script;
 pub(crate) use shells::{dashed_options, single_dash, Dashed};
 pub(in crate::launch) use shells::{shell, trap, trap_inherited};
 
-/// Whether an interpreter is handed an input: something piped into it, or a
-/// file redirected onto it.
+/// Whether an interpreter is handed an input.
+///
+/// That is something piped into it, or a file redirected onto it.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Input {
+pub(super) enum InterpreterInput {
     /// It is handed one.
     Handed,
     /// It is not.
     Nothing,
 }
 
-impl Input {
+impl InterpreterInput {
     /// `Handed` when `handed`.
     pub(super) fn of(handed: bool) -> Self {
         if handed {
@@ -86,8 +87,13 @@ impl Input {
 /// input: something piped into it, a file redirected onto it. A line with
 /// nothing to run always reads its input under a shell that is not cmd.
 /// Under cmd it does only when it is handed one.
-pub(super) fn interpreter(key: &str, args: &[Arg], shell: Shell, input: Input) -> Launch {
-    let input = input == Input::Handed;
+pub(super) fn interpreter(
+    key: &str,
+    args: &[Arg],
+    shell: Shell,
+    input: InterpreterInput,
+) -> Launch {
+    let input = input == InterpreterInput::Handed;
     let console = shell != Shell::Cmd || input;
     // `py -0` lists the Pythons it knows; `py -3 …` runs Python 3 with the
     // rest.
@@ -160,8 +166,9 @@ fn ruby_searched(key: &str, args: &[Arg], read: &InterpreterOptions) -> Option<L
     }
 }
 
-/// Whether the interpreter `key` is given code to run by its options in
-/// `args`, which `read` read.
+/// Whether the interpreter `key` is given code to run by its options.
+///
+/// The options are in `args`, and `read` read them.
 fn takes_code(key: &str, args: &[Arg], read: &InterpreterOptions) -> bool {
     let (short, long) = code_options(key);
     // CPython's words after the script or the module are its own arguments,
@@ -193,12 +200,13 @@ fn takes_code(key: &str, args: &[Arg], read: &InterpreterOptions) -> bool {
     code || (is_node(key) && inline_code::loads_foreign_code(args)) || read.runs_code
 }
 
-/// What the module or the script `read` names in `args` makes the
-/// interpreter read, when that is not its file alone. `input` is whether it
-/// is handed an input.
+/// What the module or script `read` names in `args` makes the interpreter read.
+///
+/// It is given when that is not its file alone. `input` is whether the
+/// interpreter is handed an input.
 fn module_or_script_unread(args: &[Arg], read: &InterpreterOptions, input: bool) -> Option<Launch> {
-    // `python3 -m timeit CODE` runs the code it is given, `-m pdb` what it
-    // reads; a module only known when it runs may be any.
+    // `python3 -m timeit CODE` runs the code it is given, and `-m pdb` what it
+    // reads. A dynamic module may be any.
     if let Some((module, _)) = &read.module {
         match module.known() {
             Some(name) if RUNS_GIVEN.contains(&name) => {
@@ -209,9 +217,8 @@ fn module_or_script_unread(args: &[Arg], read: &InterpreterOptions, input: bool)
         }
     }
     let script = &args[read.script?];
-    // `python3 "$F"`, `python3 <(curl …)`: a script only known when it
-    // runs, or a download. What `xargs` hands on is the files a listing
-    // names.
+    // `python3 "$F"`, `python3 <(curl …)`: a dynamic script, or a download.
+    // What `xargs` hands on is the files a listing names.
     if script.known().is_none() && *script != Arg::Input {
         return Some(Launch::Unread(script.clone()));
     }

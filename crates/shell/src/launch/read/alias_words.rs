@@ -1,13 +1,16 @@
 //! The aliases an `alias` command's words define, in POSIX shells and fish.
 //!
-//! [`aliases`] reads `alias NAME=VALUE…`. [`fish_aliases`] also reads fish's
-//! `alias NAME BODY`. [`unread_alias`] finds a word only known when it runs,
-//! which leaves what the alias runs unknown.
+//! The reader [`aliases`] reads `alias NAME=VALUE…`. The reader
+//! [`fish_aliases`] also reads fish's `alias NAME BODY`. The reader
+//! [`unread_alias`] finds a dynamic word, which leaves what the alias runs
+//! unknown.
 
 use crate::unit::Arg;
 
-/// The name and value of each alias `alias NAME=VALUE…` defines: every word
-/// that holds one, after a `--` that ends the options.
+/// The name and value of each alias `alias NAME=VALUE…` defines.
+///
+/// They come from every word that holds one, after a `--` that ends the
+/// options.
 pub(in crate::launch) fn aliases(args: &[Arg]) -> Vec<(&str, &str)> {
     let words = match args.split_first() {
         Some((first, rest)) if first.known() == Some("--") => rest,
@@ -21,9 +24,10 @@ pub(in crate::launch) fn aliases(args: &[Arg]) -> Vec<(&str, &str)> {
         .collect()
 }
 
-/// The first word of an `alias` only known when it runs, after a `--` that ends
-/// the options. Its name or its value may be anything, so what a call of the
-/// alias runs is not read.
+/// The first dynamic word of an `alias`, after a `--` that ends the options.
+///
+/// Its name or its value may be anything, so what a call of the alias runs is
+/// not read.
 pub(in crate::launch) fn unread_alias(args: &[Arg]) -> Option<&Arg> {
     let words = match args.split_first() {
         Some((first, rest)) if first.known() == Some("--") => rest,
@@ -32,10 +36,12 @@ pub(in crate::launch) fn unread_alias(args: &[Arg]) -> Option<&Arg> {
     words.iter().find(|word| word.known().is_none())
 }
 
-/// What fish's `alias` defines: `alias NAME=BODY` and `alias NAME BODY`,
-/// after the options `-s` and `--save` and the `--` that ends them. A first
-/// word with an `=`, or any number of words but two, is read as the POSIX
-/// `alias` reads it, which is more than fish does.
+/// What fish's `alias` defines.
+///
+/// It reads `alias NAME=BODY` and `alias NAME BODY`, after the options `-s` and
+/// `--save` and the `--` that ends them. A first word with an `=`, or any
+/// number of words but two, is read as the POSIX `alias` reads it. That is more
+/// than fish does.
 pub(in crate::launch) fn fish_aliases(args: &[Arg]) -> Vec<(&str, &str)> {
     let mut words = args;
     while let Some((first, rest)) = words.split_first() {

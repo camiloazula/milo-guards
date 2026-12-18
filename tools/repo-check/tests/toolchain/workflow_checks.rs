@@ -236,7 +236,9 @@ fn more_refused_forms() -> Vec<(&'static str, String)> {
     ]
 }
 
-/// Workflows of the sample with something put in that does not pick a Rust, each let through. What does not pick a Rust is read and let through.
+/// Sample workflows, each with an added part that picks no Rust.
+///
+/// The check reads each one and lets it through.
 fn allowed_forms() -> Vec<(&'static str, String)> {
     vec![
         (

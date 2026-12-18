@@ -19,8 +19,10 @@ pub(crate) enum Written<'a> {
     V6 {
         /// The address.
         address: &'a str,
-        /// Whether it had a zone. A zone never makes an address safe: the
-        /// caller judges it only on an address that is already a finding.
+        /// Whether it had a zone.
+        ///
+        /// A zone never makes an address safe: the caller judges it only on an
+        /// address that is already a finding.
         zoned: bool,
     },
 }

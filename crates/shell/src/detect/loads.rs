@@ -1,5 +1,7 @@
-//! The rules about what a program loads before it runs its script: Ruby's,
-//! Perl's and Java's loaders, preloaded files and libraries.
+//! The rules about what a program loads before it runs its script.
+//!
+//! They cover Ruby's, Perl's and Java's loaders, and preloaded files and
+//! libraries.
 
 use std::rc::Rc;
 
@@ -62,8 +64,7 @@ fn libraries(key: &str, read: &InterpreterOptions, shell: Shell, semicolon: bool
     let mut found = Vec::new();
     let includes = include_folders(key, read, semicolon);
     // Each library is looked up in each folder: past a count of those the
-    // lookups are too many to place, and what is loaded is only known when
-    // it runs.
+    // lookups are too many to place, and what is loaded is dynamic.
     if read.requires.len().saturating_mul(includes.len()) > MOST_LOOKUPS {
         found.push(Arg::Unknown("the libraries and load paths".to_string()));
         if loads_ruby_libraries(key) {
@@ -107,12 +108,15 @@ fn libraries(key: &str, read: &InterpreterOptions, shell: Shell, semicolon: bool
     found
 }
 
-/// The most lookups of libraries in folders (`-r` times `-I`) of a line that
-/// are placed one by one.
+/// The most library lookups in folders of a line that are placed one by one.
+///
+/// A lookup is a `-r` times a `-I`.
 const MOST_LOOKUPS: usize = 256;
 
-/// The folders of the `-I`s of ruby and its kin, each value being a list of
-/// them (`-Ilib:test`, `;` on Windows); perl's is one.
+/// The folders of the `-I`s of ruby and its kin.
+///
+/// Each value is a list of them (`-Ilib:test`, `;` on Windows). Perl's is
+/// one.
 fn include_folders(key: &str, read: &InterpreterOptions, semicolon: bool) -> Vec<Arg> {
     let separator = if semicolon { ';' } else { ':' };
     read.includes
@@ -131,29 +135,35 @@ fn include_folders(key: &str, read: &InterpreterOptions, semicolon: bool) -> Vec
 /// Why a variable Ruby loads code through is code the guard does not read.
 const LOADS_THROUGH: &str = "loads code through the environment that the guard does not read";
 
-/// Why a library, a load path or a project file outside the workspace is
-/// code the guard does not read.
+/// Why a library, a load path or a project file outside the workspace is risky.
+///
+/// It is code the guard does not read.
 pub(super) const LOADS_OUTSIDE: &str = "loads Ruby code from outside the workspace";
 
-/// Why a Perl module found by `PERL5LIB` or `PERLLIB` outside the workspace
-/// is code the guard does not read.
+/// Why a Perl module found by `PERL5LIB` or `PERLLIB` outside the workspace is risky.
+///
+/// It is code the guard does not read.
 const PERL_OUTSIDE: &str = "loads Perl code from outside the workspace";
 
-/// Why `PERL5OPT` and `PERL5DB`, which make Perl load a module or run code
-/// first, leave a line unknown.
+/// Why `PERL5OPT` and `PERL5DB` leave a line unknown.
+///
+/// They make Perl load a module or run code first.
 const PERL_LOADS: &str = "loads Perl code the guard does not read";
 
-/// Why a script a shell or a cmdlet runs by its path, from outside the
-/// workspace, is code the guard does not read.
+/// Why a script run by its path from outside the workspace is risky.
+///
+/// A shell or a cmdlet runs it, and it is code the guard does not read.
 pub(super) const SCRIPT_OUTSIDE: &str = "runs a script outside the workspace";
 
-/// Why a folder a version manager is pointed at outside the workspace is
-/// code the guard does not read: the shim it runs hands the program to what
-/// is there.
+/// Why a version manager pointed at a folder outside the workspace is risky.
+///
+/// It is code the guard does not read. The shim it runs hands the program to
+/// what is there.
 const MANAGER_OUTSIDE: &str = "runs a program a version manager takes from outside the workspace";
 
-/// Whether the template `location` is fetched from the network (a URL of
-/// `http:` or `https:`, its scheme in any case).
+/// Whether the template `location` is fetched from the network.
+///
+/// It is when it is a URL of `http:` or `https:`, its scheme in any case.
 fn is_fetched(location: &str) -> bool {
     location
         .split_once(':')
@@ -194,32 +204,33 @@ impl Checker<'_> {
     /// `--require`). Its other options change nothing about what is loaded, so
     /// they are let be. The others are read for the folders and files they
     /// name. A path outside the workspace, an option the guard cannot place and
-    /// a value only known when it runs are code it does not read. The variable
-    /// `RAKEOPT` holds rake's options, which the guard does not place.
-    pub(super) fn ruby_loaders(&mut self, unit: &Unit, key: &str) {
+    /// a dynamic value are code it does not read. The variable `RAKEOPT` holds
+    /// rake's options, which the guard does not place.
+    pub(super) fn judge_ruby_loaders(&mut self, unit: &Unit, key: &str) {
         // Windows reads the names of variables in any case, a POSIX machine
         // as written.
         let windows = unit.shell != Shell::Posix || self.resolver.windows_machine();
         // Each is read for every unit: at most as many as a line notes.
         let (over, over_other) = unit.argument_variables.ruby_overflow();
         if over || (over_other && windows) {
-            self.add(Rule::Unknown, LOADS_THROUGH, None);
+            self.add_finding(Rule::Unknown, LOADS_THROUGH, None);
         }
         for (name, value) in unit.argument_variables.ruby_values() {
-            self.ruby_loader_value(unit, key, name, value, windows);
+            self.judge_ruby_loader_value(unit, key, name, value, windows);
             // The template runs in the unit, or in the body of the function
             // it calls.
             if name.eq_ignore_ascii_case("LOCATION")
                 && (crate::launch::runs_template(key, &unit.args)
                     || (self.has_templates() && self.split.defines_function(key)))
             {
-                self.location_template(value);
+                self.judge_location_template(value);
             }
         }
     }
 
-    /// Whether a unit of the line runs a template task, found once (asked only
-    /// of a call to a function).
+    /// Whether a unit of the line runs a template task, found once.
+    ///
+    /// It is asked only of a call to a function.
     fn has_templates(&self) -> bool {
         self.templates.get().unwrap_or_else(|| {
             let found = self.split.units().iter().any(|unit| {
@@ -237,24 +248,24 @@ impl Checker<'_> {
     /// the guard does not read otherwise. This matches how `rails
     /// app:template` is judged where it starts, for a function that holds it
     /// or an action that runs later.
-    fn location_template(&mut self, value: &Arg) {
+    fn judge_location_template(&mut self, value: &Arg) {
         match value.known() {
             Some(text) if text.trim().is_empty() => {}
             Some(text) if is_fetched(text) => {
-                self.add(Rule::RunDownloaded, Message::run_downloaded(), None);
+                self.add_finding(Rule::RunDownloaded, Message::run_downloaded(), None);
             }
-            Some(_) => self.add(Rule::Unknown, UNREAD, None),
-            None => self.add(Rule::Unknown, LOADS_THROUGH, Some(value)),
+            Some(_) => self.add_finding(Rule::Unknown, UNREAD, None),
+            None => self.add_finding(Rule::Unknown, LOADS_THROUGH, Some(value)),
         }
     }
 
-    /// Reads one value of a Ruby loader variable, as [`Self::ruby_loaders`] does.
+    /// Reads one value of a Ruby loader variable, as [`Self::judge_ruby_loaders`] does.
     ///
     /// The line gives the value `value` of the variable `name` to a program, by
     /// setting it, or for rake as an argument (`rake NAME=VALUE`). The flag
     /// `windows` is whether the machine reads the names of variables in any
     /// case.
-    pub(super) fn ruby_loader_value(
+    pub(super) fn judge_ruby_loader_value(
         &mut self,
         unit: &Unit,
         key: &str,
@@ -270,10 +281,10 @@ impl Checker<'_> {
         // `TEST` and `SPEC` name what rake's test tasks run, and are read by
         // no other program.
         if matches!(loader, "TEST" | "SPEC") {
-            return self.rake_test_files(unit, key, value);
+            return self.judge_rake_test_files(unit, key, value);
         }
         let Some(text) = value.known() else {
-            self.add(Rule::Unknown, LOADS_THROUGH, Some(value));
+            self.add_finding(Rule::Unknown, LOADS_THROUGH, Some(value));
             return;
         };
         match loader {
@@ -281,12 +292,12 @@ impl Checker<'_> {
             // neither is read.
             "PERL5OPT" | "PERL5DB" => {
                 if !text.trim().is_empty() {
-                    self.add(Rule::Unknown, PERL_LOADS, Some(value));
+                    self.add_finding(Rule::Unknown, PERL_LOADS, Some(value));
                 }
             }
             "RAKEOPT" => {
                 if rake && !text.trim().is_empty() {
-                    self.add(Rule::Unknown, LOADS_THROUGH, Some(value));
+                    self.add_finding(Rule::Unknown, LOADS_THROUGH, Some(value));
                 }
             }
             // The file RubyGems evaluates is a project (see
@@ -295,8 +306,8 @@ impl Checker<'_> {
             // JRuby's and TruffleRuby's are read as `RUBYOPT` is: a
             // switch of theirs the guard cannot place (`-J…`) is unknown.
             "RUBYOPT" | "JRUBY_OPTS" | "TRUFFLERUBYOPT" => match rubyopt_loads(text) {
-                None => self.add(Rule::Unknown, LOADS_THROUGH, Some(value)),
-                Some(loads) => self.runs_loads(unit, &loads, separator),
+                None => self.add_finding(Rule::Unknown, LOADS_THROUGH, Some(value)),
+                Some(loads) => self.judge_loads(unit, &loads, separator),
             },
             // The options of rspec, of rake's test task, and of a JVM are many.
             // Only the ones that load code are read, and the others change
@@ -306,14 +317,14 @@ impl Checker<'_> {
                 // runs the tests, and its loader requires each word that is no
                 // option.
                 match &*self.option_loads(loader, text) {
-                    Some(loads) => self.runs_loads(unit, loads, separator),
-                    None => self.add(Rule::Unknown, LOADS_THROUGH, Some(value)),
+                    Some(loads) => self.judge_loads(unit, loads, separator),
+                    None => self.add_finding(Rule::Unknown, LOADS_THROUGH, Some(value)),
                 }
             }
             "JAVA_TOOL_OPTIONS" | "_JAVA_OPTIONS" | "JDK_JAVA_OPTIONS" | "JAVA_OPTS" => {
                 match java_loads(text) {
-                    Some(loads) => self.runs_loads(unit, &loads, separator),
-                    None => self.add(Rule::Unknown, LOADS_THROUGH, Some(value)),
+                    Some(loads) => self.judge_loads(unit, &loads, separator),
+                    None => self.add_finding(Rule::Unknown, LOADS_THROUGH, Some(value)),
                 }
             }
             _ => {
@@ -322,20 +333,21 @@ impl Checker<'_> {
                     name,
                     loader,
                 };
-                self.loader_folders(unit, &setting, text, separator);
+                self.judge_loader_folders(unit, &setting, text, separator);
             }
         }
     }
 
-    /// The files `TEST` or `SPEC`, given `value`, tell rake's test tasks to
-    /// run, when the program `key` is rake.
-    fn rake_test_files(&mut self, unit: &Unit, key: &str, value: &Arg) {
+    /// Notes the files `TEST` or `SPEC`, given `value`, tell rake's test tasks to run.
+    ///
+    /// It does so when the program `key` is rake.
+    fn judge_rake_test_files(&mut self, unit: &Unit, key: &str, value: &Arg) {
         if !crate::launch::runs_rake(key, &unit.args) {
             return;
         }
         match value.known() {
             Some(text) if !has_shell_syntax(text) => {
-                self.runs_outside(
+                self.judge_runs_outside(
                     unit,
                     value,
                     TempFolders::Refused,
@@ -343,13 +355,13 @@ impl Checker<'_> {
                     PathKind::File,
                 );
             }
-            _ => self.add(Rule::Unknown, LOADS_THROUGH, Some(value)),
+            _ => self.add_finding(Rule::Unknown, LOADS_THROUGH, Some(value)),
         }
     }
 
     /// The folders a loader variable, set to `text`, loads code from: each
     /// path `separator` parts.
-    fn loader_folders(
+    fn judge_loader_folders(
         &mut self,
         unit: &Unit,
         setting: &LoaderSetting<'_>,
@@ -378,11 +390,11 @@ impl Checker<'_> {
         for path in text.split(separator).filter(|path| !path.is_empty()) {
             // The folder a manager is in without the variable is
             // no other one.
-            if manager && self.in_manager_home(unit, name, path) {
+            if manager && self.is_in_manager_home(unit, name, path) {
                 continue;
             }
             let path = Arg::Known(path.to_string());
-            self.runs_outside(unit, &path, TempFolders::Refused, why, PathKind::Folder);
+            self.judge_runs_outside(unit, &path, TempFolders::Refused, why, PathKind::Folder);
         }
     }
 
@@ -423,7 +435,7 @@ impl Checker<'_> {
     /// - a path or a folder outside the workspace is code the guard does not
     ///   read, a temporary folder too;
     /// - a file or a folder is judged by where it is, whatever its spelling.
-    fn runs_loads(&mut self, unit: &Unit, loads: &[(Load, String)], separator: char) {
+    fn judge_loads(&mut self, unit: &Unit, loads: &[(Load, String)], separator: char) {
         for (kind, load) in loads {
             // A library by name is one of the installed ones.
             if *kind == Load::Library && !ruby_path(load) {
@@ -436,7 +448,7 @@ impl Checker<'_> {
             };
             for part in parts.into_iter().filter(|part| !part.is_empty()) {
                 let part = Arg::Known(part.to_string());
-                self.runs_outside(
+                self.judge_runs_outside(
                     unit,
                     &part,
                     TempFolders::Refused,
@@ -451,10 +463,11 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether `path`, the value of the version manager's variable `name`, is
-    /// the folder the manager keeps its programs in by default, or in it
-    /// (`$HOME/.pyenv`).
-    fn in_manager_home(&self, unit: &Unit, name: &str, path: &str) -> bool {
+    /// Whether `path` is or is in the manager's default programs folder.
+    ///
+    /// `path` is the value of the version manager's variable `name`. The default
+    /// folder is where the manager keeps its programs (`$HOME/.pyenv`).
+    fn is_in_manager_home(&self, unit: &Unit, name: &str, path: &str) -> bool {
         let Some(home) = crate::unit::manager_home(name) else {
             return false;
         };
@@ -469,7 +482,7 @@ impl Checker<'_> {
 }
 
 /// A loader variable a line gives a program (see
-/// [`Checker::ruby_loader_value`]).
+/// [`Checker::judge_ruby_loader_value`]).
 #[derive(Clone, Copy)]
 struct LoaderSetting<'a> {
     /// The program it is given to.

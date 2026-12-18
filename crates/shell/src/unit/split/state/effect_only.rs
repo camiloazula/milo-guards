@@ -8,14 +8,18 @@ use crate::unit::Split;
 pub(crate) struct EffectOnly {
     /// Whether the line is read for `effect`: nothing below is kept if not.
     pub(in crate::unit) on: bool,
-    /// The variables the line sets or unsets, as written (`PATH`,
-    /// `env:TEMP`): one can change which program runs or what it does.
+    /// The variables the line sets or unsets, as written (`PATH`, `env:TEMP`).
+    ///
+    /// One can change which program runs or what it does.
     pub(in crate::unit) sets: Vec<String>,
-    /// The variables of `for` loops that could be one of those: a loop's
-    /// own variable is only a name for each of its words.
+    /// The variables of `for` loops that could be one of those.
+    ///
+    /// A loop's own variable is only a name for each of its words.
     pub(in crate::unit) loops: Vec<String>,
-    /// Whether the line holds something that runs or changes without being
-    /// a unit (a method call in PowerShell), or that cannot be told.
+    /// Whether the line holds something opaque.
+    ///
+    /// That is something that runs or changes without being a unit (a method
+    /// call in PowerShell), or that cannot be told.
     pub(in crate::unit) opaque: bool,
     /// Whether a wrapper the line uses writes (`time -o FILE`).
     pub(in crate::unit) changes: bool,
@@ -37,8 +41,10 @@ impl EffectOnly {
         &self.loops
     }
 
-    /// Whether the line holds something that runs or changes without being
-    /// a unit, or that cannot be told.
+    /// Whether the line holds something opaque.
+    ///
+    /// That is something that runs or changes without being a unit, or that
+    /// cannot be told.
     pub(in crate::unit) fn holds_opaque(&self) -> bool {
         self.opaque
     }

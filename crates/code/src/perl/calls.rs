@@ -9,7 +9,7 @@ use crate::{kill, mode, named_path, Act};
 use super::node_kinds;
 use super::shape::Shape;
 use super::tables::{is_file_test, COPY, LISTS, MOVE, PATH_MAKE, PATH_REMOVE, POSIX_PURE, PURE};
-use super::Reader;
+use super::PerlReader;
 
 /// What `$_` stands for when a call is given no argument.
 const TOPIC: &str = "$_";
@@ -33,7 +33,7 @@ enum Written {
     AllFiles,
 }
 
-impl Reader<'_, '_> {
+impl PerlReader<'_, '_> {
     /// A call: what its name does, and what it does with its arguments.
     pub(super) fn call(&mut self, call: &Shape<'_>) {
         if call.dynamic || call.name.starts_with("CORE::GLOBAL::") {
@@ -222,8 +222,9 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// `opendir` and `glob`: a literal path is one the code lists. `opendir`
-    /// takes it after its handle.
+    /// Read `opendir` and `glob`: a literal path is one the code lists.
+    ///
+    /// The `opendir` call takes it after its handle.
     fn list_dir(&mut self, args: &[Node<'_>], after_handle: bool) {
         if let Some(arg) = args.get(usize::from(after_handle)) {
             let parts = self.parts(*arg, 1);

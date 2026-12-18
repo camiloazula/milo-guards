@@ -15,16 +15,18 @@ use std::rc::Rc;
 
 use crate::arg::Arg;
 
-/// The most words of a value split into options. Real values hold a handful.
-/// Past it, the value is not split and the options are only known when it runs,
-/// so that each `zip` call costs no more than this.
+/// The most words of a value split into options.
+///
+/// Real values hold a handful. Past it, the value is not split and the options
+/// are dynamic. So each `zip` call costs no more than this.
 const MAX_WORDS: usize = 64;
 
 /// The longest value split into options, in bytes, for the same reason.
 const MAX_LEN: usize = 1024;
 
-/// The most values one variable is held to: a line that may give it more
-/// leaves the options only known when it runs.
+/// The most values one variable is held to.
+///
+/// A line that may give it more leaves the options dynamic.
 const MAX_VALUES: usize = 8;
 
 /// How the names of variables are compared.
@@ -51,7 +53,7 @@ enum ZipVariableValue {
     /// Its words, split as `zip` splits them, once, and the text they were
     /// split from.
     Words(Rc<[String]>, Rc<str>),
-    /// Only known when it runs: the text as written.
+    /// Dynamic: the text as written.
     Unknown(String),
     /// Longer than the guard splits, or one of more values than it holds.
     TooLong,
@@ -63,15 +65,18 @@ enum ZipVariableValue {
     Environment,
 }
 
-/// What reading the options found: the words, and a reason for each value
-/// that holds options only known when it runs, with the text as written.
+/// What reading the options found: the words, and the dynamic values.
+///
+/// Each value that holds dynamic options comes with a reason and its text as
+/// written.
 pub(crate) struct ZipEnvRead {
     pub(crate) words: Vec<Arg>,
     pub(crate) problems: Vec<(&'static str, Option<String>)>,
 }
 
-/// Note `value` among `slot`'s, past the most it holds as one only known
-/// when it runs.
+/// Note `value` among `slot`'s values.
+///
+/// Past the most a slot holds, it is noted as one dynamic value.
 fn note(slot: &mut Vec<ZipVariableValue>, value: ZipVariableValue) {
     if slot.contains(&value)
         || (slot.contains(&ZipVariableValue::TooLong) && value != ZipVariableValue::TooLong)
@@ -92,10 +97,12 @@ impl ZipEnv {
     }
 
     /// Note `value` as what the variable `name` holds now, when it is `ZIPOPT`
-    /// or `ZIP`. The name is compared in any case when `names` is `Folded`, as
-    /// cmd and PowerShell read the names of variables. Also say whether it is
-    /// one. A `sure` value takes the place of the ones before it. One the line
-    /// may not give is one more.
+    /// or `ZIP`.
+    ///
+    /// The name is compared in any case when `names` is `Folded`, as cmd and
+    /// PowerShell read the names of variables. Also say whether it is one. A
+    /// `sure` value takes the place of the ones before it. One the line may not
+    /// give is one more.
     pub(crate) fn set(&mut self, name: &str, value: &Arg, names: Names, sure: bool) -> bool {
         let Some(slot) = self.slot(name, names) else {
             return false;
@@ -162,9 +169,10 @@ impl ZipEnv {
         }
     }
 
-    /// `export ZIPOPT` (`declare -x`) of a value set another way: the ones
-    /// the line gave stay, and with none the value is only known when it
-    /// runs (`read`, `printf -v`). Whether `name` is one of the variables.
+    /// Read `export ZIPOPT` (`declare -x`) of a value set another way.
+    ///
+    /// The values the line gave stay. With none, the value is dynamic (`read`,
+    /// `printf -v`). It returns whether `name` is one of the variables.
     pub(crate) fn export(&mut self, name: &str, source: &str) -> bool {
         let Some(slot) = self.slot(name, Names::Exact) else {
             return false;
@@ -194,9 +202,9 @@ impl ZipEnv {
 
     /// The options `zip` reads before its own, from every value a variable may hold.
     ///
-    /// `ZIP` counts unless every `ZIPOPT` the line may give is a value of
-    /// words it knows. With no such value, or with a value only known when it
-    /// runs, which may be empty, `zip` may read `ZIP` instead.
+    /// `ZIP` counts unless every `ZIPOPT` the line may give is a value of words
+    /// it knows. With no such value, or with a dynamic value, which may be
+    /// empty, `zip` may read `ZIP` instead.
     pub(crate) fn read(&self) -> ZipEnvRead {
         let mut read = ZipEnvRead {
             words: Vec::new(),
@@ -231,8 +239,10 @@ impl ZipEnv {
     }
 }
 
-/// `text` split as `zip` splits it (`envargs`): at white space, where a word
-/// that starts with `"` runs to the next `"` and is read without the quotes.
+/// `text` split as `zip` splits it (`envargs`).
+///
+/// It is split at white space. A word that starts with `"` runs to the next `"`
+/// and is read without the quotes.
 fn split(text: &str) -> ZipVariableValue {
     if text.len() > MAX_LEN {
         return ZipVariableValue::TooLong;

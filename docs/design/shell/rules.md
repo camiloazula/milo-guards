@@ -54,7 +54,7 @@ So a caller that refuses a line can pass on more than the reason.
 And an agent that is refused has something other than the same line to try.
 
 A rule states it beside its reason, in one place: `Message` in `src/finding_message.rs`.
-`Checker::add` and `Split::problem` take a reason alone, or a reason with its `instead`.
+`Checker::add_finding` and `Split::problem` take a reason alone, or a reason with its `instead`.
 
 | What is found | `instead` |
 | --- | --- |

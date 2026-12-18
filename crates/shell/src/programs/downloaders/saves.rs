@@ -1,6 +1,7 @@
-//! Where a download tool saves what it fetches: the files `curl`, `wget`,
-//! `aria2c` and the others write, what `certutil` writes, and the addresses
-//! they fetch.
+//! Where a download tool saves what it fetches.
+//!
+//! It covers the files `curl`, `wget`, `aria2c` and the others write, what
+//! `certutil` writes, and the addresses they fetch.
 
 use super::expanded;
 use super::tables::WGET_VALUES;
@@ -57,8 +58,9 @@ struct SaveTo {
 }
 
 impl SaveTo {
-    /// Reads one argument `text` of the program `key`; one that takes a
-    /// value takes the next argument from `iter`.
+    /// Read one argument `text` of the program `key`.
+    ///
+    /// One that takes a value takes the next argument from `iter`.
     fn option(&mut self, key: &str, text: &str, iter: &mut std::slice::Iter<'_, Arg>) {
         match text {
             "--output" | "--output-document" => {
@@ -131,11 +133,11 @@ impl SaveTo {
     }
 }
 
-/// What each address is saved as, in the folder `-P` names (`prefix`): its last
-/// part, or `index.html` when it has none.
+/// What each address is saved as, in the folder `-P` names (`prefix`).
 ///
-/// An address only known when it runs, or the addresses of a file `-i` reads,
-/// are saved as names only known when it runs: the folder is written to.
+/// It is the address's last part, or `index.html` when it has none. A dynamic
+/// address, or the addresses of a file `-i` reads, are saved as dynamic names.
+/// The folder is written to.
 fn remote_names(key: &str, args: &[Arg], prefix: Option<&Arg>) -> Vec<Arg> {
     let mut unnamed = key == "wget" && has_input_file(args);
     let mut names = Vec::new();
@@ -164,8 +166,9 @@ fn remote_names(key: &str, args: &[Arg], prefix: Option<&Arg>) -> Vec<Arg> {
     files
 }
 
-/// The files put below the folder curl's `--output-dir` names, but those that
-/// are given from the root or the home directory.
+/// The files put below the folder curl's `--output-dir` names.
+///
+/// Files given from the root or the home directory are left as they are.
 fn in_folder(files: Vec<Arg>, folder: &Arg) -> Vec<Arg> {
     files
         .into_iter()
@@ -187,7 +190,7 @@ fn has_input_file(args: &[Arg]) -> bool {
 /// - Each word with a scheme.
 /// - Each word that has none but is written as an address: a name with a
 ///   dot, a slash or a colon in it, which wget fetches over HTTP.
-/// - As `None`, one only known when it runs.
+/// - As `None`, a dynamic one.
 ///
 /// A word that is the value of an option that takes one is none.
 fn addresses(key: &str, args: &[Arg]) -> Vec<Option<String>> {
@@ -196,8 +199,8 @@ fn addresses(key: &str, args: &[Arg]) -> Vec<Option<String>> {
     let mut options = true;
     while let Some(arg) = iter.next() {
         let Some(text) = arg.known() else {
-            // A word that starts as an option is one; any other is an
-            // address, which is only known when it runs.
+            // A word that starts as an option is one. Any other is an address,
+            // which is dynamic.
             let written = arg.text().trim_start_matches(['"', '\'']);
             if !written.starts_with('-') && !matches!(arg, Arg::Input | Arg::Null) {
                 found.push(None);
@@ -239,9 +242,10 @@ fn addresses(key: &str, args: &[Arg]) -> Vec<Option<String>> {
     found
 }
 
-/// The long options of wget that take their value as the next word, so the
-/// value is not read as an address. Each may be written as any start of it that
-/// is no other option's.
+/// The long options of wget that take their value as the next word.
+///
+/// So the value is not read as an address. Each may be written as any start of
+/// it that is no other option's.
 const WGET_VALUED_LONG: [&str; 33] = [
     "output-document",
     "output-file",
@@ -278,8 +282,9 @@ const WGET_VALUED_LONG: [&str; 33] = [
     "cut-dirs",
 ];
 
-/// The name a download of the address `url` is saved as: its last part, or
-/// `index.html` when it has none.
+/// The name a download of the address `url` is saved as.
+///
+/// It is the address's last part, or `index.html` when it has none.
 fn address_name(url: &str) -> String {
     let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
     let rest = rest.trim_start_matches('/');
@@ -295,8 +300,10 @@ fn address_name(url: &str) -> String {
     }
 }
 
-/// The last part of a URL's path, the name a download given no file saves
-/// to: `None` when the path ends in `/` or names no file.
+/// The last part of a URL's path.
+///
+/// A download given no file saves to that name. It is `None` when the path ends
+/// in `/` or names no file.
 pub(super) fn remote_name(url: &str) -> Option<&str> {
     let path = url.split(['?', '#']).next().unwrap_or(url);
     path.rsplit('/')
@@ -370,7 +377,7 @@ pub(crate) fn certutil_writes(args: &[Arg]) -> Vec<Arg> {
     };
     match line.verb.as_deref() {
         Some("urlcache") if first.known() == Some("*") => Vec::new(),
-        // A URL only known when it runs saves to a name only known then.
+        // A dynamic URL saves to a dynamic name.
         Some("urlcache") if rest.is_empty() && line.split => match first.known() {
             Some(url) => {
                 remote_name(url).map_or_else(Vec::new, |name| vec![Arg::Known(name.to_string())])
@@ -435,8 +442,10 @@ pub(crate) fn saved_to(key: &str, args: &[Arg]) -> Vec<Arg> {
     }
 }
 
-/// The files aria2c saves to: its `-d` folder, and in it its `-o` name, the
-/// names `-O` gives the files of a torrent, or the last part of each address.
+/// The files aria2c saves to.
+///
+/// They are in its `-d` folder. In it, each is its `-o` name, the names `-O`
+/// gives the files of a torrent, or the last part of each address.
 fn aria2c_saved(args: &[Arg]) -> Vec<Arg> {
     let (dir, out, indexed) = super::aria2c_where(args);
     let mut names: Vec<Arg> = out.into_iter().chain(indexed).collect();

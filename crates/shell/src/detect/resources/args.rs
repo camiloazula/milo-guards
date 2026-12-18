@@ -1,20 +1,25 @@
-//! Reading a cloud CLI's arguments: its command and words past the options that take a value, the
-//! rehearsal and help flags, and an operand only known when it runs.
+//! Reading a cloud CLI's arguments.
+//!
+//! This finds its command and words past the options that take a value. It
+//! also finds the rehearsal and help flags, and a dynamic operand.
 
 use super::values::KUBECTL_VALUES;
 use crate::path::brace_list;
 use crate::unit::{may_split, Arg, Split, Unit};
 use crate::Shell;
 
-/// Whether an argument is an option: it starts with `-` and is more than
-/// that. Read from what is written, so `--namespace=$NS` is one too.
+/// Whether an argument is an option: it starts with `-` and is more than that.
+///
+/// Read from what is written, so `--namespace=$NS` is one too.
 fn is_option(arg: &Arg) -> bool {
     let text = written(arg);
     text.len() > 1 && text.starts_with('-')
 }
 
-/// The first word that is not an option, with what follows it. An option
-/// listed in `values` takes the next word as its value; `--` ends options.
+/// The first word that is not an option, with what follows it.
+///
+/// An option listed in `values` takes the next word as its value; `--` ends
+/// options.
 pub(crate) fn command<'a>(args: &'a [Arg], values: &[&str]) -> Option<(&'a Arg, &'a [Arg])> {
     let mut at = 0;
     while let Some(arg) = args.get(at) {
@@ -86,8 +91,8 @@ pub(super) fn is_one_of(arg: Option<&Arg>, names: &[&str]) -> bool {
 
 /// Whether an operand names more than one thing, or an unknown set of things.
 ///
-/// Such an operand is only known when it runs, and not as one value: a
-/// substitution, a pipe's input, a variable the shell splits into words.
+/// Such an operand is dynamic, and not as one value: a substitution, a pipe's
+/// input, a variable the shell splits into words.
 /// - In a POSIX shell, that is an unquoted variable, and a quoted one that
 ///   holds an array (`"$@"`, `"${ids[@]}"`), since it expands to one word
 ///   per element.
@@ -144,9 +149,10 @@ pub(super) fn computed(arg: &Arg, unit: &Unit, split: &Split) -> bool {
     }
 }
 
-/// Whether `text` holds `${!prefix@}`, the names of the variables that start
-/// with `prefix`: quoted, it expands to one word per name, as `"$@"` does
-/// (`"${!prefix*}"` is one word).
+/// Whether `text` holds `${!prefix@}`, the names of variables that start with `prefix`.
+///
+/// Quoted, it expands to one word per name, as `"$@"` does. But
+/// `"${!prefix*}"` is one word.
 fn prefix_names(text: &str) -> bool {
     text.match_indices("${!").any(|(at, _)| {
         let rest = &text[at + 3..];
@@ -172,10 +178,10 @@ fn names_variable(text: &str, is: impl Fn(&str) -> bool) -> bool {
 
 /// Whether a POSIX word splits into several words when it runs.
 ///
-/// This is for a word that is not a variable only known then. It splits when
-/// it holds an unquoted `$`: `"$a"$b` splits at what `$b` holds, not at the
-/// quoted head. It also splits with a brace list outside quotes (`web{1,2}`,
-/// `{a,b}`, `x{1..3}`).
+/// This is for a word that is not a dynamic variable. It splits when it holds
+/// an unquoted `$`: `"$a"$b` splits at what `$b` holds, not at the quoted head.
+/// It also splits with a brace list outside quotes (`web{1,2}`, `{a,b}`,
+/// `x{1..3}`).
 fn splits(text: &str) -> bool {
     let mut quote = None;
     let mut chars = text.char_indices().peekable();
@@ -198,8 +204,9 @@ fn splits(text: &str) -> bool {
     false
 }
 
-/// Whether `text` holds a brace list (`{a,b}`) or a sequence (`{1..3}`): a
-/// word the shell makes several of.
+/// Whether `text` holds a brace list (`{a,b}`) or a sequence (`{1..3}`).
+///
+/// The shell makes several words of such a word.
 fn brace_words(text: &str) -> bool {
     brace_list(text)
         || match (text.find('{'), text.rfind('}')) {
@@ -213,7 +220,7 @@ fn brace_words(text: &str) -> bool {
 pub(super) enum GoFlagValue {
     On,
     Off,
-    /// A value only known when it runs, or one the flag does not read.
+    /// A dynamic value, or one the flag does not read.
     Unknown,
 }
 
@@ -240,8 +247,8 @@ pub(super) fn given(arg: &Arg, name: &str) -> Option<GoFlagValue> {
 ///
 /// An example is `terraform apply -destroy`. It is not only the last one
 /// written that counts. Go's flag package takes the word after an option that
-/// takes a value as its value (`-backup -destroy=false`), so a later
-/// `=false` may not be one. A value only known when it runs counts as on.
+/// takes a value as its value (`-backup -destroy=false`), so a later `=false`
+/// may not be one. A dynamic value counts as on.
 pub(super) fn turned_on(args: &[Arg], name: &str) -> bool {
     flags(args, &[])
         .into_iter()
@@ -251,9 +258,9 @@ pub(super) fn turned_on(args: &[Arg], name: &str) -> bool {
 
 /// Whether a flag that makes a line only rehearse is turned on.
 ///
-/// Examples are `helm uninstall --dry-run` and `pulumi destroy
-/// --preview-only`. The last one written counts. Only a value that is known
-/// to say yes counts, since a value only known when it runs may be `false`.
+/// Examples are `helm uninstall --dry-run` and `pulumi destroy --preview-only`.
+/// The last one written counts. Only a value that is known to say yes counts,
+/// since a dynamic value may be `false`.
 pub(super) fn rehearsal(args: &[Arg], values: &[&str], name: &str) -> bool {
     flags(args, values)
         .into_iter()
@@ -262,8 +269,10 @@ pub(super) fn rehearsal(args: &[Arg], values: &[&str], name: &str) -> bool {
         == Some(GoFlagValue::On)
 }
 
-/// Whether an object-store line only rehearses: `--dry-run` (or `short`,
-/// its one-letter name, as rclone's and s3cmd's `-n`) is the last one
+/// Whether an object-store line only rehearses.
+///
+/// It does when `--dry-run` is the last one written, and turned on. `short`
+/// is its one-letter name, as rclone's and s3cmd's `-n`.
 /// written, and turned on.
 pub(super) fn rehearsed(args: &[Arg], values: &[&str], short: Option<&str>) -> bool {
     flags(args, values)
@@ -276,8 +285,10 @@ pub(super) fn rehearsed(args: &[Arg], values: &[&str], short: Option<&str>) -> b
         == Some(GoFlagValue::On)
 }
 
-/// Whether a kubectl line only rehearses: `--dry-run=client` or `=server`
-/// (or bare, as older versions took it), the last one written.
+/// Whether a kubectl line only rehearses.
+///
+/// It does when the last one written is `--dry-run=client` or `=server`. It
+/// also does when it is bare, as older versions took it.
 pub(super) fn dry_run(args: &[Arg]) -> bool {
     let mut on = false;
     for arg in flags(args, KUBECTL_VALUES) {

@@ -43,12 +43,12 @@ impl Checker<'_> {
     /// - The archive that `tar -c`, `zip`, `7z a`, `rar a`,
     ///   `Compress-Archive` and the archivers of [`unpackers`] write. Those
     ///   are `cpio -o`, `pax -w`, `jar c`, `ditto -c` and `apack`.
-    pub(super) fn archive(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_archiver(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         let archiving = archiving_of(key, args, shell);
         if archiving.unread {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "takes arguments from a file the guard does not read",
                 None,
@@ -57,13 +57,13 @@ impl Checker<'_> {
         if let Some(unpack) = archiving.unpack {
             let before = self.found.len();
             if let Some(reason) = unpack.anywhere {
-                self.add(Rule::Overwrite, reason, None);
+                self.add_finding(Rule::Overwrite, reason, None);
             }
             // A folder named again is judged once.
             let mut judged = HashSet::new();
             for folder in &unpack.folders {
                 if judged.insert(folder) {
-                    self.write_folder(shell, unit.scope(), folder, unpack.verb);
+                    self.judge_folder_write(shell, unit.scope(), folder, unpack.verb);
                 }
             }
             if archiving.may_unpack {
@@ -75,7 +75,7 @@ impl Checker<'_> {
         let mut judged = HashSet::new();
         for archive in &archiving.written {
             if archive.known() != Some("-") && judged.insert(archive) {
-                self.write(shell, unit.scope(), archive, "writes to");
+                self.judge_content_write(shell, unit.scope(), archive, "writes to");
             }
         }
         if archiving.may_write {
@@ -83,9 +83,11 @@ impl Checker<'_> {
         }
     }
 
-    /// `tar -c --remove-files`, `zip -m`, `7z a -sdel`, `rar m`: the program
-    /// deletes each file it packs once it has packed it.
-    pub(super) fn pack_and_remove(&mut self, unit: &Unit, key: &str) {
+    /// Notes the files a packer deletes once it has packed each one.
+    ///
+    /// The packers are `tar -c --remove-files`, `zip -m`, `7z a -sdel` and
+    /// `rar m`.
+    pub(super) fn judge_pack_and_remove(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let ((members, unread), matched) = match key {
             "tar" | "gtar" | "bsdtar" => (tar(args, unit.shell, key).removed(), false),
@@ -102,7 +104,7 @@ impl Checker<'_> {
         // went through. So every member is judged with names that start with a
         // dot among the matches. That is a cautious choice, not how `zip`
         // behaves on Unix.
-        self.delete_matching(
+        self.judge_delete_matching(
             unit,
             &members.iter().collect::<Vec<_>>(),
             "deletes",
@@ -161,9 +163,9 @@ struct Archiving {
     /// Whether it takes arguments from a file the line does not show
     /// (`jar @opts`).
     unread: bool,
-    /// Whether it writes the archives only with a mode or command only
-    /// known when it runs (`7z "$c" x.7z`): each write is said as what it
-    /// may do.
+    /// Whether it writes the archives only with a dynamic mode or command.
+    ///
+    /// An example is `7z "$c" x.7z`. Each write is then said as what it may do.
     may_write: bool,
     /// The same for the unpack (`atool "$m" a.zip`).
     may_unpack: bool,
@@ -192,13 +194,16 @@ struct Unpack {
     /// The folders it fills, each as written (`.` for the working
     /// directory).
     folders: Vec<Arg>,
-    /// The words of the reason for a write of each: `unpacks into`, or
-    /// `copies into` for a copy of files into a folder (`cpio -p`, `pax
-    /// -rw`).
+    /// The words of the reason for a write of each.
+    ///
+    /// They are `unpacks into`, or `copies into` for a copy of files into a
+    /// folder (`cpio -p`, `pax -rw`).
     verb: &'static str,
-    /// The reason when the paths stored in the archive are kept as they are,
-    /// absolute and with their `..`, or renamed by a rule the line gives (`pax
-    /// -s`). They land wherever those say.
+    /// The reason when the archive's stored paths are kept or renamed.
+    ///
+    /// The paths may be kept as they are, absolute and with their `..`. They may
+    /// also be renamed by a rule the line gives (`pax -s`). They land wherever
+    /// those say.
     anywhere: Option<&'static str>,
 }
 

@@ -1,23 +1,25 @@
-//! Reading a command: its name, what it downloads, the variables it sets
-//! and the files it reads.
+//! Reading a command: its name, downloads, variables set and files read.
+//!
+//! It covers what it downloads, the variables it sets and the files it reads.
 
 use super::blocks;
 use tree_sitter::Node;
 
 use super::{
-    is_script_block, is_splat, named_variables, sets_by_name, variables, variables_set, Walker,
-    GET_VARIABLE_VALUES,
+    is_script_block, is_splat, named_variables, sets_by_name, variables, variables_set,
+    PowerShellWalker, GET_VARIABLE_VALUES,
 };
 use crate::powershell::node_kinds;
 use crate::programs::downloaders::DOWNLOADERS;
 use crate::unit::{Arg, RunsIn, Stage};
 use crate::{unit, Shell};
 
-impl Walker<'_> {
-    /// The units `node` runs: the program it names, and each command an
-    /// alias the line sets may make that name run instead (see
-    /// [`Self::readings`]). Their keys, for the walk to know a
-    /// `ForEach-Object` block or an event's.
+impl PowerShellWalker<'_> {
+    /// The units `node` runs, as their keys.
+    ///
+    /// The units are the program it names, and each command an alias the line
+    /// sets may make that name run instead (see [`Self::readings`]). The keys
+    /// let the walk know a `ForEach-Object` block or an event's.
     pub(super) fn command(&mut self, node: Node<'_>, stage: Option<Stage>) -> Vec<String> {
         let Some(name) = node.child_by_field_name("command_name") else {
             return Vec::new();
@@ -36,8 +38,10 @@ impl Walker<'_> {
         keys
     }
 
-    /// Whether the code under `node` downloads: a download cmdlet or a .NET
-    /// call such as `(New-Object Net.WebClient).DownloadString(…)`.
+    /// Whether the code under `node` downloads.
+    ///
+    /// It does through a download cmdlet, or a .NET call such as `(New-Object
+    /// Net.WebClient).DownloadString(…)`.
     pub(super) fn downloads(&self, node: Node<'_>) -> bool {
         let mut found = false;
         unit::for_each_node(node, |inner| match inner.kind() {
@@ -68,8 +72,10 @@ impl Walker<'_> {
         found
     }
 
-    /// Whether the action of a `Register-*Event` command is not a script
-    /// block written out, which the walk reads where it stands.
+    /// Whether the action of a `Register-*Event` command is not a written-out
+    /// block.
+    ///
+    /// A script block written out is one the walk reads where it stands.
     ///
     /// The action is the `-Action` parameter. Or, by position, it is the
     /// last of the parameters the command's names leave to be given by
@@ -122,8 +128,10 @@ impl Walker<'_> {
         positional.get(place).is_some_and(|block| !block)
     }
 
-    /// What the grammar says of an argument: a block written out, a splat,
-    /// and whether it follows a comma.
+    /// What the grammar says of an argument.
+    ///
+    /// It says whether it is a block written out or a splat, and whether it
+    /// follows a comma.
     pub(super) fn shape(&self, node: Node<'_>, joined: bool) -> blocks::Shape {
         blocks::Shape {
             block: self.block(node),
@@ -134,8 +142,9 @@ impl Walker<'_> {
         }
     }
 
-    /// Whether `node` is a script block written out, or a variable the line
-    /// sets to one before it.
+    /// Whether `node` is a script block written out, or a variable holding one.
+    ///
+    /// The line sets the variable to the block before `node`.
     ///
     /// An example is `$sb = { … }; Invoke-Command $sb`. The block is read
     /// where it is written.
@@ -144,8 +153,10 @@ impl Walker<'_> {
             || self.variables.held(node, self.source) == Some(variables::PowerShellHeld::Block)
     }
 
-    /// Note that each of `names` holds what the units from `first` on print,
-    /// and what the variables `uses` hold.
+    /// Note what each of `names` holds.
+    ///
+    /// It holds what the units from `first` on print, and what the variables
+    /// `uses` hold.
     ///
     /// This is for the rule that follows a secret into a variable (`$k =
     /// Get-Content .env`).
@@ -242,8 +253,9 @@ impl Walker<'_> {
     }
 }
 
-/// The parameters of the `Register-*Event` cmdlet `key` that may be given by
-/// position, in order: each by its names. The action is the last.
+/// The parameters of the `Register-*Event` cmdlet `key` given by position.
+///
+/// They are in order, each by its names. The action is the last.
 fn event_slots(key: &str) -> &'static [&'static [&'static str]] {
     match key {
         "register-engineevent" => &[&["sourceidentifier"], &["action"]],
@@ -267,10 +279,10 @@ enum CmdletTakes {
     Other,
 }
 
-/// What the parameter `name` of a `Register-*Event` command, with the
-/// positional parameters `slots`, takes the next value as. A positional one
-/// it names is marked in `bound`. `None` when it takes no value the guard
-/// knows of.
+/// What a `Register-*Event` parameter `name` takes the next value as.
+///
+/// The positional parameters are `slots`. A positional one it names is marked
+/// in `bound`. The answer is `None` when it takes no value the guard knows of.
 fn parameter_takes(name: &str, slots: &[&[&str]], bound: &mut [bool]) -> Option<CmdletTakes> {
     // Parameters that take a value but are not given by position.
     const NAMED: [&str; 9] = [

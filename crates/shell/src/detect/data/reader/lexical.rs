@@ -1,11 +1,13 @@
-//! Scanning a text for what a reader skips or reads whole: a shell expansion, a quoted string, a
-//! comment, a client command.
+//! Scanning a text for what a reader skips or reads whole.
+//!
+//! That is a shell expansion, a quoted string, a comment or a client command.
 
 use super::tokenize::Quote;
 use super::Nesting;
 
-/// Whether `chars` holds a shell expansion (`$x`, `${x}`, `$(x)`, cmd's `%x%`)
-/// starting at `at`, and where it ends.
+/// Where a shell expansion that starts at `at` in `chars` ends, if one does.
+///
+/// Examples are `$x`, `${x}`, `$(x)` and cmd's `%x%`.
 pub(super) fn hole_end(chars: &[char], at: usize) -> Option<usize> {
     let open = |start: usize, open: char, close: char| {
         let mut depth = 0usize;
@@ -63,9 +65,10 @@ pub(super) enum QuotedBackslash {
     Literal,
 }
 
-/// The index after the quote that closes the one at `at`, or `None` when it
-/// is never closed. A doubled quote stays inside; `backslash` says whether a
-/// backslash quotes the next character.
+/// The index after the quote that closes the one at `at`.
+///
+/// It is `None` when the quote is never closed. A doubled quote stays inside.
+/// `backslash` says whether a backslash quotes the next character.
 pub(super) fn quoted(chars: &[char], at: usize, backslash: QuotedBackslash) -> Option<usize> {
     let escapes = backslash == QuotedBackslash::Escapes;
     let quote = *chars.get(at)?;
@@ -86,8 +89,9 @@ pub(super) fn quoted(chars: &[char], at: usize, backslash: QuotedBackslash) -> O
     None
 }
 
-/// The index after the `]` that closes the `[` at `at` (`]]` stays inside),
-/// or `None` when it is never closed.
+/// The index after the `]` that closes the `[` at `at`.
+///
+/// A `]]` stays inside. It is `None` when the `[` is never closed.
 pub(super) fn bracketed(chars: &[char], at: usize) -> Option<usize> {
     let mut i = at + 1;
     while let Some(&c) = chars.get(i) {
@@ -104,9 +108,10 @@ pub(super) fn bracketed(chars: &[char], at: usize) -> Option<usize> {
     None
 }
 
-/// The index after the `psql` variable that starts at `at` (`:name`,
-/// `:'name'`, `:"name"`): a quoted one runs to its closing quote, or to the
-/// end when it has none.
+/// The index after the `psql` variable that starts at `at`.
+///
+/// Examples are `:name`, `:'name'` and `:"name"`. A quoted one runs to its
+/// closing quote, or to the end when it has none.
 pub(super) fn psql_variable_end(chars: &[char], at: usize) -> usize {
     if let Some(&quote @ ('\'' | '"')) = chars.get(at + 1) {
         return chars
@@ -121,9 +126,10 @@ pub(super) fn psql_variable_end(chars: &[char], at: usize) -> usize {
     end
 }
 
-/// The index after the block comment that starts at `at`. It is `None` when the
-/// comment is never closed. It is also `None` when whether it nests is not
-/// known and it holds a second `/*`.
+/// The index after the block comment that starts at `at`.
+///
+/// It is `None` when the comment is never closed. It is also `None` when
+/// whether it nests is not known and it holds a second `/*`.
 pub(super) fn block_comment(chars: &[char], at: usize, nesting: Nesting) -> Option<usize> {
     let mut depth = 1usize;
     let mut i = at + 2;
@@ -149,8 +155,9 @@ pub(super) fn block_comment(chars: &[char], at: usize, nesting: Nesting) -> Opti
     }
 }
 
-/// The quoted text that runs from `at` (its opening quote) to `end`, the
-/// index after its closing one.
+/// The quoted text that runs from its opening quote at `at` to `end`.
+///
+/// `end` is the index after its closing quote.
 pub(super) fn quote_of(chars: &[char], at: usize, end: usize, backslash: QuotedBackslash) -> Quote {
     let open = chars.get(at).copied().unwrap_or('\'');
     let close = if open == '[' { ']' } else { open };
@@ -180,6 +187,7 @@ pub(super) fn line(chars: &[char], at: usize) -> (String, usize) {
 }
 
 /// The `psql` backslash command that starts at `at`, and the index after it.
+///
 /// It ends at the end of its line, or at the next backslash outside a quote,
 /// which starts the next command (or is `\\`, and the SQL goes on).
 pub(super) fn psql_command(chars: &[char], at: usize) -> (String, usize) {
@@ -215,10 +223,11 @@ pub(super) fn psql_command(chars: &[char], at: usize) -> (String, usize) {
     )
 }
 
-/// Where the tokens go on after a `mysql` command at `at` whose line ends at
-/// `end`: after the first `;`, or the end of the line. The command is read to
-/// the end of its line, and what follows a `;` is read as SQL too, so that
-/// neither reading hides the other.
+/// Where the tokens go on after a `mysql` command at `at`.
+///
+/// The command's line ends at `end`. The tokens go on after the first `;`, or
+/// at the end of the line. The command is read to the end of its line. What
+/// follows a `;` is read as SQL too, so that neither reading hides the other.
 pub(super) fn semicolon_or(chars: &[char], at: usize, end: usize) -> usize {
     chars
         .get(at..end)
@@ -226,8 +235,10 @@ pub(super) fn semicolon_or(chars: &[char], at: usize, end: usize) -> usize {
         .map_or(end, |offset| at + offset)
 }
 
-/// Whether the word at `at` is one of the `mysql` commands that run a
-/// program or write a file: `system`, `pager` and `tee`, in any case.
+/// Whether the word at `at` is a `mysql` command that runs or writes.
+///
+/// Those commands run a program or write a file. They are `system`, `pager`
+/// and `tee`, in any case.
 pub(super) fn mysql_command(chars: &[char], at: usize) -> bool {
     let rest = chars.get(at..).unwrap_or_default();
     let len = rest.iter().take_while(|c| is_word_char(**c)).count();

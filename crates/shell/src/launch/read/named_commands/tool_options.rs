@@ -83,8 +83,10 @@ pub(super) fn git_options(args: &[Arg]) -> Vec<Arg> {
     }
 }
 
-/// The short options of `git grep` that take a value (`-e PATTERN`, `-f FILE`,
-/// the lines of context and `-m`, the most matches a file gives).
+/// The short options of `git grep` that take a value.
+///
+/// They are `-e PATTERN`, `-f FILE`, the lines of context, and `-m`, the most
+/// matches a file gives.
 pub(super) const GREP_VALUED: &str = "ABCefm";
 
 /// The long options of `git grep` that take their value as the next word.
@@ -216,8 +218,9 @@ pub(super) fn sort_options(args: &[Arg]) -> Vec<Arg> {
     .collect()
 }
 
-/// The command line of a program cargo runs, with the words cargo gives it
-/// (`$CARGO_ARGS`), which are only known when it runs.
+/// The command line of a program cargo runs, with the words cargo gives it.
+///
+/// Those words (`$CARGO_ARGS`) are dynamic.
 pub(super) fn with_cargo_arguments(line: Arg) -> Arg {
     match line {
         Arg::Known(text) => Arg::Known(format!("{text} \"$CARGO_ARGS\"")),
@@ -260,9 +263,10 @@ pub(super) fn cargo_setting(key: &str) -> Option<CommandValueKind> {
     }
 }
 
-/// The words of a TOML value of a setting that names a program. A string (basic
-/// or literal, or the bare word cargo accepts) is one word. An array of strings
-/// is each of its elements.
+/// The words of a TOML value of a setting that names a program.
+///
+/// A string (basic or literal, or the bare word cargo accepts) is one word. An
+/// array of strings is each of its elements.
 pub(super) fn toml_words(value: &str) -> Vec<String> {
     let value = value.trim();
     let unquote = |text: &str| -> String {
@@ -312,9 +316,10 @@ pub(super) fn toml_words(value: &str) -> Vec<String> {
 }
 
 /// The programs `cargo` is told to run by `--config KEY=VALUE`, read as the
-/// setting is. Each is a command line that runs it with what cargo gives it
-/// (`$CARGO_ARGS`, only known when it runs). A setting only known when it runs
-/// (`--config "$C"`) may be any of them.
+/// setting is.
+///
+/// Each is a command line that runs it with what cargo gives it (`$CARGO_ARGS`,
+/// which is dynamic). A dynamic setting (`--config "$C"`) may be any of them.
 pub(super) fn cargo_options(args: &[Arg]) -> Vec<Arg> {
     let mut found = Vec::new();
     for setting in values_of(args, None, |text| text == "--config", "CZ", &["--color"]) {
@@ -357,8 +362,10 @@ pub(super) fn cargo_options(args: &[Arg]) -> Vec<Arg> {
     found
 }
 
-/// A file `cargo --config` is given for its settings, one that is no
-/// `KEY=VALUE`: a file of settings the guard does not read.
+/// A file that `cargo --config` is given for its settings.
+///
+/// It is one that is no `KEY=VALUE`: a file of settings the guard does not
+/// read.
 pub(crate) fn cargo_config_file(key: &str, args: &[Arg]) -> Option<Arg> {
     if key != "cargo" {
         return None;
@@ -368,9 +375,10 @@ pub(crate) fn cargo_config_file(key: &str, args: &[Arg]) -> Option<Arg> {
         .find(|setting| setting.known().is_some_and(|text| !text.contains('=')))
 }
 
-/// The shell commands `less` is given to run when it starts: `+!CMD`
-/// (also `++!CMD`, and after other commands, `+G!CMD`), and `+|mCMD`, which
-/// pipes to `CMD`.
+/// The shell commands `less` is given to run when it starts.
+///
+/// They are `+!CMD` (also `++!CMD`, and after other commands, `+G!CMD`), and
+/// `+|mCMD`, which pipes to `CMD`.
 pub(super) fn less_options(args: &[Arg]) -> Vec<Arg> {
     let mut commands = Vec::new();
     for arg in args {
@@ -402,11 +410,11 @@ pub(super) fn less_options(args: &[Arg]) -> Vec<Arg> {
 /// What `fd` (Debian's `fdfind`) does.
 ///
 /// It reads. With `-x CMD…` (`--exec`) it runs the command for each path it
-/// finds, and with `-X CMD…` (`--exec-batch`) once with them all. The
-/// command is the words after the option up to a `;`. fd starts it itself,
-/// with no shell. Each placeholder in it (`{}`, `{/}`, `{//}`, `{.}`,
-/// `{/.}`) is a path only known when it runs. They are put after the words
-/// when none is written. Both are judged: fd itself, and the command.
+/// finds, and with `-X CMD…` (`--exec-batch`) once with them all. The command
+/// is the words after the option up to a `;`. fd starts it itself, with no
+/// shell. Each placeholder in it (`{}`, `{/}`, `{//}`, `{.}`, `{/.}`) is a
+/// dynamic path. They are put after the words when none is written. Both are
+/// judged: fd itself, and the command.
 pub(crate) fn fd(unit: &Unit, key: &str) -> Launch {
     let args = &unit.args;
     let mut at = 0;
@@ -432,8 +440,7 @@ pub(crate) fn fd(unit: &Unit, key: &str) -> Launch {
                 },
             }
         } else {
-            // `--exec=$X` and `-x$X`: the command's first word is only
-            // known when it runs.
+            // `--exec=$X` and `-x$X`: the command's first word is dynamic.
             match fd_unknown(arg) {
                 Some(first) => Some(first),
                 None => continue,
@@ -463,8 +470,9 @@ pub(crate) fn fd(unit: &Unit, key: &str) -> Launch {
     Launch::Itself
 }
 
-/// Mark each placeholder among the `words` of fd's command as a path only
-/// known when it runs, and put one after them when none is written.
+/// Mark each placeholder among the `words` of fd's command as a dynamic path.
+///
+/// It puts one after them when none is written.
 fn place_paths(words: &mut Vec<Arg>) {
     let mut placed = false;
     for word in words.iter_mut() {
@@ -484,9 +492,10 @@ fn place_paths(words: &mut Vec<Arg>) {
 /// fd's short options that take a value.
 pub(super) const FD_VALUED: &str = "dteEcjSoC";
 
-/// The first word of the command `fd --exec=$X` or `-x$X` (also `-Hx$X`,
-/// `-x=$X`) gives, when the option is attached to a word only known when it
-/// runs.
+/// The first word of the command that `fd --exec=$X` or `-x$X` gives.
+///
+/// This holds when the option is attached to a dynamic word. `-Hx$X` and
+/// `-x=$X` count too.
 pub(super) fn fd_unknown(arg: &Arg) -> Option<Arg> {
     unit::unknown_joined(arg, |name| matches!(name, "--exec" | "--exec-batch")).or_else(|| {
         let attached = unit::unknown_attached(arg, |c| matches!(c, 'x' | 'X'), FD_VALUED)?;
@@ -497,7 +506,7 @@ pub(super) fn fd_unknown(arg: &Arg) -> Option<Arg> {
     })
 }
 
-/// What a bundle of fd's short options says of `-x` or `-X`, read as clap does.
+/// What fd's bundle of short options says of `-x` or `-X`, as clap reads it.
 ///
 /// Examples are `-Hx`, `-HIxrm` and `-X=rm`. `None` when it holds neither
 /// before a letter that takes a value of its own (`-dx` gives `-d` the value
@@ -523,8 +532,10 @@ pub(super) fn fd_bundle(text: &str) -> Option<&str> {
 /// The placeholders of `fd -x` for the path it found.
 pub(super) const PLACEHOLDERS: [&str; 5] = ["{}", "{/}", "{//}", "{.}", "{/.}"];
 
-/// The programs `rg` runs: `--pre PROG`, the preprocessor it hands each
-/// file to, and `--hostname-bin PROG`, which prints the host's name.
+/// The programs `rg` runs.
+///
+/// They are `--pre PROG`, the preprocessor it hands each file to, and
+/// `--hostname-bin PROG`, which prints the host's name.
 pub(super) fn rg_options(args: &[Arg]) -> Vec<Arg> {
     values_of(
         args,

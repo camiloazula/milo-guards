@@ -1,11 +1,11 @@
-//! Whether a line only reads, and where: the second answer beside
-//! `judge`, taken from the same split and the same findings.
+//! Whether a line only reads, and where.
 //!
-//! A line is [`Effect::ReadsOnly`] only when everything in it is understood
-//! and none of it changes anything:
+//! This is the second answer beside `judge`, taken from the same split and the
+//! same findings. A line is [`Effect::ReadsOnly`] only when everything in it is
+//! understood and none of it changes anything:
 //! - every unit is a known reader run with reading flags;
 //! - no redirect writes a file;
-//! - nothing is known only when it runs;
+//! - nothing is dynamic;
 //! - the rules found nothing but an elevation or a read of a key.
 //!
 //! A reader is a program in a short table. A program the table does not know
@@ -17,7 +17,7 @@ use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
 
-use crate::path::{self, Access, Place, ShellResolver};
+use crate::path::{self, Access, Place, Scope, ShellResolver};
 
 mod git;
 pub(crate) mod operands;
@@ -36,8 +36,10 @@ pub(super) use self::programs::git_subcommand;
 use self::programs::{cmd, git, posix, powershell};
 use crate::programs::option_effects::{gnu, guarded, OptionKind, TOOLS, WRITERS};
 
-/// What a line does to the machine, as far as the guard can read: the answer
-/// of [`effect`](fn@crate::effect), beside [`judge`](crate::judge)'s.
+/// What a line does to the machine, as far as the guard can read.
+///
+/// It is the answer of [`effect`](fn@crate::effect), beside
+/// [`judge`](crate::judge)'s.
 ///
 /// The two answers are independent. `mkdir build` is safe and
 /// [`Changes`](Self::Changes); `cat ~/.ssh/id_ed25519` is
@@ -50,17 +52,21 @@ use crate::programs::option_effects::{gnu, guarded, OptionKind, TOOLS, WRITERS};
 /// rather than reach a fallback arm nobody chose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Effect {
-    /// Every part of the line is a known reader run with reading flags and
-    /// nothing is written: it changes nothing on the machine. The [`Reach`]
-    /// says whether what it reads stays in the workspace.
+    /// The line changes nothing on the machine.
+    ///
+    /// Every part of the line is a known reader run with reading flags, and
+    /// nothing is written. The [`Reach`] says whether what it reads stays in
+    /// the workspace.
     ReadsOnly(Reach),
     /// Something in the line changes things.
     ///
     /// It is a known writer, or writes through a redirect, or is a package
     /// manager or a build tool. Or a rule found it risky for what it changes.
     Changes,
-    /// The guard cannot say: a program it does not know, a program or script
-    /// known only when it runs, a line it could not read in full. Never
+    /// The guard cannot say what the line does.
+    ///
+    /// The cause is a program it does not know, a dynamic program or script, or
+    /// a line it could not read in full. It is never
     /// [`ReadsOnly`](Self::ReadsOnly): what cannot be read is not reads-only.
     Unknown,
 }
@@ -97,28 +103,34 @@ pub enum Effect {
 /// the workspace".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Reach {
-    /// Every read lands inside a workspace folder, in a temporary file, or on
-    /// the null device, and none is a secret.
+    /// Every read stays inside a workspace folder or a harmless place.
+    ///
+    /// The harmless places are a temporary file and the null device. No read is
+    /// of a secret.
     Workspace,
     /// At least one read lands elsewhere, or is a secret.
     Beyond,
 }
 
-/// Whether `unit`, a program known as `key`, opens what it finds through the
-/// symbolic links it meets as it walks a folder (see `reach`).
+/// Whether `unit`, a program known as `key`, follows the links in a folder.
+///
+/// It opens what it finds through the symbolic links it meets as it walks the
+/// folder (see `reach`).
 pub(crate) fn follows_links(unit: &Unit, key: &str) -> bool {
     reach::follows_links(unit, key)
 }
 
-/// Whether a word of `args` is the short flag `short` or one of the long
-/// flags `long` (see `reach`).
+/// Whether a word of `args` is the flag `short` or one of the `long` flags.
+///
+/// See `reach`.
 pub(crate) fn flagged(args: &[Arg], short: char, long: &[&str]) -> bool {
     reach::flagged(args, short, long)
 }
 
-/// How cautious a caller that lets reads in the workspace through must be
-/// of an [`Effect`]: reads in the workspace, reads beyond it, changes,
-/// unknown.
+/// How cautious a caller must be of an [`Effect`], from least to most.
+///
+/// The caller is one that lets reads in the workspace through. The order is:
+/// reads in the workspace, reads beyond it, changes, unknown.
 pub(crate) fn rank(effect: Effect) -> u8 {
     match effect {
         Effect::ReadsOnly(Reach::Workspace) => 0,
@@ -128,9 +140,10 @@ pub(crate) fn rank(effect: Effect) -> u8 {
     }
 }
 
-/// The effect of a line already split and judged by the rules. `judge`
-/// uses the same `split` and `findings`, so the two answers cannot disagree
-/// about what the units are.
+/// The effect of a line already split and judged by the rules.
+///
+/// `judge` uses the same `split` and `findings`. So the two answers cannot
+/// disagree about what the units are.
 pub(crate) fn of(split: &Split, findings: &[Finding], resolver: &ShellResolver) -> Effect {
     read(split, findings, resolver, Gather::EffectOnly).effect
 }
@@ -231,8 +244,9 @@ fn add_findings(seen: &mut Seen, findings: &[Finding]) {
     }
 }
 
-/// Add what the line does that is read but not a unit: the variables it
-/// sets, its loops and its redirects.
+/// Add what the line does that is read but not a unit.
+///
+/// That is the variables it sets, its loops and its redirects.
 fn add_beside_units(seen: &mut Seen, split: &Split, resolver: &ShellResolver) {
     seen.unknown |= split.holds_opaque();
     seen.changes |= split.wrapper_changes();
@@ -242,10 +256,12 @@ fn add_beside_units(seen: &mut Seen, split: &Split, resolver: &ShellResolver) {
     // changes a file, the rest add nothing.
     seen.changes |= split.writes().iter().any(|write| {
         let place = resolver.place(
-            write.dir.as_deref(),
+            Scope {
+                dir: write.dir.as_deref(),
+                hidden: write.hidden,
+            },
             &write.target,
             write.shell,
-            write.hidden,
             Access::Content,
         );
         !matches!(place, Place::Null)
@@ -265,8 +281,9 @@ fn first_at_each_stage(units: &[Unit]) -> HashMap<(usize, usize), &Unit> {
     producers
 }
 
-/// Add the effect of each unit, read from each folder it may run in and
-/// with a loop's words in place of its variable.
+/// Add the effect of each unit, read from each folder it may run in.
+///
+/// A loop's words are read in place of its variable.
 fn add_unit_effects(seen: &mut Seen, split: &Split, context: &Context<'_>) {
     for (at, first) in split.units().iter().enumerate() {
         // A `for` loop over words written out is read with each word in place
@@ -324,10 +341,11 @@ impl Seen {
         }
     }
 
-    /// A line with a known writer changes things whatever else it holds;
-    /// what the guard cannot read only matters when nothing is known to
-    /// change. A line that only reads reaches `beyond` the workspace or
-    /// stays in it.
+    /// The line's effect, given whether a read reaches `beyond` the workspace.
+    ///
+    /// A line with a known writer changes things whatever else it holds. What
+    /// the guard cannot read only matters when nothing is known to change. A
+    /// line that only reads reaches `beyond` the workspace or stays in it.
     fn effect(&self, beyond: bool) -> Effect {
         if self.changes {
             Effect::Changes
@@ -341,8 +359,9 @@ impl Seen {
     }
 }
 
-/// What a finding of `rule` says about the line's effect. No fallback arm: a
-/// new rule must be placed here.
+/// What a finding of `rule` says about the line's effect.
+///
+/// No fallback arm: a new rule must be placed here.
 fn rule_effect(rule: Rule) -> OptionKind {
     match rule {
         Rule::Delete
@@ -370,10 +389,11 @@ fn rule_effect(rule: Rule) -> OptionKind {
     }
 }
 
-/// Variables that set a language or a display and nothing that runs: the
-/// only ones a line may set and still be read. Any other can change which
-/// program runs (`PATH`, `LD_PRELOAD`) or what it does (`GIT_PAGER`,
-/// `LESSOPEN`).
+/// Variables that set a language or a display and nothing that runs.
+///
+/// They are the only ones a line may set and still be read. Any other can
+/// change which program runs (`PATH`, `LD_PRELOAD`) or what it does
+/// (`GIT_PAGER`, `LESSOPEN`).
 const HARMLESS_VARIABLES: [&str; 12] = [
     "LANG",
     "LC_ALL",
@@ -389,8 +409,9 @@ const HARMLESS_VARIABLES: [&str; 12] = [
     "CLICOLOR",
 ];
 
-/// Whether setting the variable `name` (as written; PowerShell's `env:X`
-/// too) leaves what programs run and do alone.
+/// Whether setting the variable `name` leaves what programs run and do alone.
+///
+/// The name is as written. PowerShell's `env:X` counts too.
 pub(crate) fn harmless(name: &str) -> bool {
     let name = name
         .get(..4)
@@ -401,12 +422,14 @@ pub(crate) fn harmless(name: &str) -> bool {
         .any(|known| known.eq_ignore_ascii_case(name))
 }
 
-/// The names zsh ties to the environment, which a `for` variable of that
-/// name would change.
+/// The names zsh ties to the environment.
+///
+/// A `for` variable of one of these names would change the environment.
 const TIED: [&str; 4] = ["path", "cdpath", "fpath", "manpath"];
 
-/// Whether a `for` loop's variable is only a name for each of its words: a
-/// lower-case name that is not one zsh ties to a search path.
+/// Whether a `for` loop's variable is only a name for each of its words.
+///
+/// It is when it is a lower-case name that zsh does not tie to a search path.
 fn plain_loop(name: &str) -> bool {
     !name.is_empty()
         && name
@@ -449,9 +472,10 @@ const WRAPPERS: [&str; 23] = [
     "repeat",
 ];
 
-/// The folders a program may be named in and still be the one the shell
-/// finds by its name: `/usr/bin/cat` is `cat`, `./cat` and `/tmp/x/cat` are
-/// whatever someone put there.
+/// The folders where a program is still the one the shell finds by its name.
+///
+/// So `/usr/bin/cat` is `cat`. But `./cat` and `/tmp/x/cat` are whatever
+/// someone put there.
 const SYSTEM_FOLDERS: [&str; 4] = ["/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"];
 
 /// What one unit does.
@@ -459,9 +483,10 @@ fn unit_effect(unit: &Unit, context: &Context<'_>) -> OptionKind {
     judge_unit(&received(unit), context)
 }
 
-/// The unit with its arguments as the program receives them: a PowerShell
-/// word with quotes in it (`--contents="\\evil\s"`) reaches the program with
-/// the quotes taken off, and is judged so.
+/// The unit with its arguments as the program receives them.
+///
+/// A PowerShell word with quotes in it (`--contents="\\evil\s"`) reaches the
+/// program with the quotes taken off. It is judged so.
 pub(crate) fn received(unit: &Unit) -> Cow<'_, Unit> {
     if unit.shell == Shell::PowerShell
         && unit
@@ -521,8 +546,7 @@ fn judge_unit(unit: &Unit, context: &Context<'_>) -> OptionKind {
     }
 }
 
-/// The name the tables know the unit's program by, when the program is the
-/// one that name means.
+/// The name the tables know the unit's program by, when it means that program.
 ///
 /// The program must be known, not a script or batch file, and not named in
 /// a folder other than the system's.

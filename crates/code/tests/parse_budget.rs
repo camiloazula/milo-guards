@@ -152,21 +152,17 @@ fn within(len: usize, work: Work, at: &str) {
     }
 }
 
-/// Read and ask of `code` in `language`, each within a budget of its own. The
-/// work of both is within it. When `stopped`, each was stopped and the answer
-/// is that the code is not read. When not, neither was.
-fn check(language: Language, code: &str, stopped: bool, at: &str) -> (Work, Work) {
+/// Reads and asks of `code` in `language`, each within a budget of its own.
+///
+/// The work of both is within it, and neither was stopped.
+fn check(language: Language, code: &str, at: &str) -> (Work, Work) {
     assert!(code.len() <= MAX_LEN, "{at}: {} bytes", code.len());
-    let (reading, read) = testing::read(language, code);
-    let (understood, asked) = testing::understand(language, code);
+    let (_, read) = testing::read(language, code);
+    let (_, asked) = testing::understand(language, code);
     within(code.len(), read, at);
     within(code.len(), asked, at);
-    assert_eq!(read.stopped, stopped, "{at}: read {read:?}");
-    assert_eq!(asked.stopped, stopped, "{at}: understand {asked:?}");
-    if stopped {
-        assert_eq!(shown(&reading.acts), "unread", "{at}");
-        assert_eq!(understood, Understanding::NotUnderstood, "{at}");
-    }
+    assert!(!read.stopped, "{at}: read {read:?}");
+    assert!(!asked.stopped, "{at}: understand {asked:?}");
     (read, asked)
 }
 

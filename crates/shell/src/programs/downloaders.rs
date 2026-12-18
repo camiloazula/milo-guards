@@ -47,14 +47,13 @@ pub(crate) const DOWNLOADERS: [&str; 10] = [
 
 /// The options of `key` as the program reads them, written one way.
 ///
-/// Each is the option and its value as two words. Where the two are written
-/// as one word, the value is only known when it runs (see
-/// [`attached_value`]).
+/// Each is the option and its value as two words. Where the two are written as
+/// one word, the value is dynamic (see [`attached_value`]).
 ///
 /// For curl, `--expand-NAME` is `--NAME`. Its value (curl 8.3 and later) has
 /// each `{{variable}}` in it replaced where the line runs. So a value that
-/// holds one is only known when it runs. A form with `=` is split into the
-/// option and its value.
+/// holds one is dynamic. A form with `=` is split into the option and its
+/// value.
 ///
 /// For wget, each long option written as the start of its name is the option
 /// it names, as getopt reads it. That is any start of its name that no other
@@ -78,8 +77,10 @@ pub(crate) fn expanded(key: &str, args: &[Arg]) -> Vec<Arg> {
 /// with, which the older curl takes it for.
 const CURL_NEWER: [&str; 1] = ["upload-flags"];
 
-/// Every long option of curl whose start curl 8.5 and before take for it: the
-/// whole of its names the guard knows, but the options added since.
+/// Every long option of curl whose start curl 8.5 and older read as it.
+///
+/// These are the whole of its names the guard knows, but the options added
+/// since.
 pub(crate) fn curl_long_names() -> Vec<&'static str> {
     [CURL_LONG.as_slice(), &[CURL_WRITE_OUT], CURL_OTHER]
         .concat()
@@ -137,8 +138,10 @@ fn wget_names() -> Vec<&'static str> {
     .concat()
 }
 
-/// The options of wget, each long option by its whole name and each value
-/// attached to its option split from it.
+/// The options of wget, rewritten one way.
+///
+/// Each long option is given by its whole name. Each value attached to its
+/// option is split from it.
 fn wget_expanded(args: &[Arg]) -> Vec<Arg> {
     let names = wget_names();
     let mut out = Vec::with_capacity(args.len());
@@ -175,14 +178,14 @@ fn wget_expanded(args: &[Arg]) -> Vec<Arg> {
     out
 }
 
-/// An option of curl or wget whose one word is only known when it runs.
+/// An option of curl or wget whose one word is dynamic.
 ///
 /// Examples: `-d@"$F"`, `--upload-file="$F"`, `-sT"$F"`, `"-T$F"`, and wget's
 /// `-O"$F"`, `-qo"$F"`, `--output-file="$F"`. The answer is the option and its
-/// value as two words. The value is as it is written, and only known when it
-/// runs. The option is the same whether its value is a word of its own or
-/// attached to it. It is `None` for a word that is not an option with a value
-/// attached to it. It is also `None` for one whose name is not all written.
+/// value as two words. The value is as it is written, and dynamic. The option
+/// is the same whether its value is a word of its own or attached to it. It is
+/// `None` for a word that is not an option with a value attached to it. It is
+/// also `None` for one whose name is not all written.
 fn attached_value(key: &str, arg: &Arg) -> Option<(String, Arg)> {
     let text = written_option(arg)?;
     if let Some(long) = text.strip_prefix("--") {
@@ -262,9 +265,9 @@ fn whole_names(key: &str, args: &[Arg]) -> Vec<Arg> {
 /// Each value is read as the option's value is: after `=`, attached, or at the
 /// end of a cluster of flags. A long option is read by any start of its name
 /// that no other option of the program is. The `--expand-NAME` options of curl
-/// are read by their value. That value is only known when it runs when it holds
-/// `{{`. A `-w` format only known when it runs may write any file. `-`, the
-/// output a program writes to, is no file.
+/// are read by their value. That value is dynamic when it holds `{{`. A dynamic
+/// `-w` format may write any file. `-`, the output a program writes to, is no
+/// file.
 pub(crate) fn logged_to(key: &str, args: &[Arg], shell: Shell) -> Vec<Arg> {
     let curl = key == "curl";
     let (short, long, valued) = if curl {
@@ -316,10 +319,11 @@ pub(crate) fn logged_to(key: &str, args: &[Arg], shell: Shell) -> Vec<Arg> {
     files
 }
 
-/// The option of wget2 that loads a plugin (`--plugin`, `--plugin-dirs`,
-/// `--plugin-opt`), each by any start of its name no other option of the
-/// program shares. The plugin is a library it runs, which the guard does not
-/// read.
+/// The option of wget2 that loads a plugin.
+///
+/// The options are `--plugin`, `--plugin-dirs` and `--plugin-opt`, each by any
+/// start of its name no other option of the program shares. The plugin is a
+/// library it runs, which the guard does not read.
 pub(crate) fn plugin_option(args: &[Arg]) -> Option<Arg> {
     expanded("wget", args).into_iter().find(|arg| {
         arg.known()
@@ -331,7 +335,7 @@ pub(crate) fn plugin_option(args: &[Arg]) -> Option<Arg> {
     })
 }
 
-/// Whether a format only known when it runs may be, or hold, a `%output{FILE}`.
+/// Whether a dynamic format may be, or hold, a `%output{FILE}`.
 ///
 /// It may when its text holds an expansion:
 /// - its own `%output`;
@@ -372,8 +376,10 @@ fn write_outs(args: &[Arg]) -> Vec<Arg> {
     option_values(args, "w", &[CURL_WRITE_OUT], CURL_VALUED)
 }
 
-/// The formats curl takes from a file or its input (`-w @FILE`, `-w @-`):
-/// options the guard does not read, as the file of `-K` is.
+/// The formats curl takes from a file or its input.
+///
+/// Examples are `-w @FILE` and `-w @-`. They are options the guard does not
+/// read, as the file of `-K` is.
 pub(crate) fn formats_from_files(key: &str, args: &[Arg]) -> Vec<Arg> {
     if key != "curl" {
         return Vec::new();

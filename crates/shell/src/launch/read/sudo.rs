@@ -2,13 +2,14 @@
 
 use super::git::is_long as git_long;
 use super::option_readers::{after_assignments, after_options_by, runs, WrapperWord};
-use super::wrappers::{getopt, in_folder, Getopt, ValuedOption};
+use super::wrappers::{getopt, in_folder, Getopt, Takes, ValuedOption};
 use crate::launch::Launch;
 use crate::unit::Arg;
 
-/// `sudo`: its options, read as `getopt_long` reads them (`-nD DIR`,
-/// `--chd DIR`), then the command, which `-D DIR` (`--chdir`) starts in
-/// `DIR`.
+/// `sudo`: its options, then the command.
+///
+/// The options are read as `getopt_long` reads them (`-nD DIR`, `--chd DIR`).
+/// `-D DIR` (`--chdir`) starts the command in `DIR`.
 pub(super) fn sudo(args: &[Arg]) -> Launch {
     // `sudo -e FILE…` (`--edit`) edits its operands as `sudoedit` does: it
     // runs no command of them.
@@ -48,10 +49,11 @@ pub(super) fn sudo(args: &[Arg]) -> Launch {
     in_folder(folder, runs(args, Some(after_assignments(args, start))))
 }
 
-/// The files `sudo -e` (`--edit`, a bundle holding `e` too) edits, as
-/// `sudoedit` edits its operands: every word after its options. `None` when
-/// it is not told to edit. Its options are read as `getopt_long` reads them,
-/// up to the first operand.
+/// The files `sudo -e` edits, as `sudoedit` edits its operands.
+///
+/// The option may be `--edit`, or a bundle holding `e` too. The files are every
+/// word after its options. It is `None` when it is not told to edit. Its
+/// options are read as `getopt_long` reads them, up to the first operand.
 pub(crate) fn sudo_edits(args: &[Arg]) -> Option<&[Arg]> {
     let start = after_options_by(args, |text, next| getopt(text, next, &SUDO_OPTIONS).word)
         .unwrap_or(args.len());
@@ -100,34 +102,34 @@ pub(super) const SUDO_OPTIONS: Getopt = Getopt {
         ('u', "user"),
     ],
     long: &[
-        ("askpass", false),
-        ("background", false),
-        ("bell", false),
-        ("chdir", true),
-        ("chroot", true),
-        ("close-from", true),
-        ("command-timeout", true),
-        ("edit", false),
-        ("group", true),
-        ("help", false),
-        ("host", true),
-        ("list", false),
-        ("login", false),
-        ("non-interactive", false),
-        ("other-user", true),
-        ("preserve-env", false),
-        ("preserve-groups", false),
-        ("prompt", true),
-        ("remove-timestamp", false),
-        ("reset-timestamp", false),
-        ("role", true),
-        ("set-home", false),
-        ("shell", false),
-        ("stdin", false),
-        ("type", true),
-        ("user", true),
-        ("validate", false),
-        ("version", false),
+        ("askpass", Takes::Nothing),
+        ("background", Takes::Nothing),
+        ("bell", Takes::Nothing),
+        ("chdir", Takes::Value),
+        ("chroot", Takes::Value),
+        ("close-from", Takes::Value),
+        ("command-timeout", Takes::Value),
+        ("edit", Takes::Nothing),
+        ("group", Takes::Value),
+        ("help", Takes::Nothing),
+        ("host", Takes::Value),
+        ("list", Takes::Nothing),
+        ("login", Takes::Nothing),
+        ("non-interactive", Takes::Nothing),
+        ("other-user", Takes::Value),
+        ("preserve-env", Takes::Nothing),
+        ("preserve-groups", Takes::Nothing),
+        ("prompt", Takes::Value),
+        ("remove-timestamp", Takes::Nothing),
+        ("reset-timestamp", Takes::Nothing),
+        ("role", Takes::Value),
+        ("set-home", Takes::Nothing),
+        ("shell", Takes::Nothing),
+        ("stdin", Takes::Nothing),
+        ("type", Takes::Value),
+        ("user", Takes::Value),
+        ("validate", Takes::Nothing),
+        ("version", Takes::Nothing),
     ],
 };
 

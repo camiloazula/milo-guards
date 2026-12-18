@@ -12,8 +12,10 @@ use crate::unit::Split;
 /// descriptors they open.
 #[derive(Debug, Default)]
 pub(crate) struct Redirections {
-    /// The redirects of files onto units, for the rules that follow a
-    /// secret from a file to where it is sent.
+    /// The redirects of files onto units.
+    ///
+    /// They are for the rules that follow a secret from a file to where it is
+    /// sent.
     pub(in crate::unit) files: Vec<Redirect>,
     /// The redirects written on a descriptor by number, in the order the
     /// walk read them.
@@ -21,11 +23,11 @@ pub(crate) struct Redirections {
     /// The descriptors an `exec` with no command opened or closed (`exec 3< x`).
     ///
     /// They stay so for the commands after it, in place of what any other
-    /// redirect opened on them. So what a command is given on one is only
-    /// known when it runs.
+    /// redirect opened on them. So what a command is given on one is dynamic.
     pub(in crate::unit) reopened: HashSet<u64>,
-    /// The text fed to units by a here-string or a here-document, as
-    /// written: the statements a database client reads from its input.
+    /// The text fed to units by a here-string or a here-document, as written.
+    ///
+    /// It is the statements a database client reads from its input.
     pub(in crate::unit) fed_texts: Vec<Arg>,
     /// For each unit that is fed text, which of `texts` feed it, in order.
     pub(in crate::unit) fed_by_unit: HashMap<usize, Vec<usize>>,
@@ -47,19 +49,23 @@ impl Redirections {
     }
 
     /// Whether an `exec` with no command opened or closed the descriptor
-    /// `number`, so what a command is given on it is only known when it runs.
+    /// `number`.
+    ///
+    /// Then what a command is given on it is dynamic.
     pub(in crate::unit) fn is_reopened(&self, number: u64) -> bool {
         self.reopened.contains(&number)
     }
 
-    /// Make the redirects read from now on open their files from `from`, and
-    /// give back what it was, to put back.
+    /// Make the redirects read from now on open their files from `from`.
+    ///
+    /// It gives back what it was, to put back.
     pub(in crate::unit) fn open_from(&mut self, from: OpensFrom) -> OpensFrom {
         std::mem::replace(&mut self.opens_from, from)
     }
 
-    /// Note that the text `text`, a here-string or a here-document, is fed to
-    /// `units`, as written.
+    /// Note that `text`, a here-string or a here-document, is fed to `units`.
+    ///
+    /// The text is noted as written.
     pub(in crate::unit) fn text_fed(&mut self, units: Range<usize>, text: Arg) {
         let index = self.fed_texts.len();
         for unit in units {

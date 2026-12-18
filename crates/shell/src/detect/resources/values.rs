@@ -1,10 +1,12 @@
-//! The options each program takes a value for, before its command: a value that is missed would be
-//! read as the command.
+//! The options each program takes a value for, before its command.
+//!
+//! A value that is missed would be read as the command.
 
-/// The options a program (and the programs it runs) take a value for, which
-/// are the words a rehearsal or help flag can be the value of. A wrapper
-/// reads the lists of what it wraps too: reading one word too many as a value
-/// only makes a line riskier.
+/// The options a program, and the programs it runs, take a value for.
+///
+/// They are the words a rehearsal or help flag can be the value of. A
+/// wrapper reads the lists of what it wraps too. Reading one word too many
+/// as a value only makes a line riskier.
 pub(super) fn values_of(key: &str) -> Vec<&'static str> {
     let list: &[&[&'static str]] = match key {
         "docker" | "podman" | "nerdctl" => &[ENGINE_VALUES, COMPOSE_VALUES, RM_VALUES, RMI_VALUES],
@@ -160,15 +162,19 @@ pub(crate) const COMPOSE_VALUES: &[&str] = &[
     "--tlskey",
 ];
 
-/// Options of the `prune` and `rm` sub-commands of `docker system`, `volume`
-/// and their like that take a value: `--filter until=24h` names no target.
+/// Options of the `prune` and `rm` subcommands that take a value.
+///
+/// The subcommands are those of `docker system`, `volume` and their like.
+/// `--filter until=24h` names no target.
 pub(super) const PRUNE_VALUES: &[&str] = &["--filter"];
 
 /// Options of `docker rm` and `podman rm` that take a value.
 pub(super) const RM_VALUES: &[&str] = &["-t", "--time", "--cidfile", "--filter"];
 
-/// Options of kubectl and oc that take a value, global ones and those of the
-/// commands that matter here (`delete`, `drain`, `scale`, `apply`).
+/// Options of kubectl and oc that take a value.
+///
+/// They are the global ones and those of the commands that matter here
+/// (`delete`, `drain`, `scale`, `apply`).
 pub(crate) const KUBECTL_VALUES: &[&str] = &[
     "-n",
     "--namespace",
@@ -346,8 +352,10 @@ const CDK_VALUES: &[&str] = &[
     "--unstable",
 ];
 
-/// Options of cdktf that take a value, global and those of the commands that
-/// destroy or deploy.
+/// Options of cdktf that take a value.
+///
+/// They are the global ones and those of the commands that destroy or
+/// deploy.
 const CDKTF_VALUES: &[&str] = &[
     "--log-level",
     "-a",
@@ -389,8 +397,10 @@ pub(super) const AWS_VALUES: &[&str] = &[
     "--cli-binary-format",
 ];
 
-/// Options of gcloud that take a value, global and common to its commands,
-/// and those of the everyday commands that name a thing.
+/// Options of gcloud that take a value.
+///
+/// They are the global ones and those common to its commands. They are also
+/// those of the everyday commands that name a thing.
 const GCLOUD_VALUES: &[&str] = &[
     "--project",
     "--account",
@@ -630,8 +640,10 @@ const ARGOCD_VALUES: &[&str] = &[
     "--http-retry-max",
 ];
 
-/// Options of flux that take a value. Its `-s` is `delete --silent`, never a
-/// server, so kubectl's list is not used.
+/// Options of flux that take a value.
+///
+/// Its `-s` is `delete --silent`, never a server, so kubectl's list is not
+/// used.
 const FLUX_VALUES: &[&str] = &[
     "--context",
     "--kubeconfig",

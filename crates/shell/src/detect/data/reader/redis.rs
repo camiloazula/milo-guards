@@ -1,9 +1,12 @@
-//! The Redis commands a client is given: what empties a database, and the Lua scripts it runs.
+//! The Redis commands a client is given.
+//!
+//! This finds what empties a database, and the Lua scripts it runs.
 
 use super::SqlFindings;
 
-/// Whether the Redis command `command` runs a script: its second word is the
-/// script, a digest of one, or the name of a function.
+/// Whether the Redis command `command` runs a script.
+///
+/// Its second word is the script, a digest of one, or the name of a function.
 pub(crate) fn runs_script(command: &str) -> bool {
     matches!(
         command.to_ascii_lowercase().as_str(),
@@ -11,10 +14,11 @@ pub(crate) fn runs_script(command: &str) -> bool {
     )
 }
 
-/// Whether the Lua script `script` empties a database or deletes what it
-/// lists: it names `FLUSHALL` or `FLUSHDB`, or calls `DEL` or `UNLINK` and
-/// also `KEYS` or `SCAN`. The commands are the strings it calls, so `KEYS[1]`,
-/// the keys the script is given, is not a listing.
+/// Whether the Lua script `script` empties a database or deletes what it lists.
+///
+/// It does when it names `FLUSHALL` or `FLUSHDB`. It also does when it calls
+/// `DEL` or `UNLINK` and also `KEYS` or `SCAN`. The commands are the strings
+/// it calls. So `KEYS[1]`, the keys the script is given, is not a listing.
 fn script_destroys(script: &str) -> bool {
     let lower = script.to_ascii_lowercase();
     if lower.contains("flushall") || lower.contains("flushdb") {
@@ -31,8 +35,9 @@ fn script_destroys(script: &str) -> bool {
     deletes && lists
 }
 
-/// The strings of a Lua script: `'…'`, `"…"` and `[[…]]` (with any number of
-/// `=` between the brackets).
+/// The strings of a Lua script: `'…'`, `"…"` and `[[…]]`.
+///
+/// The long brackets may have any number of `=` between them.
 fn lua_strings(script: &str) -> Vec<String> {
     let chars: Vec<char> = script.chars().collect();
     let mut found = Vec::new();
@@ -121,7 +126,7 @@ pub(crate) fn redis_lines(text: &str, holes: bool) -> SqlFindings {
             return SqlFindings::UNREADABLE;
         }
         let words: Vec<&str> = words.iter().map(String::as_str).collect();
-        // A script only known when it runs.
+        // A dynamic script.
         if holes
             && words.first().is_some_and(|word| runs_script(word))
             && words
@@ -135,8 +140,9 @@ pub(crate) fn redis_lines(text: &str, holes: bool) -> SqlFindings {
     reading
 }
 
-/// A line cut into words the way redis-cli reads it: spaces, with `'…'` and
-/// `"…"` holding spaces.
+/// A line cut into words the way redis-cli reads it.
+///
+/// Spaces separate words, and `'…'` and `"…"` hold spaces.
 fn shell_words(row: &str) -> Vec<String> {
     let mut words = Vec::new();
     let mut word = String::new();

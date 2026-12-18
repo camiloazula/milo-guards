@@ -1,11 +1,10 @@
-//! The options of the git subcommands that only read, and which of them name
-//! a file.
+//! The options of git's read-only subcommands, and which of them name a file.
 //!
 //! Each subcommand lists the options it knows are reading ones. Any other
 //! option is `Unknown`, since a new option could write, run a program or
 //! open a file the guard cannot name. Git refuses abbreviated long options,
-//! so a name matches exactly. An option in the list that takes a file is
-//! judged as a place, where a value known only when it runs is `Unknown`.
+//! so a name matches exactly. An option in the list that takes a file is judged
+//! as a place, where a dynamic value is `Unknown`.
 
 use std::borrow::Cow;
 
@@ -16,12 +15,14 @@ use crate::unit::Arg;
 
 /// The options a subcommand knows as reading ones.
 struct Opts {
-    /// Long options that take no value, or one attached with `=`, as groups so
-    /// that `log`, `diff` and `show` share what they share. A leading `no-`
-    /// is taken off when the name itself is not listed.
+    /// Long options that take no value, or one attached with `=`.
+    ///
+    /// They are kept as groups so that `log`, `diff` and `show` share what they
+    /// share. A leading `no-` is taken off when the name itself is not listed.
     flags: &'static [&'static [&'static str]],
-    /// Long options whose value is data (a revision, a pattern, a number):
-    /// attached or the next argument.
+    /// Long options whose value is data, attached or the next argument.
+    ///
+    /// The data is a revision, a pattern or a number.
     valued: &'static [&'static str],
     /// Long options whose value is a file, attached or the next argument.
     files: &'static [&'static str],
@@ -403,11 +404,10 @@ pub(super) struct GitArgsEffect<'a> {
 
 /// The arguments of `subcommand`, when it is one that only reads.
 ///
-/// The option `--output` writes a file. An operand known only when it runs
-/// could be an option, so it is `Unknown`. An operand that is known is a
-/// revision or a pathspec, which git does not take outside the work tree.
-/// The exceptions are the operands of `--no-index` and what follows `--`,
-/// which are places.
+/// The option `--output` writes a file. A dynamic operand could be an option,
+/// so it is `Unknown`. An operand that is known is a revision or a pathspec,
+/// which git does not take outside the work tree. The exceptions are the
+/// operands of `--no-index` and what follows `--`, which are places.
 pub(super) fn read<'a>(subcommand: &str, args: &'a [Arg]) -> Option<GitArgsEffect<'a>> {
     let mut scan = GitScan {
         opts: opts(subcommand)?,
@@ -459,8 +459,9 @@ struct GitScan<'a> {
 }
 
 impl<'a> GitScan<'a> {
-    /// Take the file the next argument gives, which is unknown when it could
-    /// be an option.
+    /// Take the file the next argument gives.
+    ///
+    /// The file is unknown when the argument could be an option.
     fn file_next(&mut self, iter: &mut std::slice::Iter<'a, Arg>) {
         match iter.next() {
             Some(next) if dashed(next) => self.unknown = true,
@@ -468,14 +469,17 @@ impl<'a> GitScan<'a> {
         }
     }
 
-    /// Whether the next argument, taken as the value of an option, may be
-    /// one or code that runs.
+    /// Whether the next argument, as an option's value, may be an option or
+    /// code.
+    ///
+    /// The code would run.
     fn value_unread(iter: &mut std::slice::Iter<'a, Arg>) -> bool {
         iter.next().is_some_and(|next| dashed(next) || !inert(next))
     }
 
-    /// A long option (`long` is what follows its `--`), with the value it
-    /// holds or takes.
+    /// A long option, with the value it holds or takes.
+    ///
+    /// `long` is what follows its `--`.
     fn long(&mut self, arg: &'a Arg, long: &str, tail: bool, iter: &mut std::slice::Iter<'a, Arg>) {
         let known = |text: &str| Cow::Owned(Arg::Known(text.to_string()));
         let (name, value) = long

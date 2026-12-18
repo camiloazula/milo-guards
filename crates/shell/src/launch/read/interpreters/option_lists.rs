@@ -1,6 +1,7 @@
-//! What an option list a variable holds loads: Ruby's `RUBYOPT`, rspec's
-//! `SPEC_OPTS`, rubocop's `RUBOCOP_OPTS`, rake's `TESTOPTS` and the JVM's
-//! `JAVA_TOOL_OPTIONS`.
+//! What an option list held in a variable loads.
+//!
+//! The lists are Ruby's `RUBYOPT`, rspec's `SPEC_OPTS`, rubocop's
+//! `RUBOCOP_OPTS`, rake's `TESTOPTS` and the JVM's `JAVA_TOOL_OPTIONS`.
 //!
 //! Each list is read as its program reads it. The answer is each library,
 //! folder or file it loads, with its [`Load`]. Whether what it loads is
@@ -11,21 +12,25 @@ use crate::unit::Arg;
 /// What a value an option list holds names that is loaded.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Load {
-    /// A library, by name or by path (`-r`): a name is one of the installed
-    /// ones.
+    /// A library, by name or by path (`-r`).
+    ///
+    /// A name is one of the installed ones.
     Library,
     /// A list of folders (`-I`), split at the separator of the machine.
     List,
     /// A file, whatever its spelling: judged by where it is.
     File,
-    /// A folder or a pattern of files, whatever its spelling: judged by where
-    /// it is, a folder that holds the workspace not the workspace's.
+    /// A folder or a pattern of files, whatever its spelling.
+    ///
+    /// It is judged by where it is. A folder that holds the workspace is not
+    /// the workspace's.
     Folder,
 }
 
-/// What `RUBYOPT`, a list of the switches Ruby takes, loads. It gives each
-/// library its `-r` and `--require` name, and each list of folders its `-I`
-/// names, as its [`Load`] and text.
+/// What `RUBYOPT`, a list of the switches Ruby takes, loads.
+///
+/// It gives each library its `-r` and `--require` name, and each list of
+/// folders its `-I` names, as its [`Load`] and text.
 ///
 /// Its switches that change nothing about what is loaded are let be (`-w`,
 /// `-v`, `-d`, `-W` and its level, `--yjit`, `--enable`, `--disable`, and the
@@ -89,10 +94,11 @@ pub(crate) fn rubyopt_loads(text: &str) -> Option<Vec<(Load, String)>> {
     Some(found)
 }
 
-/// Whether `text`, a value a program hands to a shell or splits as one, holds
-/// what a shell reads. That is a substitution, a list or a pipeline, a
-/// redirect, a quote, an escape or a line break. The guard does not read it as
-/// a shell would.
+/// Whether `text` holds what a shell reads.
+///
+/// `text` is a value a program hands to a shell or splits as one. A shell reads
+/// a substitution, a list or a pipeline, a redirect, a quote, an escape or a
+/// line break. The guard does not read it as a shell would.
 pub(crate) fn has_shell_syntax(text: &str) -> bool {
     text.contains([
         '$', '`', ';', '&', '|', '<', '>', '(', ')', '\\', '"', '\'', '\n', '\r',
@@ -119,7 +125,7 @@ pub(crate) fn spec_loads(text: &str) -> Option<Vec<(Load, String)>> {
 ///
 /// `key` is `rspec`, or `rubocop` for its `RUBOCOP_OPTS`, which it reads as
 /// more arguments. It is also `None` for a word the options of the tool make
-/// only known when it runs. An example is a pattern whose braces are not read.
+/// dynamic. An example is a pattern whose braces are not read.
 pub(crate) fn option_loads(key: &str, text: &str) -> Option<Vec<(Load, String)>> {
     if has_shell_syntax(text) {
         return None;
@@ -143,8 +149,10 @@ pub(crate) fn option_loads(key: &str, text: &str) -> Option<Vec<(Load, String)>>
     Some(found)
 }
 
-/// What the `TESTOPTS` of rake's test task loads: what [`spec_loads`] gives,
-/// and each word that is no option, which the test loader requires as a file.
+/// What the `TESTOPTS` of rake's test task loads.
+///
+/// It is what [`spec_loads`] gives, and each word that is no option, which the
+/// test loader requires as a file.
 pub(crate) fn testopts_loads(text: &str) -> Option<Vec<(Load, String)>> {
     let mut found = spec_loads(text)?;
     found.extend(

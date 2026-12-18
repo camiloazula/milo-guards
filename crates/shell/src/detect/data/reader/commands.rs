@@ -1,5 +1,6 @@
-//! A client command (`\c db`, `\! ls`, `.shell ls`, `\gexec`): its words, what it runs and
-//! what it writes.
+//! A client command (`\c db`, `\! ls`, `.shell ls`, `\gexec`).
+//!
+//! This reads its words, what it runs and what it writes.
 
 use super::lexical::is_word_char;
 use super::{Dialect, Program, SqlFindings, SqlOutputFile};
@@ -32,9 +33,10 @@ impl CommandWords {
     }
 }
 
-/// The words of a `psql`, `mysql` or `sqlcmd` command's arguments: spaces
-/// separate, `'…'`, `"…"` and `` `…` `` hold spaces and a backslash quotes
-/// inside `'…'`.
+/// The words of the arguments of a `psql`, `mysql` or `sqlcmd` command.
+///
+/// Spaces separate them. `'…'`, `"…"` and `` `…` `` hold spaces. A backslash
+/// quotes inside `'…'`.
 fn meta_words(text: &str, dialect: Dialect) -> CommandWords {
     let mut found = CommandWords {
         words: Vec::new(),
@@ -97,8 +99,9 @@ fn meta_words(text: &str, dialect: Dialect) -> CommandWords {
     found
 }
 
-/// The most words a `sqlite3` dot command is split into, its name among
-/// them; what follows is not read by the shell, and so is not read here.
+/// The most words a `sqlite3` dot command is split into, its name among them.
+///
+/// The shell does not read what follows, and so it is not read here.
 const MAX_DOT_WORDS: usize = 50;
 
 /// The words of a `sqlite3` or `duckdb` dot command's arguments, as the shell
@@ -182,33 +185,38 @@ fn meta_name(text: &str) -> (String, &str) {
     (format!("{prefix}{}", name.to_ascii_lowercase()), rest)
 }
 
-/// The dot commands of `sqlite3` and `duckdb` the reader has a rule for. Both
-/// shells take any start of a command's name for the command (`.sh echo hi`
-/// runs `.shell`, `.rea` is `.read`). So a name counts as every one of these it
-/// starts.
+/// The dot commands of `sqlite3` and `duckdb` the reader has a rule for.
+///
+/// Both shells take any start of a command's name for the command (`.sh echo
+/// hi` runs `.shell`, `.rea` is `.read`). So a name counts as every one of
+/// these it starts.
 const DOT_COMMANDS: [&str; 18] = [
     ".shell", ".system", ".open", ".attach", ".read", ".output", ".once", ".import", ".restore",
     ".backup", ".save", ".clone", ".cd", ".load", ".excel", ".log", ".trace", ".archive",
 ];
 
-/// Whether the dot command `name` is `.backup` or `.save`, which write the
-/// database to a file that they replace. Both shells take the shortest start
-/// of the name that no other command has: `.bac` and `.sa`; `.ba` is also
-/// `.bail`, and `.b` and `.s` start many.
+/// Whether the dot command `name` is `.backup` or `.save`.
+///
+/// Both write the database to a file that they replace. Both shells take the
+/// shortest start of the name that no other command has: `.bac` and `.sa`.
+/// The start `.ba` is also `.bail`, and `.b` and `.s` start many.
 fn is_backup(name: &str) -> bool {
     let starts = |command: &str, least: usize| name.len() >= least && command.starts_with(name);
     starts(".backup", ".bac".len()) || starts(".save", ".sa".len())
 }
 
-/// Whether `text`, from a double-quoted shell word when `holes`, holds an
-/// expansion the shell fills in: what it is is only known when it runs.
+/// Whether `text` holds an expansion the shell fills in.
+///
+/// `holes` says `text` came from a double-quoted shell word. The expansion is
+/// dynamic.
 pub(super) fn has_hole(text: &str, holes: bool) -> bool {
     holes && text.contains(['$', '`', '%'])
 }
 
-/// What a client command (`\c db`, `\! ls`, `.shell ls`, `\gexec`) of a
-/// client of `dialect` does. `holes` says the text came from a double-quoted
-/// shell word.
+/// What a client command of a client of `dialect` does.
+///
+/// Examples are `\c db`, `\! ls`, `.shell ls` and `\gexec`. `holes` says the
+/// text came from a double-quoted shell word.
 pub(super) fn meta(text: &str, dialect: Dialect, holes: bool) -> SqlFindings {
     let (name, rest) = meta_name(text);
     let words = if name.starts_with('.') {
@@ -235,8 +243,9 @@ pub(super) fn meta(text: &str, dialect: Dialect, holes: bool) -> SqlFindings {
     reading
 }
 
-/// A client command as it is written: its name, the text after it, and that
-/// text as the client's words.
+/// A client command as it is written.
+///
+/// It holds its name, the text after it, and that text as the client's words.
 pub(super) struct Command<'a> {
     /// The name as written, lower case: `.bac` for `.backup`.
     pub(super) written: &'a str,
@@ -250,6 +259,7 @@ pub(super) struct Command<'a> {
 }
 
 /// Whether the client command `name`, given `words`, runs a program.
+///
 /// `piped` says it writes to a program after a `|`.
 fn runs_program(name: &str, words: &[String], piped: bool) -> bool {
     match name {
@@ -334,11 +344,10 @@ fn meta_command(name: &str, command: &Command<'_>) -> SqlFindings {
 /// The program a client command runs with the command line it shows.
 ///
 /// The commands are `\!`, `mysql`'s `system` and `pager`, `.shell` and
-/// `.system`, and the editor or pager `\setenv` sets. With no command line,
-/// it runs one the line does not show: a bare `\!` starts a shell. Some
-/// lines are only known when it runs: one with a shell expansion in it, or
-/// one the client fills in (a `sqlcmd` `$(NAME)`, a `psql` variable, a
-/// decoded escape).
+/// `.system`, and the editor or pager `\setenv` sets. With no command line, it
+/// runs one the line does not show: a bare `\!` starts a shell. Some lines are
+/// dynamic: one with a shell expansion in it, or one the client fills in (a
+/// `sqlcmd` `$(NAME)`, a `psql` variable, a decoded escape).
 fn run_shown(reading: &mut SqlFindings, name: &str, command: &Command<'_>) {
     let words = command.words;
     let line = match name {
@@ -415,7 +424,7 @@ fn run_shown(reading: &mut SqlFindings, name: &str, command: &Command<'_>) {
 /// - `sqlcmd`'s `:out`, `:error` and `:perftrace`
 ///
 /// A name with a shell expansion in it, or one the client fills in or decodes,
-/// is only known when it runs.
+/// is dynamic.
 fn write_shown(reading: &mut SqlFindings, name: &str, command: &Command<'_>) {
     let words = &command.words.words;
     let last_file = || words.iter().rposition(|word| !word.starts_with('-'));
@@ -466,8 +475,10 @@ fn write_shown(reading: &mut SqlFindings, name: &str, command: &Command<'_>) {
     }
 }
 
-/// The index of the first of `words` outside parentheses: the file of
-/// `\g (format=csv) FILE`, whose options in parentheses come first.
+/// The index of the first of `words` outside parentheses.
+///
+/// An example is the file of `\g (format=csv) FILE`, whose options in
+/// parentheses come first.
 fn first_outside_parentheses(words: &[String]) -> Option<usize> {
     let mut depth = 0usize;
     words.iter().position(|word| {
@@ -487,9 +498,11 @@ fn is_any_of(words: &[String], at: usize, names: &[&str]) -> bool {
     })
 }
 
-/// The index of the file `\copy … to FILE` writes. It is the word after the
-/// first `to` outside parentheses (`\copy (SELECT …) to FILE`), unless it is
-/// the client's own output or a program. A `\copy … from` writes nothing.
+/// The index of the file `\copy … to FILE` writes.
+///
+/// It is the word after the first `to` outside parentheses (`\copy (SELECT …)
+/// to FILE`), unless it is the client's own output or a program. A `\copy …
+/// from` writes nothing.
 fn copy_target(words: &[String]) -> Option<usize> {
     let mut depth = 0usize;
     for (at, word) in words.iter().enumerate() {

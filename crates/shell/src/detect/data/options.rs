@@ -1,5 +1,6 @@
-//! Reading a client's command line: its options, the statement each gives and the programs it
-//! runs.
+//! Reading a client's command line.
+//!
+//! This reads its options, the statement each gives and the programs it runs.
 
 use super::clients::{Client, ClientLanguage, Loose, Operands};
 use super::embedded::Embedded;
@@ -19,11 +20,10 @@ struct StatementReading<'a> {
 
 /// The text of a statement, and whether it has expansions in it.
 ///
-/// The text is what is known of a value, not the source of one that is only
-/// known when it runs. A template with an escaped `$` or backtick in it is
-/// not known. The reader turns `\$(…)`, `\${…}` and a pair of escaped
-/// backticks into one expansion. That would hide the text between them from
-/// a client that gets it as it is.
+/// The text is what is known of a value, not the source of a dynamic one. A
+/// template with an escaped `$` or backtick in it is not known. The reader
+/// turns `\$(…)`, `\${…}` and a pair of escaped backticks into one expansion.
+/// That would hide the text between them from a client that gets it as it is.
 pub(super) fn statement_text(arg: &Arg) -> Option<(&str, bool)> {
     match arg {
         Arg::Known(text) => Some((text, false)),
@@ -48,8 +48,9 @@ pub(super) fn view(arg: &Arg) -> Option<(&str, bool)> {
     }
 }
 
-/// Whether `text`, the source of a word only known when it runs, is a quoted
-/// option. The client reads it as one whatever it holds. Examples are `"-c…"`,
+/// Whether `text`, the source of a dynamic word, is a quoted option.
+///
+/// The client reads it as one whatever it holds. Examples are `"-c…"`,
 /// `"--execute=…"`, and `"/Q…"` for a client whose options may start with `/`.
 fn quoted_option(text: &str, slash: bool) -> bool {
     let inner = text
@@ -73,9 +74,10 @@ pub(super) struct Holes {
     pub(super) runs: bool,
 }
 
-/// `text` as the value of an option attached to it, as an argument: a
-/// template when it has expansions in it, which run a command when `holes`
-/// says they do.
+/// `text` as the value of an option attached to it, as an argument.
+///
+/// It is a template when it has expansions in it. They run a command when
+/// `holes` says they do.
 pub(super) fn attached(rest: &str, holes: Holes) -> Arg {
     if holes.present {
         Arg::Template {
@@ -88,8 +90,9 @@ pub(super) fn attached(rest: &str, holes: Holes) -> Arg {
     }
 }
 
-/// The value of an option written attached to it (`-cSQL`), from the
-/// argument `arg` it is part of, which may only be known when it runs.
+/// The value of an option written attached to it (`-cSQL`).
+///
+/// It comes from the argument `arg` it is part of, which may be dynamic.
 fn carry(rest: &str, holes: bool, arg: &Arg) -> Arg {
     if matches!(arg, Arg::Unknown(_)) {
         Arg::Unknown(rest.to_string())
@@ -111,13 +114,15 @@ pub(super) struct ClientStatements {
     pub(super) statements: Vec<Arg>,
     /// The files of statements it names (`psql -f`, `mongosh x.js`).
     pub(super) files: Vec<Arg>,
-    /// Whether it is given a statement that it runs and then exits, without
-    /// reading its input.
+    /// Whether it is given a statement that it runs and then exits.
+    ///
+    /// It then does not read its input.
     pub(super) exits: bool,
     /// The files its options tell it to write its output to (`psql -o`).
     pub(super) outputs: Vec<Arg>,
-    /// The command lines its options tell it to run (`mysql --pager=less`),
-    /// or `None` for one the environment names (`mysql --pager`).
+    /// The command lines its options tell it to run (`mysql --pager=less`).
+    ///
+    /// An entry is `None` for one the environment names (`mysql --pager`).
     pub(super) programs: Vec<Option<Arg>>,
 }
 
@@ -204,8 +209,9 @@ impl Client {
         }
     }
 
-    /// Takes the value of an option from the arguments after it. A loose
-    /// option takes none when the next word starts with `-`.
+    /// Takes the value of an option from the arguments after it.
+    ///
+    /// A loose option takes none when the next word starts with `-`.
     pub(super) fn value<'a>(iter: &mut std::slice::Iter<'a, Arg>, loose: bool) -> Option<&'a Arg> {
         if loose && iter.as_slice().first().is_some_and(starts_with_dash) {
             return None;
@@ -213,9 +219,11 @@ impl Client {
         iter.next()
     }
 
-    /// Takes the statement an option is given. Where a word that starts with
-    /// `-` is no value, it is read as the statement too. It is then read as the
-    /// option it may be, and neither reading hides it from the other.
+    /// Takes the statement an option is given.
+    ///
+    /// Where a word that starts with `-` is no value, it is read as the
+    /// statement too. It is then read as the option it may be, and neither
+    /// reading hides it from the other.
     fn statement_value(&self, iter: &mut std::slice::Iter<'_, Arg>, found: &mut Vec<Arg>) {
         let loose = matches!(self.loose, Loose::Every);
         match Self::value(iter, loose) {
@@ -224,8 +232,10 @@ impl Client {
         }
     }
 
-    /// The statements the command line gives, from the options that carry
-    /// one, and the files of statements it names.
+    /// The statements the command line gives.
+    ///
+    /// They come from the options that carry one, and from the files of
+    /// statements it names.
     pub(super) fn statements(&self, args: &[Arg]) -> ClientStatements {
         let mut walk = StatementReading {
             given: ClientStatements::default(),
@@ -235,15 +245,15 @@ impl Client {
         let mut ended = false;
         while let Some(arg) = walk.iter.next() {
             let Some((text, holes)) = view(arg) else {
-                // What `xargs` hands on is an operand only known when it runs.
+                // What `xargs` hands on is a dynamic operand.
                 if self.operands == Operands::Statements && matches!(arg, Arg::Input) {
                     walk.given.statements.push(arg.clone());
                 }
                 continue;
             };
-            // A quoted word only known when it runs that is an option (a
-            // PowerShell `"--execute=… `$x $t"` that is no template) may
-            // carry any statement.
+            // A quoted dynamic word that is an option (a PowerShell
+            // `"--execute=… `$x $t"` that is no template) may carry any
+            // statement.
             if matches!(arg, Arg::Unknown(_)) && !ended && quoted_option(text, self.slash) {
                 walk.given.statements.push(arg.clone());
                 continue;
@@ -297,8 +307,9 @@ impl Client {
                 .any(|end| lower.ends_with(end))
     }
 
-    /// Reads one long option (`name` is what follows its `--`) and the value
-    /// it takes, from its own word or the next.
+    /// Reads one long option and the value it takes.
+    ///
+    /// `name` is what follows its `--`. The value is in its own word or the next.
     fn long_option_of(&self, walk: &mut StatementReading<'_>, name: &str, holes: bool, arg: &Arg) {
         let (name, value) = match name.split_once('=') {
             Some((name, value)) => (name, Some(value)),
@@ -341,8 +352,10 @@ impl Client {
         // the statement.
     }
 
-    /// Reads the letters of a bundle of short options (`rest` is what follows
-    /// the `-`) up to the first one that takes a value.
+    /// Reads the letters of a bundle of short options.
+    ///
+    /// `rest` is what follows the `-`. The letters are read up to the first one
+    /// that takes a value.
     fn short_options_of(
         &self,
         walk: &mut StatementReading<'_>,
@@ -415,9 +428,10 @@ pub(super) fn read_text(language: ClientLanguage, arg: &Arg) -> SqlFindings {
     reading
 }
 
-/// Note the command line `value` a client runs. When it is written out, that is
-/// the line. When it is not, or is `None` (the one the environment names), it
-/// is a program the line does not show.
+/// Note the command line `value` a client runs.
+///
+/// When it is written out, that is the line. When it is not, or is `None` (the
+/// one the environment names), it is a program the line does not show.
 fn run_value(acts: &mut SqlFindings, value: Option<&Arg>) {
     match value.and_then(Arg::known) {
         Some(line) if !line.trim().is_empty() => acts.run(Program::Line(line.to_string())),
@@ -425,9 +439,10 @@ fn run_value(acts: &mut SqlFindings, value: Option<&Arg>) {
     }
 }
 
-/// Note in `acts` the command lines the options of the client of `unit`
-/// (`programs`) and its environment tell it to run: `mysql --pager=CMD`, and
-/// `PAGER=CMD psql` as `\setenv PAGER CMD`.
+/// Note in `acts` the command lines the client of `unit` is told to run.
+///
+/// Its options (`programs`) and its environment tell it. Examples are
+/// `mysql --pager=CMD`, and `PAGER=CMD psql` as `\setenv PAGER CMD`.
 pub(super) fn given_programs(
     acts: &mut SqlFindings,
     unit: &Unit,
@@ -449,8 +464,10 @@ pub(super) fn given_programs(
     }
 }
 
-/// A program a client runs, as its text shows it, as a line of its own: a
-/// command line split by the POSIX grammar, or a program and its words.
+/// A program a client runs, split as a line of its own.
+///
+/// The program is taken as its text shows it. It is a command line split by
+/// the POSIX grammar, or a program and its words.
 pub(super) fn program_split(program: &Program) -> crate::unit::Split {
     match program {
         Program::Line(line) => crate::unit::split(line, Shell::Posix, Purpose::Judge),

@@ -11,9 +11,11 @@ use crate::located::Source;
 use crate::unit::{Arg, Unit};
 use crate::Shell;
 
-/// `conhost [OPTIONS] [--] COMMAND…`, the console host: it runs the command
-/// line after its options in a console of its own. Its options compare
-/// without case; a handle it is given first (`0x4`) is one of them.
+/// `conhost [OPTIONS] [--] COMMAND…`, the console host, runs a command line.
+///
+/// It runs the command line after its options in a console of its own. Its
+/// options compare without case. A handle it is given first (`0x4`) is one of
+/// them.
 pub(crate) fn conhost(args: &[Arg]) -> Launch {
     const VALUES: &[&str] = &[
         "--server",
@@ -34,7 +36,7 @@ pub(crate) fn conhost(args: &[Arg]) -> Launch {
     ];
     let mut at = 0;
     while let Some(arg) = args.get(at) {
-        // A word only known when it runs is the program, as for `sudo`.
+        // A dynamic word is the program, as for `sudo`.
         let Some(text) = arg.known().map(str::to_ascii_lowercase) else {
             return runs(args, Some(at));
         };
@@ -202,9 +204,10 @@ const PSEXEC_FLAGS: &[&str] = &[
     "dfr",
 ];
 
-/// `psexec [\\COMPUTER | @FILE] [OPTIONS] PROGRAM [ARGS…]`. This covers
-/// Sysinternals' `PsExec` and `PsExec64`, and `PAExec`, which reads the same
-/// options and some more.
+/// `psexec [\\COMPUTER | @FILE] [OPTIONS] PROGRAM [ARGS…]`.
+///
+/// This covers Sysinternals' `PsExec` and `PsExec64`, and `PAExec`, which reads
+/// the same options and some more.
 ///
 /// It runs the program, here or on the computer it names, through a service it
 /// installs, so as an administrator. Its options start with `-` or `/` and
@@ -259,8 +262,9 @@ pub(crate) fn psexec(args: &[Arg]) -> Launch {
 }
 
 /// `gsudo [OPTIONS] COMMAND…`: it runs the command as an administrator.
-/// Its options compare without case; `-i` (`--integrity`), `-u` (`--user`),
-/// and `--loglevel` take a value.
+///
+/// Its options compare without case; `-i` (`--integrity`), `-u` (`--user`), and
+/// `--loglevel` take a value.
 pub(crate) fn gsudo(args: &[Arg]) -> Launch {
     const VALUES: &[&str] = &["-i", "--integrity", "-u", "--user", "--loglevel"];
     const FLAGS: &[&str] = &[
@@ -344,11 +348,12 @@ pub(crate) fn nircmd(unit: &Unit, key: &str) -> Launch {
     }
 }
 
-/// `pcalua -a PROGRAM [-c ARGS] [-d FOLDER]`, the Program Compatibility
-/// Assistant: it starts the program with the command line `-c` gives, in
-/// the folder `-d` names. The program and its arguments are one command
-/// line, read as cmd reads one. A library it is given (`-a x.dll`) is
-/// native code, `unknown` (`detect`).
+/// `pcalua`, the Program Compatibility Assistant, starts a program.
+///
+/// Its form is `pcalua -a PROGRAM [-c ARGS] [-d FOLDER]`. It starts the program
+/// with the command line `-c` gives, in the folder `-d` names. The program and
+/// its arguments are one command line, read as cmd reads one. A library it is
+/// given (`-a x.dll`) is native code, `unknown` (`detect`).
 pub(crate) fn pcalua(args: &[Arg]) -> Launch {
     let value = |name: &str| {
         args.iter()
@@ -391,10 +396,11 @@ pub(crate) fn pcalua(args: &[Arg]) -> Launch {
     )
 }
 
-/// `rundll32 LIBRARY,FUNCTION ARGS…` where the function starts the program
-/// its arguments name: shell32's `ShellExec_RunDLL` (and its `A` and `W`),
-/// url's `FileProtocolHandler` and zipfldr's `RouteTheCall`. Any other
-/// function is the program itself.
+/// `rundll32 LIBRARY,FUNCTION ARGS…`, where the function may start a program.
+///
+/// The functions that start the program their arguments name are shell32's
+/// `ShellExec_RunDLL` (and its `A` and `W`), url's `FileProtocolHandler` and
+/// zipfldr's `RouteTheCall`. Any other function is the program itself.
 pub(crate) fn rundll32(args: &[Arg]) -> Launch {
     let Some(first) = args.first().and_then(Arg::known) else {
         return Launch::Itself;

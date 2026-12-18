@@ -43,9 +43,11 @@ use std::path::{Path, PathBuf};
 /// The most words a sentence of a page has before it is too long.
 const MOST_WORDS: usize = 30;
 
-/// The pages that may hold long sentences, each with how many, by its path
-/// from the repository's root. Every other page holds none. Lower a ceiling
-/// when a change brings its count down.
+/// The pages that may hold long sentences, each with how many, by its path from
+/// the repository's root.
+///
+/// Every other page holds none. Lower a ceiling when a change brings its count
+/// down.
 ///
 /// `README.md` keeps the Apache-2.0 contribution notice word for word, as
 /// the licence writes it: one sentence of 34 words.
@@ -356,8 +358,9 @@ const REVIEW_ALLOWED: [(&str, &str, &str); 8] = [
     ),
 ];
 
-/// The pages that may hold compressed sentences, each with how many. Every
-/// other page holds none. Lower a ceiling when a change brings its count
+/// The pages that may hold compressed sentences, each with how many.
+///
+/// Every other page holds none. Lower a ceiling when a change brings its count
 /// down.
 const COMPRESSED_CEILINGS: [(&str, usize); 0] = [];
 

@@ -45,7 +45,7 @@ pub(crate) const FIND_VALUED: [&str; 28] = [
     "-regextype",
 ];
 
-/// Whether a `find` argument only known when it runs may be a test or an action.
+/// Whether a dynamic `find` argument may be a test or an action.
 ///
 /// The argument is in the expression, after the places it searches. It is
 /// not the value of a test or an action that takes one (`-name "$p"`), nor a
@@ -132,10 +132,11 @@ pub(crate) fn find_outputs(args: &[Arg]) -> Vec<&Arg> {
     outputs
 }
 
-/// Whether an argument of `find` starts its expression, after the places it
-/// searches. It does when it is a test, an action, `(` or `!`. It may be
-/// written, or only known when it runs and start with `-` (`"-$A"`, see
-/// [`option_start`]).
+/// Whether an argument of `find` starts its expression.
+///
+/// The expression comes after the places it searches. It starts with a test, an
+/// action, `(` or `!`. That may be written, or be dynamic and start with `-`
+/// (`"-$A"`, see [`option_start`]).
 fn starts_expression(arg: &Arg) -> bool {
     match arg.known() {
         Some(text) => text.starts_with('-') || text == "(" || text == "!",
@@ -175,10 +176,11 @@ pub(crate) fn find_targets(args: &[Arg]) -> Vec<Arg> {
     targets
 }
 
-/// Whether `find` with `args` may act on a file named `name` at any depth below
-/// a folder it searches. This is judged by the name tests of its expression
-/// alone. An expression that cannot be read may act on any. Each name is walked
-/// once.
+/// Whether `find` with `args` may act on a file called `name` at any depth.
+///
+/// The file is below a folder it searches. This is judged by the name tests of
+/// its expression alone. An expression that cannot be read may act on any. Each
+/// name is walked once.
 pub(crate) fn find_may_act_on(args: &[Arg]) -> impl Fn(&str) -> bool {
     let search = Search::read(expression(args));
     let asked: RefCell<HashMap<String, bool>> = RefCell::new(HashMap::new());
@@ -192,9 +194,10 @@ pub(crate) fn find_may_act_on(args: &[Arg]) -> impl Fn(&str) -> bool {
     }
 }
 
-/// The places `find` searches: its arguments before the first test or
-/// action, after its own options (`-H`, `-L`, `-P`, `-D …`, `-O…`); `.` when
-/// none.
+/// The places `find` searches.
+///
+/// They are its arguments before the first test or action, after its own
+/// options (`-H`, `-L`, `-P`, `-D …`, `-O…`). It is `.` when there are none.
 pub(crate) fn find_starts(args: &[Arg]) -> Vec<Arg> {
     let at = options_end(args);
     let starts: Vec<Arg> = args
@@ -225,9 +228,10 @@ fn options_end(args: &[Arg]) -> usize {
     at
 }
 
-/// Whether `find` follows a link among the places it searches. It does when the
-/// last of its own `-H`, `-L` and `-P` is `-H` or `-L`. It also does when its
-/// expression holds `-follow`, or an argument only known when it runs, which
+/// Whether `find` follows a link among the places it searches.
+///
+/// It does when the last of its own `-H`, `-L` and `-P` is `-H` or `-L`. It
+/// also does when its expression holds `-follow`, or a dynamic argument, which
 /// may be either.
 pub(in crate::launch) fn follows_starts(args: &[Arg]) -> bool {
     let options = &args[..options_end(args).min(args.len())];

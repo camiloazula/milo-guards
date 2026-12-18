@@ -193,8 +193,9 @@ pub const NAMES_KEPT: usize = crate::parse_budget::NAMES_KEPT;
 /// is past [`HANDED_BYTES`] only after the piece that took it there.
 pub const PIECE: usize = crate::parse_budget::PIECE;
 
-/// What the readings within one budget did. It depends on the code only, so it is
-/// the same on every machine.
+/// What the readings within one budget did.
+///
+/// It depends on the code only, so it is the same on every machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Work {

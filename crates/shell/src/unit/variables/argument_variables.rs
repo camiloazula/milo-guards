@@ -8,8 +8,9 @@ use super::pwd::written_from_pwd;
 use super::ruby::matters_to_ruby;
 use crate::unit::Arg;
 
-/// What the lists of the variables a program reads held at one point of the
-/// walk (see `ProgramEnv::variables_mark`).
+/// What the lists of the variables a program reads held at one point.
+///
+/// The point is one of the walk (see `ProgramEnv::variables_mark`).
 pub(crate) struct VariablesMark {
     pub(in crate::unit) variables: usize,
     pub(in crate::unit) overflow: (bool, bool),
@@ -41,8 +42,10 @@ impl Carried {
     }
 }
 
-/// The values the line gives the variables a program reads (see
-/// [`read_as_arguments`](super::read_as_arguments)), as a list the units share.
+/// The values the line gives the variables a program reads.
+///
+/// See [`read_as_arguments`](super::read_as_arguments). They are a list the
+/// units share.
 ///
 /// Each unit keeps the list as it was where the unit runs. The list is
 /// persistent: a unit holds it by a pointer, and one more value shares what is
@@ -69,8 +72,9 @@ struct ArgumentVariable {
     /// Whether the value is one Ruby's tools read for every program (see
     /// [`matters_to_ruby`]).
     ruby: bool,
-    /// The nearest value before this one that Ruby's tools read. A reader of
-    /// those follows these links only, not every value.
+    /// The nearest value before this one that Ruby's tools read.
+    ///
+    /// A reader of those follows these links only, not every value.
     ruby_before: Option<Rc<ArgumentVariable>>,
     /// Whether the value makes every program load a library first (see
     /// [`crate::launch::loads_library`]).
@@ -87,22 +91,28 @@ struct ArgumentVariable {
     /// every value was slow: on a line of assignments, each with a `git` after
     /// it, each `git` read every earlier value.
     settings_before: Option<Rc<ArgumentVariable>>,
-    /// The nearest value before this one of a variable that names a command a
-    /// program runs (see [`crate::launch::is_command_variable`]). Asking for
-    /// those follows these links only.
+    /// The nearest value before this one of a command variable.
+    ///
+    /// That is a variable that names a command a program runs (see
+    /// [`crate::launch::is_command_variable`]). Asking for those follows these
+    /// links only.
     command_before: Option<Rc<ArgumentVariable>>,
     /// The nearest value before this one of a variable git reads config from
-    /// (see [`git_config_variable`]). Asking for those follows these links
-    /// only.
+    /// (see [`git_config_variable`]).
+    ///
+    /// Asking for those follows these links only.
     git_config_before: Option<Rc<ArgumentVariable>>,
-    /// Whether the line set more of the values Ruby's tools read than are noted
-    /// one by one, up to this value ([`OVERFLOW_MAIN`], [`OVERFLOW_OTHER`]).
+    /// Whether the line set more Ruby tool values than are noted one by one.
+    ///
+    /// These are values of the variables Ruby's tools read, up to this value
+    /// ([`OVERFLOW_MAIN`], [`OVERFLOW_OTHER`]).
     overflow: u8,
 }
 
-/// A bit of an overflow mark: the line set more values of the variables Ruby's
-/// tools read than are noted one by one. This bit is for names in the case
-/// every machine reads.
+/// A bit of an overflow mark.
+///
+/// The line set more values of the variables Ruby's tools read than are noted
+/// one by one. This bit is for names in the case every machine reads.
 pub(in crate::unit) const OVERFLOW_MAIN: u8 = 1;
 
 /// The same bit for names in another case, which a Windows machine reads.
@@ -127,8 +137,9 @@ impl ArgumentVariable {
 }
 
 impl Drop for ArgumentVariable {
-    /// Drop the values before this one in a loop, never by recursion. The list
-    /// may be as long as the line has assignments.
+    /// Drop the values before this one in a loop, never by recursion.
+    ///
+    /// The list may be as long as the line has assignments.
     fn drop(&mut self) {
         // Every chain is followed with a stack: a value is in each of them,
         // and a chain dropped by recursion is as deep as it is long.
@@ -216,8 +227,11 @@ impl ArgumentVariables {
         }));
     }
 
-    /// Mark that, from here on, the line set more of the values Ruby's tools
-    /// read than are noted ([`OVERFLOW_MAIN`], [`OVERFLOW_OTHER`]).
+    /// Mark that from here on the line set more Ruby tool values than are
+    /// noted.
+    ///
+    /// These are values of the variables Ruby's tools read ([`OVERFLOW_MAIN`],
+    /// [`OVERFLOW_OTHER`]).
     pub(in crate::unit) fn mark_ruby_overflow(&mut self, bits: u8) {
         self.push(String::new(), Arg::Known(String::new()), false);
         if let Some(last) = self.0.as_mut().and_then(Rc::get_mut) {
@@ -248,8 +262,9 @@ impl ArgumentVariables {
             .map(|(name, value, _)| (name, value))
     }
 
-    /// Each value with its name and whether the line surely gave it, the
-    /// last noted first.
+    /// Each value with its name and whether the line surely gave it.
+    ///
+    /// The last noted comes first.
     pub(crate) fn newest_sure_first(&self) -> impl Iterator<Item = (&String, &Arg, bool)> {
         std::iter::successors(self.0.as_deref(), |value| value.before.as_deref())
             .map(|value| (&value.name, &value.value, value.sure))
@@ -265,9 +280,10 @@ impl ArgumentVariables {
             .map(|value| (&value.name, &value.value, value.overflow))
     }
 
-    /// The value the line last gave a variable that makes a program load a
-    /// library first, if that value loads one (see
-    /// [`crate::launch::loads_library`]).
+    /// The value the line last gave a variable that loads a library first.
+    ///
+    /// Such a variable makes a program load a library first. It is given if
+    /// that value loads one (see [`crate::launch::loads_library`]).
     ///
     /// Only those values are followed, so the cost of asking is not the length
     /// of the list.
@@ -281,8 +297,9 @@ impl ArgumentVariables {
         Some(&found.value)
     }
 
-    /// The values of the variables Ruby's tools read for every program, in the
-    /// order the line gave them.
+    /// The values of the variables Ruby's tools read for every program.
+    ///
+    /// They are in the order the line gave them.
     ///
     /// Those are the loaders, `BUNDLE_GEMFILE` and `LOCATION`. A line notes at
     /// most [`MOST_RUBY_VALUES`](super::MOST_RUBY_VALUES) of them one by one.
@@ -303,8 +320,9 @@ impl ArgumentVariables {
         values
     }
 
-    /// The values of the variables that name a command a program runs, with
-    /// their names, the last noted first (see
+    /// The values of the variables that name a command a program runs.
+    ///
+    /// They come with their names, the last noted first (see
     /// [`crate::launch::is_command_variable`]).
     ///
     /// Only those values are followed, so the cost of asking is the values
@@ -339,8 +357,10 @@ impl ArgumentVariables {
             .map(|value| (&value.name, &value.value, value.sure))
     }
 
-    /// The last `most` values of [`SETTINGS_VARIABLES`], in the order the line
-    /// gave them, and whether there were more.
+    /// The last `most` values of [`SETTINGS_VARIABLES`], in the order given.
+    ///
+    /// It also says whether there were more. The order is the one the line gave
+    /// them in.
     ///
     /// The cost of asking is `most`, not the length of the list.
     pub(crate) fn settings_values(&self, most: usize) -> (Vec<(&String, &Arg)>, bool) {
@@ -372,10 +392,9 @@ impl ArgumentVariables {
 
 /// Whether the readers of a variable's values count `value` whole.
 ///
-/// Such a value is only known when it runs, and so is any other value of its
-/// name. A value written from the command's folder is not one: it is a place
-/// the readers judge. A value after it is another value, not one more of the
-/// same.
+/// Such a value is dynamic, and so is any other value of its name. A value
+/// written from the command's folder is not one: it is a place the readers
+/// judge. A value after it is another value, not one more of the same.
 pub(in crate::unit) fn unread(value: &Arg) -> bool {
     value.known().is_none()
         && !matches!(value, Arg::Template { text, source, runs: false }

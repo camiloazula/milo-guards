@@ -1,15 +1,15 @@
-//! The flags the walk latches as it goes: hidden commands, extended globbing,
-//! `autocd` and renamed builtins.
+//! The flags the walk turns on as it goes, for the rest of the line.
+//!
+//! They are hidden commands, extended globbing, `autocd` and renamed builtins.
 
 use crate::unit::cd_target::ZSH_BUILTINS;
 use crate::unit::split::Split;
 use crate::unit::Unit;
-use crate::words::dotglob::Flag;
+use crate::words::dotglob::DotglobOption;
 use crate::Shell;
 
 impl Split {
-    /// Whether the words of what comes next are read as zsh reads them
-    /// with `extendedglob` on.
+    /// Whether what comes next is read as zsh reads it with `extendedglob` on.
     ///
     /// They are when it is on. They are too when the line turns it on
     /// somewhere and this is a function body or a loop, which may run after.
@@ -55,17 +55,16 @@ impl Split {
     ///
     /// A pipeline stage runs in a subshell, and a branch may not run. So
     /// neither can be counted on to. The other shell's option stays.
-    pub(crate) fn show(&mut self, flag: Flag, certain: bool) {
+    pub(crate) fn show(&mut self, flag: DotglobOption, certain: bool) {
         if certain && self.depth.branches == 0 {
             match flag {
-                Flag::Bash => self.options.hidden.bash = false,
-                Flag::Zsh => self.options.hidden.zsh = false,
+                DotglobOption::Bash => self.options.hidden.bash = false,
+                DotglobOption::Zsh => self.options.hidden.zsh = false,
             }
         }
     }
 
-    /// After the walk, judge bodies with the option on when the line ever
-    /// turned it on.
+    /// After the walk, judge bodies with the option on if the line ever set it.
     ///
     /// A function body or a loop may run after the line has turned the option
     /// on. So what they hold is judged with it on.

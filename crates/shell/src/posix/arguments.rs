@@ -13,7 +13,7 @@ use super::words::{
     literal_tilde, literal_user_tilde, only_reads_as_assignment, quoted_time, Alt, BraceReading,
     WordEnd,
 };
-use super::{bare_balance, Walker};
+use super::{bare_balance, PosixWalker};
 use crate::launch;
 use crate::posix::node_kinds;
 use crate::unit::{self, Arg, WordSpan};
@@ -28,23 +28,27 @@ pub(super) struct ZshReading {
     pub(super) words: Vec<Arg>,
 }
 
-/// The arguments of a command as the walk reads them, with what it notes of
-/// each on the way.
+/// The arguments of a command, as the walk reads them.
+///
+/// Each comes with what the walk notes of it on the way.
 pub(super) struct Arguments {
     /// The arguments, in the order the line gives them.
     pub(super) args: Vec<Arg>,
-    /// The word of each, in step with `args`, when the line is read for its
-    /// ranges.
+    /// The word of each argument, in step with `args`.
+    ///
+    /// It is kept when the line is read for its ranges.
     pub(super) words: Vec<Option<usize>>,
     /// The words zsh reads another way with `extendedglob` on.
     pub(super) readings: Vec<ZshReading>,
-    /// The brace words among them, spelled out (see [`Walker::spelled`]).
+    /// The brace words among them, spelled out (see [`PosixWalker::spelled`]).
     pub(super) alts: Vec<Alt>,
-    /// The arguments that read as an assignment but are not written as one
-    /// (`'X'=v`), by where they stand in `args`.
+    /// The arguments that read as an assignment but are not written as one.
+    ///
+    /// An example is `'X'=v`. They are kept by where they stand in `args`.
     pub(super) lookalikes: Vec<usize>,
-    /// Whether a word has a `(D)` glob qualifier (`rm -rf *git(D)`), which is
-    /// for this command's wildcards.
+    /// Whether a word has a `(D)` glob qualifier (`rm -rf *git(D)`).
+    ///
+    /// The qualifier is for this command's wildcards.
     pub(super) qualified: bool,
     /// Where the last of the brace words spelled out ends.
     alt_until: usize,
@@ -75,17 +79,21 @@ impl Arguments {
     }
 }
 
-/// The words the grammar took for more files of a redirect after the
-/// command (`rm 2>/dev/null -rf ~`), which are its arguments.
+/// The words the grammar took for more files of a redirect after the command.
+///
+/// An example is `rm 2>/dev/null -rf ~`. These words are the command's
+/// arguments.
 pub(super) struct LostWords {
     /// How many arguments the command had before them.
     pub(super) before: usize,
-    /// The words the shell makes of a brace list among them, one entry for
-    /// each word: `None` for a word that spells nothing out.
+    /// The words the shell makes of a brace list among them.
+    ///
+    /// There is one entry for each word. It is `None` for a word that spells
+    /// nothing out.
     pub(super) alts: Vec<Option<Alt>>,
 }
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// The arguments the nodes of a command are.
     ///
     /// - `exec {fd}>out` names a descriptor, not an argument.
@@ -111,8 +119,8 @@ impl Walker<'_> {
                 .peek()
                 .copied()
                 .filter(|next| next.start_byte() == arg.end_byte());
-            // `$"text"` is a locale-translated string: its `$` comes apart
-            // from the string, and the word is only known when it runs.
+            // `$"text"` is a locale-translated string: its `$` comes apart from
+            // the string, and the word is dynamic.
             let translated = !arg.is_named() && unit::text(&arg, self.source) == "$";
             // `coproc { {rm,-rf,~}; }`: the grammar reads `{ {` as one word
             // and the rest of the brace list its last `{` opens as the next
@@ -138,7 +146,7 @@ impl Walker<'_> {
         read
     }
 
-    /// `$"text"`: the word is only known when it runs.
+    /// The word `$"text"` is dynamic.
     ///
     /// The text is a locale's translation, or the text itself where there is
     /// none. So a `~` in the text is a plain character there.
@@ -158,8 +166,10 @@ impl Walker<'_> {
         read.push(word, at);
     }
 
-    /// `coproc { {rm,-rf,~}; }`: the `{` of `arg` is a word of its own, and
-    /// `next` is the first word of the list its last `{` opens.
+    /// Read a `{` that is a word of its own (`coproc { {rm,-rf,~}; }`).
+    ///
+    /// The `{` is that of `arg`. The `next` word is the first word of the list
+    /// its last `{` opens.
     fn opening_group(
         &mut self,
         arg: Node<'_>,
@@ -216,8 +226,9 @@ impl Walker<'_> {
         }
     }
 
-    /// A word that is no special case: read as the shell reads it, with the
-    /// nodes the grammar cut off it taken in.
+    /// Read a word that is no special case, as the shell reads it.
+    ///
+    /// The nodes the grammar cut off it are taken in.
     fn plain_word(&mut self, arg: Node<'_>, nodes: &mut Cursor<'_>, read: &mut Arguments) {
         // A word the grammar cut at a `$` is read whole: the nodes after it
         // that are its rest are no words of their own.
@@ -303,10 +314,11 @@ impl Walker<'_> {
         LostWords { before, alts }
     }
 
-    /// The words the shell makes of the brace lists among `ranges`, the
-    /// words the grammar took for a redirect's files, with one entry for each
-    /// word. The grammar cuts these words as the others: the nodes that
-    /// touch, while a `{` is not closed, are one word.
+    /// The words the shell makes of the brace lists among `ranges`.
+    ///
+    /// The `ranges` are the words the grammar took for a redirect's files.
+    /// There is one entry for each word. The grammar cuts these words as the
+    /// others: the nodes that touch, while a `{` is not closed, are one word.
     fn lost_alternatives(&mut self, ranges: &[Range<usize>], before: usize) -> Vec<Option<Alt>> {
         let mut alts: Vec<Option<Alt>> = Vec::new();
         let mut each = 0;

@@ -1,18 +1,21 @@
-//! The aliases and functions a line defines for itself, and the variables an
-//! assignment sets that they depend on.
+//! The aliases and functions a line defines for itself.
+//!
+//! This also covers the variables an assignment sets that they depend on.
 
 use tree_sitter::Node;
 
-use super::aliases::{Set, Setting, Stands};
+use super::aliases::{AliasSet, Setting, Stands};
 use super::blocks;
 use super::params::{by_position, SET_ALIAS, SET_ITEM};
-use super::{is_splat, Walker};
+use super::{is_splat, PowerShellWalker};
 use crate::powershell::node_kinds;
 use crate::unit::{self, Arg};
 use crate::{Rule, Shell};
 
-/// The left side of an assignment inside the nodes the grammar wraps it in,
-/// parentheses among them: a variable, a cast of one, or a list of targets.
+/// The left side of an assignment, inside the nodes the grammar wraps it in.
+///
+/// Parentheses are among those nodes. The left side is a variable, a cast of
+/// one, or a list of targets.
 fn assigned_list(node: Node<'_>) -> Node<'_> {
     let mut node = node;
     loop {
@@ -31,8 +34,10 @@ fn assigned_list(node: Node<'_>) -> Node<'_> {
     }
 }
 
-/// The variable a target of an assignment sets (`$x`, `[string]$x`, `($x)`),
-/// when it is one: not an item or a member of one (`$a[0]`, `$a.b`).
+/// The variable a target of an assignment sets (`$x`, `[string]$x`, `($x)`).
+///
+/// It is given when it is one: not an item or a member of one (`$a[0]`,
+/// `$a.b`).
 fn assigned_variable(node: Node<'_>) -> Option<Node<'_>> {
     let mut node = node;
     loop {
@@ -79,9 +84,10 @@ fn left_variables(left: Node<'_>) -> Vec<Node<'_>> {
     }
 }
 
-/// A variable's name, in lower case, without its `$` or braces but with
-/// its scope or drive (`${function:x}` is `function:x`); [`variable_name`]
-/// drops them.
+/// A variable's name in lower case, without `$` or braces, with its scope.
+///
+/// The scope may be a drive: `${function:x}` is `function:x`. The function
+/// [`variable_name`] drops the scope and the drive.
 fn scoped_variable_name(node: Node<'_>, source: &str) -> Option<String> {
     let name = unit::text(&node, source).trim().to_ascii_lowercase();
     name.strip_prefix("${")
@@ -90,8 +96,10 @@ fn scoped_variable_name(node: Node<'_>, source: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// The alias a path of the `Alias:` drive names (`Alias:x`, `alias:\x`), when
-/// it names one alias: not a wildcard, which may match any number of them.
+/// The alias a path of the `Alias:` drive names (`Alias:x`, `alias:\x`).
+///
+/// It is given when the path names one alias. A wildcard is not one, as it may
+/// match any number of them.
 fn alias_item(path: &str) -> Option<String> {
     let (drive, rest) = path.split_once(':')?;
     if !drive.eq_ignore_ascii_case("alias") {
@@ -109,15 +117,17 @@ fn unscoped(name: &str) -> &str {
         .unwrap_or(name)
 }
 
-impl Walker<'_> {
-    /// Read the aliases and functions the line sets, before any of its
-    /// commands is judged (see [`Aliases`]).
+impl PowerShellWalker<'_> {
+    /// Read the aliases and functions the line sets, before its commands are
+    /// judged.
+    ///
+    /// See [`Aliases`].
     ///
     /// They are set by `Set-Alias`, `New-Alias`, `Set-Item Alias:NAME`,
     /// `$alias:NAME = …`, and `$function:NAME = …` with a body that is not a
-    /// block written out. A name only known when it runs makes the line
-    /// unknown. So does a name the line may already have run as a command,
-    /// when a script this line runs sets it.
+    /// block written out. A dynamic name makes the line unknown. So does a name
+    /// the line may already have run as a command, when a script this line runs
+    /// sets it.
     pub(super) fn define(&mut self, root: Node<'_>) {
         let mut found = Vec::new();
         unit::for_each_node(root, |node| match node.kind() {
@@ -135,7 +145,7 @@ impl Walker<'_> {
                 continue;
             };
             match self.split.powershell_aliases_mut().set(&name, stands) {
-                Set::Noted => {
+                AliasSet::Noted => {
                     // Only a script the line runs can set a name after a
                     // command of that name was judged. That command may run
                     // after it: in a function body, a loop or a trap.
@@ -154,12 +164,12 @@ impl Walker<'_> {
                         );
                     }
                 }
-                Set::Over { first: true } => self.split.problem(
+                AliasSet::Over { first: true } => self.split.problem(
                     Rule::Unknown,
                     "sets more aliases and functions than the guard reads",
                     Some(&text),
                 ),
-                Set::Again | Set::Over { first: false } => {}
+                AliasSet::Again | AliasSet::Over { first: false } => {}
             }
         }
     }
@@ -170,10 +180,9 @@ impl Walker<'_> {
     /// - `Set-Item` (`si`) on paths of the `Alias:` drive.
     /// - `Import-Alias` (`ipal`), whose names are in a file.
     ///
-    /// A name is `None` when it is only known when it runs: given by a
-    /// variable or a splat, or not given at all. Both cmdlets also take their
-    /// name from the properties of what the pipeline hands them. The text is
-    /// the command's.
+    /// A name is `None` when it is dynamic: given by a variable or a splat, or
+    /// not given at all. Both cmdlets also take their name from the properties
+    /// of what the pipeline hands them. The text is the command's.
     fn alias_command(&self, node: Node<'_>) -> Vec<Setting> {
         let Some(key) = self.command_key(node) else {
             return Vec::new();
@@ -186,7 +195,7 @@ impl Walker<'_> {
         }
         let text = unit::text(&node, self.source).to_string();
         // `Import-Alias` sets every alias in a file, which the line may have
-        // written itself: their names are only known when it runs.
+        // written itself. Their names are dynamic.
         if key == "import-alias" {
             return vec![Setting::new(None, Stands::Unknown, text)];
         }
@@ -244,15 +253,14 @@ impl Walker<'_> {
     /// The names an assignment sets.
     ///
     /// `$alias:x = 'Remove-Item'` sets an alias. `$function:f = $b` sets a
-    /// function whose body is only known when it runs. A block written out is
-    /// read where it stands, as the body it is. With several targets
-    /// (`$alias:x, $y = 'Remove-Item', 1`) each takes the value in its place.
-    /// The last one takes what is left. So a target whose value cannot be
-    /// paired that way is only known when it runs. A target may be in
-    /// parentheses (`($alias:x) = …`). The guard may not read some other
-    /// variable of the `Alias:` or `Function:` drive on the left side as a
-    /// target. Such a variable is taken to set its name to what is only known
-    /// when it runs.
+    /// function whose body is dynamic. A block written out is read where it
+    /// stands, as the body it is. With several targets (`$alias:x, $y =
+    /// 'Remove-Item', 1`) each takes the value in its place. The last one takes
+    /// what is left. So a target whose value cannot be paired that way is
+    /// dynamic. A target may be in parentheses (`($alias:x) = …`). The guard
+    /// may not read some other variable of the `Alias:` or `Function:` drive on
+    /// the left side as a target. Such a variable is taken to set its name to a
+    /// dynamic value.
     fn assigned_name(&self, node: Node<'_>) -> Vec<Setting> {
         let (Some(whole), Some(value)) = (node.named_child(0), node.child_by_field_name("value"))
         else {
@@ -295,8 +303,10 @@ impl Walker<'_> {
         found
     }
 
-    /// What the target variable `name` of an assignment written `text` sets,
-    /// given `value`, the value it takes when that is written out.
+    /// What the target variable `name` of an assignment sets.
+    ///
+    /// The assignment is written `text`. The `value` is the value it takes,
+    /// when that is written out.
     fn target_setting(&self, name: &str, value: Option<Node<'_>>, text: &str) -> Option<Setting> {
         if let Some(alias) = name.strip_prefix("alias:") {
             let stands = match value.map(|value| self.expr(blocks::unwrap(value))) {
@@ -322,8 +332,9 @@ impl Walker<'_> {
     }
 }
 
-/// The targets of an assignment whose left side is `left`: each of a list,
-/// or the one.
+/// The targets of an assignment whose left side is `left`.
+///
+/// They are each target of a list, or the one.
 fn assigned_targets(left: Node<'_>) -> Vec<Option<Node<'_>>> {
     match left.kind() {
         node_kinds::ARRAY_LITERAL_EXPRESSION if left.named_child_count() > 1 => {

@@ -1,5 +1,6 @@
-//! What the walk notes of redirects, of the files a unit writes and reads, and
-//! of the text fed to a unit.
+//! What the walk notes of redirects.
+//!
+//! It notes the files a unit writes and reads, and the text fed to a unit.
 
 use std::ops::Range;
 
@@ -32,7 +33,7 @@ impl Split {
         self.redirect_input_at(units, target, None);
     }
 
-    /// [`Self::redirect_input`], of a file the walk kept as `spot`.
+    /// Runs [`Self::redirect_input`] for a file the walk kept as `spot`.
     pub(crate) fn redirect_input_at(
         &mut self,
         units: Range<usize>,
@@ -43,9 +44,10 @@ impl Split {
         self.redirect_on(units, target, input, spot, RedirectForm::default());
     }
 
-    /// Note that the file `target` is redirected onto `units`, as their input
-    /// when `input`, of a redirect written as `written` says (on the
-    /// descriptor `3` in `3< file`).
+    /// Note that the file `target` is redirected onto `units`.
+    ///
+    /// It is their input when `input`. The redirect is written as `written`
+    /// says, such as on the descriptor `3` in `3< file`.
     pub(crate) fn redirect_on(
         &mut self,
         units: Range<usize>,
@@ -130,14 +132,17 @@ impl Split {
             .collect()
     }
 
-    /// Add a redirect's write, made where the line has moved to, or from
-    /// where the unit it is on started (see `Redirections::open_from`).
+    /// Add a redirect's write.
+    ///
+    /// It is made where the line has moved to, or from where the unit it is on
+    /// started (see `Redirections::open_from`).
     pub(crate) fn write(&mut self, shell: Shell, target: Arg) {
         self.write_at(shell, target, None);
     }
 
-    /// [`Self::write`], of a redirect whose file the walk kept as `spot`
-    /// (see [`crate::located`]).
+    /// Runs [`Self::write`] for a redirect whose file the walk kept as `spot`.
+    ///
+    /// See [`crate::located`] for what a spot is.
     pub(crate) fn write_at(&mut self, shell: Shell, target: Arg, spot: Option<usize>) {
         let hidden = self.options.hidden();
         let line_part = self.placing.placed_here();
@@ -182,8 +187,9 @@ impl Split {
         }
     }
 
-    /// Record a `for` loop over `words` whose body, the units and the
-    /// redirects from `start` on, does not set `variable`.
+    /// Record a `for` loop over `words` whose body does not set `variable`.
+    ///
+    /// The body is the units and the redirects from `start` on.
     pub(crate) fn bind(&mut self, variable: &str, words: Vec<String>, start: LoopStart) {
         self.output.bindings.push(Binding {
             variable: variable.to_string(),
@@ -194,13 +200,15 @@ impl Split {
         });
     }
 
-    /// Add a redirect's read, made where the line has moved to, or from
-    /// where the unit it is on started (see `Redirections::open_from`).
+    /// Add a redirect's read.
+    ///
+    /// It is made where the line has moved to, or from where the unit it is on
+    /// started (see `Redirections::open_from`).
     pub(crate) fn read(&mut self, shell: Shell, target: Arg) {
         self.read_at(shell, target, None);
     }
 
-    /// [`Self::read`], of a redirect whose file the walk kept as `spot`.
+    /// Runs [`Self::read`] for a redirect whose file the walk kept as `spot`.
     pub(crate) fn read_at(&mut self, shell: Shell, target: Arg, spot: Option<usize>) {
         let hidden = self.options.hidden();
         let place = self.placing.placed_here();

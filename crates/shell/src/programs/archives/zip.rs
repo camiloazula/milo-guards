@@ -1,13 +1,16 @@
-//! What `zip` and `unzip` are asked to do: the archive, the members and the files `-m` removes.
+//! What `zip` and `unzip` are asked to do.
+//!
+//! That is the archive, the members and the files `-m` removes.
 
 use super::{git_reached, long_option, may_be_switch, NameCase, Recursion};
 use crate::arg::{could_be, may_be_option, may_split, Arg};
 use crate::path::within;
 use crate::Shell;
 
-/// The folder `unzip` unpacks into: `-d dir` (`-ddir`, in a bundle such as
-/// `-od dir`), or the working directory. Listing, testing and unpacking to
-/// the screen write nothing.
+/// The folder `unzip` unpacks into.
+///
+/// It is `-d dir` (`-ddir`, in a bundle such as `-od dir`), or the working
+/// directory. Listing, testing and unpacking to the screen write nothing.
 pub(crate) fn unzip(args: &[Arg]) -> Option<Vec<Arg>> {
     let mut folders = Vec::new();
     let mut iter = args.iter();
@@ -74,27 +77,31 @@ const ZIP_LONG_VALUES: &[&str] = &[
 pub(crate) struct Zip {
     /// Whether `-m` (`--move`) asks it to delete what it adds.
     pub(crate) moves: bool,
-    /// Whether an argument only known when it runs may be `-m` (see
-    /// [`may_be_option`]).
+    /// Whether a dynamic argument may be `-m` (see [`may_be_option`]).
     pub(crate) unread: bool,
     /// The files it adds: see [`zip`].
     pub(crate) members: Vec<Arg>,
     /// Whether it matches its names in every folder below the working
-    /// directory. With `-R` (`--recurse-patterns`) it does for every name, and
-    /// with `-r` (`--recurse-paths`) for a pattern. An argument only known when
-    /// it runs may also ask it to.
+    /// directory.
+    ///
+    /// With `-R` (`--recurse-patterns`) it does for every name, and with `-r`
+    /// (`--recurse-paths`) for a pattern. A dynamic argument may also ask it
+    /// to.
     pub(crate) recurses: Recursion,
     /// The commands `-TT` (`--unzip-command`) gives it to test the archive.
     pub(crate) commands: Vec<Arg>,
-    /// The archives it writes: its first operand, and the one `-O`
-    /// (`--output-file`) names; none when it only shows what an archive
-    /// holds (`-sf`, `--show-files`).
+    /// The archives it writes.
+    ///
+    /// They are its first operand, and the one `-O` (`--output-file`) names.
+    /// There are none when it only shows what an archive holds (`-sf`,
+    /// `--show-files`).
     pub(crate) written: Vec<Arg>,
 }
 
 impl Zip {
-    /// The files `-m` deletes after adding them, and whether only an
-    /// argument that may be it does.
+    /// The files `-m` deletes after adding them.
+    ///
+    /// It also gives whether only an argument that may be `-m` deletes them.
     pub(crate) fn removed(self, shell: Shell) -> (Vec<Arg>, bool) {
         if self.moves || self.unread {
             let mut members = self.members;
@@ -223,9 +230,8 @@ impl<'a> ZipReader<'a> {
             Some(ZipList::Include) => self.included.push(arg.clone()),
             None => self.positional.push(arg.clone()),
         }
-        // An argument only known when it runs may start with `-` or be
-        // a lone `@`, which end the list: the names after it are
-        // operands again.
+        // A dynamic argument may start with `-` or be a lone `@`. Either ends
+        // the list, so the names after it are operands again.
         if self.list.is_some() && may_be_switch(arg) {
             self.list = None;
         }
@@ -327,11 +333,12 @@ impl<'a> ZipReader<'a> {
         }
     }
 
-    /// What one option letter does, with `rest` the bundle after it and
-    /// `after_f` whether `F` came before it, and how it takes a value. A
-    /// value stands in the next argument when nothing follows the option's
-    /// name, and is the rest of this one when something does; either way it
-    /// ends the bundle.
+    /// What one option letter does, and how it takes a value.
+    ///
+    /// `rest` is the bundle after it, and `after_f` says whether `F` came
+    /// before it. A value stands in the next argument when nothing follows the
+    /// option's name. It is the rest of this one when something does. Either
+    /// way it ends the bundle.
     fn letter(&mut self, letter: char, rest: &str, after_f: bool) -> ZipTakes {
         let mut takes = ZipTakes::default();
         match letter {
@@ -475,9 +482,10 @@ fn pairs_fit(operands: &[Arg], patterns: &[Arg]) -> bool {
     pairs <= ZIP_PAIRS_LIMIT && joined <= ZIP_PAIRS_BYTES
 }
 
-/// What can be read of the start of an argument, as far as it is text. For a
-/// known argument it is the value. For one only known when it runs it is the
-/// text as written (`-p"$PASS"` starts with `-p`).
+/// The readable start of an argument, as far as it is text.
+///
+/// For a known argument it is the value. For a dynamic one it is the text as
+/// written (`-p"$PASS"` starts with `-p`).
 pub(crate) fn readable(arg: &Arg) -> &str {
     match arg {
         Arg::Known(text) | Arg::Unknown(text) | Arg::Template { text, .. } => text,

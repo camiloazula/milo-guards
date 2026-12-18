@@ -96,11 +96,13 @@ pub type Assessment = milo_guards_core::Assessment<Rule>;
 /// (`reads your SSH keys`).
 pub type Finding = milo_guards_core::Finding<Rule>;
 
-/// The rules a path is judged by. Each finding names one.
+/// The rules a path is judged by.
 ///
-/// This enum is exhaustive on purpose: a rule added here breaks every
-/// caller's `match` at compile time. So each caller decides what to do with
-/// the new rule. [`Rule::ALL`] lists every rule.
+/// Each finding names one.
+///
+/// This enum is exhaustive on purpose: a rule added here breaks every caller's
+/// `match` at compile time. So each caller decides what to do with the new
+/// rule. The list [`Rule::ALL`] holds every rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Rule {
     /// Reads a key or a credential.
@@ -132,8 +134,9 @@ pub enum Rule {
     /// and only ask on the others.
     WriteProtected,
     /// Reaches a network share (`\\server\share`): Windows offers the user's
-    /// login to the server. Read or write, and in addition to the rule the
-    /// place itself breaks.
+    /// login to the server.
+    ///
+    /// Read or write, and in addition to the rule the place itself breaks.
     NetworkShare,
     /// Is not one literal path, or cannot be placed.
     ///
@@ -153,8 +156,10 @@ impl Rule {
         Self::Unreadable,
     ];
 
-    /// The rule's stable name on the wire (`read_secret`). It never changes
-    /// once a caller uses it, whatever the variant is called in code.
+    /// The rule's stable name on the wire (`read_secret`).
+    ///
+    /// It never changes once a caller uses it, whatever the variant is called
+    /// in code.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
@@ -182,8 +187,10 @@ impl milo_guards_core::RuleName for Rule {
 /// file too.
 const WILDCARD_MATCHES_DOT: bool = true;
 
-/// The longest path judged, in bytes: what the longest systems' own path
-/// limit allows (`PATH_MAX`). A longer one is [`Rule::Unreadable`].
+/// The longest path judged, in bytes: what the longest systems' own path limit
+/// allows (`PATH_MAX`).
+///
+/// A longer one is [`Rule::Unreadable`].
 pub const MAX_PATH_LEN: usize = 4096;
 
 /// Judge `access` to `path`, a file API's one literal path, against the
@@ -220,7 +227,7 @@ pub fn judge(access: Access, path: &str, paths: &Paths) -> Assessment {
     findings.into_iter().collect()
 }
 
-/// [`judge`] on `paths` alone.
+/// Run [`judge`] on `paths` alone.
 fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
     let resolver = Resolver::new(paths);
     let flavour = resolver.flavour();

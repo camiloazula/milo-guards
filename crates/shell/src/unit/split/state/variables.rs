@@ -1,5 +1,6 @@
-//! What the line does to shell variables: which it sets, reads into, makes
-//! read-only or gives attributes.
+//! What the line does to shell variables.
+//!
+//! That is which it sets, reads into, makes read-only or gives attributes.
 
 use std::collections::{HashMap, HashSet};
 
@@ -7,12 +8,14 @@ use crate::unit::variables::Attributes;
 use crate::unit::Arg;
 use crate::unit::Split;
 
-/// What the line does to shell variables: which it sets, reads into, makes
-/// read-only or gives attributes.
+/// What the line does to shell variables.
+///
+/// That is which it sets, reads into, makes read-only or gives attributes.
 #[derive(Debug, Default)]
 pub(crate) struct Variables {
-    /// Variables the line sets, unsets or reads into (lower case): a path
-    /// built from one of them is no longer the place its name says.
+    /// Variables the line sets, unsets or reads into, in lower case.
+    ///
+    /// A path built from one of them is no longer the place its name says.
     pub(in crate::unit) reassigned: Vec<String>,
     /// Whether a POSIX declaration has a word whose name the guard does not read.
     ///
@@ -26,11 +29,14 @@ pub(crate) struct Variables {
     /// Each holds one item of what the loop walks. So a rule that counts what
     /// a command reaches reads `"$c"` as every item, not one.
     pub(in crate::unit) loop_variables: Vec<String>,
-    /// What a POSIX line sets its variables to, for the places bash reads a
-    /// value again as code (arithmetic, `${!x}`, `${x@P}`).
+    /// What a POSIX line sets its variables to.
+    ///
+    /// It is for the places bash reads a value again as code (arithmetic,
+    /// `${!x}`, `${x@P}`).
     pub(in crate::unit) values: crate::variable_values::Values,
-    /// The variables the line made read-only, whose later assignments fail
-    /// (`readonly`, `declare -r`), so what an assignment gives one is not
+    /// The variables the line made read-only (`readonly`, `declare -r`).
+    ///
+    /// Their later assignments fail. So what an assignment gives one is not
     /// surely what it holds after.
     pub(in crate::unit) locked: HashSet<String>,
     /// The variables the line gave an attribute that changes what an
@@ -40,32 +46,39 @@ pub(crate) struct Variables {
     /// assigned to one is one more value it may hold, next to the value as
     /// written (see [`Self::attributed`]).
     pub(in crate::unit) attributes: HashMap<String, Attributes>,
-    /// Whether a declaration named a variable only known when it runs, which
-    /// may be any variable of the two lists above.
+    /// Whether a declaration named a dynamic variable.
+    ///
+    /// Such a variable may be any variable of the two lists above.
     pub(in crate::unit) locked_unknown: bool,
 }
 
 impl Variables {
-    /// What a POSIX line sets its variables to, for the places bash reads a
-    /// value again as code.
+    /// What a POSIX line sets its variables to.
+    ///
+    /// It is for the places bash reads a value again as code.
     pub(in crate::unit) fn values(&self) -> &crate::variable_values::Values {
         &self.values
     }
 
-    /// What a POSIX line sets its variables to, for the POSIX walk to note
-    /// each value as it reads it.
+    /// What a POSIX line sets its variables to, to note values in.
+    ///
+    /// The POSIX walk notes each value as it reads it.
     pub(in crate::unit) fn values_mut(&mut self) -> &mut crate::variable_values::Values {
         &mut self.values
     }
 
     /// Whether a POSIX declaration has a word whose name the guard does not
-    /// read, so it may set any variable.
+    /// read.
+    ///
+    /// Such a declaration may set any variable.
     pub(in crate::unit) fn declares_unread(&self) -> bool {
         self.declares_unread
     }
 
-    /// Note that a POSIX declaration has a word whose name the guard does not
-    /// read, when `unread` is true.
+    /// Note that a POSIX declaration has a word whose name the guard cannot
+    /// read.
+    ///
+    /// It is noted when `unread` is true.
     pub(in crate::unit) fn note_declares_unread(&mut self, unread: bool) {
         self.declares_unread |= unread;
     }
@@ -110,15 +123,17 @@ impl Variables {
         self.locked_unknown || self.locked.contains(name) || self.attributes_of(name).is_some()
     }
 
-    /// Whether the line made `name` a nameref (`declare -n`, `typeset -n`,
-    /// `local -n`), or a variable only known when it runs, which may be it.
+    /// Whether the line made `name` a nameref, or a dynamic variable that may
+    /// be it.
+    ///
+    /// A nameref is made by `declare -n`, `typeset -n` or `local -n`.
     pub(in crate::unit) fn is_reference(&self, name: &str) -> bool {
         self.attributes_of(name)
             .is_some_and(|attributes| attributes.reference)
     }
 
-    /// The attributes the line gave `name`, and the ones it gave a variable
-    /// only known when it runs, which may be it.
+    /// The attributes the line gave `name`, or a dynamic variable that may be
+    /// it.
     fn attributes_of(&self, name: &str) -> Option<Attributes> {
         match (self.attributes.get(name), self.attributes.get("")) {
             (Some(one), Some(any)) => Some(one.with(*any)),
@@ -132,7 +147,7 @@ impl Variables {
     /// variable may make others of it:
     /// - `declare -l` lowers it;
     /// - `-u` raises it;
-    /// - the others give a value only known when it runs.
+    /// - the others give a dynamic value.
     pub(in crate::unit) fn attributed(&self, name: &str, value: Arg, source: &str) -> Vec<Arg> {
         let Some(attributes) = self.attributes_of(name) else {
             return vec![value];
@@ -156,15 +171,18 @@ impl Variables {
     }
 
     /// The most variables a line makes read-only or gives an attribute one by
-    /// one: past it a variable may be any of them.
+    /// one.
+    ///
+    /// Past it a variable may be any of them.
     const MOST_LOCKED: usize = 256;
 
-    /// Note that from here on an assignment to `name` may not set what it is given.
+    /// Note that from here on an assignment to `name` may not set its value.
+    ///
+    /// The assignment may not set what it is given.
     ///
     /// `readonly NAME` and `declare -r` make it fail. With `attributes`, the
-    /// ones of `declare` (`-l`, `-u`, `-i`, `-A`, `-n`) make it another
-    /// value too (see [`Self::attributed`]). A `name` only known when it
-    /// runs is any variable.
+    /// ones of `declare` (`-l`, `-u`, `-i`, `-A`, `-n`) make it another value
+    /// too (see [`Self::attributed`]). A dynamic `name` is any variable.
     pub(in crate::unit) fn lock(&mut self, name: Option<&str>, attributes: Option<Attributes>) {
         let held = if attributes.is_some() {
             self.attributes.len()

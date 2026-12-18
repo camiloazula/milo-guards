@@ -1,4 +1,6 @@
-//! The database clients this rule reads, and how each takes its statements on the command line.
+//! The database clients this rule reads.
+//!
+//! For each, this says how it takes its statements on the command line.
 
 use super::reader::Dialect;
 
@@ -12,14 +14,16 @@ pub(super) struct Client {
     pub(super) short_optional: &'static str,
     /// Long options that take a value.
     pub(super) long_values: &'static [&'static str],
-    /// Long options that take none. With `long_values` they are every long
-    /// option the client has: a name that is the start of only one of them
-    /// is that option.
+    /// Long options that take none.
+    ///
+    /// With `long_values` they are every long option the client has: a name
+    /// that is the start of only one of them is that option.
     pub(super) long_flags: &'static [&'static str],
     /// Long options whose value is a statement.
     pub(super) long_statement: &'static [&'static str],
-    /// Short options whose statement the client runs and then exits,
-    /// without reading its input (`psql -c`).
+    /// Short options that give a statement the client runs before it exits.
+    ///
+    /// With them it does not read its input (`psql -c`).
     pub(super) short_exits: &'static str,
     /// Long options whose statement the client runs and then exits.
     pub(super) long_exits: &'static [&'static str],
@@ -32,15 +36,17 @@ pub(super) struct Client {
     pub(super) short_output: &'static str,
     /// Long options whose value is a file the client writes (`--output`).
     pub(super) long_output: &'static [&'static str],
-    /// Long options whose value, attached with `=`, is a command line the
-    /// client runs (`mysql --pager=less`); with none, it runs the one the
+    /// Long options whose value, attached with `=`, is a command line the client runs.
+    ///
+    /// An example is `mysql --pager=less`. With no value, it runs the one the
     /// environment names.
     pub(super) long_program: &'static [&'static str],
     /// What a word that is no option and no option's value is.
     pub(super) operands: Operands,
-    /// The options whose value is never a word that starts with `-`. Without a
-    /// value they stand alone, as `mongosh -p` does (it prompts for the
-    /// password). The word is then an option of its own.
+    /// The options whose value is never a word that starts with `-`.
+    ///
+    /// Without a value they stand alone, as `mongosh -p` does (it prompts for
+    /// the password). The word is then an option of its own.
     pub(super) loose: Loose,
     /// Whether short options bundle (`-Atc`), or each is a word (`-Q`).
     pub(super) bundles: bool,
@@ -67,8 +73,10 @@ pub(super) enum Operands {
 pub(super) enum Loose {
     /// None: the next word is the value, whatever it starts with.
     No,
-    /// Every option that takes a value: `mongosh` parses with yargs, which
-    /// never reads a word that starts with `-` as a value.
+    /// Every option that takes a value.
+    ///
+    /// `mongosh` parses with yargs, which never reads a word that starts with `-`
+    /// as a value.
     Every,
     /// These long options: `clickhouse-client --password`, whose value is
     /// optional.

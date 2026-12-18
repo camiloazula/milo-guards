@@ -15,10 +15,11 @@ use milo_guards_core::spelling::glob;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
-/// Whether an argument is a splat (`@p`, `@args`). A splat is a hashtable of
-/// parameters only known when it runs, so it may bind any parameter, a path
-/// among them. The forms `@(...)`, `@{...}`, `@'...'` and `@"..."` are arrays,
-/// hashtables and strings, not splats.
+/// Whether an argument is a splat (`@p`, `@args`).
+///
+/// A splat is a hashtable of dynamic parameters, so it may bind any parameter,
+/// a path among them. The forms `@(...)`, `@{...}`, `@'...'` and `@"..."` are
+/// arrays, hashtables and strings, not splats.
 pub(super) fn is_splat(arg: &Arg) -> bool {
     matches!(arg, Arg::Unknown(text)
         if text.strip_prefix('@')
@@ -31,6 +32,7 @@ pub(crate) fn splatted(args: &[Arg]) -> bool {
 }
 
 /// The parameters of a cmdlet that writes into items or makes them, by its key.
+///
 /// The reader [`Params::cmdlet`] reads the cmdlet's arguments by these. A
 /// prefix is looked up among the cmdlet's own names (`Set-Content -Fil` is
 /// `-Filter`, as it has no `-FilePath`).
@@ -55,8 +57,7 @@ pub(super) fn content_params(key: &str) -> &'static [Param] {
 ///   unit does not know its lists, or a name that is none of the cmdlet's may
 ///   have taken a value.
 ///
-/// A splat (`@p`) may bind the path, so it is a path only known when it
-/// runs.
+/// A splat (`@p`) may bind the path, so it is a dynamic path.
 pub(crate) fn item_paths<'a>(unit: &'a Unit, params: &Params<'a>, names: &[&str]) -> Vec<&'a Arg> {
     let mut items = named_lists(unit, params, names);
     let mut positionals = positionals(unit, params).into_iter();
@@ -135,17 +136,16 @@ pub(super) fn dedup(items: Vec<&Arg>) -> Vec<&Arg> {
         .collect()
 }
 
-/// The path of the item `New-Item -Path PATH -Name NAME` makes: `PATH\NAME`,
-/// only known when either is.
-/// The most text the items `New-Item` makes, each path with its name, are
-/// read for: the length of a line.
+/// The most text read of the items `New-Item` makes, each path with its name.
+///
+/// It is the length of a line.
 pub(super) const MAX_ITEM_TEXT: usize = 64 * 1024;
 
 /// The one name a `[string]` parameter is given by `value`.
 ///
 /// It is the value, or the items of the list it starts joined by a space, as
-/// PowerShell makes a list into text (`-Name a,b` is `a b`). It is only
-/// known when it runs when an item is.
+/// PowerShell makes a list into text (`-Name a,b` is `a b`). It is dynamic when
+/// an item is.
 pub(super) fn one_name(unit: &Unit, value: &Arg) -> Arg {
     match unit.list(value) {
         Some(items) if items.len() > 1 => {
@@ -165,6 +165,9 @@ pub(super) fn one_name(unit: &Unit, value: &Arg) -> Arg {
     }
 }
 
+/// The path of the item `New-Item -Path PATH -Name NAME` makes: `PATH\NAME`.
+///
+/// It is dynamic when either part is.
 pub(super) fn item_path(path: &Arg, name: &Arg) -> Arg {
     match (path, name) {
         (Arg::Known(path), Arg::Known(name)) => {
@@ -180,8 +183,10 @@ pub(super) fn from_pipe(unit: &Unit) -> bool {
     unit.stage.is_some_and(|stage| stage.index > 0)
 }
 
-/// The operands of a `Copy-Item` or `Move-Item`, the paths its parameters
-/// name, and the readings of its positions.
+/// What a `Copy-Item` or `Move-Item` is given.
+///
+/// It holds the operands, the paths its parameters name, and the readings of
+/// its positions.
 #[derive(Clone, Copy)]
 struct ItemArgs<'a> {
     operands: &'a [&'a Arg],
@@ -206,7 +211,7 @@ impl Checker<'_> {
     ///
     /// What is left is each destination with each name. A line that gives
     /// more than [`MAX_ITEM_PAIRS`] of those is unreadable.
-    pub(super) fn copy_item(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_copy_item(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         let params = Params::read(args);
@@ -245,7 +250,7 @@ impl Checker<'_> {
                 .copied()
                 .filter(|arg| is_splat(arg))
             {
-                self.write_as(shell, unit.scope(), splat, "writes to", Access::Item);
+                self.judge_write_as(shell, unit.scope(), splat, "writes to", Access::Item);
             }
         }
         if let Some(destination) = destination {
@@ -258,7 +263,7 @@ impl Checker<'_> {
                 params: &params,
                 recursive,
             };
-            self.copy_item_to(unit, &copy, &operands, destination);
+            self.judge_copy_item_to(unit, &copy, &operands, destination);
             return;
         }
         let readings = ItemArgs {
@@ -266,11 +271,11 @@ impl Checker<'_> {
             paths: &paths,
             positions: &positions,
         };
-        self.copy_item_unsure(unit, key, &params, &readings, recursive);
+        self.judge_copy_item_unsure(unit, key, &params, &readings, recursive);
     }
 
     /// A copy of `operands` to `destination`, which the line names.
-    fn copy_item_to(
+    fn judge_copy_item_to(
         &mut self,
         unit: &Unit,
         copy: &ItemCopy<'_>,
@@ -283,13 +288,13 @@ impl Checker<'_> {
                 .copied()
                 .filter(|source| **source != Arg::Input)
                 .collect();
-            self.moved_items(unit, copy.params, &moved);
+            self.judge_moved_items(unit, copy.params, &moved);
         }
         let leaves = leaves(unit, operands);
         // A `$null` destination is no destination: the item goes to the
         // folder the line is in.
         let destination = or_here(destination);
-        self.copy_to(
+        self.judge_copy_to(
             unit.shell,
             unit.scope(),
             &leaves,
@@ -298,9 +303,10 @@ impl Checker<'_> {
         );
     }
 
-    /// A copy with no destination to tell apart from its sources: each operand
-    /// may be the destination, or a source, of some reading.
-    fn copy_item_unsure(
+    /// A copy with no destination to tell apart from its sources.
+    ///
+    /// Each operand may be the destination, or a source, of some reading.
+    fn judge_copy_item_unsure(
         &mut self,
         unit: &Unit,
         key: &str,
@@ -322,7 +328,7 @@ impl Checker<'_> {
             paths.len()
         };
         if key == "move-item" {
-            self.moved_items(unit, params, &unsure_moved(operands, first));
+            self.judge_moved_items(unit, params, &unsure_moved(operands, first));
         }
         // The names each operand lands at, and how many operands give each.
         let own: Vec<Vec<String>> = operands
@@ -335,7 +341,7 @@ impl Checker<'_> {
         let destinations = (first..operands.len()).filter(|at| read.insert(operands[*at]));
         let destinations: Vec<usize> = destinations.collect();
         if destinations.len().saturating_mul(order.len()) > MAX_ITEM_PAIRS {
-            self.add(Rule::Unreadable, "names too many paths to read", None);
+            self.add_finding(Rule::Unreadable, "names too many paths to read", None);
             return;
         }
         for at in destinations {
@@ -352,7 +358,7 @@ impl Checker<'_> {
                 .collect();
             let several = total - mine.len() > 1;
             let destination = or_here(operands[at]);
-            self.copy_into(
+            self.judge_copy_into(
                 shell,
                 unit.scope(),
                 CopiedFiles {
@@ -373,7 +379,7 @@ impl Checker<'_> {
     /// - `Open` and `OpenWrite` may write each item, which is judged where it
     ///   lands, as a write cmdlet given no path is.
     /// - `Delete` and `MoveTo` are judged where the member is read.
-    pub(super) fn file_method(&mut self, unit: &Unit) {
+    pub(super) fn judge_file_method(&mut self, unit: &Unit) {
         let params = Params::cmdlet(&unit.args, &FOREACH_OBJECT);
         let mut words = params.positional.iter().copied();
         let named = params.values(&["membername"]);
@@ -388,12 +394,12 @@ impl Checker<'_> {
         match method.to_ascii_lowercase().as_str() {
             "copyto" | "moveto" => {
                 if let Some(file) = arguments.first() {
-                    self.write(unit.shell, unit.scope(), file, "writes to");
+                    self.judge_content_write(unit.shell, unit.scope(), file, "writes to");
                 }
             }
             "open" | "openwrite" => {
                 for item in self.listed_paths(unit, Vec::new()) {
-                    self.write_as(unit.shell, unit.scope(), &item, "opens", Access::Item);
+                    self.judge_write_as(unit.shell, unit.scope(), &item, "opens", Access::Item);
                 }
             }
             _ => {}
@@ -402,7 +408,7 @@ impl Checker<'_> {
 
     /// What `Move-Item` moves away: `moved`, or with none, what the stage
     /// before lists.
-    fn moved_items(&mut self, unit: &Unit, params: &Params<'_>, moved: &[&Arg]) {
+    fn judge_moved_items(&mut self, unit: &Unit, params: &Params<'_>, moved: &[&Arg]) {
         let piped = if moved.is_empty() {
             self.item_cmdlet_targets(unit, params)
         } else {
@@ -410,13 +416,13 @@ impl Checker<'_> {
         };
         let mut moved = moved.to_vec();
         moved.extend(piped.iter());
-        self.move_away(unit, &moved, "moves");
+        self.judge_move_away(unit, &moved, "moves");
     }
 }
 
 /// The most destination and name pairs a `Copy-Item` or `Move-Item` is read for.
 ///
-/// See [`Checker::copy_item`]. The bound is 64 different paths, each the
+/// See [`Checker::judge_copy_item`]. The bound is 64 different paths, each the
 /// destination of the 63 others. A real comma list of sources gives a few.
 /// A line that names thousands of different ones is noise, and reading each
 /// with each would take seconds. Some copies do not know which of their
@@ -425,7 +431,7 @@ impl Checker<'_> {
 /// the different words that may be one, with the names of its files.
 pub(crate) const MAX_ITEM_PAIRS: usize = 64 * 64;
 
-/// What `Copy-Item` or `Move-Item` is, as [`Checker::copy_item_to`] reads it.
+/// What `Copy-Item` or `Move-Item` is, as [`Checker::judge_copy_item_to`] reads it.
 struct ItemCopy<'a> {
     key: &'a str,
     params: &'a Params<'a>,
@@ -433,8 +439,10 @@ struct ItemCopy<'a> {
     recursive: bool,
 }
 
-/// The operands a `Move-Item` with no destination to tell apart moves, of
-/// `operands`, whose first `first` are sources in every reading.
+/// The operands a `Move-Item` moves when its destination cannot be told apart.
+///
+/// They are taken from `operands`, whose first `first` are sources in every
+/// reading.
 ///
 /// Each operand is a source of some reading when there are two readings or
 /// more, and with one, all but its destination are.
@@ -451,8 +459,9 @@ fn unsure_moved<'a>(operands: &[&'a Arg], first: usize) -> Vec<&'a Arg> {
         .collect()
 }
 
-/// How many of `own`, the names each operand lands at, give each name, and
-/// the names in the order first given.
+/// How many of `own` give each name, and the names in the order first given.
+///
+/// `own` holds the names each operand lands at.
 fn leaf_counts(own: &[Vec<String>]) -> (HashMap<&str, usize>, Vec<&str>) {
     let mut given: HashMap<&str, usize> = HashMap::new();
     let mut order: Vec<&str> = Vec::new();

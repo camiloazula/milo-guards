@@ -1,9 +1,9 @@
 //! What the driver adds for the last launch, once the wrappers are off.
 //!
-//! [`add_launched`](super::wrapper_loop::add_launched) ends here. The program
-//! may be the one the rules judge. Or it runs a script, inline code, commands
-//! from its input, or commands named in its arguments. Each outcome adds its
-//! units to the split.
+//! The walk of wrappers, [`add_launched`](super::wrapper_loop::add_launched),
+//! ends here. The program may be the one the rules judge. Or it runs a script,
+//! inline code, commands from its input, or commands named in its arguments.
+//! Each outcome adds its units to the split.
 
 use milo_guards_core::reasons::UNSEEN_SCRIPT;
 
@@ -26,9 +26,10 @@ use crate::programs::zip_env_options::Names;
 use crate::unit::{Arg, Certainty, InputReader, RepeatBody, RunsIn, Split, Unit};
 use crate::{inline_code, shell_startup, unit, Rule, Shell};
 
-/// Add `unit`, which reads two ways (`first` and `second`), once for each
-/// and with `left` wrappers still to come off, as each may be the one that
-/// runs.
+/// Add `unit`, which reads two ways, once for each.
+///
+/// The two ways are `first` and `second`. Each is added with `left` wrappers
+/// still to come off, as each may be the one that runs.
 pub(super) fn add_either_readings(
     split: &mut Split,
     unit: Unit,
@@ -107,8 +108,9 @@ pub(super) fn add_itself(split: &mut Split, unit: Unit, key: &str, depth: usize)
     split.nest(execs, at..at + 1);
 }
 
-/// The unit a package runner (`launch` replaced it by `replacement`) runs in
-/// place of `unit`, the runner `key`.
+/// The unit a package runner runs in place of `unit`.
+///
+/// The runner is `key`, and `launch` replaced it by `replacement`.
 pub(super) fn replaced(split: &mut Split, unit: &Unit, key: &str, replacement: Unit) -> Unit {
     // A package runner puts a venv or `node_modules/.bin` on `PATH`, passes
     // npm's config on as environment variables and loads `--env-file`; `bun
@@ -133,7 +135,7 @@ pub(super) struct GivenCommands {
     pub(super) shell: Shell,
     /// Each command, as the argument that gives it.
     pub(super) commands: Vec<Arg>,
-    /// Whether they run from a folder only known when it runs (`tar -C`).
+    /// Whether they run from a dynamic folder (`tar -C`).
     pub(super) moves: bool,
 }
 
@@ -225,12 +227,11 @@ pub(super) fn add_reading(
     split.push(unit);
 }
 
-/// Marks the line unknown for a command given a variable only known when it runs.
+/// Marks the line unknown for a command given a dynamic variable.
 ///
-/// The variable may be one the shell or the program reads (`time
-/// RUBYOPT=$X ruby x.rb`). So the line is unknown, as a program only known
-/// when it runs was before the word was stepped over. `own` are the words
-/// before the command.
+/// The variable may be one the shell or the program reads (`time RUBYOPT=$X
+/// ruby x.rb`). So the line is unknown, as a dynamic program was before the
+/// word was stepped over. `own` are the words before the command.
 pub(super) fn unknown_assignment(split: &mut Split, own: &[Arg]) {
     if let Some(arg) = own
         .iter()
@@ -244,8 +245,9 @@ pub(super) fn unknown_assignment(split: &mut Split, own: &[Arg]) {
     }
 }
 
-/// Note the groups and the `repeat` body that the wrapper `key` of `unit`
-/// opens, with its own words `own`.
+/// Note the groups and the `repeat` body that a wrapper opens.
+///
+/// The wrapper is `key` of `unit`, with its own words `own`.
 fn open_groups(split: &mut Split, unit: &Unit, key: &str, own: &[Arg]) {
     // To the grammar, the `}` that closes a group is a command of its own, and
     // it runs nothing. Examples are `coproc { … }`, `time { … }`, `! { … }` and
@@ -279,9 +281,10 @@ fn open_groups(split: &mut Split, unit: &Unit, key: &str, own: &[Arg]) {
     }
 }
 
-/// Note the environment the wrapper `key` of `unit` hands the program at
-/// `start`: whether it sets one, and the values of `NODE_OPTIONS`,
-/// `PYTHONPATH`, `ZIPOPT` and `ZIP` it gives.
+/// Note the environment the wrapper `key` of `unit` hands the program.
+///
+/// The program is at `start`. It notes whether the wrapper sets one, and the
+/// values of `NODE_OPTIONS`, `PYTHONPATH`, `ZIPOPT` and `ZIP` it gives.
 fn hand_environment(split: &mut Split, key: &str, unit: &Unit, start: usize) {
     split.enter_own_environments(usize::from(sets_environment(
         key,
@@ -296,9 +299,10 @@ fn hand_environment(split: &mut Split, key: &str, unit: &Unit, start: usize) {
     }
 }
 
-/// What `unit` runs, after noting what it hands that program. The unit is a
-/// wrapper `key` that runs the program at `start` with the arguments after it
-/// (`sudo rm -rf x`, `env X=1 cmd`).
+/// What `unit` runs, after noting what it hands that program.
+///
+/// The unit is a wrapper `key` that runs the program at `start` with the
+/// arguments after it (`sudo rm -rf x`, `env X=1 cmd`).
 ///
 /// This is a function of its own, so that what it holds is not on the stack of
 /// [`add_launched`]. That matters in the deepest walk of a nested line.
@@ -347,10 +351,11 @@ pub(super) fn runs_after(
     unit
 }
 
-/// What `unit` runs, after noting what it hands that program. The unit is a
-/// wrapper `key` that runs the program at `start` with what it reads on its
-/// input (`xargs rm`). Each item it reads takes the place of the word
-/// `replace`. This is a function of its own, as [`runs_after`] is.
+/// What `unit` runs, after noting what it hands that program.
+///
+/// The unit is a wrapper `key` that runs the program at `start` with what it
+/// reads on its input (`xargs rm`). Each item it reads takes the place of the
+/// word `replace`. This is a function of its own, as [`runs_after`] is.
 #[inline(never)]
 pub(super) fn runs_from_input(
     split: &mut Split,
@@ -401,8 +406,10 @@ pub(super) fn output_of(split: &mut Split, unit: &Unit, output: tools::ScriptOut
     }
 }
 
-/// A script only known when it runs: a download when it is a process
-/// substitution that downloads (`bash <(curl …)`), and not read otherwise.
+/// Handle a dynamic script.
+///
+/// It is a download when it is a process substitution that downloads (`bash
+/// <(curl …)`). Otherwise it is not read.
 pub(super) fn unread_script(split: &mut Split, script: &Arg) {
     if split.is_download(script.text()) {
         split.problem(Rule::RunDownloaded, Message::run_downloaded(), None);
@@ -411,8 +418,9 @@ pub(super) fn unread_script(split: &mut Split, script: &Arg) {
     }
 }
 
-/// Add `unit`, an archiver, and the commands it is `given` to run besides,
-/// each nested under it.
+/// Add `unit`, an archiver, and each command it is `given` to run, nested.
+///
+/// Each command is nested under the archiver.
 ///
 /// This is a function of its own, so that its locals are not on the stack of
 /// [`add_launched`] in the deepest walk of a nested line.
@@ -459,9 +467,11 @@ pub(super) fn run_commands(split: &mut Split, unit: Unit, given: GivenCommands, 
     }
 }
 
-/// Say what the options of the wrapper `key`, the arguments before the
-/// program at `start`, do: `time -o FILE` writes, an option the guard does
-/// not know is not read. For `effect` only.
+/// Say what the options of the wrapper `key` do.
+///
+/// They are the arguments before the program at `start`. `time -o FILE` writes,
+/// and an option the guard does not know is not read. This is for `effect`
+/// only.
 pub(super) fn note_wrapper(split: &mut Split, key: &str, unit: &Unit, start: usize) {
     if split.is_read_for_effect() {
         let own = unit.args.get(..start).unwrap_or_default();

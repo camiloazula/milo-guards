@@ -367,9 +367,11 @@ pub(super) const DEV_READABLE: [&str; 8] = [
 ];
 
 /// What is readable in `/proc` without being one process's secrets: the
-/// machine's own facts. Everything else, and every process's folder (`self`
-/// and a number: its environment, memory, command line, maps, and `root` and
-/// `cwd`, which lead to any file), is not.
+/// machine's own facts.
+///
+/// Everything else, and every process's folder (`self` and a number: its
+/// environment, memory, command line, maps, and `root` and `cwd`, which lead to
+/// any file), is not.
 pub(super) const PROC_READABLE: [&str; 6] = [
     "cpuinfo",
     "meminfo",

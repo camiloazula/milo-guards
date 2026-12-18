@@ -1,5 +1,6 @@
-//! The rule about a program run as root or administrator: `sudo`, `runas`
-//! and the other elevators.
+//! The rule about a program run as root or administrator.
+//!
+//! The programs are `sudo`, `runas` and the other elevators.
 
 use super::Checker;
 use crate::unit::{Arg, Unit};
@@ -23,7 +24,7 @@ const ELEVATORS: [&str; 12] = [
 
 impl Checker<'_> {
     /// A unit run as root or administrator, by its program or a wrapper of it.
-    pub(super) fn elevated(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_elevated(&mut self, unit: &Unit, key: &str) {
         let elevator = unit
             .wrappers
             .iter()
@@ -41,7 +42,7 @@ impl Checker<'_> {
             } else {
                 "runs as root"
             };
-            self.add(
+            self.add_finding(
                 Rule::Elevated,
                 reason,
                 Some(&Arg::Known(elevator.to_string())),

@@ -503,7 +503,9 @@ impl Paths {
     }
 
     /// These directories with `protected` added to what the caller treats as
-    /// its own. Each call adds to the list.
+    /// its own.
+    ///
+    /// Each call adds to the list.
     #[must_use]
     pub fn with_protected(mut self, protected: impl IntoIterator<Item = Protected>) -> Self {
         self.protected.extend(protected);
@@ -511,8 +513,10 @@ impl Paths {
         self
     }
 
-    /// These directories with `secrets` added to what the caller knows holds
-    /// a secret. Each call adds to the list.
+    /// These directories with `secrets` added to what the caller knows holds a
+    /// secret.
+    ///
+    /// Each call adds to the list.
     #[must_use]
     pub fn with_secrets(mut self, secrets: impl IntoIterator<Item = Secret>) -> Self {
         self.secrets.extend(secrets);
@@ -617,9 +621,11 @@ impl Paths {
     }
 
     /// These directories with `links` added to the links the caller has
-    /// resolved (see [`Links`]). Each call adds to the list; the tree of them
-    /// is built when a guard first judges with these directories, so a loop
-    /// of calls costs what one call does.
+    /// resolved (see [`Links`]).
+    ///
+    /// Each call adds to the list; the tree of them is built when a guard first
+    /// judges with these directories, so a loop of calls costs what one call
+    /// does.
     #[must_use]
     pub fn with_links(mut self, links: impl IntoIterator<Item = Link>) -> Self {
         Arc::make_mut(&mut self.links.named).extend(links);

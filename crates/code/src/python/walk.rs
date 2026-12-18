@@ -4,11 +4,11 @@ use tree_sitter::Node;
 
 use crate::{walk, writes, Ancestor};
 
-use super::args::Args;
-use super::call_kinds::{kind, Kind, MODULES};
+use super::args::PythonArgs;
+use super::call_kinds::{kind, PythonCallKind, MODULES};
 use super::node_kinds;
 use super::tables::{DUNDERS, HOLDERS, METHODS};
-use super::Reader;
+use super::PythonReader;
 
 /// Whether `mode` is a mode `open` takes.
 ///
@@ -121,10 +121,11 @@ pub(super) fn unescape(text: &str) -> Option<String> {
     Some(out)
 }
 
-impl Reader<'_> {
-    /// Read every node under `root`, once the names `import` bound are
-    /// known. The walk stops once the code is found to nest too deeply to
-    /// read: the line is unreadable whatever else is in it.
+impl PythonReader<'_> {
+    /// Read every node under `root`, once the names `import` bound are known.
+    ///
+    /// The walk stops once the code is found to nest too deeply to read: the
+    /// line is unreadable whatever else is in it.
     pub(super) fn walk_all(&mut self, root: Node<'_>) {
         self.collect_constants(root);
         self.cache.forget();
@@ -231,7 +232,8 @@ impl Reader<'_> {
             return;
         };
         let unfollowable = kind(&name).is_some_and(|kind| {
-            !matches!(kind, Kind::Import | Kind::Getattr) || node.kind() == node_kinds::IDENTIFIER
+            !matches!(kind, PythonCallKind::Import | PythonCallKind::Getattr)
+                || node.kind() == node_kinds::IDENTIFIER
         });
         let method = node.kind() == node_kinds::ATTRIBUTE
             && node
@@ -263,7 +265,7 @@ impl Reader<'_> {
         if name.as_deref().and_then(kind).is_some() {
             return;
         }
-        let args = Args {
+        let args = PythonArgs {
             positional: Vec::new(),
             keywords: Vec::new(),
             splat: false,
@@ -367,7 +369,7 @@ impl Reader<'_> {
                         .and_then(|function| self.qualified(function, 0))
                         .as_deref()
                         .and_then(kind)
-                        == Some(Kind::Getattr);
+                        == Some(PythonCallKind::Getattr);
                     return !(first && getattr);
                 }
                 _ => return true,

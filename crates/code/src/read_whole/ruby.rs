@@ -276,12 +276,13 @@ pub(super) fn ruby_escape(escape: &str) -> bool {
     }
 }
 
-/// Whether a comment is one Ruby reads as the grammar does. That is a `#`
-/// comment, or an embedded document that starts at `=begin` and white space.
-/// The document ends at its last line, which starts with `=end` and white
-/// space, with no other `=end` in it. The grammar ends a document at the first
-/// `=end`, in a line or at its start, and Ruby does not. Code Ruby runs is then
-/// a string to the grammar.
+/// Whether a comment is one Ruby reads as the grammar does.
+///
+/// That is a `#` comment, or an embedded document that starts at `=begin` and
+/// white space. The document ends at its last line, which starts with `=end`
+/// and white space, with no other `=end` in it. The grammar ends a document at
+/// the first `=end`, in a line or at its start, and Ruby does not. Code Ruby
+/// runs is then a string to the grammar.
 #[cfg(feature = "ruby")]
 pub(super) fn ruby_comment(comment: &str) -> bool {
     if !comment.starts_with('=') {

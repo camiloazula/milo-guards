@@ -8,9 +8,9 @@ use crate::{path, read_path, Act, Parts};
 
 use super::node_kinds;
 use super::shape::Shape;
-use super::Reader;
+use super::PerlReader;
 
-impl Reader<'_, '_> {
+impl PerlReader<'_, '_> {
     /// What an `open` does, by its mode.
     pub(super) fn open(&mut self, call: &Shape<'_>) {
         let args = call.args.as_slice();

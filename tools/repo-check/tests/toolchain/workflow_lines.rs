@@ -31,7 +31,7 @@ pub(crate) enum Line {
 }
 
 /// Whether `key` is written the one way a key is read here: bare, as
-/// `ci_jobs.rs` reads one.
+/// the `ci_jobs` test reads one.
 pub(crate) fn bare(key: &str) -> bool {
     !key.is_empty()
         && key
@@ -40,8 +40,10 @@ pub(crate) fn bare(key: &str) -> bool {
 }
 
 /// `line` without a comment after it: a `#` at its start or after a space,
-/// outside quotes. An unclosed quote keeps the rest of the line, so a line
-/// is never cut shorter than it is.
+/// outside quotes.
+///
+/// An unclosed quote keeps the rest of the line, so a line is never cut shorter
+/// than it is.
 pub(crate) fn uncommented(line: &str) -> &str {
     let mut quote = None;
     let mut previous = ' ';
@@ -58,7 +60,7 @@ pub(crate) fn uncommented(line: &str) -> &str {
     line
 }
 
-/// Every line of `workflow`, read as `ci_jobs.rs` reads a job.
+/// Every line of `workflow`, read as the `ci_jobs` test reads a job.
 ///
 /// A key starts at its own column, after any `- `. A key with a value on its
 /// line makes every deeper line below it text. That is a block after `|` or
@@ -142,10 +144,12 @@ pub(crate) fn install_steps(workflow: &str) -> usize {
         .count()
 }
 
-/// What `rustup` may do in a step: add to the Rust the install step put in,
-/// or show it. Anything else can install or select a Rust (`default`,
-/// `override`, `toolchain`, `run`, `install`, `update`), which the install
-/// step's `toolchain:` input and the job's `RUSTUP_TOOLCHAIN` do.
+/// What `rustup` may do in a step: add to the Rust the install step put in, or
+/// show it.
+///
+/// Anything else can install or select a Rust (`default`, `override`,
+/// `toolchain`, `run`, `install`, `update`), which the install step's
+/// `toolchain:` input and the job's `RUSTUP_TOOLCHAIN` do.
 pub(crate) const RUSTUP_ALLOWED: [&str; 4] = [
     "rustup component add ",
     "rustup target add ",

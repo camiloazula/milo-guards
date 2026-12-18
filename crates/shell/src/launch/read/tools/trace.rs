@@ -2,11 +2,13 @@
 //!
 //! They are `strace`, `ltrace` and `nsenter`.
 
-use super::{after_getopt, after_options_by, getopt, runs, Getopt, Launch, WrapperWord};
+use super::{after_getopt, after_options_by, getopt, runs, Getopt, Launch, Takes, WrapperWord};
 use crate::unit::Arg;
 
-/// The options of `strace` that take a value: its short letters, and the long
-/// options whose value may follow as the next word.
+/// The short options of `strace` that take a value.
+///
+/// The long options whose value may follow as the next word are listed after
+/// it.
 pub(super) const STRACE_SHORT: &str = "abeEIoOpPsSuUX";
 
 pub(super) const STRACE_LONG: &[&str] = &[
@@ -41,17 +43,19 @@ pub(crate) fn strace(args: &[Arg]) -> Launch {
     runs(args, after_getopt(args, STRACE_SHORT, STRACE_LONG))
 }
 
-/// The short options of `nsenter` that take a value, the rest of the bundle or
-/// the next word:
+/// The short options of `nsenter` that take a value.
+///
+/// The value is the rest of the bundle or the next word:
 ///
 /// - the target process (`-t`)
 /// - the socket (`-N`)
 /// - the user and group ids (`-S`, `-G`)
 pub(super) const NSENTER_VALUED: &str = "tNSG";
 
-/// The short options of `nsenter` whose value, a namespace's file or a folder,
-/// is only ever the rest of the bundle (`-m/proc/1/ns/mnt`, `-W/srv`). With
-/// nothing after them they take the target's.
+/// The short options of `nsenter` whose value is only the rest of the bundle.
+///
+/// The value is a namespace's file or a folder (`-m/proc/1/ns/mnt`, `-W/srv`).
+/// With nothing after them they take the target's.
 pub(super) const NSENTER_ATTACHED: &str = "muinpCUTrwW";
 
 /// The long options of `nsenter` that take the next word as their value.
@@ -92,9 +96,10 @@ pub(super) const NSENTER_MOVES: &str = "wWrma";
 /// The long options of [`NSENTER_MOVES`].
 pub(super) const NSENTER_MOVES_LONG: &[&str] = &["wd", "wdns", "root", "mount", "all"];
 
-/// Whether `name`, a long option of `nsenter` as written without its `=value`,
-/// is one of `options`. It may be its full name, or a prefix of it that is no
-/// option's full name, as `getopt_long` reads one.
+/// Whether `name`, a long `nsenter` option, is one of `options`.
+///
+/// `name` is written without its `=value`. It may be the full name, or a prefix
+/// of it that is no option's full name, as `getopt_long` reads one.
 pub(super) fn nsenter_long(name: &str, options: &[&str]) -> bool {
     let exact = |option: &&str| *option == name;
     if NSENTER_LONG.iter().chain(NSENTER_FLAGS).any(exact) {
@@ -147,11 +152,13 @@ pub(super) fn nsenter_moves(text: &str) -> bool {
     false
 }
 
-/// `nsenter` runs the program after its options in the namespaces of another
-/// process, the init process's among them (`nsenter -t 1 -a`). The options of
-/// [`NSENTER_MOVES`] start it in a folder of that process's. Or they start it
-/// in one they are given inside its namespace, which the line does not show.
-/// Where it runs is then only known when it does.
+/// `nsenter` runs the program after its options in another process's
+/// namespaces.
+///
+/// The init process's namespaces are among them (`nsenter -t 1 -a`). The
+/// options of [`NSENTER_MOVES`] start it in a folder of that process's. Or they
+/// start it in one they are given inside its namespace, which the line does not
+/// show. Where it runs is then dynamic.
 pub(crate) fn nsenter(args: &[Arg]) -> Launch {
     let start = after_options_by(args, |text, _| nsenter_word(text));
     let launch = runs(args, start);
@@ -189,17 +196,17 @@ pub(super) const LTRACE_OPTIONS: Getopt = Getopt {
         ('x', "symbols"),
     ],
     long: &[
-        ("align", true),
-        ("config", true),
-        ("debug", true),
-        ("demangle", false),
-        ("help", false),
-        ("indent", true),
-        ("library", true),
-        ("no-signals", false),
-        ("output", true),
-        ("version", false),
-        ("where", true),
+        ("align", Takes::Value),
+        ("config", Takes::Value),
+        ("debug", Takes::Value),
+        ("demangle", Takes::Nothing),
+        ("help", Takes::Nothing),
+        ("indent", Takes::Value),
+        ("library", Takes::Value),
+        ("no-signals", Takes::Nothing),
+        ("output", Takes::Value),
+        ("version", Takes::Nothing),
+        ("where", Takes::Value),
     ],
 };
 

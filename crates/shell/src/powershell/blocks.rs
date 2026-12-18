@@ -38,13 +38,14 @@ pub(super) struct Shape {
     pub block: bool,
     /// A splat (`@p`): any parameters at all.
     pub splat: bool,
-    /// Not the first of a comma list (`-ArgumentList $x, $y`: `$y`), so it
-    /// belongs to what the list belongs to.
+    /// Not first in a comma list, so it belongs where the list belongs.
+    ///
+    /// In `-ArgumentList $x, $y`, that is `$y`.
     pub joined: bool,
     /// Holds a `Get-Process` listing, which the rules for stopping processes
     /// judge (`Stop-Process -Id (Get-Process node).Id`).
     pub listing: bool,
-    /// Cannot be a script block only known when it runs.
+    /// Cannot be a dynamic script block.
     ///
     /// That is text, a number, a word, a block written out, or a table of
     /// them. It is also a variable the line sets to one (see
@@ -53,19 +54,22 @@ pub(super) struct Shape {
 }
 
 /// An argument and its shape.
-struct Item<'a> {
+struct BlockArg<'a> {
     arg: &'a Arg,
     shape: Shape,
 }
 
-/// Whether an expression (an assigned value, a method's argument) is a script
-/// block written out, however many nodes the grammar wraps it in.
+/// Whether an expression is a script block written out.
+///
+/// The expression is an assigned value or a method's argument. The grammar may
+/// wrap it in any number of nodes.
 pub(super) fn written(node: Node<'_>) -> bool {
     super::is_script_block(unwrap(node))
 }
 
-/// What an expression holds inside the nodes the grammar wraps it in, each
-/// with one child.
+/// What an expression holds inside the nodes the grammar wraps it in.
+///
+/// Each of those nodes has one child.
 pub(super) fn unwrap(node: Node<'_>) -> Node<'_> {
     let mut node = node;
     while WRAPPERS.contains(&node.kind()) && node.named_child_count() == 1 {
@@ -89,10 +93,11 @@ fn names(name: &str, fulls: &[&str]) -> bool {
     fulls.iter().any(|full| full.starts_with(name))
 }
 
-/// A cmdlet's block that is not written out is code the guard does not read,
-/// and so is what a splat may hold. True when it is a `ForEach-Object` that
-/// calls a method which stops a process on each item (`% Kill`), which the
-/// caller judges as the `Stop-Process` it stands for.
+/// Check a cmdlet's block that is not written out, and what a splat may hold.
+///
+/// Each is code the guard does not read. The answer is true when it is a
+/// `ForEach-Object` that calls a method which stops a process on each item (`%
+/// Kill`). The caller judges that as the `Stop-Process` it stands for.
 pub(super) fn check(
     split: &mut Split,
     key: &str,
@@ -116,10 +121,10 @@ pub(super) fn check(
         return false;
     };
     let mut stops = false;
-    let items: Vec<Item<'_>> = args
+    let items: Vec<BlockArg<'_>> = args
         .iter()
         .zip(shapes)
-        .map(|(arg, shape)| Item { arg, shape: *shape })
+        .map(|(arg, shape)| BlockArg { arg, shape: *shape })
         .collect();
     let mut given = BlockArgs::read(key, cmdlet, &items);
     given.written_out |= given.positional.iter().any(|item| item.shape.block);
@@ -152,9 +157,9 @@ pub(super) fn check(
 /// What the arguments of a cmdlet that runs script blocks give it.
 #[derive(Default)]
 struct BlockArgs<'i, 'a> {
-    /// Something that may be a block only known when it runs.
+    /// Something that may be a dynamic block.
     unread: bool,
-    /// A script file only known when it runs (`-FilePath $f`).
+    /// A dynamic script file (`-FilePath $f`).
     file_unread: bool,
     /// A block written out is among the arguments.
     written_out: bool,
@@ -162,16 +167,16 @@ struct BlockArgs<'i, 'a> {
     named_blocks: usize,
     /// The names of the parameters that hold a place by name.
     bound: Vec<String>,
-    positional: Vec<&'i Item<'a>>,
+    positional: Vec<&'i BlockArg<'a>>,
     /// What `ForEach-Object` is given as a member name by `-MemberName`.
     members: Vec<&'a Arg>,
     /// The arguments it is given for the member by `-ArgumentList`.
-    arguments: Vec<&'i Item<'a>>,
+    arguments: Vec<&'i BlockArg<'a>>,
 }
 
 impl<'i, 'a> BlockArgs<'i, 'a> {
     /// Sort the arguments of `cmdlet`, named by `key`, into what they bind.
-    fn read(key: &str, cmdlet: &Cmdlet, items: &'i [Item<'a>]) -> Self {
+    fn read(key: &str, cmdlet: &Cmdlet, items: &'i [BlockArg<'a>]) -> Self {
         let mut given = Self::default();
         let mut iter = items.iter().peekable();
         while let Some(item) = iter.next() {
@@ -201,7 +206,7 @@ impl<'i, 'a> BlockArgs<'i, 'a> {
     fn block_parameter(
         &mut self,
         name: String,
-        iter: &mut Peekable<std::slice::Iter<'i, Item<'a>>>,
+        iter: &mut Peekable<std::slice::Iter<'i, BlockArg<'a>>>,
     ) {
         self.named_blocks += 1;
         self.bound.push(name);
@@ -223,7 +228,7 @@ impl<'i, 'a> BlockArgs<'i, 'a> {
         &mut self,
         key: &str,
         name: String,
-        iter: &mut Peekable<std::slice::Iter<'i, Item<'a>>>,
+        iter: &mut Peekable<std::slice::Iter<'i, BlockArg<'a>>>,
     ) {
         let for_each = key == "foreach-object";
         let list = for_each && (names(&name, &["argumentlist"]) || names(&name, &["args"]));
@@ -254,10 +259,16 @@ impl<'i, 'a> BlockArgs<'i, 'a> {
         }
     }
 
-    /// Whether the arguments by position may hold a block only known when it
-    /// runs, as the cmdlet takes them.
-    fn positional_unread(&self, cmdlet: &Cmdlet, items: &[Item<'_>], member_call: bool) -> bool {
-        let loose = |item: &&Item<'_>| item.arg.known().is_none() && !item.shape.block;
+    /// Whether the arguments by position may hold a dynamic block.
+    ///
+    /// That is as the cmdlet takes them.
+    fn positional_unread(
+        &self,
+        cmdlet: &Cmdlet,
+        items: &[BlockArg<'_>],
+        member_call: bool,
+    ) -> bool {
+        let loose = |item: &&BlockArg<'_>| item.arg.known().is_none() && !item.shape.block;
         let positional = &self.positional;
         match cmdlet.positional {
             Some(Positional::Every) if member_call => false,
@@ -296,9 +307,11 @@ impl<'i, 'a> BlockArgs<'i, 'a> {
         }
     }
 
-    /// The member a `ForEach-Object` calls, and its arguments: the first
-    /// word and the rest by position, or what `-MemberName` left.
-    fn take_member_call(&mut self, first_word: Option<&'i Item<'a>>) {
+    /// The member a `ForEach-Object` calls, and its arguments.
+    ///
+    /// They are the first word and the rest by position, or what `-MemberName`
+    /// left.
+    fn take_member_call(&mut self, first_word: Option<&'i BlockArg<'a>>) {
         if self.members.is_empty() {
             if let Some(word) = first_word {
                 self.members.push(word.arg);
@@ -343,9 +356,9 @@ impl<'i, 'a> BlockArgs<'i, 'a> {
 /// A property given to `Sort-Object`, `Select-Object` and the like, by name or
 /// by position.
 ///
-/// It is a name, or a block it runs on each item. The block is written out,
-/// or in a calculated property (`@{e={ … }}`). One that may be a block only
-/// known when it runs (`Sort-Object $b`, `@{e=$b}`, a splat) is unknown.
+/// It is a name, or a block it runs on each item. The block is written out, or
+/// in a calculated property (`@{e={ … }}`). One that may be a dynamic block
+/// (`Sort-Object $b`, `@{e=$b}`, a splat) is unknown.
 fn properties(
     split: &mut Split,
     table: &Properties,
@@ -432,7 +445,7 @@ where
 /// block whenever it is used. These are unknown:
 ///
 /// - a value that is not a block written out;
-/// - a member type only known when it runs;
+/// - a dynamic member type;
 /// - a splat;
 /// - `Update-TypeData -TypeData`, whose objects may hold script members.
 fn script_members(split: &mut Split, key: &str, args: &[Arg], shapes: &[Shape], command: &str) {
@@ -472,7 +485,7 @@ const UPDATE_TYPEDATA_OTHERS: [&str; 15] = [
 
 /// The type of a member an argument gives.
 enum MemberType {
-    /// Only known when the line runs.
+    /// A dynamic type.
     OnlyKnownWhenRun,
     /// A name, in lower case.
     Named(String),
@@ -535,8 +548,9 @@ impl<'a> Members<'a> {
         members
     }
 
-    /// Take the parameter `name` and its value, and say whether it is one the
-    /// cmdlet knows.
+    /// Take the parameter `name` and its value.
+    ///
+    /// The answer says whether it is one the cmdlet knows.
     fn named(
         &mut self,
         name: &str,
@@ -588,8 +602,10 @@ impl<'a> Members<'a> {
         true
     }
 
-    /// `Add-Member` takes its type, name, value and second value by
-    /// position, in that order, past the ones given by name.
+    /// Take the arguments that `Add-Member` gets by position.
+    ///
+    /// It takes its type, name, value and second value by position, in that
+    /// order. They come after the ones given by name.
     fn by_position(&mut self) {
         if !self.add || self.note {
             return;
@@ -619,7 +635,9 @@ impl<'a> Members<'a> {
 }
 
 /// The parameters of `Update-TypeData` and `Update-FormatData` that take no
-/// value: a word after one is given by position.
+/// value.
+///
+/// A word after one is given by position.
 const TYPE_FILE_SWITCHES: [&str; 9] = [
     "force", "whatif", "wi", "confirm", "cf", "verbose", "vb", "debug", "db",
 ];
@@ -676,14 +694,14 @@ fn type_files(split: &mut Split, args: &[Arg], shapes: &[Shape], command: &str) 
 fn member_names(
     split: &mut Split,
     members: &[&Arg],
-    arguments: &[&Item<'_>],
+    arguments: &[&BlockArg<'_>],
     command: &str,
     depth: usize,
 ) -> bool {
     let mut stops = false;
     for name in members.iter().map(|arg| arg.known()) {
         let Some(name) = name else {
-            // A name only known when it runs may be any method.
+            // A dynamic name may be any method.
             split.problem(
                 Rule::Unknown,
                 "calls a method only known when it runs",
@@ -727,8 +745,9 @@ fn member_names(
 }
 
 /// Judge a member that builds or runs code from text, given `arguments`.
+///
 /// The text, when written out, is read as the call path reads it.
-fn builds_code(split: &mut Split, arguments: &[&Item<'_>], command: &str, depth: usize) {
+fn builds_code(split: &mut Split, arguments: &[&BlockArg<'_>], command: &str, depth: usize) {
     split.problem(
         Rule::Unknown,
         "builds or runs code the guard does not read",
@@ -743,15 +762,17 @@ fn builds_code(split: &mut Split, arguments: &[&Item<'_>], command: &str, depth:
     }
 }
 
-/// Whether a method (lower case) stops the process it is called on:
-/// `Kill`, `Terminate` (WMI's) and `CloseMainWindow`, which asks a process
-/// to close. A call of one is judged as the `Stop-Process` of its object.
+/// Whether a method (lower case) stops the process it is called on.
+///
+/// These are `Kill`, `Terminate` (WMI's) and `CloseMainWindow`, which asks a
+/// process to close. A call of one is judged as the `Stop-Process` of its
+/// object.
 pub(super) fn stops_process(method: &str) -> bool {
     matches!(method, "kill" | "terminate" | "closemainwindow")
 }
 
-/// The parameters a default value may be given for (`'*:Encoding'`) that
-/// never take a script block.
+/// Parameters that may get a default value (`'*:Encoding'`) but never take a
+/// script block.
 ///
 /// They are the common ones, and the ones of everyday cmdlets that take text,
 /// a number or a switch. Any other may be a parameter of some command that
@@ -783,9 +804,11 @@ const PLAIN_DEFAULTS: [&str; 24] = [
     "credential",
 ];
 
-/// Whether a key of `$PSDefaultParameterValues`, written out
-/// (`'*:Encoding'`, `'Out-File:Width'`), names a parameter of
-/// [`PLAIN_DEFAULTS`] with no wildcard in it, for any command.
+/// Whether a written-out key of `$PSDefaultParameterValues` names a plain
+/// parameter.
+///
+/// Examples of keys are `'*:Encoding'` and `'Out-File:Width'`. The parameter is
+/// one of [`PLAIN_DEFAULTS`] with no wildcard in it, for any command.
 pub(super) fn plain_default(key: Node<'_>, source: &str) -> bool {
     let Some(text) = plain_text(unwrap(key), source) else {
         return false;

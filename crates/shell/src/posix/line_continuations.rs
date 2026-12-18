@@ -109,7 +109,7 @@ impl Word {
 /// It also takes out zsh's `(D)` glob qualifier (see [`qualifier`]), which
 /// the grammar cannot read: `rm -rf *git(D)` becomes `rm -rf *git`. Each is
 /// given back as the offset in the new text where it was, the end of its
-/// word, for [`Walker::qualified`]. `keep` says what it took out is kept
+/// word, for [`PosixWalker::qualified`]. `keep` says what it took out is kept
 /// too ([`Joined::cuts`]), for the ranges of the line's findings.
 pub(super) fn join_continuations(text: &str, keep: bool) -> Joined {
     Joiner::new(text, keep).join()

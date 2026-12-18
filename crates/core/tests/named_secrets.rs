@@ -9,6 +9,7 @@
 //! is tested here.
 
 use crate::common;
+use crate::common::flags::{DOTGLOB_OFF, DOTGLOB_ON, SHALLOW};
 
 use milo_guards_core::{Flavour, Paths, Place, Resolver, Secret, Sensitivity, Spelling};
 
@@ -75,18 +76,18 @@ fn a_named_secret_changes_only_what_can_reach_it() {
             "{path}"
         );
         assert_eq!(
-            plain.place_into(spelled, flavour, true),
-            named.place_into(spelled, flavour, true),
+            plain.place_into(spelled, flavour, DOTGLOB_ON),
+            named.place_into(spelled, flavour, DOTGLOB_ON),
             "{path}"
         );
         assert_eq!(
-            plain.picks_secret(spelled, flavour, true),
-            named.picks_secret(spelled, flavour, true),
+            plain.picks_secret(spelled, flavour, DOTGLOB_ON),
+            named.picks_secret(spelled, flavour, DOTGLOB_ON),
             "{path}"
         );
         assert_eq!(
-            plain.reaches_secret(spelled, flavour, false, false),
-            named.reaches_secret(spelled, flavour, false, false),
+            plain.reaches_secret(spelled, flavour, DOTGLOB_OFF, SHALLOW),
+            named.reaches_secret(spelled, flavour, DOTGLOB_OFF, SHALLOW),
             "{path}"
         );
         assert_eq!(named.named_secret(spelled, flavour), None, "{path}");
@@ -95,8 +96,8 @@ fn a_named_secret_changes_only_what_can_reach_it() {
     for path in [".env", ".e*", "/home/me/.vault/x", "/home/me/.va*t/x"] {
         let spelled = Spelling::Plain(path);
         assert_ne!(
-            plain.reaches_secret(spelled, flavour, false, false),
-            named.reaches_secret(spelled, flavour, false, false),
+            plain.reaches_secret(spelled, flavour, DOTGLOB_OFF, SHALLOW),
+            named.reaches_secret(spelled, flavour, DOTGLOB_OFF, SHALLOW),
             "{path}"
         );
     }
@@ -123,48 +124,60 @@ fn a_name_from_an_unknown_folder_is_matched_by_the_named_paths_last_names() {
     let resolver = Resolver::new(&paths);
     let named =
         |rest, hidden| resolver.named_secret_in_unknown_folder(rest, Flavour::Posix, hidden);
-    assert_eq!(named("token.json", false), Some("the deploy token".into()));
     assert_eq!(
-        named("deploy/token.json", false),
+        named("token.json", DOTGLOB_OFF),
         Some("the deploy token".into())
     );
     assert_eq!(
-        named("./deploy/TOKEN.json", false),
+        named("deploy/token.json", DOTGLOB_OFF),
         Some("the deploy token".into())
     );
-    assert_eq!(named("deploy/tok*", false), Some("the deploy token".into()));
-    assert_eq!(named("keys", false), Some("the project's keys".into()));
     assert_eq!(
-        named("keys/signing.pem", false),
+        named("./deploy/TOKEN.json", DOTGLOB_OFF),
+        Some("the deploy token".into())
+    );
+    assert_eq!(
+        named("deploy/tok*", DOTGLOB_OFF),
+        Some("the deploy token".into())
+    );
+    assert_eq!(
+        named("keys", DOTGLOB_OFF),
         Some("the project's keys".into())
     );
-    assert_eq!(named("keys/*", false), Some("the project's keys".into()));
     assert_eq!(
-        named(".env", false),
+        named("keys/signing.pem", DOTGLOB_OFF),
+        Some("the project's keys".into())
+    );
+    assert_eq!(
+        named("keys/*", DOTGLOB_OFF),
+        Some("the project's keys".into())
+    );
+    assert_eq!(
+        named(".env", DOTGLOB_OFF),
         Some("the project's environment file".into())
     );
     assert_eq!(
-        named(".e*", false),
+        named(".e*", DOTGLOB_OFF),
         Some("the project's environment file".into())
     );
     // A name is matched by the folds that make it the named one as a name
     // spelled out is: the long s (`ſ`) for `s`, the Kelvin sign for `k`.
     assert_eq!(
-        named("deploy/to\u{212a}en.json", false),
+        named("deploy/to\u{212a}en.json", DOTGLOB_OFF),
         Some("the deploy token".into())
     );
     assert_eq!(
-        named("\u{212a}eys/signing.pem", false),
+        named("\u{212a}eys/signing.pem", DOTGLOB_OFF),
         Some("the project's keys".into())
     );
     assert_eq!(
-        named("key\u{17f}/signing.pem", false),
+        named("key\u{17f}/signing.pem", DOTGLOB_OFF),
         Some("the project's keys".into())
     );
-    assert_eq!(named(".en\u{17f}", false), None);
+    assert_eq!(named(".en\u{17f}", DOTGLOB_OFF), None);
     // A pattern of nothing but wildcards may be any of them.
-    assert_eq!(named("*", false), Some("the deploy token".into()));
-    assert_eq!(named("*.pem", false), None);
+    assert_eq!(named("*", DOTGLOB_OFF), Some("the deploy token".into()));
+    assert_eq!(named("*.pem", DOTGLOB_OFF), None);
 }
 
 #[test]
@@ -178,25 +191,25 @@ fn a_name_from_an_unknown_folder_is_not_matched_by_what_does_not_spell_a_last_na
     // These are not: a name that does not spell a named path's own last name, a
     // file with something below it, and a path with a root or a `~`. A `..` is
     // applied, and one above the first name climbs to another such folder.
-    assert_eq!(named("signing.pem", false), None);
-    assert_eq!(named("token.json/x", false), None);
-    assert_eq!(named("other/token.json", false), None);
-    assert_eq!(named("/home/me/work/repo/.env", false), None);
-    assert_eq!(named("~/.env", false), None);
+    assert_eq!(named("signing.pem", DOTGLOB_OFF), None);
+    assert_eq!(named("token.json/x", DOTGLOB_OFF), None);
+    assert_eq!(named("other/token.json", DOTGLOB_OFF), None);
+    assert_eq!(named("/home/me/work/repo/.env", DOTGLOB_OFF), None);
+    assert_eq!(named("~/.env", DOTGLOB_OFF), None);
     assert_eq!(
-        named("../.env", false),
+        named("../.env", DOTGLOB_OFF),
         Some("the project's environment file".into())
     );
     assert_eq!(
-        named("src/../.env", false),
+        named("src/../.env", DOTGLOB_OFF),
         Some("the project's environment file".into())
     );
-    assert_eq!(named("..", false), None);
-    assert_eq!(named("", false), None);
+    assert_eq!(named("..", DOTGLOB_OFF), None);
+    assert_eq!(named("", DOTGLOB_OFF), None);
     // A wildcard picks a leading dot only where the shell says so.
-    assert_eq!(named("*env", false), None);
+    assert_eq!(named("*env", DOTGLOB_OFF), None);
     assert_eq!(
-        named("*env", true),
+        named("*env", DOTGLOB_ON),
         Some("the project's environment file".into())
     );
 }
@@ -208,7 +221,7 @@ fn a_name_from_an_unknown_folder_is_read_as_a_home_a_drive_or_a_spelled_wildcard
         .with_secrets([Secret::file("/home/me/work/repo/~/.env", "the tilde file")]);
     let resolver = Resolver::new(&tilde);
     assert_eq!(
-        resolver.named_secret_in_unknown_folder("~/.env", Flavour::Posix, false),
+        resolver.named_secret_in_unknown_folder("~/.env", Flavour::Posix, DOTGLOB_OFF),
         None
     );
     // A drive is only one on Windows: on a POSIX host `c:x` is a file name.
@@ -216,7 +229,7 @@ fn a_name_from_an_unknown_folder_is_read_as_a_home_a_drive_or_a_spelled_wildcard
         .with_secrets([Secret::file("/home/me/work/repo/c:x", "the colon file")]);
     let resolver = Resolver::new(&colon);
     assert_eq!(
-        resolver.named_secret_in_unknown_folder("c:x", Flavour::Posix, false),
+        resolver.named_secret_in_unknown_folder("c:x", Flavour::Posix, DOTGLOB_OFF),
         Some("the colon file".into())
     );
     // A name with a wildcard character in it is spelled out, and only that.
@@ -225,13 +238,13 @@ fn a_name_from_an_unknown_folder_is_read_as_a_home_a_drive_or_a_spelled_wildcard
         "the starred file",
     )]);
     let resolver = Resolver::new(&starred);
-    let named = |rest| resolver.named_secret_in_unknown_folder(rest, Flavour::Posix, false);
+    let named = |rest| resolver.named_secret_in_unknown_folder(rest, Flavour::Posix, DOTGLOB_OFF);
     assert_eq!(named("keys[1].json"), Some("the starred file".into()));
     assert_eq!(named("other.json"), None);
     // With none named, none.
     let plain = Resolver::new(&common::cases::posix());
     assert_eq!(
-        plain.named_secret_in_unknown_folder(".env", Flavour::Posix, false),
+        plain.named_secret_in_unknown_folder(".env", Flavour::Posix, DOTGLOB_OFF),
         None
     );
     // On Windows names compare without case, the dots and spaces a name
@@ -244,7 +257,7 @@ fn a_name_from_an_unknown_folder_is_read_as_a_home_a_drive_or_a_spelled_wildcard
         Secret::file(r"C:\Users\me\dev\repo\.env", "the environment file"),
     ]);
     let resolver = Resolver::new(&windows);
-    let named = |rest| resolver.named_secret_in_unknown_folder(rest, Flavour::Windows, false);
+    let named = |rest| resolver.named_secret_in_unknown_folder(rest, Flavour::Windows, DOTGLOB_OFF);
     assert_eq!(
         named(r"DEPLOY\token.json."),
         Some("the deploy token".into())

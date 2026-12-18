@@ -117,9 +117,10 @@ const NIX_FLAGS: &[&str] = &[
 const NIX_SHORT_VALUES: &str = "fIjkuo";
 const NIX_SHORT_FLAGS: &str = "LviK";
 
-/// The subcommands of `nix` that run a command. The old name of `develop` is
-/// `dev-shell`. The subcommand `shell` also stands after `env` (`nix env
-/// shell`, of which `nix shell` is the short form).
+/// The subcommands of `nix` that run a command.
+///
+/// The old name of `develop` is `dev-shell`. The subcommand `shell` also stands
+/// after `env` (`nix env shell`, of which `nix shell` is the short form).
 const NIX_RUNS: &[&str] = &["run", "shell", "develop", "dev-shell"];
 
 /// The words after `nix`'s subcommand that start the command it runs.
@@ -273,10 +274,9 @@ fn is_option(text: &str) -> bool {
 /// CMD…` (`--command`) run the command, every word after `-c`, with the
 /// packages on its path. Without `-c` they start a shell.
 ///
-/// A word only known when it runs may be an option, `-c` or the subcommand.
-/// Among the options and installables, with a word after it, the command is
-/// not read. Where the subcommand stands, it is not read when a word that
-/// starts a command follows.
+/// A dynamic word may be an option, `-c` or the subcommand. Among the options
+/// and installables, with a word after it, the command is not read. Where the
+/// subcommand stands, it is not read when a word that starts a command follows.
 pub(super) fn nix(unit: &Unit) -> Launch {
     let args = &unit.args;
     let mut at = 0;
@@ -331,9 +331,10 @@ pub(super) fn nix(unit: &Unit) -> Launch {
     run_installable(unit, installable)
 }
 
-/// What `nix run` runs: the program the installable at `installable` names,
-/// with the words after it. After a `--`, those words may be the command
-/// instead.
+/// What `nix run` runs.
+///
+/// It runs the program the installable at `installable` names, with the words
+/// after it. After a `--`, those words may be the command instead.
 fn run_installable(unit: &Unit, installable: usize) -> Launch {
     let args = &unit.args;
     let dash = args.get(installable + 1).and_then(Arg::known) == Some("--");
@@ -353,9 +354,10 @@ fn run_installable(unit: &Unit, installable: usize) -> Launch {
     }
 }
 
-/// The program an installable names: the last part of its attribute path
-/// (`nixpkgs#python3Packages.black` is `black`), without the outputs
-/// (`^bin`). `None` without one.
+/// The program an installable names.
+///
+/// It is the last part of its attribute path, without the outputs (`^bin`). So
+/// `nixpkgs#python3Packages.black` is `black`. It is `None` without one.
 fn attribute(installable: &str) -> Option<&str> {
     let (_, path) = installable.split_once('#')?;
     let path = path.split('^').next().unwrap_or(path);
@@ -365,11 +367,11 @@ fn attribute(installable: &str) -> Option<&str> {
 
 /// `nix-shell [OPTIONS] [PATH | -p PACKAGES…]` runs a shell line in bash.
 ///
-/// The line is what `--run` or `--command` gives, the last one when there
-/// are several, as Nix keeps the last. Without one it starts a shell. Its
-/// other words are files, expressions or packages, and the options stand
-/// among them. A word only known when it runs, with a word after it, may be
-/// `--run` or an option, so the line is not read.
+/// The line is what `--run` or `--command` gives, the last one when there are
+/// several, as Nix keeps the last. Without one it starts a shell. Its other
+/// words are files, expressions or packages, and the options stand among them.
+/// A dynamic word, with a word after it, may be `--run` or an option, so the
+/// line is not read.
 ///
 /// Given a script whose first lines are `#!` and `#! nix-shell` as its
 /// first word, nix-shell runs that script (shebang mode). The words after it
@@ -408,8 +410,9 @@ fn may_be_script(word: &str) -> bool {
     !(word.is_empty() || word.starts_with('-') || expression || folder || looked_up || url)
 }
 
-/// [`nix_shell`] read as nix-shell's own words: its options, and the shell
-/// line `--run` or `--command` gives.
+/// What [`nix_shell`] runs, read as nix-shell's own words.
+///
+/// They are its options, and the shell line `--run` or `--command` gives.
 fn nix_shell_options(args: &[Arg]) -> Launch {
     let mut script = None;
     let mut at = 0;

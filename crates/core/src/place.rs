@@ -53,15 +53,19 @@ pub enum Place {
     /// An example is the agent's settings. It carries the caller's words for a
     /// reason. It wins over the workspace it may sit in.
     Protected(Cow<'static, str>),
-    /// The Windows registry. The resolver never answers it, since a registry
-    /// path is no file path; a guard that reads such paths names it.
+    /// The Windows registry.
+    ///
+    /// The resolver never answers it, since a registry path is no file path; a
+    /// guard that reads such paths names it.
     Registry,
     /// A disk device.
     Disk,
     /// Anywhere else beyond the workspace.
     Outside,
-    /// Known only when the input runs. The resolver never answers it; a
-    /// guard that cannot spell a path out names it.
+    /// Known only when the input runs.
+    ///
+    /// The resolver never answers it; a guard that cannot spell a path out
+    /// names it.
     Unknown,
 }
 
@@ -139,8 +143,9 @@ pub enum Sensitivity {
     ///
     /// Reading one is harmless. Writing one is how a command is planted.
     Startup,
-    /// The repository's history. Reading it is the agent's everyday work;
-    /// changing it loses work.
+    /// The repository's history.
+    ///
+    /// Reading it is the agent's everyday work; changing it loses work.
     History,
 }
 

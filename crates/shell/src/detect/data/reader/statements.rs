@@ -1,4 +1,6 @@
-//! What one statement of SQL does, and the files it writes and the programs it runs.
+//! What one statement of SQL does.
+//!
+//! This also finds the files it writes and the programs it runs.
 
 use super::commands::has_hole;
 use super::deletes::{
@@ -57,8 +59,8 @@ pub(super) fn statement(tokens: &[Token], scope: SqlContext) -> SqlFindings {
             "SOURCE" if at == 0 && matches!(scope.dialect, Dialect::MySql | Dialect::Cql) => {
                 reading.unseen = true;
             }
-            // PL/pgSQL's `EXECUTE` runs text that is only known when it
-            // runs; a trigger's `EXECUTE FUNCTION` does not.
+            // PL/pgSQL's `EXECUTE` runs dynamic text; a trigger's `EXECUTE
+            // FUNCTION` does not.
             "EXECUTE"
                 if scope.in_do
                     && !matches!(tokens.get(at + 1), Some(Token::Word(w)) if matches!(w.as_str(), "FUNCTION" | "PROCEDURE")) =>
@@ -81,8 +83,9 @@ pub(super) fn statement(tokens: &[Token], scope: SqlContext) -> SqlFindings {
     reading
 }
 
-/// Whether the `DELETE` or `UPDATE` at `at` is a statement of its own with no
-/// `WHERE`, not part of a clause or of a `MERGE`.
+/// Whether the `DELETE` or `UPDATE` at `at` is a statement with no `WHERE`.
+///
+/// It must be a statement of its own, not part of a clause or of a `MERGE`.
 ///
 /// `picked` is the `WHERE`s of the statement, worked out once, for the first
 /// verb that needs it.
@@ -106,8 +109,9 @@ fn is_unfiltered_write(
             .unwrap_or_default()
 }
 
-/// Reads the body of the function or procedure a `CREATE` makes, which every
-/// call of it runs.
+/// Reads the body of the function or procedure a `CREATE` makes.
+///
+/// Every call of it runs that body.
 fn routine_bodies(tokens: &[Token], scope: SqlContext, reading: &mut SqlFindings) {
     for (at, token) in tokens.iter().enumerate() {
         match token {
@@ -162,8 +166,9 @@ fn do_bodies(tokens: &[Token], scope: SqlContext, reading: &mut SqlFindings) {
     }
 }
 
-/// The token after the first `word` outside parentheses in `tokens`, from
-/// `from` on, and its index.
+/// The token after the first `word` outside parentheses, and its index.
+///
+/// The search runs over `tokens` from `from` on.
 fn after_word<'a>(tokens: &'a [Token], from: usize, word: &str) -> Option<(usize, &'a Token)> {
     let mut depth = 0usize;
     for (at, token) in tokens.iter().enumerate().skip(from) {
@@ -192,8 +197,8 @@ fn after_word<'a>(tokens: &'a [Token], from: usize, word: &str) -> Option<(usize
 ///   loads;
 /// - `cqlsh`'s `CAPTURE 'FILE'`.
 ///
-/// A file or a program the statement does not spell out (`E'…'`, `U&'…'`,
-/// an expression) is only known when it runs.
+/// A file or a program the statement does not spell out (`E'…'`, `U&'…'`, an
+/// expression) is dynamic.
 fn statement_acts(tokens: &[Token], scope: SqlContext, reading: &mut SqlFindings) {
     verb_acts(tokens, scope, reading);
     call_acts(tokens, scope, reading);
@@ -324,8 +329,9 @@ enum Written {
     Folder,
 }
 
-/// Notes the file or folder `token` names as written, or that the name is
-/// not readable.
+/// Notes the file or folder `token` names as written.
+///
+/// When the name is not readable, it notes that.
 fn write_name(
     scope: SqlContext,
     reading: &mut SqlFindings,
@@ -348,8 +354,10 @@ fn write_name(
     }
 }
 
-/// For each `(` in `tokens`, the index of the `)` that closes it, in one
-/// pass; `None` for any other token, and for a `(` never closed.
+/// For each `(` in `tokens`, the index of the `)` that closes it.
+///
+/// It is found in one pass. It is `None` for any other token, and for a `(`
+/// never closed.
 fn closing_parens(tokens: &[Token]) -> Vec<Option<usize>> {
     let mut closes = vec![None; tokens.len()];
     let mut open: Vec<usize> = Vec::new();

@@ -1,5 +1,6 @@
-//! Redirects: what a redirect opens, reads or writes, where its descriptor
-//! points, and the here-documents and here-strings that feed a command.
+//! Redirects: what they open, read or write, and where their descriptors point.
+//!
+//! This also covers the here-documents and here-strings that feed a command.
 
 use std::ops::Range;
 
@@ -9,7 +10,7 @@ use super::grammar_cuts::{cut_chain, is_descriptor, lost_in};
 use super::line_continuations::backtick_codes;
 use super::lists::last_simple;
 use super::words::{heredoc_fed, literal_tilde, literal_user_tilde, runs_command, Delimiter, Tabs};
-use super::{Walker, DOWNLOADED_INPUT};
+use super::{PosixWalker, DOWNLOADED_INPUT};
 use crate::posix::node_kinds;
 use crate::unit::{self, Arg, OpensFrom, RedirectForm, Stage, Unit, WordSpan};
 use crate::words::source_text;
@@ -22,8 +23,10 @@ use crate::{Rule, Shell};
 /// reads only the first. So the rest are arguments of the command the
 /// redirect is on, after the ones before it.
 pub(super) struct Lost {
-    /// The node id of that command: the statement's body, or the last
-    /// command of the list, pipeline or negation it is.
+    /// The node id of that command.
+    ///
+    /// It is the statement's body, or the last command of the list, pipeline or
+    /// negation the body is.
     pub(super) command: usize,
     /// The node ids of the redirects the words were taken from.
     pub(super) redirects: Vec<usize>,
@@ -34,8 +37,10 @@ pub(super) struct Lost {
     pub(super) qualified: bool,
 }
 
-/// The redirects of a statement whose body is a command: the node id of
-/// that command, what redirects its input, and where the redirects start.
+/// The redirects of a statement whose body is a command.
+///
+/// It holds the node id of that command, what redirects its input, and where
+/// the redirects start.
 pub(super) struct Redirected {
     pub(super) body: usize,
     inputs: Vec<Option<Arg>>,
@@ -44,7 +49,7 @@ pub(super) struct Redirected {
     pub(super) range: Range<usize>,
 }
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// What redirects the input of the command at `node`.
     ///
     /// A here-document or here-string gives its text. Any other redirect of
@@ -80,8 +85,9 @@ impl Walker<'_> {
         ))
     }
 
-    /// What the redirects of a redirected statement are for its body, when
-    /// the body is a command.
+    /// What the redirects of a redirected statement are for its body.
+    ///
+    /// It is given when the body is a command.
     ///
     /// Asking the tree for a node's parent walks it from the top. A long
     /// line would pay for that at each command.
@@ -166,8 +172,9 @@ impl Walker<'_> {
         })
     }
 
-    /// The redirects of `statement` that hold words the grammar took for
-    /// more files, with those words and the `-` words it dropped (see
+    /// The redirects of `statement` that hold words the grammar took for files.
+    ///
+    /// Each comes with those words and the `-` words the grammar dropped (see
     /// [`Self::lost_words`]).
     fn lost_parts<'n>(
         &self,
@@ -209,8 +216,9 @@ impl Walker<'_> {
         (redirects, nodes, dashes)
     }
 
-    /// The redirects of the input at `redirect`, with the ones the tree nests
-    /// inside a here-document.
+    /// The redirects of the input at `redirect`.
+    ///
+    /// This includes the ones the tree nests inside a here-document.
     ///
     /// Each is its text when it is one, and `None` when the program reads
     /// something else.
@@ -313,8 +321,9 @@ impl Walker<'_> {
         self.walk_redirect_from(redirect, stage, level, from);
     }
 
-    /// Walk `redirect`, a redirect of a file that the shell opens from the
-    /// folder `from` says.
+    /// Walk `redirect`, a redirect of a file the shell opens from a folder.
+    ///
+    /// The folder is the one `from` says.
     pub(super) fn walk_redirect_from(
         &mut self,
         redirect: Node<'_>,
@@ -381,10 +390,12 @@ impl Walker<'_> {
         }
     }
 
-    /// Whether `redirect` sits in a backtick substitution that holds an
-    /// escaped backtick. The grammar ends a backtick substitution at the first
-    /// backtick, one a backslash escapes too, so what it holds around an
-    /// unquoted here-document is not what the shell reads.
+    /// Whether `redirect` sits in a backtick substitution that holds an escaped
+    /// backtick.
+    ///
+    /// The grammar ends a backtick substitution at the first backtick, one a
+    /// backslash escapes too, so what it holds around an unquoted here-document
+    /// is not what the shell reads.
     fn in_escaped_backticks(&self, redirect: Node<'_>) -> bool {
         let mut escaped = false;
         let mut within = redirect.parent();
@@ -397,9 +408,10 @@ impl Walker<'_> {
         escaped
     }
 
-    /// The parts of a here-document's `body` the grammar read itself, as
-    /// ranges in the body, with whether any of them holds a backtick it did
-    /// not read as a substitution.
+    /// The parts of a here-document's `body` the grammar read itself.
+    ///
+    /// They are ranges in the body. The answer also says whether any of them
+    /// holds a backtick the grammar did not read as a substitution.
     fn read_parts(&self, body: Node<'_>) -> (Vec<Range<usize>>, bool) {
         let from = body.start_byte();
         let mut cursor = body.walk();
@@ -455,7 +467,7 @@ impl Walker<'_> {
         }
     }
 
-    /// The word kept for the file of `redirect` (see [`Walker::files`]).
+    /// The word kept for the file of `redirect` (see [`PosixWalker::files`]).
     pub(super) fn file_word(&self, redirect: Node<'_>) -> Option<usize> {
         let destination = redirect.child_by_field_name("destination")?;
         self.files.get(&destination.id()).copied()
@@ -532,8 +544,10 @@ impl Walker<'_> {
         }
     }
 
-    /// The file a redirect names, and whether it feeds input (`<`) rather
-    /// than taking output; `None` for any other node, or a descriptor.
+    /// The file a redirect names, and whether it feeds input.
+    ///
+    /// Feeding input (`<`) is the opposite of taking output. The answer is
+    /// `None` for any other node, or a descriptor.
     pub(super) fn file_redirect(&self, node: Node<'_>) -> Option<(Arg, bool)> {
         if node.kind() != node_kinds::FILE_REDIRECT {
             return None;
@@ -550,8 +564,10 @@ impl Walker<'_> {
         Some((self.arg(destination), matches!(operator, Some("<" | "<>"))))
     }
 
-    /// The text a here-string or an unquoted here-document feeds when it
-    /// holds an expansion, as the source writes it: `<<< "$k"`, `<<EOF` with
+    /// The text a here-string or unquoted here-document feeds, as the source
+    /// writes it.
+    ///
+    /// This is when it holds an expansion, as in `<<< "$k"` or `<<EOF` with
     /// `$k` in its body. What a substitution in it runs is a unit of its own.
     pub(super) fn fed_text(&self, node: Node<'_>) -> Option<Arg> {
         let mut cursor = node.walk();
@@ -652,8 +668,10 @@ impl Walker<'_> {
         heredoc_fed(raw, strips, delimiter)
     }
 
-    /// A redirect that writes: `>`, `>>`, `&>`, `>|`, `<>`, and `>&` to a
-    /// file rather than a descriptor.
+    /// Read a redirect that writes.
+    ///
+    /// These are `>`, `>>`, `&>`, `>|`, `<>`, and `>&` to a file rather than a
+    /// descriptor.
     pub(super) fn redirect(&mut self, node: Node<'_>) {
         let mut cursor = node.walk();
         let operator = node
@@ -690,8 +708,9 @@ impl Walker<'_> {
         self.split.restore_dotglob_qualified(before);
     }
 
-    /// What a redirect to `destination` reads and writes, once the words of
-    /// the destination have their `(D)` qualifier.
+    /// What a redirect to `destination` reads and writes.
+    ///
+    /// It is read once the words of the destination have their `(D)` qualifier.
     fn redirect_at(
         &mut self,
         operator: Option<&str>,

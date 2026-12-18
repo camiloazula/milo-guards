@@ -1,12 +1,16 @@
-//! The walk of lists and pipes: where a list starts and ends, what `&&`, `||`
-//! and `;` carry, and what a line that exits leaves behind.
+//! The walk of lists and pipes.
+//!
+//! It covers where a list starts and ends, what `&&`, `||` and `;` carry, and
+//! what a line that exits leaves behind.
 
 use crate::unit::split::{Exit, Link, List, Split};
 
 impl Split {
-    /// Begin a list of commands joined by `&&` or `||`; [`Self::list_end`]
-    /// ends it. When `Lists::list_head` said it is the left side of the
-    /// list being read, it is part of that one's chain.
+    /// Begin a list of commands joined by `&&` or `||`; [`Self::list_end`] ends
+    /// it.
+    ///
+    /// When `Lists::list_head` said it is the left side of the list being read,
+    /// it is part of that one's chain.
     pub(crate) fn list_start(&mut self) -> List {
         let outer = if std::mem::take(&mut self.lists.joins) {
             None
@@ -75,10 +79,12 @@ impl Split {
         }
     }
 
-    /// The right side of `||` that ended the shell has been read: put the
-    /// line back where [`Self::exits_after`] noted it, for what comes after.
-    /// The `cd`s read since still count as read (see [`Cds::in_shell`]), which
-    /// only makes a later action less certain of where it runs.
+    /// Put the line back after the right side of `||` ended the shell.
+    ///
+    /// That right side has been read. The line goes back where
+    /// [`Self::exits_after`] noted it, for what comes after. The `cd`s read
+    /// since still count as read (see [`Cds::in_shell`]). That only makes a
+    /// later action less certain of where it runs.
     pub(crate) fn exited(&mut self, exit: Exit) {
         self.locations.dir = exit.dir;
         self.locations.dir_holds_code = exit.dir_code;
@@ -145,8 +151,9 @@ impl Split {
         }
     }
 
-    /// Say the line may be in any folder the list being read may have
-    /// stopped in (see [`Chain::stops`]).
+    /// Say the line may be in any folder the current list may have stopped in.
+    ///
+    /// See [`Chain::stops`].
     fn add_stops(&mut self) {
         let stops = std::mem::take(&mut self.lists.chain.stops);
         if !stops.is_empty() {

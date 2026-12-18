@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::detect::Judged;
-use crate::path::{Access, ShellResolver};
+use crate::path::{Access, Scope, ShellResolver};
 use crate::unit::{self, Arg, Split, Unit};
 use crate::{Assessment, Finding, Reading, Shell};
 
@@ -19,7 +19,7 @@ use crate::{Assessment, Finding, Reading, Shell};
 pub enum ArgKind {
     /// Its value is in the text: `target`, `~/x`, `"a b"`.
     Known,
-    /// Only known when it runs: `$VAR`, `$(…)`, `%X%`.
+    /// A dynamic value: `$VAR`, `$(…)`, `%X%`.
     Unknown,
     /// Known except for the expansions in it: `"rm -rf $d"`.
     Template,
@@ -33,11 +33,13 @@ pub enum ArgKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ArgExplanation {
-    /// A known argument holds its value with the quotes taken off: `a b`
-    /// for `'a b'`, `git reset --hard` for the script of `bash -c 'git reset
-    /// --hard'`. An unknown or template argument keeps its source text
-    /// (`"$X"`, quotes and all), since it has no value yet. For what a
-    /// pipeline hands on it is a placeholder (`<input>`).
+    /// The argument as written, with the quotes taken off a known value.
+    ///
+    /// A known argument holds its value with the quotes taken off: `a b` for
+    /// `'a b'`, `git reset --hard` for the script of
+    /// `bash -c 'git reset --hard'`. An unknown or template argument keeps its
+    /// source text (`"$X"`, quotes and all), since it has no value yet. For
+    /// what a pipeline hands on, it is a placeholder (`<input>`).
     pub written: String,
     /// How its value is known.
     pub kind: ArgKind,
@@ -48,9 +50,9 @@ pub struct ArgExplanation {
     /// or not the program takes it as a path. So `reset` in `git reset` lands
     /// inside the workspace; the rules decide which are paths.
     ///
-    /// `None` for an option (`-rf`, `/s`), a value only known when it runs,
-    /// and what a pipeline hands on. In a POSIX shell nothing after the first
-    /// `--` is an option: in `rm -- -rf`, `--` is not placed and `-rf` is.
+    /// `None` for an option (`-rf`, `/s`), a dynamic value, and what a pipeline
+    /// hands on. In a POSIX shell nothing after the first `--` is an option: in
+    /// `rm -- -rf`, `--` is not placed and `-rf` is.
     pub resolved: Option<String>,
 }
 
@@ -85,18 +87,20 @@ pub struct UnitExplanation {
     pub depth: usize,
     /// The program as written, after its wrappers came off.
     pub program: String,
-    /// The name the rules know the program by (`rm` for `/bin/RM`), when
-    /// its value is known.
+    /// The name the rules know the program by (`rm` for `/bin/RM`).
+    ///
+    /// It is set when the program's value is known.
     pub key: Option<String>,
     /// The arguments, after the wrappers' own.
     pub args: Vec<ArgExplanation>,
     /// The wrappers taken off in front of the program, outermost first
     /// (`sudo`, `env`, `xargs`, `find`).
     pub wrappers: Vec<String>,
-    /// The folder an earlier `cd` of the line moved to, as written, when one
-    /// did: relative paths resolve from there. Every unit and redirect that
-    /// runs from the same `cd` shares the one text, so a long folder is held
-    /// once, not for every command after it.
+    /// The folder an earlier `cd` of the line moved to, as written.
+    ///
+    /// It is set when such a `cd` ran, and relative paths resolve from there.
+    /// Every unit and redirect that runs from the same `cd` shares the one
+    /// text. So a long folder is held once, not for every command after it.
     pub dir: Option<Arc<str>>,
     /// Whether a wildcard in its arguments may match a leading dot.
     pub hidden: bool,
@@ -116,9 +120,10 @@ pub struct RedirectExplanation {
     pub shell: Shell,
     /// The target as written.
     pub target: String,
-    /// Where it lands, in the words of a reason, from the folder the
-    /// redirect runs from; `None` when the target is only known when it
-    /// runs.
+    /// Where the target lands, in the words of a reason.
+    ///
+    /// It is read from the folder the redirect runs from. It is `None` when the
+    /// target is dynamic.
     pub resolved: Option<String>,
     /// As [`UnitExplanation::dir`].
     pub dir: Option<Arc<str>>,
@@ -126,8 +131,10 @@ pub struct RedirectExplanation {
     pub findings: Vec<Finding>,
 }
 
-/// How the guard read a line: every unit as the rules saw it, and what each
-/// found. Returned by [`explain`](crate::explain).
+/// How the guard read a line: every unit as the rules saw it.
+///
+/// It also holds what each unit found. The function
+/// [`explain`](crate::explain) returns it.
 ///
 /// `Display` prints it as a short indented tree. `judge` takes its
 /// answer from the same reading, so [`findings`](Self::findings) is what
@@ -145,8 +152,10 @@ pub struct Explanation {
     pub units: Vec<UnitExplanation>,
     /// The writes the line's redirects make.
     pub redirects: Vec<RedirectExplanation>,
-    /// What the line itself found, no unit of it: a part that cannot be
-    /// read, a script or a program known only when it runs, a limit hit.
+    /// What the line itself found, apart from any unit.
+    ///
+    /// Examples are a part that cannot be read, a dynamic script or program,
+    /// and a limit hit.
     pub line: Vec<Finding>,
     /// Every finding of the line, each once: what `judge` reports.
     findings: Vec<Finding>,
@@ -229,7 +238,7 @@ fn redirects(
                 write.shell,
                 write.hidden,
                 resolver,
-                Landing::Written,
+                WordLanding::Written,
             ),
             dir: folder(write.dir.as_ref(), folders),
             findings: findings.clone(),
@@ -239,37 +248,40 @@ fn redirects(
 
 /// What a word is that lands somewhere.
 #[derive(Clone, Copy)]
-enum Landing {
+enum WordLanding {
     /// An argument of a command.
     Argument,
     /// The file a redirect writes into.
     Written,
 }
 
-/// Where `arg` lands, from `dir`, in words; `None` when it is not a value
-/// the text gives.
+/// Where `arg` lands from `dir`, in words.
+///
+/// It is `None` when `arg` is not a value the text gives.
 fn resolved(
     arg: &Arg,
     dir: Option<&Arg>,
     shell: Shell,
     hidden: bool,
     resolver: &ShellResolver,
-    landing: Landing,
+    landing: WordLanding,
 ) -> Option<String> {
     arg.known()?;
     let place = match landing {
-        Landing::Written => resolver.place_into(dir, arg, shell, hidden, Access::Item),
-        Landing::Argument => resolver.place(dir, arg, shell, hidden, Access::Item),
+        WordLanding::Written => {
+            resolver.place_into(Scope { dir, hidden }, arg, shell, Access::Item)
+        }
+        WordLanding::Argument => resolver.place(Scope { dir, hidden }, arg, shell, Access::Item),
     };
     Some(place.words().to_string())
 }
 
 /// Where each word lands, keyed by four things.
 ///
-/// The keys are the folder it runs from, its shell, whether its wildcards
-/// match hidden names, and its text. The folder is the whole [`Arg`], not its
-/// text. So `cd '$Y'` and `cd $Y` spell the same text. But one is a folder
-/// the text names, and the other one only known when it runs.
+/// The keys are the folder it runs from, its shell, whether its wildcards match
+/// hidden names, and its text. The folder is the whole [`Arg`], not its text.
+/// So `cd '$Y'` and `cd $Y` spell the same text. But one is a folder the text
+/// names, and the other one is dynamic.
 type LandingCache<'a> = HashMap<(Option<&'a Arg>, &'static str, bool, &'a str), Option<String>>;
 
 fn of_unit<'a>(
@@ -315,7 +327,7 @@ fn of_unit<'a>(
                                 unit.shell,
                                 unit.standing.hidden,
                                 resolver,
-                                Landing::Argument,
+                                WordLanding::Argument,
                             )
                         })
                         .clone()
@@ -333,13 +345,16 @@ fn of_unit<'a>(
     }
 }
 
-/// The text of each folder a `cd` moved to, by the folder: the units after a
-/// `cd` share one [`Arg`], and their explanations share one text of it.
+/// The text of each folder a `cd` moved to, keyed by the folder.
+///
+/// The units after a `cd` share one [`Arg`], and their explanations share one
+/// text of it.
 type ExplainedFolders = HashMap<*const Arg, Arc<str>>;
 
 /// The text of `dir`, shared with every unit that runs from the same folder.
-/// The key is the address of the shared [`Arg`], which `split` holds while
-/// the map lives, so it names one folder.
+///
+/// The key is the address of the shared [`Arg`], which `split` holds while the
+/// map lives, so it names one folder.
 fn folder(dir: Option<&Rc<Arg>>, folders: &mut ExplainedFolders) -> Option<Arc<str>> {
     let dir = dir?;
     Some(Arc::clone(
@@ -349,8 +364,9 @@ fn folder(dir: Option<&Rc<Arg>>, folders: &mut ExplainedFolders) -> Option<Arc<s
     ))
 }
 
-/// Whether `text` is an option, which is not read as a path: `-rf`, `--force`,
-/// and for PowerShell and cmd `/s`.
+/// Whether `text` is an option, which is not read as a path.
+///
+/// Options are `-rf` and `--force`, and for PowerShell and cmd `/s`.
 fn is_option(text: &str, shell: Shell) -> bool {
     (text.len() > 1 && text.starts_with('-')) || (shell != Shell::Posix && unit::is_switch(text))
 }
@@ -408,8 +424,10 @@ fn escaped(c: char) -> bool {
 }
 
 impl fmt::Display for Escaped<'_> {
-    /// Printable ASCII is written as it is, and other text a run at a time
-    /// between escapes: a tree can hold megabytes of nested script.
+    /// Writes printable ASCII as it is, and other text a run at a time.
+    ///
+    /// The runs fall between escapes. A tree can hold megabytes of nested
+    /// script, so it is not written one character at a time.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.0.bytes().all(|byte| matches!(byte, b' '..=b'~')) {
             return f.write_str(self.0);
@@ -604,9 +622,10 @@ mod tests {
         }
     }
 
-    /// Written out here, not read from `FORMAT`, so a character the table
-    /// lost is caught: every bidi control, and the format characters that
-    /// most often hide in text.
+    /// Lists the characters here rather than reading them from `FORMAT`.
+    ///
+    /// So a character the table lost is caught. The list holds every bidi
+    /// control, and the format characters that most often hide in text.
     #[test]
     fn the_bidi_controls_and_common_invisible_characters_are_escapes() {
         let required = [

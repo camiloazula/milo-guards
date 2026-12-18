@@ -1,16 +1,18 @@
-//! Whether a redirect may fail or lose a descriptor, and what the walk drops for it.
+//! Whether a redirect may fail or lose a descriptor.
+//!
+//! It also says what the walk drops for it.
 
 use std::ops::Range;
 
 use tree_sitter::Node;
 
 use super::grammar_cuts::{is_descriptor, lost_in};
-use super::Walker;
+use super::PosixWalker;
 use crate::posix::node_kinds;
 use crate::unit::{Arg, FileNaming};
 use crate::{unit, Rule};
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// Whether a redirect of the statement `node` may fail, so the shell skips its body.
     ///
     /// Only three kinds are relied on not to fail:
@@ -18,10 +20,9 @@ impl Walker<'_> {
     /// - a here-document or a here-string;
     /// - a file redirect to `/dev/null`.
     ///
-    /// Any other file may not exist, or not be one the line may open. A copy
-    /// of a descriptor (`>&2`, `3>&1`) may be of one that is closed. The line
-    /// does not say which it closed or opened. A word only known when it runs
-    /// may be anything.
+    /// Any other file may not exist, or not be one the line may open. A copy of
+    /// a descriptor (`>&2`, `3>&1`) may be of one that is closed. The line does
+    /// not say which it closed or opened. A dynamic word may be anything.
     pub(super) fn redirects_may_fail(&self, node: Node<'_>) -> bool {
         let mut cursor = node.walk();
         let mut fails = false;
@@ -91,9 +92,10 @@ impl Walker<'_> {
         }
     }
 
-    /// The lone `-` words the grammar dropped before `redirect` (see
-    /// [`dropped_dashes`]), none for most; `None` when other text stands
-    /// before it.
+    /// The lone `-` words the grammar dropped before `redirect`.
+    ///
+    /// Most redirects have none (see [`dropped_dashes`]). The answer is `None`
+    /// when other text stands before it.
     pub(super) fn dashes(&self, redirect: Node<'_>) -> Option<&[Range<usize>]> {
         match self.gaps.get(&redirect.id()) {
             Some(gap) => gap.as_deref(),
@@ -121,7 +123,7 @@ impl Walker<'_> {
 
     /// Note a redirect, or words after its file, that cannot be read.
     ///
-    /// The redirect is one [`Walker::unreadable_number`] refuses. The words
+    /// The redirect is one [`PosixWalker::unreadable_number`] refuses. The words
     /// are those after the file of `redirect` that are no command's arguments
     /// (see [`Lost`]). The shell refuses such a line (`{ ls; } > out rm -rf ~`),
     /// or reads it in a way the grammar does not show. So they cannot be read.
@@ -183,10 +185,12 @@ impl Walker<'_> {
     }
 }
 
-impl Walker<'_> {
-    /// Whether `last`, the last argument of `command`, is the number written
-    /// right against the redirect after the command (`0` in `exec 0<.env`):
-    /// its descriptor, which the grammar reads apart.
+impl PosixWalker<'_> {
+    /// Whether `last` is a descriptor number written right against a redirect.
+    ///
+    /// The `last` word is the last argument of `command`, and the redirect
+    /// comes after the command. An example is `0` in `exec 0<.env`. The number
+    /// is the redirect's descriptor, which the grammar reads apart.
     pub(super) fn descriptor_of_redirect(&self, command: Node<'_>, last: Node<'_>) -> bool {
         if last.kind() != node_kinds::NUMBER
             || last.end_byte() != command.end_byte()
@@ -252,8 +256,9 @@ impl Walker<'_> {
         }
     }
 
-    /// Whether `redirect` opens a file that a relative name picks by the
-    /// folder the shell is in.
+    /// Whether `redirect` opens a file that a relative name picks by folder.
+    ///
+    /// The folder is the one the shell is in.
     pub(super) fn opens_by_folder(&self, redirect: Node<'_>) -> bool {
         let mut cursor = redirect.walk();
         let nodes: Vec<Node<'_>> = if redirect.kind() == node_kinds::HEREDOC_REDIRECT {

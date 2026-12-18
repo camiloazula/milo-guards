@@ -31,15 +31,18 @@ use std::collections::BTreeMap;
 use milo_guards_core::spelling::glob;
 use milo_guards_core::Flavour;
 
+use crate::path::WILDCARD_MATCHES_DOT;
 use crate::unit::{may_split, Arg, Certainty};
 use crate::Shell;
 
-/// How deep brackets and negations may nest before the expression is not
-/// read: it is then taken to reach everything.
+/// How deep brackets and negations may nest before the expression is not read.
+///
+/// Such an expression is taken to reach everything.
 const MAX_NESTING: usize = 64;
 
-/// The most bytes of name patterns, and of path patterns, read in one
-/// expression, each asked of every name `.git` holds; past it the expression
+/// The most bytes read of name patterns, and of path patterns, per expression.
+///
+/// Each pattern is asked of every name `.git` holds. Past this, the expression
 /// is not read.
 const MAX_PATTERN_BYTES: usize = 4096;
 
@@ -53,8 +56,9 @@ const MAX_PATTERN_BYTES: usize = 4096;
 /// line to tens of milliseconds.
 const MAX_PATH_WORK: usize = 1 << 23;
 
-/// The work of walking one node of the expression for one place, in the steps
-/// of [`MAX_PATH_WORK`].
+/// The work of walking one node of the expression for one place.
+///
+/// It is counted in the steps of [`MAX_PATH_WORK`].
 const NODE_WORK: usize = 8;
 
 /// A test's answer for one place: true, false, or not known.
@@ -97,13 +101,16 @@ impl Tri {
 enum SearchTarget {
     /// `.git` directly inside the folder searched, as a folder.
     GitFolder,
-    /// The same `.git` as a file or a link, as it is in a linked worktree or
-    /// a submodule: nothing is below it.
+    /// The same `.git` as a file or a link, with nothing below it.
+    ///
+    /// That is how it is in a linked worktree or a submodule.
     GitFile,
     /// An entry `.git` holds, at any depth below it.
     Entry,
     /// An ordinary entry: a name and a path that no name or path pattern
-    /// matches, unless the pattern matches every one.
+    /// matches.
+    ///
+    /// The exception is a pattern that matches every one.
     Other,
 }
 
@@ -121,8 +128,10 @@ impl SearchTarget {
     }
 }
 
-/// What a walk of the expression asks about: one of the places below the
-/// folder searched, or a file at any depth below it by its name alone.
+/// What a walk of the expression asks about.
+///
+/// It is one of the places below the folder searched, or a file at any depth
+/// below it by its name alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Subject<'a> {
     At(SearchTarget),
@@ -133,11 +142,13 @@ enum Subject<'a> {
 /// One part of the expression.
 #[derive(Debug)]
 enum Node {
-    /// A test whose answer does not depend on the folder searched. It holds an
-    /// answer for each place, in the order of [`SearchTarget::index`]. A file
-    /// by its name gets the answer of an ordinary entry.
+    /// A test whose answer does not depend on the folder searched.
+    ///
+    /// It holds an answer for each place, in the order of
+    /// [`SearchTarget::index`]. A file by its name gets the answer of an
+    /// ordinary entry.
     Fixed([Tri; PLACES]),
-    /// `-name` and its kin. It holds:
+    /// A `-name` test or one of its kin, which holds:
     ///
     /// - the answer for each place (as [`Node::Fixed`])
     /// - the pattern as written, and as `find`'s matching reads it
@@ -150,9 +161,10 @@ enum Node {
         fold: bool,
         link: bool,
     },
-    /// `-path` and its kin: the pattern as written, the pattern as `find`'s
-    /// matching reads it (`None` when it is not read), and whether it
-    /// compares without case.
+    /// `-path` and its kin: the pattern, as written and as read.
+    ///
+    /// The pattern as `find`'s matching reads it is `None` when it is not read.
+    /// It also says whether it compares without case.
     Path {
         raw: Option<String>,
         read: Option<String>,
@@ -180,11 +192,13 @@ struct ExpressionFound {
 /// What a search does with the places below one folder it searches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum FolderReach {
-    /// It may act on `.git` as a folder, or on an ordinary entry: the folder
-    /// is taken whole.
+    /// It may act on `.git` as a folder, or on an ordinary entry.
+    ///
+    /// The folder is taken whole.
     Whole,
-    /// It acts on files inside the folder, and on `.git` (as a file, or on
-    /// its entries) when `git` is set.
+    /// It acts on files inside the folder.
+    ///
+    /// When `git` is set, it also acts on `.git`, as a file or on its entries.
     Inside { git: bool },
 }
 
@@ -193,21 +207,23 @@ pub(super) enum FolderReach {
 pub(super) struct Search {
     nodes: Vec<Node>,
     root: Option<usize>,
-    /// It could not be read, or holds no test of a name or a path: every
-    /// folder searched is taken whole.
+    /// Whether every folder searched is taken whole.
+    ///
+    /// It is when the expression could not be read, or holds no test of a name
+    /// or a path.
     whole: bool,
     /// It goes depth first, so a `-prune` keeps nothing out.
     depth_first: bool,
-    /// It has an action that hands on; without one `find` prints what the
-    /// whole expression is true for.
+    /// Whether it has an action that hands on.
+    ///
+    /// Without one, `find` prints what the whole expression is true for.
     acts: bool,
     /// Its path patterns, as `find`'s matching reads them.
     paths: Vec<String>,
 }
 
 impl Search {
-    /// Reads `expression`, the arguments of `find` after the folders it
-    /// searches.
+    /// Reads `expression`, `find`'s arguments after the folders it searches.
     pub(super) fn read(expression: &[Arg]) -> Self {
         let mut parser = FindParser {
             args: expression,
@@ -245,8 +261,7 @@ impl Search {
         if self.whole {
             return vec![FolderReach::Whole; starts.len()];
         }
-        // Without a path test, read or not, every folder gets the same
-        // answer.
+        // Without a path test, read or not, all folders answer the same.
         if !self
             .nodes
             .iter()
@@ -307,9 +322,10 @@ impl Search {
         self.walk(Subject::Named(name), None).hands_on
     }
 
-    /// What the search does below a folder whose `.git` is spelled in each
-    /// of `git` (`None` when the folder is only known when it runs, or no
-    /// test asks).
+    /// What the search does below a folder whose `.git` is spelled in each of
+    /// `git`.
+    ///
+    /// `git` is `None` when the folder is dynamic, or no test asks.
     fn reach(&self, git: Option<&[String]>) -> FolderReach {
         let folder = self.walk(Subject::At(SearchTarget::GitFolder), git);
         if folder.hands_on || self.walk(Subject::At(SearchTarget::Other), git).hands_on {
@@ -324,8 +340,9 @@ impl Search {
         }
     }
 
-    /// Walks the expression for `place`, below a folder whose `.git` is
-    /// spelled in each of `git`.
+    /// Walk the expression for `place`, below a folder.
+    ///
+    /// The folder's `.git` is spelled in each of `git`.
     fn walk(&self, place: Subject<'_>, git: Option<&[String]>) -> ExpressionFound {
         let mut walk = ExpressionFound::default();
         let Some(root) = self.root else {
@@ -339,8 +356,10 @@ impl Search {
         walk
     }
 
-    /// The answer of the node `at` for `place`, noting in `walk` what it may
-    /// run; `reached` says whether the node is sure to be reached.
+    /// The answer of the node `at` for `place`.
+    ///
+    /// It notes in `walk` what the node may run. `reached` says whether the
+    /// node is sure to be reached.
     fn eval(
         &self,
         at: usize,
@@ -394,8 +413,9 @@ impl Search {
         }
     }
 
-    /// The answer of the nodes `parts`, all of which hold: each is reached
-    /// only while those before it hold (see [`Self::eval`]).
+    /// The answer of the nodes `parts`, all of which hold.
+    ///
+    /// Each is reached only while those before it hold (see [`Self::eval`]).
     fn all(
         &self,
         parts: &[usize],
@@ -420,8 +440,9 @@ impl Search {
         answer
     }
 
-    /// The answer of the nodes `parts`, any of which holds: each is reached
-    /// only while those before it do not (see [`Self::eval`]).
+    /// The answer of the nodes `parts`, any of which holds.
+    ///
+    /// Each is reached only while those before it do not (see [`Self::eval`]).
     fn any(
         &self,
         parts: &[usize],
@@ -447,9 +468,10 @@ impl Search {
     }
 }
 
-/// The ways a search of `start` spells the path of `.git` inside it. GNU find
-/// drops the trailing `/` of a folder (`./` gives `./.git`). BSD and macOS find
-/// keep it (`.//.git`).
+/// The ways a search of `start` spells the path of `.git` inside it.
+///
+/// GNU find drops the trailing `/` of a folder (`./` gives `./.git`). BSD and
+/// macOS find keep it (`.//.git`).
 fn git_spellings(start: &str) -> Vec<String> {
     let trimmed = start.trim_end_matches('/');
     let mut spellings = vec![format!("{trimmed}/.git")];
@@ -468,8 +490,9 @@ pub(super) fn git_inside(start: &str) -> String {
     format!("{}/.git", start.trim_end_matches('/'))
 }
 
-/// The answer of a `-path` test for `place`, below a folder whose `.git` is
-/// spelled in each of `git`.
+/// The answer of a `-path` test for `place`, below a folder.
+///
+/// The folder's `.git` is spelled in each of `git`.
 fn path_answer(place: SearchTarget, raw: &str, read: &str, fold: bool, git: &[String]) -> Tri {
     match place {
         SearchTarget::GitFolder | SearchTarget::GitFile => {
@@ -519,31 +542,35 @@ fn path_answer(place: SearchTarget, raw: &str, read: &str, fold: bool, git: &[St
     }
 }
 
-/// Whether a pattern read exactly matches every name, and every path: it is
-/// made of `*`, with at most one `?` among them.
+/// Whether a pattern read exactly matches every name, and every path.
+///
+/// Such a pattern is made of `*`, with at most one `?` among them.
 fn matches_every(raw: &str) -> bool {
     !raw.is_empty() && raw.chars().all(|c| matches!(c, '*' | '?')) && raw.matches('?').count() <= 1
 }
 
-/// Whether a pattern is read exactly: it holds no bracket and no backslash,
-/// which are read only as widely as needed for the answer never to be wrongly
-/// `false`.
+/// Whether a pattern is read exactly.
+///
+/// It is when it holds no bracket and no backslash. Those are read only as
+/// widely as needed for the answer never to be wrongly `false`.
 fn exact(raw: &str) -> bool {
     !raw.contains(['[', '\\'])
 }
 
-/// Whether `read` matches `subject` as `find` matches a name or a path: a
-/// wildcard matches a leading dot, and with `fold` case does not count.
+/// Whether `read` matches `subject` as `find` matches a name or a path.
+///
+/// A wildcard matches a leading dot. With `fold`, case does not count.
 fn matches(read: &str, subject: &str, fold: bool) -> bool {
     if fold {
-        glob::matches_ignoring_case(read, subject, Flavour::Posix, true)
+        glob::matches_ignoring_case(read, subject, Flavour::Posix, WILDCARD_MATCHES_DOT)
     } else {
-        glob::matches(read, subject, Flavour::Posix, true)
+        glob::matches(read, subject, Flavour::Posix, WILDCARD_MATCHES_DOT)
     }
 }
 
-/// The answer of a pattern for one name or path: sure when it is read
-/// exactly.
+/// The answer of a pattern for one name or path.
+///
+/// It is sure when the pattern is read exactly.
 fn matching(raw: &str, read: &str, subject: &str, fold: bool) -> Tri {
     if !matches(read, subject, fold) {
         Tri::False
@@ -566,18 +593,19 @@ fn matching(raw: &str, read: &str, subject: &str, fold: bool) -> Tri {
 fn named_answer(raw: &str, read: &str, name: &str, fold: bool) -> Tri {
     if fold {
         matching(raw, read, name, fold)
-    } else if glob::matches_in_any_case(read, name, Flavour::Posix, true) {
+    } else if glob::matches_in_any_case(read, name, Flavour::Posix, WILDCARD_MATCHES_DOT) {
         Tri::Maybe
     } else {
         Tri::False
     }
 }
 
-/// A pattern as `find`'s matching (`fnmatch`) reads it, where a backslash makes
-/// the next character itself. So `\*` is a star, and `\H` is `H`. A backslash
-/// before a backslash is read as any character, wider than it is. It is `None`
-/// for a pattern with a backslash and a bracket. There the backslash escapes
-/// inside the bracket too, and the pattern is not read.
+/// A pattern as `find`'s matching (`fnmatch`) reads it.
+///
+/// A backslash makes the next character itself. So `\*` is a star, and `\H` is
+/// `H`. A backslash before a backslash is read as any character, wider than it
+/// is. It is `None` for a pattern with a backslash and a bracket. There the
+/// backslash escapes inside the bracket too, and the pattern is not read.
 fn fnmatch(text: &str) -> Option<String> {
     if !text.contains('\\') {
         return Some(text.to_string());
@@ -624,10 +652,11 @@ struct FindParser<'a> {
 
 /// The expression could not be read.
 #[derive(Debug)]
-struct Unread;
+struct UnreadExpression;
 
-/// Tests and options beside the name, path and type tests whose next
-/// argument is their value.
+/// Tests and options whose next argument is their value.
+///
+/// The name, path and type tests are not among them.
 const VALUED: [&str; 27] = [
     "-newer",
     "-mtime",
@@ -676,8 +705,9 @@ const OPTIONS: [&str; 11] = [
 /// Options that take a value, and are always true.
 const VALUED_OPTIONS: [&str; 3] = ["-maxdepth", "-mindepth", "-regextype"];
 
-/// Tests that take no value and hand nothing on, beside the ones read on
-/// their own.
+/// Tests that take no value and hand nothing on.
+///
+/// The tests read on their own are not among them.
 const TESTS: [&str; 12] = [
     "-empty",
     "-readable",
@@ -704,14 +734,14 @@ impl FindParser<'_> {
     }
 
     /// The next argument, as the value of the test before it.
-    fn value(&mut self) -> Result<&Arg, Unread> {
-        let value = self.args.get(self.at).ok_or(Unread)?;
+    fn value(&mut self) -> Result<&Arg, UnreadExpression> {
+        let value = self.args.get(self.at).ok_or(UnreadExpression)?;
         self.at += 1;
         Ok(value)
     }
 
     /// Parts joined by `,`.
-    fn comma(&mut self) -> Result<usize, Unread> {
+    fn comma(&mut self) -> Result<usize, UnreadExpression> {
         let mut parts = vec![self.or()?];
         while self.peek() == Some(",") {
             self.at += 1;
@@ -725,7 +755,7 @@ impl FindParser<'_> {
     }
 
     /// Parts joined by `-o`.
-    fn or(&mut self) -> Result<usize, Unread> {
+    fn or(&mut self) -> Result<usize, UnreadExpression> {
         let mut parts = vec![self.and()?];
         while matches!(self.peek(), Some("-o" | "-or")) {
             self.at += 1;
@@ -739,7 +769,7 @@ impl FindParser<'_> {
     }
 
     /// Parts joined by `-a`, or set side by side.
-    fn and(&mut self) -> Result<usize, Unread> {
+    fn and(&mut self) -> Result<usize, UnreadExpression> {
         let mut parts = vec![self.unary()?];
         loop {
             match self.peek() {
@@ -760,7 +790,7 @@ impl FindParser<'_> {
     }
 
     /// A primary, a bracket, or either after any number of `!`.
-    fn unary(&mut self) -> Result<usize, Unread> {
+    fn unary(&mut self) -> Result<usize, UnreadExpression> {
         let mut negations = 0_usize;
         while matches!(self.peek(), Some("!" | "-not")) {
             self.at += 1;
@@ -770,12 +800,12 @@ impl FindParser<'_> {
             self.at += 1;
             self.nesting += 1;
             if self.nesting > MAX_NESTING {
-                return Err(Unread);
+                return Err(UnreadExpression);
             }
             let inner = self.comma()?;
             self.nesting -= 1;
             if self.peek() != Some(")") {
-                return Err(Unread);
+                return Err(UnreadExpression);
             }
             self.at += 1;
             inner
@@ -790,8 +820,8 @@ impl FindParser<'_> {
     }
 
     /// A test, an action or an option.
-    fn primary(&mut self) -> Result<usize, Unread> {
-        let text = self.peek().ok_or(Unread)?.to_string();
+    fn primary(&mut self) -> Result<usize, UnreadExpression> {
+        let text = self.peek().ok_or(UnreadExpression)?.to_string();
         self.at += 1;
         let node = match text.as_str() {
             "-name" | "-iname" | "-lname" | "-ilname" => self.name_primary(&text)?,
@@ -822,13 +852,13 @@ impl FindParser<'_> {
             // on, as NetBSD's `-printx` does. It is not counted as one, so the
             // `-print` `find` adds when there is none is still read.
             text if text.starts_with('-') && text.len() > 1 => Node::HandOn(Tri::Maybe),
-            _ => return Err(Unread),
+            _ => return Err(UnreadExpression),
         };
         Ok(self.push(node))
     }
 
     /// An action, `text`, with the words it takes.
-    fn action(&mut self, text: &str) -> Result<Node, Unread> {
+    fn action(&mut self, text: &str) -> Result<Node, UnreadExpression> {
         Ok(match text {
             "-delete" => {
                 self.depth_first = true;
@@ -867,14 +897,14 @@ impl FindParser<'_> {
 
     /// A test of a name, `text` (`-name`, `-iname`, `-lname`, `-ilname`),
     /// with its pattern.
-    fn name_primary(&mut self, text: &str) -> Result<Node, Unread> {
+    fn name_primary(&mut self, text: &str) -> Result<Node, UnreadExpression> {
         self.filters = true;
         let fold = text.starts_with("-i");
         Ok(match self.value()?.known().map(str::to_string) {
             Some(raw) => {
                 self.name_bytes += raw.len();
                 if self.name_bytes > MAX_PATTERN_BYTES {
-                    return Err(Unread);
+                    return Err(UnreadExpression);
                 }
                 name_test(
                     &raw,
@@ -892,13 +922,13 @@ impl FindParser<'_> {
 
     /// A test of a whole path, `text` (`-path`, `-ipath`, `-wholename`,
     /// `-iwholename`), with its pattern.
-    fn path_primary(&mut self, text: &str) -> Result<Node, Unread> {
+    fn path_primary(&mut self, text: &str) -> Result<Node, UnreadExpression> {
         self.filters = true;
         let fold = text.starts_with("-i");
         let raw = self.value()?.known().map(str::to_string);
         self.path_bytes += raw.as_ref().map_or(1, String::len).max(1);
         if self.path_bytes > MAX_PATTERN_BYTES {
-            return Err(Unread);
+            return Err(UnreadExpression);
         }
         let read = raw.as_deref().and_then(fnmatch);
         if let Some(read) = &read {
@@ -950,6 +980,7 @@ enum Tested {
 }
 
 /// A `-type` test of the kinds in `kinds` (GNU find takes a list, `-type f,d`).
+///
 /// In a repository's own checkout, `.git` is a folder. In a linked worktree or
 /// a submodule it is a file, or a link.
 fn type_test(kinds: &str) -> Node {

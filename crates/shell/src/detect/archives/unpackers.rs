@@ -33,8 +33,9 @@ mod atool;
 
 use atool::atool;
 
-/// Where the archiver `key` writes: the folder it unpacks into, if it
-/// does, and the archives it writes.
+/// Where the archiver `key` writes.
+///
+/// That is the folder it unpacks into, if it does, and the archives it writes.
 pub(super) fn archiving(key: &str, args: &[Arg], shell: Shell) -> Archiving {
     match key {
         "cpio" | "gcpio" | "bsdcpio" => cpio(args, shell, key),
@@ -85,16 +86,17 @@ fn copies(folders: Vec<Arg>) -> Unpack {
     }
 }
 
-/// What `cpio` is asked to do. Copy-in (`-i`, `--extract`) unpacks into the
-/// folder `-D` (`--directory`) names, or the working directory; listing
-/// (`-t`), writing to the screen (`--to-stdout`) and checking
-/// (`--only-verify-crc`) write nothing. Pass-through (`-p`) copies the files
-/// its input names into the folder of its first operand, under the one `-D`
-/// names. Copy-out (`-o`) writes the archive `-F` or `-O` (`--file`) names,
-/// or its output. A mode only known when it runs may be copy-in, or
-/// copy-out. GNU cpio keeps an absolute path stored in the archive unless
-/// told not to (`--no-absolute-filenames`), and `--absolute-filenames`
-/// (GNU) and `--insecure` (bsdcpio) keep the stored paths as they are.
+/// What `cpio` is asked to do.
+///
+/// Copy-in (`-i`, `--extract`) unpacks into the folder `-D` (`--directory`)
+/// names, or the working directory; listing (`-t`), writing to the screen
+/// (`--to-stdout`) and checking (`--only-verify-crc`) write nothing.
+/// Pass-through (`-p`) copies the files its input names into the folder of its
+/// first operand, under the one `-D` names. Copy-out (`-o`) writes the archive
+/// `-F` or `-O` (`--file`) names, or its output. A dynamic mode may be copy-in,
+/// or copy-out. GNU cpio keeps an absolute path stored in the archive unless
+/// told not to (`--no-absolute-filenames`), and `--absolute-filenames` (GNU)
+/// and `--insecure` (bsdcpio) keep the stored paths as they are.
 #[allow(
     clippy::struct_excessive_bools,
     reason = "each is one thing an argument of cpio may say, read in any order"
@@ -115,9 +117,10 @@ struct Cpio {
 }
 
 impl Cpio {
-    /// The long option `name`, with its value attached with `=` if any. GNU
-    /// cpio takes a unique prefix. The modes and the options that write nothing
-    /// are read only from a prefix no other option starts with.
+    /// The long option `name`, with its value attached with `=` if any.
+    ///
+    /// GNU cpio takes a unique prefix. The modes and the options that write
+    /// nothing are read only from a prefix no other option starts with.
     fn long<'a>(
         &mut self,
         name: &str,
@@ -263,8 +266,9 @@ impl Cpio {
         read
     }
 
-    /// Pass-through (`-p`): it copies into the folder its first operand
-    /// names. GNU cpio moves to `-D` first, so the folder is under it.
+    /// Pass-through (`-p`): it copies into the folder its first operand names.
+    ///
+    /// GNU cpio moves to `-D` first, so the folder is under it.
     fn pass_through(&self, shell: Shell) -> Archiving {
         let Some(target) = self.operands.first() else {
             return Archiving::default();
@@ -285,8 +289,7 @@ impl Cpio {
 ///
 /// With neither `-x` nor `-c`, `ditto` copies its sources into the last
 /// operand, which is judged as the destination of `cp`. `ditto -c` writes the
-/// archive its last operand names. A mode only known when it runs may be
-/// `-x`.
+/// archive its last operand names. A dynamic mode may be `-x`.
 fn ditto(args: &[Arg]) -> Archiving {
     const VALUES: [&str; 3] = ["--arch", "--bom", "--zlibCompressionLevel"];
     let mut extract = false;
@@ -339,9 +342,8 @@ fn ditto(args: &[Arg]) -> Archiving {
 /// - `-w` alone writes the archive `-f` names, or its output.
 /// - Neither lists.
 ///
-/// `-s` renames each path by a rule the archive's names meet only when it
-/// runs, so they land anywhere. A mode only known when it runs may be `-r`,
-/// `-rw` or `-w`.
+/// `-s` renames each path by a rule the archive's names meet only when it runs,
+/// so they land anywhere. A dynamic mode may be `-r`, `-rw` or `-w`.
 fn pax(args: &[Arg]) -> Archiving {
     let Pax {
         reads,
@@ -404,7 +406,7 @@ struct Pax<'a> {
     writes: bool,
     /// `-s`, which renames each path by a rule.
     renames: bool,
-    /// An argument only known when it runs, which may be a mode.
+    /// A dynamic argument, which may be a mode.
     unknown: bool,
     operands: Vec<&'a Arg>,
     /// The archives `-f` names.
@@ -467,8 +469,8 @@ impl<'a> Pax<'a> {
 /// so each is a folder. With none that ends with a separator, and no `-op`, the
 /// working directory is one too. The switch `-op<path>` names it as well, and
 /// `-ep3` restores the full paths stored in the archive. Switches are single
-/// words, not case-sensitive, anywhere before `--`. A command only known when
-/// it runs may be `x`, and a switch only known when it runs may be `-op`.
+/// words, not case-sensitive, anywhere before `--`. A dynamic command may be
+/// `x`, and a dynamic switch may be `-op`.
 fn rar(args: &[Arg]) -> Option<Unpack> {
     let mut positional: Vec<&Arg> = Vec::new();
     let mut folders = Vec::new();
@@ -527,11 +529,11 @@ fn rar(args: &[Arg]) -> Option<Unpack> {
 
 /// The folder `unar` unpacks into.
 ///
-/// It is the value of `-o` (`-output-directory`), or the working directory.
-/// `-o -` writes to the screen. Its options take one dash or two. A word only
-/// known when it runs that may be `-o` takes the word after it as the folder
-/// (`unar "$o" ~ a.zip`). One that may split into words (`unar $OPTS a.zip`)
-/// may hold `-o` and a folder only known when it runs.
+/// It is the value of `-o` (`-output-directory`), or the working directory. `-o
+/// -` writes to the screen. Its options take one dash or two. A dynamic word
+/// that may be `-o` takes the word after it as the folder (`unar "$o" ~
+/// a.zip`). One that may split into words (`unar $OPTS a.zip`) may hold `-o`
+/// and a dynamic folder.
 fn unar(args: &[Arg], shell: Shell) -> Option<Unpack> {
     const VALUES: [&str; 8] = [
         "p",
@@ -604,9 +606,8 @@ fn unar(args: &[Arg], shell: Shell) -> Option<Unpack> {
 ///
 /// The first argument may be a bundle without a dash (`jar xf a.jar`). Its
 /// letters that take a value (`f`, `m`, `e`) take the arguments after it, in
-/// order. A mode only known when it runs may be `x`, or `c`. An argument
-/// that starts with `@` names a file of more arguments, which the line does
-/// not show.
+/// order. A dynamic mode may be `x`, or `c`. An argument that starts with `@`
+/// names a file of more arguments, which the line does not show.
 fn jar(args: &[Arg]) -> Archiving {
     let mut modes = JarModes::default();
     let mut absolute = false;
@@ -691,8 +692,9 @@ struct JarModes {
     writes: bool,
 }
 
-/// Read one long option of `jar`, `long` after its `--` (`text` whole),
-/// taking its value from `iter` when it is not attached.
+/// Read one long option of `jar`, `long` after its `--` (`text` whole).
+///
+/// Its value is taken from `iter` when it is not attached.
 fn jar_long_option(
     long: &str,
     text: &str,
@@ -763,23 +765,29 @@ fn jar_letters(
 /// - a single-dash word is a bundle of letters (`-ve` is `-v -e`);
 /// - the rest of the word after `-e` is the archive (`-ea.tar`).
 struct ModuleArgs {
-    /// What `-e` or `--extract` is given: the archive attached to it
-    /// (`--extract=a.tar`, `-ea.tar`), if any, then every word up to the
-    /// next option. `None` without `-e`.
+    /// What `-e` or `--extract` is given.
+    ///
+    /// First comes the archive attached to it, if any (`--extract=a.tar`,
+    /// `-ea.tar`). Then comes every word up to the next option. It is `None`
+    /// without `-e`.
     extract: Option<(bool, Vec<Arg>)>,
-    /// Whether a word only known when it runs stands where `-e` may be.
+    /// Whether a dynamic word stands where `-e` may be.
     unknown: bool,
-    /// Whether `--filter` (tarfile) is `fully_trusted`, which keeps the
-    /// stored paths as they are, or a filter only known when it runs.
+    /// Whether the `--filter` of `tarfile` keeps the stored paths as they are.
+    ///
+    /// It does when it is `fully_trusted` or dynamic.
     trusted: bool,
-    /// Whether `--filter` is given at all: without one, `tarfile` before
-    /// Python 3.14 keeps a stored absolute path.
+    /// Whether `--filter` is given at all.
+    ///
+    /// Without one, `tarfile` before Python 3.14 keeps a stored absolute path.
     filtered: bool,
 }
 
-/// What `python -m zipfile` or `python -m tarfile` writes. It is the folder
-/// `unpack` reads from the module's arguments, or the archive `-c` (`--create`)
-/// makes. That archive is the word after `-c`, or attached to it.
+/// What `python -m zipfile` or `python -m tarfile` writes.
+///
+/// It is the folder `unpack` reads from the module's arguments, or the archive
+/// `-c` (`--create`) makes. That archive is the word after `-c`, or attached to
+/// it.
 fn python_module(args: &[Arg], unpack: fn(ModuleArgs) -> Option<Unpack>) -> Archiving {
     match module_args(args) {
         Ok(read) => Archiving::unpacking(unpack(read)),
@@ -787,9 +795,11 @@ fn python_module(args: &[Arg], unpack: fn(ModuleArgs) -> Option<Unpack>) -> Arch
     }
 }
 
-/// Read the module's arguments; for a listing, a test or an archive it
-/// makes (`-l`, `-t`, `-c`, `--list`, `--test`, `--create`), the archive it
-/// writes, if any.
+/// Read the module's arguments.
+///
+/// For a listing, a test or an archive it makes, the error holds the archive
+/// it writes, if any. Those are `-l`, `-t`, `-c`, `--list`, `--test` and
+/// `--create`.
 fn module_args(args: &[Arg]) -> Result<ModuleArgs, Vec<Arg>> {
     let mut read = ModuleArgs {
         extract: None,
@@ -860,8 +870,9 @@ fn created_archive(rest: Option<&str>, next: Option<&Arg>) -> Vec<Arg> {
     }
 }
 
-/// What a bundle of a module's short options is, when it neither lists,
-/// tests nor makes an archive.
+/// What a bundle of a module's short options is.
+///
+/// It is read when the bundle neither lists, tests nor makes an archive.
 enum ModuleBundle<'t> {
     /// `-e`, and the value attached to it, if any.
     Extract(Option<&'t str>),
@@ -869,8 +880,10 @@ enum ModuleBundle<'t> {
     Other,
 }
 
-/// What the bundle `letters` (its `-` taken off) is. A bundle that lists,
-/// tests or makes an archive is the archive it writes, if any.
+/// What the bundle `letters` (its `-` taken off) is.
+///
+/// A bundle that lists, tests or makes an archive is the archive it writes, if
+/// any.
 fn module_bundle<'t>(
     letters: &'t str,
     iter: &mut impl Iterator<Item = &'t Arg>,
@@ -906,9 +919,10 @@ impl ModuleArgs {
     }
 }
 
-/// The folder `python -m zipfile -e ARCHIVE FOLDER` (`--extract`) unpacks
-/// into: every word after the archive. A mode only known when it runs may
-/// be `-e`, into a folder only known then.
+/// The folder `python -m zipfile -e ARCHIVE FOLDER` (`--extract`) unpacks into.
+///
+/// It is every word after the archive. A dynamic mode may be `-e`, into a
+/// dynamic folder.
 fn zipfile(read: ModuleArgs) -> Option<Unpack> {
     match read.extract {
         Some((_, values)) => {
@@ -923,13 +937,12 @@ fn zipfile(read: ModuleArgs) -> Option<Unpack> {
 
 /// The folder `python -m tarfile -e ARCHIVE [FOLDER]` (`--extract`) unpacks into.
 ///
-/// It is the one named, or the working directory. A value attached to the
-/// option (`--extract=a.tar`, `-ea.tar`) is the archive. Then argparse takes
-/// no other, so it unpacks into the working directory, and a word after it
-/// is judged too. The filter `--filter fully_trusted` keeps the stored paths
-/// as they are, and so may a filter only known when it runs. With no `--filter`, a
-/// Python before 3.14 keeps a stored absolute path. A mode only known when it
-/// runs may be `-e`.
+/// It is the one named, or the working directory. A value attached to the option
+/// (`--extract=a.tar`, `-ea.tar`) is the archive. Then argparse takes no other, so
+/// it unpacks into the working directory, and a word after it is judged too. The
+/// filter `--filter fully_trusted` keeps the stored paths as they are, and so may
+/// a dynamic filter. With no `--filter`, a Python before 3.14 keeps a stored
+/// absolute path. A dynamic mode may be `-e`.
 fn tarfile(read: ModuleArgs) -> Option<Unpack> {
     let folders = match read.extract {
         Some((true, values)) => {

@@ -12,18 +12,20 @@ use crate::Shell;
 ///
 /// - The commands of `-C` (`--init-command`), then those of `-c`
 ///   (`--command`), each by where it is.
-/// - A word only known when it runs among the options, which may be one.
+/// - A dynamic word among the options, which may be one.
 ///
 /// A long option is read by any prefix of its name that no other starts
 /// with. Its value is the word after it, or attached.
 pub(crate) struct FishCodes {
     pub codes: Vec<(Arg, Source)>,
-    /// How many of them are `-c`'s: with none, fish goes on to run what it
-    /// is handed, or to read its input.
+    /// How many of them are `-c`'s.
+    ///
+    /// With none, fish goes on to run what it is handed, or to read its input.
     pub commands: usize,
     pub unknown: Option<Arg>,
-    /// The files it writes its own output to, each a file as `getopt_long`
-    /// reads its value:
+    /// The files it writes its own output to.
+    ///
+    /// Each is a file as `getopt_long` reads its value:
     ///
     /// - `-o` (`--debug-output`): the debug output
     /// - `-p` (`--profile`) and `--profile-startup`: the profile of what it
@@ -51,8 +53,9 @@ pub(super) const FISH_LONG: [&str; 17] = [
     "version",
 ];
 
-/// The long option of fish that `name` names: exactly, or by the one option
-/// it is a prefix of.
+/// The long option of fish that `name` names.
+///
+/// It names it exactly, or by being a prefix of only that option.
 pub(super) fn fish_option(name: &str) -> Option<&'static str> {
     if let Some(exact) = FISH_LONG.iter().find(|full| **full == name) {
         return Some(exact);
@@ -122,8 +125,9 @@ struct FishFound {
 }
 
 impl FishFound {
-    /// Read fish's long option `long`, the word `arg`, taking its value from
-    /// `iter` when it is not joined to it.
+    /// Read fish's long option `long`, the word `arg`.
+    ///
+    /// Its value is taken from `iter` when it is not joined to it.
     fn long(&mut self, arg: &Arg, long: &str, iter: &mut std::slice::Iter<'_, Arg>) {
         let (name, value) = long
             .split_once('=')
@@ -149,9 +153,11 @@ impl FishFound {
         }
     }
 
-    /// Read a cluster of fish's short options, the word `arg` without its
-    /// dash (`letters`). The first that takes a value takes the rest of the
-    /// word, or the next word of `iter`.
+    /// Read a cluster of fish's short options, the word `arg` without its dash
+    /// (`letters`).
+    ///
+    /// The first that takes a value takes the rest of the word, or the next
+    /// word of `iter`.
     fn letters(&mut self, arg: &Arg, letters: &str, iter: &mut std::slice::Iter<'_, Arg>) {
         for (at, letter) in letters.char_indices() {
             let rest = &letters[at + letter.len_utf8()..];
@@ -181,11 +187,11 @@ impl FishFound {
 /// reads across the joins (a heredoc, a quote, a backtick, a backslash)
 /// hides the next. A line with many (see `MAX_FISH_CODES`) is not read.
 ///
-/// A command only known when it runs is another. A word only known when it
-/// runs among the options makes the line unknown. With no `-c`, fish runs
-/// what it is handed besides, or reads its input. That is unknown for a
-/// script named by a relative path, since the `-C` commands may have
-/// changed the folder. `None` when it is given no command.
+/// A dynamic command is one more. A dynamic word among the options makes the
+/// line unknown. With no `-c`, fish runs what it is handed besides, or reads
+/// its input. That is unknown for a script named by a relative path, since the
+/// `-C` commands may have changed the folder. It is `None` when it is given no
+/// command.
 pub(super) fn fish(key: &str, args: &[Arg]) -> Option<Launch> {
     let FishCodes {
         codes,
@@ -242,9 +248,11 @@ pub(super) fn fish(key: &str, args: &[Arg]) -> Option<Launch> {
     })
 }
 
-/// What fish runs after its `-C` commands, given no `-c`: what it is handed
-/// besides, or its input. A script named by a relative path is unknown,
-/// since the `-C` commands may have changed the folder.
+/// What fish runs after its `-C` commands, given no `-c`.
+///
+/// It runs what it is handed besides, or its input. A script named by a
+/// relative path is unknown, since the `-C` commands may have changed the
+/// folder.
 fn handed(key: &str, args: &[Arg]) -> Launch {
     let mut script = None;
     let then = generic_script(key, args, &mut script);
@@ -260,6 +268,5 @@ fn handed(key: &str, args: &[Arg]) -> Launch {
     }
 }
 
-/// What a line says of a command fish is given that it reads in a way the
-/// grammar cannot be handed exactly.
+/// What a line says of a fish command it cannot hand the grammar exactly.
 pub(crate) const UNREAD_FISH: &str = "holds fish syntax the guard does not read";

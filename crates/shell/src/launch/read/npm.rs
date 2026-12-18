@@ -130,8 +130,9 @@ pub(super) const NPM_VALUES: &[&str] = &[
     "workspace",
 ];
 
-/// The settings of npm's config that are booleans (`browser` and `color`
-/// also take a word, see [`takes_word`]).
+/// The settings of npm's config that are booleans.
+///
+/// `browser` and `color` also take a word (see [`takes_word`]).
 const NPM_FLAGS: &[&str] = &[
     "all",
     "allow-same-version",
@@ -303,8 +304,9 @@ fn max_steps(word: &str) -> usize {
     4 * word.len() + 8
 }
 
-/// The settings of npm's config (a start of a name that no other name starts
-/// with stands for it).
+/// The setting of npm's config that `name` stands for.
+///
+/// A start of a name that no other name starts with stands for it.
 fn setting(name: &str) -> Option<&'static str> {
     let all = || NPM_VALUES.iter().chain(NPM_FLAGS.iter());
     if let Some(key) = all().find(|key| **key == name) {
@@ -322,9 +324,11 @@ fn shorthand(name: &str) -> Option<&'static [&'static str]> {
         .map(|(_, words)| *words)
 }
 
-/// The words a name stands for when it is not a setting of its own, as nopt
-/// resolves one. It may be a shorthand, single-letter shorthands run together
-/// (`-yg`), or an unambiguous start of a shorthand's name.
+/// The words a name stands for when it is not a setting of its own.
+///
+/// This is how nopt resolves one. It may be a shorthand, single-letter
+/// shorthands run together (`-yg`), or an unambiguous start of a shorthand's
+/// name.
 fn expand(name: &str) -> Option<Vec<&'static str>> {
     if NPM_VALUES
         .iter()
@@ -357,16 +361,19 @@ fn expand(name: &str) -> Option<Vec<&'static str>> {
     starts.next().is_none().then(|| words.to_vec())
 }
 
-/// Whether nopt leaves `word` out of the value of an option before it: it
-/// looks like another option (`-x`, `--x`) or ends the options (`--`).
+/// Whether nopt leaves `word` out of the value of an option before it.
+///
+/// It does when the word looks like another option (`-x`, `--x`) or ends the
+/// options (`--`).
 fn looks_like_option(word: &str) -> bool {
     let rest = word.trim_start_matches('-');
     let dashes = word.len() - rest.len();
     (dashes == 1 || dashes == 2) && !rest.is_empty() || dashes >= 2 && rest.is_empty()
 }
 
-/// Whether the boolean `key` also takes the word after it: `browser` takes
-/// any word, `color` only `always`.
+/// Whether the boolean `key` also takes the word after it.
+///
+/// `browser` takes any word, and `color` only `always`.
 fn takes_word(key: &str, word: &str) -> bool {
     match key {
         "browser" => !looks_like_option(word),
@@ -375,14 +382,17 @@ fn takes_word(key: &str, word: &str) -> bool {
     }
 }
 
-/// How `npm` (and `npm exec`) read one word that starts with a dash, given
-/// the word after it.
+/// How `npm` (and `npm exec`) read one word that starts with a dash.
+///
+/// The word after it is given too.
 pub(super) fn npm_word(text: &str, next: Option<&Arg>) -> WrapperWord {
     read_npm(text, next, NpmReader::Npm, "call").word
 }
 
-/// How `npm exec` reads one word `npx` hands it. It reads it the same, after
-/// `npx` has rewritten some words and taken out others.
+/// How `npm exec` reads one word `npx` hands it.
+///
+/// It reads it the same, after `npx` has rewritten some words and taken out
+/// others.
 ///
 /// - Rewritten: `-p` is `--package`, `--shell` is `--script-shell`,
 ///   `--no-install` is `--yes=false`.
@@ -402,7 +412,7 @@ enum NpmReader {
 }
 
 impl NpmReader {
-    /// [`Self::Npx`] when `npx`, otherwise [`Self::Npm`].
+    /// The reader [`Self::Npx`] when `npx`, otherwise [`Self::Npm`].
     fn of(npx: bool) -> Self {
         if npx {
             Self::Npx
@@ -413,32 +423,38 @@ impl NpmReader {
 }
 
 /// What reading one word that starts with a dash came to.
-struct Read {
+struct DashWordRead {
     word: WrapperWord,
-    /// The value of the setting asked for, when the word is (or stands for)
-    /// it: for `--call`, `-c`, `-yc`, `--c`, `--call=x`, `-c=x`.
+    /// The value of the setting asked for, when the word is or stands for it.
+    ///
+    /// Examples are `--call`, `-c`, `-yc`, `--c`, `--call=x` and `-c=x`.
     call: Option<Arg>,
 }
 
-/// The script `npm exec` and `npx` run for `--call` (`-c`) among `words`, the
-/// options before the program, read as [`read_npm`] reads each one. The
-/// option may be anywhere in them, also before `exec` (`npm -c 'x' exec`),
-/// at the end of a bundle (`-yc`), spelt `--c`, or given its value after `=`.
+/// The script `npm exec` and `npx` run for `--call` (`-c`).
+///
+/// It is looked for among `words`, the options before the program, read as
+/// [`read_npm`] reads each one. The option may be anywhere in them, also before
+/// `exec` (`npm -c 'x' exec`). It may be at the end of a bundle (`-yc`), spelt
+/// `--c`, or given its value after `=`.
 pub(super) fn call_script(words: &[Arg], npx: bool) -> Option<Arg> {
     setting_values(words, NpmReader::of(npx), "call")
         .into_iter()
         .next()
 }
 
-/// The folder `npm exec` and `npx` run the program in when `--prefix` (`-C`)
-/// is among `words`, the options before the program, read as
-/// [`call_script`] reads `--call`: the last one given.
+/// The folder `npm exec` and `npx` run the program in, given by `--prefix`.
+///
+/// `--prefix` (`-C`) is looked for among `words`, the options before the
+/// program. It is read as [`call_script`] reads `--call`, and the last one
+/// given counts.
 pub(super) fn prefix_folder(words: &[Arg], npx: bool) -> Option<Arg> {
     setting_values(words, NpmReader::of(npx), "prefix").pop()
 }
 
-/// The values the setting `wanted` is given among `words`, in order, each
-/// word read as [`read_npm`] reads it.
+/// The values the setting `wanted` is given among `words`, in order.
+///
+/// Each word is read as [`read_npm`] reads it.
 fn setting_values(words: &[Arg], reader: NpmReader, wanted: &str) -> Vec<Arg> {
     let mut values = Vec::new();
     let mut at = 0;
@@ -462,10 +478,12 @@ fn setting_values(words: &[Arg], reader: NpmReader, wanted: &str) -> Vec<Arg> {
     values
 }
 
-/// Read one word `text` that starts with a dash, given the word `next` after
-/// it, as npm does, or as `npx` hands it when `reader` says. Keep the value of
-/// the setting `wanted` when the word gives it one.
-fn read_npm(text: &str, next: Option<&Arg>, reader: NpmReader, wanted: &str) -> Read {
+/// Read one word `text` that starts with a dash, as npm does.
+///
+/// The word `next` after it is given too. When `reader` says, it is read as
+/// `npx` hands it. It keeps the value of the setting `wanted` when the word
+/// gives it one.
+fn read_npm(text: &str, next: Option<&Arg>, reader: NpmReader, wanted: &str) -> DashWordRead {
     let mut read = NpmRead {
         queue: VecDeque::from([text.to_string()]),
         used: false,
@@ -538,15 +556,17 @@ struct NpmRead<'n> {
 
 impl NpmRead<'_> {
     /// What was read, as the `word` it is.
-    fn of(self, word: WrapperWord) -> Read {
-        Read {
+    fn of(self, word: WrapperWord) -> DashWordRead {
+        DashWordRead {
             word,
             call: self.call,
         }
     }
 
-    /// Read the option `name`, which takes the next word as its value when
-    /// it takes one. `attached` says that its value was written after `=`.
+    /// Read the option `name`, which may take the next word as its value.
+    ///
+    /// It takes it when it takes one. `attached` says that its value was
+    /// written after `=`.
     fn option(&mut self, name: &str, attached: bool) {
         let (name, negated) = without_negations(name);
         let key = setting(name);
@@ -618,16 +638,18 @@ fn without_negations(mut name: &str) -> (&str, bool) {
     (name, negated)
 }
 
-/// Where the program of `npx` starts in `args`. It is the first word `npm exec`
-/// leaves unread, when `npx` has put its `--` before the word its own pass
-/// takes for the program.
+/// Where the program of `npx` starts in `args`.
+///
+/// It is the first word `npm exec` leaves unread, when `npx` has put its `--`
+/// before the word its own pass takes for the program.
 pub(super) fn npx_start(args: &[Arg]) -> Option<usize> {
     let end = after_options_by(args, npx_word)?;
     Some(after_options_by(&args[..end], npx_lead_word).unwrap_or(end))
 }
 
-/// How `npx`'s own pass reads one word that starts with a dash, given the
-/// word after it.
+/// How `npx`'s own pass reads one word that starts with a dash.
+///
+/// The word after it is given too.
 fn npx_word(text: &str, next: Option<&Arg>) -> WrapperWord {
     let mut queue: VecDeque<String> = VecDeque::from([text.to_string()]);
     let mut used = false;

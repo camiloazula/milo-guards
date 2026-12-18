@@ -142,9 +142,8 @@ milo-guards        ──►  milo-guards-shell  ──►  milo-guards-core
 
   A test that needs a guard to behave otherwise does not get a switch for
   it, process-wide or not. A lifted limit is one example. The code reader's
-  budget tests once lifted its length limit that way. Now the limit may not
-  fall below the length the budget was measured to, a check made as the
-  crate builds. Where a limit must be tried at another value, it is passed
+  length limit may not fall below the length its budget was measured to, a
+  check made as the crate builds. Where a limit must be tried at another value, it is passed
   to a `pub(crate)` function a `#[cfg(test)]` test in the crate calls.
 - The front door depends on core, on every guard and on the readers, behind
   features.
@@ -320,6 +319,7 @@ There are four kinds of test, and each has its place:
 | `tools/repo-check/tests/recipe_summaries.rs` | every recipe `just --list` shows has a one-line summary that starts with a capital and ends with a full stop |
 | `tools/repo-check/tests/doc_style.rs` | no page of `docs/design/`, and no top-level page (`README.md`, `CONTRIBUTING.md`, `GUIDELINES.md`, `SECURITY.md`, `docs/maintainers.md`), holds more sentences over 30 words than its ceiling |
 | `tools/repo-check/tests/file_size.rs` | no Rust file is over a thousand lines |
+| `tools/repo-check/tests/type_names.rs` | no type name is defined twice within one crate's `src`, but the few it lists, each with its reason |
 | `tools/repo-check/tests/release_notes.rs` | every release from 0.2.0 on has its page in `docs/releases/` |
 | `tools/repo-check/tests/suite_lists.rs` | every test file of a crate runs exactly once: in its `suite` binary or as a `[[test]]` of its own |
 

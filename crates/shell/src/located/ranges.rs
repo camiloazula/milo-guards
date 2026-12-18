@@ -1,5 +1,7 @@
-//! The `placing` group of the split: what the walk keeps for the ranges of
-//! the line's findings, and the methods that need only it.
+//! The `placing` group of the split, which places the line's findings.
+//!
+//! It holds what the walk keeps for the ranges of the findings, and the methods
+//! that need only it.
 
 use std::ops::Range;
 use std::rc::Rc;
@@ -8,12 +10,14 @@ use super::split_ranges::code_here;
 use super::{Edit, Fit, Here, LinePart, Map, Placing, Spot, Text, Uncompared, WordKind};
 use crate::unit::Arg;
 
-/// What the walk keeps for the ranges of the line's findings, when
-/// [`crate::locate`] asks for them; `None` otherwise, when it keeps nothing.
+/// What the walk keeps for the ranges of the line's findings.
+///
+/// It is kept when [`crate::locate`] asks for the ranges. Otherwise it is
+/// `None`, and the walk keeps nothing.
 #[derive(Debug, Default)]
-pub(crate) struct Ranges(pub(crate) Option<Box<Placing>>);
+pub(crate) struct KeptRanges(pub(crate) Option<Box<Placing>>);
 
-impl Ranges {
+impl KeptRanges {
     /// Whether the walk keeps the ranges: [`crate::locate`] asked for them.
     pub(crate) fn is_some(&self) -> bool {
         self.0.is_some()
@@ -34,8 +38,9 @@ impl Ranges {
         self.0.as_deref_mut()
     }
 
-    /// Begin reading the text a grammar is handed, which the guard made from
-    /// `text` in `steps`.
+    /// Begin reading the text a grammar is handed.
+    ///
+    /// The guard made it from `text` in `steps`.
     ///
     /// Each step is the text it made and the edits that made it of the one
     /// before. The last is what the grammar reads.
@@ -103,8 +108,10 @@ impl Ranges {
         }
     }
 
-    /// Begin reading a command at `range` of the text being read: what is
-    /// found in it until [`Self::leave_command`] is placed there.
+    /// Begin reading a command at `range` of the text being read.
+    ///
+    /// Each finding made before [`Self::leave_command`] is placed at this
+    /// command.
     #[inline(never)]
     pub(crate) fn enter_command(&mut self, range: Range<usize>) {
         let Some(placing) = self.as_deref_mut() else {
@@ -146,9 +153,11 @@ impl Ranges {
         }
     }
 
-    /// Begin reading inline code the unit being launched hands its
-    /// interpreter: what the code does is placed at the word that holds it
-    /// (see [`Placing::launched`]), or at the command.
+    /// Begin reading inline code that the unit being launched hands its
+    /// interpreter.
+    ///
+    /// What the code does is placed at the word that holds it (see
+    /// [`Placing::launched`]), or at the command.
     #[inline(never)]
     #[cfg_attr(
         not(feature = "inline"),
@@ -181,8 +190,9 @@ impl Ranges {
         self.end_text();
     }
 
-    /// Keep the word at `range` of `source`, the text being read, as
-    /// [`Self::spot`] does, when the line is read for its ranges.
+    /// Keep the word at `range` of `source`, the text being read.
+    ///
+    /// It does what [`Self::spot`] does, when the line is read for its ranges.
     pub(crate) fn spot_in(
         &mut self,
         source: &str,
@@ -195,12 +205,11 @@ impl Ranges {
         self.spot(range, arg, written, whole)
     }
 
-    /// Keep the word at `range` of the text being read; its place in the
-    /// spots.
+    /// Keep the word at `range` of the text being read, and return its spot.
     ///
-    /// The word is written `written` there, and the guard read it as `arg`.
-    /// The flag `whole` says the word is that one argument, not one of
-    /// several it holds.
+    /// The return value is its place in the spots. The word is written
+    /// `written` there, and the guard read it as `arg`. The flag `whole` says
+    /// the word is the whole argument, not one of several it holds.
     #[inline(never)]
     pub(crate) fn spot(
         &mut self,
@@ -220,9 +229,9 @@ impl Ranges {
             return None;
         }
         let reading = arg.text();
-        // A word read as nothing is no word that reads as its target. A word
-        // only known when it runs reads as its source text, which is the
-        // line's only when each byte of it is the line's.
+        // A word read as nothing reads as no target. A dynamic word reads as
+        // its source text. That text is the line's only when each byte of it is
+        // the line's.
         let known = matches!(arg, Arg::Known(_));
         let whole = whole
             && !broken
@@ -252,8 +261,7 @@ impl Ranges {
         Some(placing.spots.len() - 1)
     }
 
-    /// Stretch the end of the spot at `at` over what the guard took out after
-    /// it.
+    /// Stretch the end of the spot at `at` over what the guard took out next.
     ///
     /// The spot is a word that ended at `to` of the text being read. The
     /// guard took something out of the line right after it, such as zsh's

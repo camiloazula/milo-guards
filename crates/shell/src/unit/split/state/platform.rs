@@ -6,20 +6,23 @@ use std::collections::HashSet;
 /// What the caller and the line say of the machine the line runs on.
 #[derive(Debug, Default)]
 pub(crate) struct Platform {
-    /// Whether the line runs on Windows: the working directory or the home is
-    /// on a drive.
+    /// Whether the line runs on Windows.
+    ///
+    /// It does when the working directory or the home is on a drive.
     pub(in crate::unit) windows: bool,
-    /// Whether the caller names the root of Git Bash (`/`) or Cygwin
-    /// (`/cygdrive`) as a mount of the drives.
+    /// Whether the caller names a Git Bash or Cygwin root as a drive mount.
+    ///
+    /// The root is `/` for Git Bash and `/cygdrive` for Cygwin.
     ///
     /// See [`crate::path::mounts_windows`]. It is only for the commands that
     /// run Windows programs and add findings, never for how a word is read.
     pub(in crate::unit) mounted: bool,
-    /// Whether the line has a `start` that only a host that names the mount
-    /// reads as cmd's.
+    /// Whether the line has a `start` that only a mount makes cmd's.
+    ///
+    /// Only a host that names the mount reads it as cmd's.
     ///
     /// Without the mount it is a program the guard does not know. So what the
-    /// line does is only known when it runs.
+    /// line does is dynamic.
     pub(in crate::unit) mounted_start: bool,
     /// The words the line writes with one `/`.
     ///
@@ -36,14 +39,17 @@ impl Platform {
         self.windows
     }
 
-    /// Whether the caller names a root of Git Bash or Cygwin as a mount of
-    /// the drives (see [`Platform::mounted`]).
+    /// Whether the caller names a Git Bash or Cygwin root as a drive mount.
+    ///
+    /// See [`Platform::mounted`].
     pub(in crate::unit) fn mounted(&self) -> bool {
         self.mounted
     }
 
     /// Note that the line has a `start` read as cmd's only because of the
-    /// mount (see [`Platform::mounted_start`]).
+    /// mount.
+    ///
+    /// See [`Platform::mounted_start`].
     pub(in crate::unit) fn note_mounted_start(&mut self) {
         self.mounted_start = true;
     }
@@ -53,8 +59,9 @@ impl Platform {
         self.mounted_start
     }
 
-    /// The words the line writes with one `/`, which Git Bash hands a Windows
-    /// program as a path.
+    /// The words the line writes with one `/`.
+    ///
+    /// Git Bash hands such a word to a Windows program as a path.
     pub(in crate::unit) fn slashed(&self) -> &HashSet<String> {
         &self.slashed
     }

@@ -49,12 +49,11 @@
 //! It covers the word as written, or the part of the line that holds it
 //! ([`Located`], [`Covers`]).
 //!
-//! What cannot be read is risky: a program or a script known only when it
-//! runs, a line the grammar cannot parse, shells nested past a limit.
-//! Nothing here touches the file system or the environment. Paths are
-//! resolved by their spelling, against the directories the caller passes.
-//! That is the same on every host, so a Windows line is judged on macOS as
-//! it would be on Windows.
+//! What cannot be read is risky: a dynamic program or script, a line the
+//! grammar cannot parse, shells nested past a limit. Nothing here touches the
+//! file system or the environment. Paths are resolved by their spelling,
+//! against the directories the caller passes. That is the same on every host,
+//! so a Windows line is judged on macOS as it would be on Windows.
 
 // What each module below holds, and the order a line passes through them:
 // docs/design/shell/code-map.md.
@@ -144,24 +143,27 @@ pub type Assessment = milo_guards_core::Assessment<Rule>;
 ///   workspace, or ask the user`).
 pub type Finding = milo_guards_core::Finding<Rule>;
 
-/// The rules a line is judged by. Each finding names one.
+/// The rules a line is judged by.
 ///
-/// This enum is exhaustive on purpose: a rule added here breaks every
-/// caller's `match` at compile time. So each caller decides what to do with
-/// the new rule, rather than meeting it as an unhandled case at run time.
+/// Each finding names one.
+///
+/// This enum is exhaustive on purpose: a rule added here breaks every caller's
+/// `match` at compile time. So each caller decides what to do with the new
+/// rule, rather than meeting it as an unhandled case at run time. The constant
 /// [`Rule::ALL`] lists every rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Rule {
     /// Deletes files beyond the workspace, the workspace itself, a sensitive
-    /// file, or a path known only when it runs.
+    /// file, or a dynamic path.
     Delete,
     /// Formats, repartitions or writes over a disk.
     WipeDisk,
     /// Writes into a file beyond the workspace or a sensitive one.
     Overwrite,
-    /// Throws away work git cannot give back: uncommitted changes,
-    /// untracked files, stashes, unmerged branches, tags deleted or moved,
-    /// a submodule's changes.
+    /// Throws away work git cannot give back.
+    ///
+    /// That work is uncommitted changes, untracked files, stashes, unmerged
+    /// branches, tags deleted or moved, and a submodule's changes.
     GitDiscard,
     /// Rewrites or deletes branches on a remote.
     GitRemote,
@@ -170,8 +172,10 @@ pub enum Rule {
     /// Changes permissions or ownership beyond the workspace, or opens files
     /// to everyone.
     Permissions,
-    /// Changes how the system runs: the registry, boot settings, restore
-    /// points, accounts, the firewall, antivirus, script policy.
+    /// Changes how the system runs.
+    ///
+    /// It covers the registry, boot settings, restore points, accounts, the
+    /// firewall, antivirus and script policy.
     SystemSettings,
     /// Reads a key or a credential.
     ///
@@ -193,24 +197,29 @@ pub enum Rule {
     Elevated,
     /// Runs a script it downloads.
     RunDownloaded,
-    /// Runs commands read from its input (a pipe, a here-document), which
-    /// the line does not show.
+    /// Runs commands read from its input, which the line does not show.
+    ///
+    /// The input is a pipe or a here-document.
     RunInput,
     /// Shuts the computer down, restarts it, or stops every process.
     StopSystem,
-    /// Stops a process the guard cannot name for sure: an id or a name only
-    /// known when it runs, a listing, a substitution or an object it does not
-    /// follow. It may be any process, the ones `stop_system` names included.
+    /// Stops a process the guard cannot name for sure.
+    ///
+    /// That is a dynamic id or name, a listing, or a substitution or object it
+    /// does not follow. It may be any process, the ones `stop_system` names
+    /// included.
     StopUnknown,
-    /// Sends a key, a credential, a secret the caller named in
-    /// `Paths::secrets`, or the environment off the machine.
+    /// Sends a secret or the environment off the machine.
+    ///
+    /// A secret is a key, a credential, or one the caller named in
+    /// `Paths::secrets`.
     SendSecret,
     /// Deletes data in a database.
     DropData,
     /// Deletes containers, cluster objects, cloud resources, a hosted
     /// repository or an infrastructure stack.
     DestroyResources,
-    /// Runs a program or a script known only when it runs.
+    /// Runs a dynamic program or script.
     Unknown,
     /// The line, or part of it, cannot be read.
     Unreadable,
@@ -240,9 +249,10 @@ impl Rule {
         Self::Unreadable,
     ];
 
-    /// The rule's stable name on the wire (`delete`, `wipe_disk`). It never
-    /// changes once a caller uses it, whatever the variant is called in
-    /// code.
+    /// The rule's stable name on the wire (`delete`, `wipe_disk`).
+    ///
+    /// It never changes once a caller uses it, whatever the variant is called
+    /// in code.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
@@ -277,14 +287,16 @@ impl milo_guards_core::RuleName for Rule {
     }
 }
 
-/// What a line is read for, which says what the walk keeps besides what it
-/// finds.
+/// What a line is read for.
+///
+/// It says what the walk keeps besides what it finds.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Purpose {
     /// What [`judge`] and [`explain`] judge.
     Judge,
-    /// Where in the line each finding is, for [`locate`]: the walk keeps
-    /// where each part of the line is.
+    /// Where in the line each finding is, for [`locate`].
+    ///
+    /// The walk keeps where each part of the line is.
     Locate,
     /// What the line does, for [`effect`]: the split keeps what only
     /// [`effect`] reads.
@@ -299,7 +311,9 @@ struct Reading {
     split: unit::Split,
     judged: detect::Judged,
     resolver: path::ShellResolver,
-    /// The line judged on each other set of the paths too, when the caller names one.
+    /// The line judged on each other set of the paths too.
+    ///
+    /// It is set when the caller names one.
     ///
     /// That is with a link, a drive mount or a Windows home named
     /// (`Paths::also_judged_on`). `judged` keeps every finding of each. So
@@ -307,8 +321,9 @@ struct Reading {
     other_paths: Option<OtherPathsJudged>,
 }
 
-/// A line judged on the paths as given and on each other set, each on its
-/// own.
+/// A line judged on the paths as given and on each other set.
+///
+/// Each set is judged on its own.
 struct OtherPathsJudged {
     /// The findings on the paths as given, before the others joined them.
     own: Vec<Finding>,
@@ -432,17 +447,22 @@ pub struct Located {
     /// The finding, as [`judge`] gives it.
     pub finding: Finding,
     /// The bytes of the line, as the caller passed it, that the finding is
-    /// about: `&line[range]` never panics. Never empty unless the line is.
+    /// about.
+    ///
+    /// `&line[range]` never panics. It is never empty unless the line is.
     pub range: std::ops::Range<usize>,
-    /// What `range` covers: the finding's target as written, a part of the
-    /// line that holds what it is about, or the whole line. A finding with
-    /// no target and one whose target has no word of its own both cover a
-    /// part.
+    /// What `range` covers.
+    ///
+    /// It covers the finding's target as written, a part of the line that holds
+    /// what it is about, or the whole line. A finding with no target covers a
+    /// part. So does one whose target has no word of its own.
     pub covers: Covers,
 }
 
-/// Judge `command` as [`judge`] does, and say where in it each finding
-/// is: the byte range of the line, as given, that the finding is about.
+/// Judge `command` as [`judge`] does, and say where in it each finding is.
+///
+/// The place is the byte range of the line, as given, that the finding is
+/// about.
 ///
 /// It gives the findings of [`judge`], in the same order, from the same
 /// reading of the line. The function [`judge`] is this without the ranges. A
@@ -501,8 +521,9 @@ pub fn locate(command: &str, shell: Shell, paths: &Paths) -> Vec<Located> {
     located::locate(command, &reading)
 }
 
-/// Say whether `command`, run by `shell` with the directories in `paths`,
-/// only reads, changes something, or cannot be told.
+/// Say whether `command` only reads, changes something, or cannot be told.
+///
+/// The `command` is run by `shell` with the directories in `paths`.
 ///
 /// It is a second answer beside [`judge`], not a rule. Safe and reads only
 /// are different things: `mkdir build` is safe and [`Effect::Changes`], and
@@ -531,7 +552,7 @@ pub fn locate(command: &str, shell: Shell, paths: &Paths) -> Vec<Located> {
 /// // Safe, and it changes the disk.
 /// assert!(judge("mkdir build", Shell::Posix, &paths).is_safe());
 /// assert_eq!(effect("mkdir build", Shell::Posix, &paths), Effect::Changes);
-/// // A program only known when it runs is not reads-only.
+/// // A dynamic program is not reads-only.
 /// assert_eq!(effect("$CMD", Shell::Posix, &paths), Effect::Unknown);
 /// ```
 #[must_use = "the effect is the answer: it says whether the line only reads"]
@@ -575,8 +596,9 @@ pub fn explain(command: &str, shell: Shell, paths: &Paths) -> Explanation {
     explain::explanation(command, shell, &reading)
 }
 
-/// The places `command`, run by `shell` with the directories in `paths`,
-/// reads, and how each is read.
+/// The places `command` reads, and how each is read.
+///
+/// The `command` is run by `shell` with the directories in `paths`.
 ///
 /// It answers only when [`effect`] says the line only reads; it is `None`
 /// for any other line.
@@ -640,11 +662,11 @@ pub fn explain(command: &str, shell: Shell, paths: &Paths) -> Explanation {
 ///   `*`. A pattern is a read from the folder too: the shell expands it in
 ///   the folded folder.
 ///
-/// A line that keeps the physical path (`cd -P`, `-P` anywhere) is listed
-/// both ways for every `cd`. Each `cd` has its own flags, and the last of
-/// `-L` and `-P` wins. A path the line writes out whole (absolute, or `~`)
-/// is not joined to the folder. It keeps its `..` as written, whatever it
-/// spells like the folder. [`effect`] keeps judging by spelling.
+/// A line that keeps the physical path (`cd -P`, `-P` anywhere) is listed both
+/// ways for every `cd`. Each `cd` has its own flags, and the last of `-L` and
+/// `-P` wins. A path the line writes out whole (absolute, or `~`) is not joined
+/// to the folder. It keeps its `..` as written, whatever it spells like the
+/// folder. The function [`effect`] keeps judging by spelling.
 ///
 /// The list is sorted and holds each entry once, so the answer is the same
 /// every time. Some reads are not a place on a disk: the null device, a
@@ -718,9 +740,10 @@ pub fn effect_paths(command: &str, shell: Shell, paths: &Paths) -> Option<Vec<Re
     effect::paths(&reading.split, &reading.judged.found, &reading.resolver)
 }
 
-/// The README's example, compiled and run with the doctests so it cannot
-/// drift from the code. Only rustdoc's doctest pass reads the file, so
-/// building this crate never needs the README.
+/// The README's example, compiled and run with the doctests.
+///
+/// That keeps it from drifting from the code. Only rustdoc's doctest pass
+/// reads the file, so building this crate never needs the README.
 #[cfg(doctest)]
 #[allow(
     clippy::disallowed_macros,

@@ -50,8 +50,10 @@ const REDIS_VALUES: &[&str] = &[
     "--intrinsic-latency",
 ];
 
-/// `redis-cli [options] COMMAND [ARGUMENT…]`: the operands. `--cluster call
-/// HOST:PORT COMMAND…` runs the command on every node of a cluster.
+/// The operands of `redis-cli [options] COMMAND [ARGUMENT…]`.
+///
+/// `--cluster call HOST:PORT COMMAND…` runs the command on every node of a
+/// cluster.
 fn redis_operands(args: &[Arg]) -> Vec<&Arg> {
     let mut operands = Vec::new();
     let mut cluster = false;
@@ -81,9 +83,10 @@ pub(super) fn asks_help(args: &[Arg]) -> bool {
         .any(|text| matches!(text, "--help" | "-h"))
 }
 
-/// The parameters of `Invoke-Sqlcmd` (the `SqlServer` module's), with
-/// whether each takes a value, and the common parameters: a switch read as
-/// taking one would hide the query after it.
+/// The parameters of `Invoke-Sqlcmd`, with whether each takes a value.
+///
+/// `Invoke-Sqlcmd` is the `SqlServer` module's. The list also has the common
+/// parameters. A switch read as taking a value would hide the query after it.
 const INVOKE_SQLCMD: &[(&str, bool)] = &[
     ("query", true),
     ("inputfile", true),
@@ -201,9 +204,11 @@ pub(super) fn invoke_sqlcmd_queries(args: &[Arg]) -> ClientStatements {
 }
 
 impl Checker<'_> {
-    /// `redis-cli`: `FLUSHALL`, `FLUSHDB`, and a `DEL` or `UNLINK` of what a
-    /// `KEYS` or `SCAN` on the same line finds.
-    pub(super) fn redis(&mut self, at: usize, shell: Shell, args: &[Arg]) {
+    /// Judges `redis-cli`'s `FLUSHALL`, `FLUSHDB`, `DEL` and `UNLINK`.
+    ///
+    /// A `DEL` or `UNLINK` counts when it deletes what a `KEYS` or `SCAN` on the
+    /// same line finds.
+    pub(super) fn judge_redis(&mut self, at: usize, shell: Shell, args: &[Arg]) {
         let operands = redis_operands(args);
         let mut reading = SqlFindings::default();
         let target = operands.first().copied();
@@ -212,7 +217,7 @@ impl Checker<'_> {
                 Some(name) => {
                     let words: Vec<&str> = operands.iter().filter_map(|arg| arg.known()).collect();
                     reading.merge(reader::redis(&words));
-                    // A script, or a function, only known when it runs.
+                    // A dynamic script or function.
                     if reader::runs_script(name)
                         && operands
                             .get(1)
@@ -245,7 +250,7 @@ impl Checker<'_> {
             for said in self.stage_readings(key, ClientLanguage::Redis).iter() {
                 reading.merge(said.clone());
             }
-            unseen |= operands.is_empty() && self.stage_unseen(key);
+            unseen |= operands.is_empty() && self.stage_hands_on_unseen(key);
         }
         // `--eval FILE` runs the script of a file.
         let mut iter = args.iter();
@@ -291,7 +296,7 @@ impl Checker<'_> {
     }
 
     /// `mysqladmin drop DATABASE`.
-    pub(super) fn mysqladmin(&mut self, args: &[Arg]) {
+    pub(super) fn judge_mysqladmin(&mut self, args: &[Arg]) {
         let mut iter = args.iter();
         let mut commands = Vec::new();
         while let Some(arg) = iter.next() {
@@ -332,7 +337,7 @@ impl Checker<'_> {
                 .skip_while(|arg| *arg != drop)
                 .nth(1)
                 .copied();
-            self.add(
+            self.add_finding(
                 Rule::DropData,
                 "deletes data in a database",
                 name.or(Some(drop)),

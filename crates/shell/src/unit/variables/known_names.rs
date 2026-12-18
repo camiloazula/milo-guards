@@ -9,6 +9,7 @@ use crate::programs::zip_env_options::Names;
 use crate::unit::Arg;
 
 /// Whether terraform reads the variable `name` as arguments to its command.
+///
 /// That is `TF_CLI_ARGS`, and `TF_CLI_ARGS_<command>` for one command.
 pub(crate) fn tf_cli_args(name: &str) -> bool {
     name == "TF_CLI_ARGS" || name.starts_with("TF_CLI_ARGS_")
@@ -23,8 +24,10 @@ pub(crate) fn npm_call(name: &str) -> bool {
     name.eq_ignore_ascii_case("npm_config_call")
 }
 
-/// The variables whose value `psql` runs as a command line. They name the
-/// editor of `\e`, the pager of a long result, and the shell of a bare `\!`.
+/// The variables whose value `psql` runs as a command line.
+///
+/// They name the editor of `\e`, the pager of a long result, and the shell of a
+/// bare `\!`.
 pub(crate) const PSQL_PROGRAMS: [&str; 7] = [
     "EDITOR",
     "PSQL_EDITOR",
@@ -38,8 +41,10 @@ pub(crate) const PSQL_PROGRAMS: [&str; 7] = [
 /// The variable git hands the `-c` settings it was given to a git it starts.
 pub(crate) const GIT_CONFIG_PARAMETERS: &str = "GIT_CONFIG_PARAMETERS";
 
-/// The variable that names the folder `git clone` and `git init` copy into a
-/// new repository, its hooks with it. `--template` takes its place.
+/// The variable that names the template folder of `git clone` and `git init`.
+///
+/// They copy that folder into a new repository, its hooks with it. `--template`
+/// takes its place.
 pub(crate) const GIT_TEMPLATE_DIR: &str = "GIT_TEMPLATE_DIR";
 
 /// The variable that says how many `GIT_CONFIG_KEY_<n>` and
@@ -65,8 +70,9 @@ pub(crate) fn git_config_variable(name: &str) -> bool {
         || index("GIT_CONFIG_VALUE_")
 }
 
-/// Whether a program reads the variable `name` as arguments or a command line
-/// of its own.
+/// Whether a program reads the variable `name` as arguments or a command line.
+///
+/// The command line is one of the program's own.
 ///
 /// These are:
 ///
@@ -95,12 +101,12 @@ pub(crate) fn read_as_arguments(name: &str) -> bool {
         || crate::launch::is_command_variable(name)
 }
 
-/// Whether the variable `name` holds one path a program reads: a file or a
-/// folder, not a list of options or a command.
+/// Whether the variable `name` holds one path a program reads.
+///
+/// That is a file or a folder, not a list of options or a command.
 ///
 /// An append (`NAME+=x`) the line did not set before joins what the variable
-/// already holds. The guard cannot see that, so the path is only known when it
-/// runs.
+/// already holds. The guard cannot see that, so the path is dynamic.
 ///
 /// These are the variables Ruby's tools read for a path, `BUNDLE_GEMFILE` and
 /// `LOCATION` among them. So are those that name a download tool's config
@@ -127,8 +133,9 @@ pub(crate) fn holds_command_line(name: &str) -> bool {
             && !matches!(name, "LD_PRELOAD" | "LD_AUDIT" | "DYLD_INSERT_LIBRARIES"))
 }
 
-/// The variables that name a config file of a download tool or git, or the
-/// folder it is looked for in.
+/// The variables that name a config file of a download tool or git.
+///
+/// They may also name the folder the file is looked for in.
 ///
 /// - wget's `WGETRC` and `SYSTEM_WGETRC`, and wget2's `WGET2RC` and
 ///   `SYSTEM_WGET2RC`;
@@ -160,7 +167,7 @@ pub(crate) const SETTINGS_VARIABLES: [&str; 16] = [
     "APPDATA",
 ];
 
-/// The value `value` of `name`, as a word the shell may have left as it was.
+/// The value `value` of `name`, as a word the shell may have left as is.
 ///
 /// When `name` is one of [`SETTINGS_VARIABLES`], a `~` it starts with is a
 /// folder of that name where the program runs (`./~/x`). So a value from the
@@ -174,12 +181,13 @@ pub(crate) fn literal_settings_tilde(name: &str, value: &str) -> Arg {
     }
 }
 
-/// The most values of [`SETTINGS_VARIABLES`] a program is judged against: the
-/// last ones the line gave.
+/// The most values of [`SETTINGS_VARIABLES`] a program is judged against.
+///
+/// They are the last ones the line gave.
 ///
 /// Each `git`, and each download tool, is judged against them. So the cost of
 /// one is this, not the length of the line. Past it, the config the program
-/// reads is only known when it runs.
+/// reads is dynamic.
 pub(crate) const MOST_SETTINGS_VALUES: usize = 16;
 
 /// The name a program reads, when `name` is one of [`read_as_arguments`]'s

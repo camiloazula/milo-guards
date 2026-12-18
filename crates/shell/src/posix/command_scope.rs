@@ -1,9 +1,10 @@
-//! What a command changes in the split for itself, and gives back once it has
-//! been added.
+//! What a command changes in the split for itself.
+//!
+//! The command gives it back once it has been added.
 
 use std::ops::Range;
 
-use super::Walker;
+use super::PosixWalker;
 use crate::unit::{OpensFrom, Split, StartRead, VariablesMark};
 
 /// Which reading of a command the units being added are.
@@ -11,8 +12,9 @@ use crate::unit::{OpensFrom, Split, StartRead, VariablesMark};
 pub(super) enum UnitReading {
     /// The command as the line writes it.
     AsWritten,
-    /// The command with the words its brace lists make, or with the values
-    /// of its variables.
+    /// The command with the words its brace lists make.
+    ///
+    /// Or the command with the values of its variables.
     Spelled,
 }
 
@@ -23,11 +25,14 @@ pub(super) enum UnitReading {
 /// The method [`Self::close`] puts all of it back, at one place, so that none
 /// is missed.
 pub(super) struct CommandScope {
-    /// Whether the command handed its shell the option that shows hidden
-    /// files, before this one (see `Split::scope_dotglob`).
+    /// Whether an earlier command handed its shell the option that shows hidden
+    /// files.
+    ///
+    /// That command came before this one (see `Split::scope_dotglob`).
     hidden: bool,
-    /// The values noted before the command's own (what its assignments and
-    /// the builtin it runs note), which are taken off at the end.
+    /// The values noted before the command's own, taken off at the end.
+    ///
+    /// The command's own are what its assignments and the builtin it runs note.
     values: VariablesMark,
     /// How many assignments in front of the command set its environment.
     environed: usize,
@@ -37,17 +42,20 @@ pub(super) struct CommandScope {
 
 /// What a command's words take of the split, from where its words start.
 struct WordsScope {
-    /// The values noted when the words start: what a script this command
-    /// runs in this shell sets after it stays set past the command.
+    /// The values noted when the words start.
+    ///
+    /// What a script this command runs in this shell sets after it stays set
+    /// past the command.
     boundary: VariablesMark,
     /// Whether an outer command's words had a `(D)` qualifier.
     qualified: bool,
 }
 
 impl CommandScope {
-    /// Open the scope of a command with `environed` assignments in front of
-    /// it, which hands its shell the option that shows hidden files when
-    /// `hides`. The assignments are in its environment until [`Self::close`].
+    /// Open the scope of a command with `environed` assignments in front of it.
+    ///
+    /// When `hides`, it hands its shell the option that shows hidden files. The
+    /// assignments are in its environment until [`Self::close`].
     pub(super) fn open(split: &mut Split, hides: bool, environed: usize) -> Self {
         let hidden = split.scope_dotglob(hides);
         let values = split.variables_mark();
@@ -86,7 +94,7 @@ impl CommandScope {
     }
 }
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// Run `body` with `count` more redirects that may fail open.
     pub(super) fn with_failing<R>(&mut self, count: usize, body: impl FnOnce(&mut Self) -> R) -> R {
         self.split.enter_failing(count);
@@ -121,9 +129,10 @@ impl Walker<'_> {
         result
     }
 
-    /// Run `body` reading from where the commands in `units` start, and put
-    /// the line back after it (see [`Split::enter_start`]). `read` says
-    /// whether what `body` reads holds anything that runs.
+    /// Run `body` reading from where the commands in `units` start.
+    ///
+    /// The line is put back after it (see [`Split::enter_start`]). The `read`
+    /// flag says whether what `body` reads holds anything that runs.
     pub(super) fn with_start<R>(
         &mut self,
         units: &Range<usize>,
@@ -137,10 +146,13 @@ impl Walker<'_> {
     }
 }
 
-impl Walker<'_> {
-    /// Run `body` reading from the folders `from` names, when it is given
-    /// (see [`Split::enter_from`]), and from where the commands in `units`
-    /// start (see [`Self::with_start`]) otherwise.
+impl PosixWalker<'_> {
+    /// Run `body` reading from the folders `from` names, or where `units`
+    /// start.
+    ///
+    /// It reads from the `from` folders when given (see [`Split::enter_from`]).
+    /// Otherwise it reads from where the commands in `units` start (see
+    /// [`Self::with_start`]).
     pub(super) fn with_expansion_from<R>(
         &mut self,
         from: Option<&OpensFrom>,

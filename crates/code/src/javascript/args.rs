@@ -4,7 +4,7 @@ use tree_sitter::Node;
 
 use crate::Ancestor;
 
-use super::call_kinds::{kind, Kind};
+use super::call_kinds::{kind, JavaScriptCallKind};
 use super::node_kinds;
 
 /// Whether a node of this kind is a function or a class.
@@ -24,22 +24,26 @@ pub(super) fn is_function(kind: &str) -> bool {
 pub(super) struct Source<'t>(pub(super) Option<Node<'t>>);
 
 /// The argument that names the module when a call to `name` is a `require`.
+///
 /// That includes `process.getBuiltinModule`, Bun's `import.meta.require`,
 /// `require.call(this, 'fs')` and `require.apply(this, ['fs'])`. It is `None`
 /// when the call is not one. It is a [`Source`] with no node when the module is
 /// not an argument the reader can find.
-pub(super) fn require_source<'t>(name: Option<&str>, args: &Args<'t>) -> Option<Source<'t>> {
+pub(super) fn require_source<'t>(
+    name: Option<&str>,
+    args: &JavaScriptArgs<'t>,
+) -> Option<Source<'t>> {
     let name = name?;
-    if kind(name) == Some(Kind::Require) {
+    if kind(name) == Some(JavaScriptCallKind::Require) {
         return Some(Source(args.get(0)));
     }
     if let Some(base) = name.strip_suffix(".call") {
-        if kind(base) == Some(Kind::Require) {
+        if kind(base) == Some(JavaScriptCallKind::Require) {
             return Some(Source(args.get(1)));
         }
     }
     if let Some(base) = name.strip_suffix(".apply") {
-        if kind(base) == Some(Kind::Require) {
+        if kind(base) == Some(JavaScriptCallKind::Require) {
             return Some(Source(
                 args.get(1)
                     .filter(|list| list.kind() == node_kinds::ARRAY)
@@ -62,7 +66,7 @@ pub(super) fn value_used(above: &[Ancestor<'_>]) -> bool {
 }
 
 /// The arguments of a call.
-pub(super) struct Args<'t> {
+pub(super) struct JavaScriptArgs<'t> {
     pub(super) positional: Vec<Node<'t>>,
     /// Whether a spread (`...args`) may stand for any argument.
     pub(super) splat: bool,
@@ -72,7 +76,7 @@ pub(super) struct Args<'t> {
     pub(super) splat_at: Option<usize>,
 }
 
-impl<'t> Args<'t> {
+impl<'t> JavaScriptArgs<'t> {
     pub(super) fn read(call: Node<'t>) -> Self {
         let mut args = Self {
             positional: Vec::new(),

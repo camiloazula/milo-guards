@@ -1,11 +1,13 @@
-//! The cmdlets and .NET calls that change where a session is (`Set-
-//! Location`, `Push-Location`, `New-PSDrive`) and the places they name.
+//! The cmdlets and .NET calls that change where a session is.
+//!
+//! They include `Set-Location`, `Push-Location` and `New-PSDrive`. This module
+//! also reads the places they name.
 
 use tree_sitter::Node;
 
 use super::blocks;
 use super::params::{parameter, Param, Params, COMMON, NEW_PSDRIVE};
-use super::{canonical, Walker};
+use super::{canonical, PowerShellWalker};
 use crate::launch;
 use crate::path::MadeDrive;
 use crate::powershell::node_kinds;
@@ -19,7 +21,7 @@ use crate::Shell;
 ///   after the name. A module may qualify it
 ///   (`Microsoft.PowerShell.Core\Registry`).
 ///
-/// A splat may hold either, so with one the name is only known when it runs.
+/// A splat may hold either, so with one the name is dynamic.
 pub(crate) fn made_drive(args: &[Arg]) -> MadeDrive {
     let params = Params::cmdlet(args, &NEW_PSDRIVE);
     let mut positional = params.positional.iter().copied();
@@ -48,8 +50,9 @@ pub(crate) fn made_drive(args: &[Arg]) -> MadeDrive {
     MadeDrive { name, registry }
 }
 
-/// The parameters of `Set-Location`, `Push-Location` and `Pop-Location`:
-/// `-StackName` takes a value, which is not the folder.
+/// The parameters of `Set-Location`, `Push-Location` and `Pop-Location`.
+///
+/// The `-StackName` parameter takes a value, which is not the folder.
 pub(crate) const LOCATION: [Param; 4] = [
     Param::value("path", &[]),
     Param::value("literalpath", &["pspath", "lp"]),
@@ -130,8 +133,10 @@ pub(crate) fn location_binds(args: &[Arg], key: &str) -> bool {
     folders <= most
 }
 
-/// Whether a function or an alias named `name` stands in for a location
-/// cmdlet (`Pop-Location`, `popd`, `global:cd`), which then may not run.
+/// Whether a function or an alias named `name` stands in for a location cmdlet.
+///
+/// Examples are `Pop-Location`, `popd` and `global:cd`. The cmdlet then may not
+/// run.
 pub(crate) fn names_location(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     let bare = ["global:", "script:", "local:", "private:"]
@@ -144,9 +149,10 @@ pub(crate) fn names_location(name: &str) -> bool {
     )
 }
 
-impl Walker<'_> {
-    /// Whether a function definition is named as a location cmdlet
-    /// (`function Pop-Location { }`, `function global:popd { }`).
+impl PowerShellWalker<'_> {
+    /// Whether a function definition is named as a location cmdlet.
+    ///
+    /// Examples are `function Pop-Location { }` and `function global:popd { }`.
     pub(super) fn names_location(&self, node: Node<'_>) -> bool {
         let mut cursor = node.walk();
         let name = node
@@ -155,9 +161,11 @@ impl Walker<'_> {
         name.is_some_and(|name| names_location(unit::text(&name, self.source)))
     }
 
-    /// A move of the session (or of its process) to a place the guard cannot
-    /// read: the line is then only known to be somewhere when it runs. It is
-    /// added as a `Set-Location` there, which the walk follows as it does any.
+    /// Read a move of the session to a place the guard cannot read.
+    ///
+    /// The move may be of its process too. Where the line is then is dynamic.
+    /// It is added as a `Set-Location` there, which the walk follows as it does
+    /// any.
     pub(super) fn moves_unknown(&mut self, node: Node<'_>) {
         let target = Arg::Unknown(unit::text(&node, self.source).to_string());
         self.location_unit("Set-Location", vec![target]);
@@ -180,9 +188,9 @@ impl Walker<'_> {
     /// (`$ExecutionContext.SessionState.Path`), or of the process's folder
     /// (`[IO.Directory]::SetCurrentDirectory`). It is the location cmdlet it
     /// stands for. It is given the string it is given, when that is written
-    /// out. Called on another object
-    /// (a variable that may hold the paths), the place, or the stack, is only
-    /// known when it runs. True when `method` is one of them.
+    /// out. Called on another object (a variable that may hold the paths), the
+    /// place, or the stack, is dynamic. The answer is true when `method` is one
+    /// of them.
     pub(super) fn location_call(
         &mut self,
         method: &str,
@@ -219,8 +227,8 @@ impl Walker<'_> {
                 let target = given.unwrap_or_else(|| Arg::Unknown(call.to_string()));
                 self.location_unit("Set-Location", vec![target]);
             }
-            // On another object the stack is not known: popping from it
-            // leaves every stack unknown, and the line only known.
+            // On another object the stack is not known. Popping from it leaves
+            // every stack unknown, and where the line is dynamic.
             _ if !paths => {
                 let unknown = Some(Arg::Unknown(call.to_string()));
                 self.location_unit("Pop-Location", stack(unknown));

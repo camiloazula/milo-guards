@@ -78,8 +78,10 @@ fn copy_with(unit: &Unit, args: Vec<Arg>) -> Unit {
     }
 }
 
-/// Step `chosen` on to the next combination of the words of `enclosing`, as
-/// an odometer does. `false` when it has gone round to the first again.
+/// Step `chosen` on to the next combination of the words of `enclosing`.
+///
+/// It steps as an odometer does. It returns `false` when it has gone round to
+/// the first again.
 fn next_combination(chosen: &mut [usize], enclosing: &[&Binding]) -> bool {
     for (place, digit) in chosen.iter_mut().enumerate() {
         *digit += 1;
@@ -94,8 +96,9 @@ fn next_combination(chosen: &mut [usize], enclosing: &[&Binding]) -> bool {
     false
 }
 
-/// The values of `IFS` each combination is read split at: the default, then
-/// each the line sets, one after the other.
+/// The values of `IFS` each combination is read split at.
+///
+/// They are the default, then each the line sets, one after the other.
 fn ifs_values<'a>(enclosing: &[&'a Binding]) -> Vec<Option<&'a str>> {
     let mut sets: Vec<Option<&str>> = vec![None];
     for text in enclosing.iter().flat_map(|binding| &binding.ifs.texts) {
@@ -138,8 +141,10 @@ enum Splitting {
     Never,
 }
 
-/// The arguments of `unit` with each loop word of `words` put in, split at
-/// `ifs`; `None` when no argument refers to one.
+/// The arguments of `unit` with each loop word of `words` put in.
+///
+/// They are split at `ifs`. It is `None` when no argument refers to a loop
+/// word.
 fn substituted_args(unit: &Unit, words: &[LoopWord<'_>], ifs: Option<&str>) -> Option<Vec<Arg>> {
     let mut changed = false;
     let splitting = if unit.shell == Shell::Posix {
@@ -231,13 +236,12 @@ pub(crate) fn most_bytes(arg: &Arg, group: &[Binding], readings: usize) -> usize
 /// `arg` with the loop variables in `words` replaced by their words.
 ///
 /// The rest is its text. It is `None` when it holds none of them, or an
-/// expansion that is no variable. An expansion of another variable stays
-/// one, only known when it runs. So the word is a template (`-T$Y/…` once
-/// `$X` is `-T`). In a POSIX shell ([`Splitting::AtIfs`]), a word with blanks
-/// in it, expanded outside quotes, is split at them. It becomes the words the
-/// shell makes of it, so the word is more than one, or none. A word is split
-/// at the characters of `ifs`. For `None` that is a space, a tab and a
-/// newline.
+/// expansion that is no variable. An expansion of another variable stays one,
+/// and is dynamic. So the word is a template (`-T$Y/…` once `$X` is `-T`). In a
+/// POSIX shell ([`Splitting::AtIfs`]), a word with blanks in it, expanded
+/// outside quotes, is split at them. It becomes the words the shell makes of
+/// it, so the word is more than one, or none. A word is split at the characters
+/// of `ifs`. For `None` that is a space, a tab and a newline.
 fn substitute(
     arg: &Arg,
     words: &[LoopWord<'_>],
@@ -327,13 +331,14 @@ impl Substitution<'_, '_> {
         )
     }
 
-    /// The words the text of `pieces`, between the expansions `found`, makes.
-    /// `None` when no expansion is of a loop variable.
+    /// The words the text of `pieces` makes, between the expansions `found`.
+    ///
+    /// It is `None` when no expansion is of a loop variable.
     fn made_words(&self, pieces: &[&str], found: &[Expansion]) -> Option<Vec<String>> {
         let splits = |c: char| self.splits(c);
         // The words the text makes, the first of them the one being
         // written. An expansion of a variable that is not a loop's stays
-        // one, only known when it runs.
+        // one, and is dynamic.
         let mut made: Vec<String> = vec![String::new()];
         let mut split = false;
         let mut put = false;

@@ -214,7 +214,7 @@ fn the_values_of_a_loop_are_looked_through_up_to_the_most() {
     assert_eq!(split.program_env.ruby_values_since(2).len(), 2);
     assert_eq!(split.program_env.ruby_values_since(4).len(), 0);
     // As many as are read are all known; past them, one says the rest is
-    // only known when it runs.
+    // dynamic.
     let found = noted(&[("IRBRC", MOST_RUBY_VALUES)])
         .program_env
         .ruby_values_since(0);
@@ -281,7 +281,7 @@ fn the_values_of_the_grants_reach_the_units_they_cover_and_no_others() {
     assert!(held(&split, 1).is_empty());
     assert_eq!(held(&split, 2), all[..1]);
     // Only so many distinct values are kept; past them a unit is given
-    // the one only known when it runs.
+    // the dynamic one.
     let mut split = units(MOST_GRANTED + 8);
     let grants: Vec<_> = (0..MOST_GRANTED + 8)
         .map(|at| (at..at + 1, vec![value("IRBRC", &format!("/opt/{at}"))]))
@@ -330,9 +330,10 @@ fn a_long_list_of_values_drops_without_recursing() {
     drop(split);
 }
 
-/// The allocations of the folders past [`MAX_DIR_LEN`] that `split` keeps:
-/// where each unit, write, read and piece of code runs, and the other
-/// folders it may run from.
+/// The allocations of the folders past [`MAX_DIR_LEN`] that `split` keeps.
+///
+/// The folders are where each unit, write, read and piece of code runs, and the
+/// other folders it may run from.
 fn long_folder_allocations(split: &Split) -> usize {
     let mut folders: Vec<&Dir> = Vec::new();
     for unit in &split.output.units {

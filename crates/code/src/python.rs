@@ -28,7 +28,7 @@ mod tables;
 mod values;
 mod walk;
 
-use self::args::Args;
+use self::args::PythonArgs;
 
 pub(crate) use self::encoding::declares_other_encoding;
 
@@ -38,7 +38,7 @@ pub(super) fn read(code: &str, budget: &Budget) -> Reading {
     // ends at a CR would swallow the code after it.
     let translated = translate_newlines(code);
     let code = translated.as_str();
-    let mut reader = Reader::new(code, budget, HashMap::new(), HashSet::new(), 0);
+    let mut reader = PythonReader::new(code, budget, HashMap::new(), HashSet::new(), 0);
     // Code with an error is not read through it, and code whose parse is
     // stopped is not read.
     let Parsed::Tree(tree) = parse(reader.budget, code) else {
@@ -122,11 +122,13 @@ fn popen_given_more(call: Node<'_>, code: &str) -> bool {
             .is_some_and(|arguments| arguments.named_child_count() > 1)
 }
 
-/// Whether `code` may hand a shell a list of words. That is a call whose first
-/// argument, or `args=`, is a list or a tuple. The call is also given `shell=`
-/// with anything but `False` (`subprocess.run(['del', 'x'], shell=True)`), or
-/// arguments that may carry it (`**kw`, `*rest`, positional arguments past the
-/// list). Code that does not parse may.
+/// Whether `code` may hand a shell a list of words.
+///
+/// That is a call whose first argument, or `args=`, is a list or a tuple. The
+/// call is also given `shell=` with anything but `False`
+/// (`subprocess.run(['del', 'x'], shell=True)`), or arguments that may carry it
+/// (`**kw`, `*rest`, positional arguments past the list). Code that does not
+/// parse may.
 pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     let code = translate_newlines(code);
     // Code not read, as code that does not parse, may.
@@ -187,11 +189,12 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     found || budget.is_spent()
 }
 
-/// Parse `code` as Python, within what is left of `budget`. Some code is not
-/// read: code whose brackets nest deeper than [`MAX_TREE_DEPTH`], or with more
-/// than [`pre_parse_scan::MAX_ODD_SPACES`] spaces of
-/// [`pre_parse_scan::odd_space`] outside its strings and comments. Some code is
-/// not parsed: code with a backtick outside them, or more than
+/// Parse `code` as Python, within what is left of `budget`.
+///
+/// Some code is not read: code whose brackets nest deeper than
+/// [`MAX_TREE_DEPTH`], or with more than [`pre_parse_scan::MAX_ODD_SPACES`]
+/// spaces of [`pre_parse_scan::odd_space`] outside its strings and comments.
+/// Some code is not parsed: code with a backtick outside them, or more than
 /// [`pre_parse_scan::MAX_STARS_AFTER_OPERATORS`] stars where Python allows none
 /// (see [`pre_parse_scan::python`]). Python refuses such code, and it is code
 /// that does not parse.
@@ -221,7 +224,7 @@ pub(crate) fn translate_newlines(code: &str) -> String {
     code.replace("\r\n", "\n").replace('\r', "\n")
 }
 
-struct Reader<'s> {
+struct PythonReader<'s> {
     src: &'s str,
     /// The work the parses of this code's reading call may do.
     ///
@@ -275,19 +278,19 @@ struct Reader<'s> {
     methods: HashSet<String>,
 }
 
-impl ActSink for Reader<'_> {
+impl ActSink for PythonReader<'_> {
     fn sink(&mut self) -> (&mut Reading, &mut Collapsed) {
         (&mut self.reading, &mut self.collapsed)
     }
 }
 
-impl PathArgs<Args<'_>> for Reader<'_> {
-    fn path_target(&mut self, args: &Args<'_>, at: usize, names: &[&str]) -> Option<Arg> {
+impl PathArgs<PythonArgs<'_>> for PythonReader<'_> {
+    fn path_target(&mut self, args: &PythonArgs<'_>, at: usize, names: &[&str]) -> Option<Arg> {
         self.target(args, at, names)
     }
 }
 
-impl<'s> Reader<'s> {
+impl<'s> PythonReader<'s> {
     fn new(
         src: &'s str,
         budget: &'s Budget,

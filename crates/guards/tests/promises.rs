@@ -28,6 +28,7 @@ use common::promises::{
 };
 use common::seeds::{self, Seed};
 use milo_guards::code::Language;
+use milo_guards::file::Access;
 
 /// How many inputs each target is held to: the case lines changed at
 /// random. A count, not a time, so the test does the same work on every
@@ -187,9 +188,12 @@ fn every_case_file_gives_each_target_its_seeds() -> Result<(), String> {
             .any(|seed| seed.target == target && seed.choice == choice)
     };
     assert!(has(Target::ShellPosix, 1), "a POSIX line on the Mac");
-    assert!(has(Target::File, access_choice(true, 0)), "a write");
     assert!(
-        has(Target::File, access_choice(false, 1)),
+        has(Target::File, access_choice(Access::Write, 0)),
+        "a write"
+    );
+    assert!(
+        has(Target::File, access_choice(Access::Read, 1)),
         "a read on the Mac"
     );
     assert!(

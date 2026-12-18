@@ -2,18 +2,20 @@
 
 use tree_sitter::Node;
 
-use super::{unquoted, unquoted_any, CommandTextScan, Walker};
+use super::{unquoted, unquoted_any, CmdWalker, CommandTextScan};
 use crate::cmd::node_kinds;
 use crate::unit::{Arg, RunsIn, WordSpan};
 use crate::{path, unit, Rule, Shell};
 
-impl Walker<'_> {
-    /// Whether the redirects of `node` hand the command an input: a file
-    /// (`<`, `0<`) or another handle (`0<&3`, `<&3`, `0>&3`), whose content
-    /// the line does not show. The null device holds nothing to read
-    /// (`python < NUL`), and handle 0 made a copy of itself (`0<&0`) is the
-    /// input the command had, so neither is one. Every redirect counts, not
-    /// only the first: `python < NUL < x.py` reads `x.py`.
+impl CmdWalker<'_> {
+    /// Whether the redirects of `node` hand the command an input.
+    ///
+    /// The input may be a file (`<`, `0<`) or another handle (`0<&3`, `<&3`,
+    /// `0>&3`). The line does not show its content. The null device holds
+    /// nothing to read (`python < NUL`). Handle 0 made a copy of itself
+    /// (`0<&0`) is the input the command had. So neither of those is an input.
+    /// Every redirect counts, not only the first: `python < NUL < x.py` reads
+    /// `x.py`.
     pub(super) fn reads_input(&self, node: Node<'_>) -> bool {
         let mut cursor = node.walk();
         let mut reads = false;
@@ -39,12 +41,14 @@ impl Walker<'_> {
         input
     }
 
-    /// Whether the handle duplication `node` (`N<&M`, `N>&M`) makes the
-    /// input, handle 0, a copy of another handle. cmd reads both operators
-    /// as a copy of handle `M` into handle `N`. When `N` is not written, it
-    /// is 0 for `<&` and 1 for `>&`. The handle `M` may be a variable
-    /// (`0<&%h%`), read as cmd expands it. One only known when it runs may be
-    /// any handle.
+    /// Whether the handle duplication `node` makes the input a copy of another
+    /// handle.
+    ///
+    /// The duplication is `N<&M` or `N>&M`, and the input is handle 0. Cmd
+    /// reads both operators as a copy of handle `M` into handle `N`. When `N`
+    /// is not written, it is 0 for `<&` and 1 for `>&`. The handle `M` may be a
+    /// variable (`0<&%h%`), read as cmd expands it. A dynamic one may be any
+    /// handle.
     pub(super) fn duplicates_input(&self, node: Node<'_>) -> bool {
         let text = unit::text(&node, self.source);
         let Some((handle, rest)) = text.split_once('&') else {
@@ -70,8 +74,10 @@ impl Walker<'_> {
         source.known().is_none_or(|source| source.trim() != "0")
     }
 
-    /// A redirect that writes to a file: `>`, `>>`, `2>`. A duplication
-    /// (`2>&1`) writes nothing. Returns the files it reads (`<`), and notes each read.
+    /// A redirect that writes to a file: `>`, `>>`, `2>`.
+    ///
+    /// A duplication (`2>&1`) writes nothing. Returns the files it reads (`<`), and
+    /// notes each read.
     pub(super) fn redirect(&mut self, node: Node<'_>) -> Vec<(Arg, Option<usize>)> {
         let mut cursor = node.walk();
         let mut operator = None;

@@ -9,13 +9,16 @@ use crate::unit::Split;
 /// The `cd`s the walk has read, and where each is among the units.
 #[derive(Debug, Default)]
 pub(crate) struct Cds {
-    /// How many `cd`s this shell has run so far: a later one means an action
-    /// that runs later may run from somewhere else. A subshell or a script
-    /// in a process of its own gives the count back as it was, as it does
-    /// the directory.
+    /// How many `cd`s this shell has run so far.
+    ///
+    /// A later one means an action that runs later may run from somewhere else.
+    /// A subshell or a script in a process of its own gives the count back as
+    /// it was, as it does the directory.
     pub(in crate::unit) in_shell: usize,
-    /// How many `cd`s the walk has read in all, in a subshell or not, which
-    /// nothing gives back: how an action that runs later tells it holds one.
+    /// How many `cd`s the walk has read in all, in a subshell or not.
+    ///
+    /// Nothing gives this count back. An action that runs later tells by it
+    /// that it holds one.
     pub(in crate::unit) all: usize,
     /// For each of those `cd`s, in order, where it is among the units.
     ///
@@ -25,27 +28,31 @@ pub(crate) struct Cds {
     ///   the loop runs before the `cd` runs again after it (see
     ///   [`Self::uncalled_since`]).
     pub(in crate::unit) unit_places: Vec<usize>,
-    /// How many of them go to a folder that is not a whole path the line writes out.
+    /// How many of them go to a folder the line does not write out whole.
     ///
     /// Such a `cd` goes to where it starts from: `cd sub`, `cd ..`, `cd -`,
     /// `cd "$d"`, or a folder a location stack gives back. A loop
     /// whose `cd`s all go to a whole path (`cd /srv/app`) starts each pass
     /// in a folder its first pass may end in (see [`Split::end_body`]).
     pub(in crate::unit) relative: usize,
-    /// The units that move the line from a folder that is not certain, by
-    /// their place in `units`.
+    /// The units that move the line from a folder that is not certain.
+    ///
+    /// They are kept by their place in `units`.
     ///
     /// See [`Locations::maybe_moved`]. A loop or a function body runs again
     /// from where its last `cd` went.
     pub(in crate::unit) unsure_starts: HashSet<usize>,
-    /// The units that move the line from a folder that may hold code, by
-    /// their place in `units`.
+    /// The units that move the line from a folder that may hold code.
+    ///
+    /// They are kept by their place in `units`.
     ///
     /// See [`Locations::dir_code`]. What the shell expands for one before it
     /// runs is read from there (see `Split::enter_start`).
     pub(in crate::unit) code_starts: HashSet<usize>,
-    /// For each `Split::enter_start` not yet put back, where the command it
-    /// read from moved the line to; `None` for one that does not move it.
+    /// Where the command each open `Split::enter_start` read moved the line.
+    ///
+    /// There is one for each `Split::enter_start` not yet put back. It is
+    /// `None` for a command that does not move it.
     pub(in crate::unit) entered_starts: Vec<Option<Moved>>,
     /// For each range of units `Split::starts_in` read, the unit that moves the line.
     ///
@@ -53,8 +60,9 @@ pub(crate) struct Cds {
     /// redirects asks for its range once for each. The answers must not read
     /// the command's units again, whatever runs in between.
     pub(in crate::unit) starts_cache: HashMap<(usize, usize), Option<usize>>,
-    /// The same for the folders of the functions a range of units calls that
-    /// move the line (see `Split::function_starts`).
+    /// The same for the folders of the functions a range of units calls.
+    ///
+    /// These are functions that move the line (see `Split::function_starts`).
     pub(in crate::unit) called_cache: HashMap<(usize, usize), Vec<Dir>>,
 }
 

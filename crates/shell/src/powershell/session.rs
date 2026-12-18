@@ -1,6 +1,7 @@
-//! What a line changes in the session it runs in: environment variables, the
-//! places `$HOME` and `$PWD` stand for, drives, and the hooks and defaults
-//! that run for every command.
+//! What a line changes in the session it runs in.
+//!
+//! It covers environment variables, the places `$HOME` and `$PWD` stand for,
+//! drives, and the hooks and defaults that run for every command.
 
 use std::collections::HashSet;
 
@@ -10,8 +11,9 @@ use super::blocks;
 use super::locations::names_location;
 use super::params::{Param, Params, NEW_ITEM, START_PROCESS};
 use super::variables;
-use super::Walker;
+use super::PowerShellWalker;
 use crate::launch;
+use crate::path::WILDCARD_MATCHES_DOT;
 use crate::powershell::node_kinds;
 use crate::programs::zip_env_options::Names;
 use crate::shell_startup;
@@ -20,8 +22,9 @@ use crate::{Rule, Shell};
 use milo_guards_core::spelling::glob;
 use milo_guards_core::Flavour;
 
-/// The variables of the environment that name a place, here and in cmd
-/// (see [`place_variable`] and `cmd::place`).
+/// The environment variables that name a place, here and in cmd.
+///
+/// See [`place_variable`] and `cmd::place`.
 const PLACE_ENVIRONMENT: [&str; 13] = [
     "userprofile",
     "cd",
@@ -62,8 +65,9 @@ impl Session {
     }
 }
 
-/// The variables that name a place a line changes through the session's
-/// drives, each drive's all at once (see [`Walker::session_changes`]).
+/// The place variables a line changes through the session's drives.
+///
+/// Each drive's are changed all at once (see [`PowerShellWalker::session_changes`]).
 #[derive(Default)]
 struct SessionChanges {
     /// Whether every one of a drive's has been changed.
@@ -81,9 +85,10 @@ impl SessionChanges {
         }
     }
 
-    /// Note that the line changes the item `name` (lower case) of `drive`:
-    /// the place it names, or each a wildcard in it matches. A name that
-    /// holds a separator (`Env:\\a\\..\\TEMP`), or none at all (the drive
+    /// Note that the line changes the item `name` (lower case) of `drive`.
+    ///
+    /// That is the place it names, or each a wildcard in it matches. A name
+    /// that holds a separator (`Env:\\a\\..\\TEMP`), or none at all (the drive
     /// itself), may be any.
     pub(super) fn name(&mut self, split: &mut Split, drive: Session, name: &str) {
         if self.all[drive as usize] {
@@ -96,15 +101,18 @@ impl SessionChanges {
         }
         let pattern = glob::has_wildcard(name);
         for place in drive.places() {
-            if *place == name || (pattern && glob::matches(name, place, Flavour::Windows, true)) {
+            if *place == name
+                || (pattern && glob::matches(name, place, Flavour::Windows, WILDCARD_MATCHES_DOT))
+            {
                 reassign(split, drive, place);
             }
         }
     }
 }
 
-/// Note that the line changes the item `name` of `drive`, by the name its
-/// reads ask for (`env:temp`, `home`).
+/// Note that the line changes the item `name` of `drive`.
+///
+/// It is noted by the name its reads ask for (`env:temp`, `home`).
 fn reassign(split: &mut Split, drive: Session, name: &str) {
     match drive {
         Session::Environment => split.reassign(&format!("env:{name}")),
@@ -113,7 +121,7 @@ fn reassign(split: &mut Split, drive: Session, name: &str) {
 }
 
 /// How an item or content cmdlet changes the items its words name (see
-/// [`Walker::session_changes`]).
+/// [`PowerShellWalker::session_changes`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ItemChange {
     /// `Set-Item`, `Set-Content` and `Add-Content`: the first position is
@@ -139,9 +147,9 @@ impl ItemChange {
 
     /// The words of `args` that may name an item.
     ///
-    /// They are the values of the parameters that name one, and the
-    /// positions. A value only known when it runs that a `Set-Item` sets
-    /// (`Set-Item Env:FOO $x`) is left out. A splat may bind any.
+    /// They are the values of the parameters that name one, and the positions.
+    /// A dynamic value that a `Set-Item` sets (`Set-Item Env:FOO $x`) is left
+    /// out. A splat may bind any.
     pub(super) fn words(self, args: &[Arg]) -> Vec<Arg> {
         let params = Params::read(args);
         let named = params.values(&["path", "literalpath", "destination", "name", "newname"]);
@@ -185,8 +193,9 @@ pub(super) fn session_drive(word: &str) -> Option<(Session, String)> {
     }
 }
 
-/// The place a variable names, by its lower-case name without `$`: the home
-/// directory, the working directory, the folders `env:` names.
+/// The place a variable names, by its lower-case name without `$`.
+///
+/// It is the home directory, the working directory, or the folders `env:` names.
 pub(super) fn place_variable(name: &str) -> Option<&'static str> {
     Some(match name {
         "home" | "env:userprofile" | "env:home" => "~",
@@ -201,12 +210,14 @@ pub(super) fn place_variable(name: &str) -> Option<&'static str> {
     })
 }
 
-impl Walker<'_> {
-    /// `$env:TF_CLI_ARGS = '-destroy'`: terraform reads the value as
-    /// arguments of its command, in any later line that runs it, as `zip`
-    /// reads `$env:ZIPOPT` (and `$env:ZIP`) as options. A value that is not
-    /// a plain `=` of a string written out (`+=`, a variable) is only known
-    /// when it runs.
+impl PowerShellWalker<'_> {
+    /// Read an assignment to an environment variable, like `$env:TF_CLI_ARGS =
+    /// '-destroy'`.
+    ///
+    /// Terraform reads that value as arguments of its command, in any later
+    /// line that runs it. Likewise `zip` reads `$env:ZIPOPT` (and `$env:ZIP`)
+    /// as options. A value that is not a plain `=` of a string written out
+    /// (`+=`, a variable) is dynamic.
     pub(super) fn env_assignment(&mut self, node: Node<'_>) {
         let Some(left) = node.named_child(0) else {
             return;
@@ -249,12 +260,13 @@ impl Walker<'_> {
         }
     }
 
-    /// The value `$env:NAME = …` (the `node`, `left` its name) gives the
-    /// variable, known only for a plain `=` of a string written out.
+    /// The value `$env:NAME = …` gives the variable.
     ///
-    /// `terraform` is the name the variable has for the programs that read
-    /// it as arguments. A `$null` is kept when it `removes` the variable
-    /// from a shell's startup, or from a program that runs it as a command.
+    /// The assignment is `node`, and `left` is its name. The value is known
+    /// only for a plain `=` of a string written out. `terraform` is the name
+    /// the variable has for the programs that read it as arguments. A `$null`
+    /// is kept when it `removes` the variable from a shell's startup, or from
+    /// a program that runs it as a command.
     fn env_value(
         &self,
         node: Node<'_>,
@@ -306,9 +318,8 @@ impl Walker<'_> {
     /// `Set-Item env:TF_CLI_ARGS …`, `New-Item -Path Env:\TF_CLI_ARGS_apply …`.
     ///
     /// These set a variable terraform reads as arguments to a value the guard
-    /// does not read. So a later `terraform apply` is only known when it
-    /// runs. The same holds for `env:ZIPOPT` and `env:ZIP` for `zip`. A
-    /// wildcard in the name may match one.
+    /// does not read. So a later `terraform apply` is dynamic. The same holds
+    /// for `env:ZIPOPT` and `env:ZIP` for `zip`.
     ///
     /// These may match any of them:
     /// - a name with a wildcard;
@@ -372,11 +383,11 @@ impl Walker<'_> {
 
     /// Note that a variable whose value the guard does not read is set to `value`.
     ///
-    /// It is set by `Set-Item`, `New-Item` or a table of `Start-Process`.
-    /// The name is written `name`, which may be a wildcard. Or it is only
-    /// known when it runs (`NameKnown::OnlyWhenRun`), and any variable may be
-    /// it. The file a shell runs first (`BASH_ENV`) is noted for every shell
-    /// the line starts when `shells` is `Started`.
+    /// It is set by `Set-Item`, `New-Item` or a table of `Start-Process`. The
+    /// name is written `name`, which may be a wildcard. Or it is dynamic
+    /// (`NameKnown::OnlyWhenRun`), and any variable may be it. The file a shell
+    /// runs first (`BASH_ENV`) is noted for every shell the line starts when
+    /// `shells` is `Started`.
     fn env_name_unread(&mut self, name: &str, spelled: NameKnown, value: &Arg, shells: Shells) {
         let unknown = spelled == NameKnown::OnlyWhenRun;
         let startup = shells == Shells::Started;
@@ -384,7 +395,7 @@ impl Walker<'_> {
         let is = |special: &str| {
             unknown
                 || special.eq_ignore_ascii_case(name)
-                || (pattern && glob::matches(name, special, Flavour::Windows, true))
+                || (pattern && glob::matches(name, special, Flavour::Windows, WILDCARD_MATCHES_DOT))
         };
         let mut argument = unit::argument_variable(name);
         if argument.is_none() && (unknown || pattern) {
@@ -397,7 +408,7 @@ impl Walker<'_> {
             self.split
                 .note_argument_variable("npm_config_call".to_string(), value.clone());
         }
-        // A name only known when it runs may be the config git reads.
+        // A dynamic name may be the config git reads.
         if is(unit::GIT_CONFIG_PARAMETERS)
             && !unit::GIT_CONFIG_PARAMETERS.eq_ignore_ascii_case(name)
         {
@@ -438,18 +449,17 @@ impl Walker<'_> {
     /// The program it starts runs with the variables of the table set. So a
     /// `BASH_ENV` or `ENV` among them names a file the shell it starts runs
     /// first, for that program alone (see [`shell_startup::entry`]). A table
-    /// not written out, and a key only known when it runs, may set
-    /// `BASH_ENV`.
+    /// not written out, and a dynamic key, may set `BASH_ENV`.
     pub(super) fn start_environment(&mut self, node: Node<'_>, unit: &mut Unit) {
         let set = self.environment_given(node);
         // `NODE_OPTIONS` is node's. The program it starts is judged by it when
         // it is node, a runner that starts it, or a shell or a wrapper that
-        // starts programs. So is a program only known when it runs.
+        // starts programs. So is a dynamic program.
         let starts_node = launch::starts_node(unit);
         for (name, value) in set {
-            // The program it starts reads the others from its environment
-            // too (`TF_CLI_ARGS`, `ZIPOPT`, a command a variable names): a
-            // name only known when it runs may be any of them.
+            // The program it starts reads the others from its environment too
+            // (`TF_CLI_ARGS`, `ZIPOPT`, a command a variable names). A dynamic
+            // name may be any of them.
             match &name {
                 Some(name) if !starts_node && name.eq_ignore_ascii_case("NODE_OPTIONS") => {}
                 Some(name) if !shell_startup::named_file(name) => {
@@ -467,8 +477,9 @@ impl Walker<'_> {
         }
     }
 
-    /// The variables the `-Environment` of `Start-Process` gives, each a name
-    /// (`None` when only known when it runs) and a value.
+    /// The variables the `-Environment` of `Start-Process` gives.
+    ///
+    /// Each is a name and a value. The name is `None` when it is dynamic.
     fn environment_given(&self, node: Node<'_>) -> Vec<(Option<String>, Arg)> {
         let Some(elements) = node.child_by_field_name("command_elements") else {
             return Vec::new();
@@ -518,8 +529,9 @@ impl Walker<'_> {
         set
     }
 
-    /// Add each entry of the hash table whose entries are `body` to `set`, as
-    /// [`Self::environment_given`] gives them.
+    /// Add each entry of the hash table whose entries are `body` to `set`.
+    ///
+    /// They are added as [`Self::environment_given`] gives them.
     fn table_entries(&self, body: Node<'_>, set: &mut Vec<(Option<String>, Arg)>) {
         let mut cursor = body.walk();
         for entry in body.named_children(&mut cursor) {
@@ -543,11 +555,10 @@ impl Walker<'_> {
 
     /// Read which place variables the line may change through the session's drives.
     ///
-    /// This is read before any of the line's paths. For example,
-    /// `Set-Item Env:TEMP ~`, `Remove-Item Env:TEMP` and
-    /// `cd Env:; Set-Item TEMP ~` change `$env:TEMP`. And
-    /// `Set-Item Variable:HOME C:\x` changes `$HOME`. So each is then only
-    /// known when it runs (see `Split::reassign`), here and in a cmd the
+    /// This is read before any of the line's paths. For example, `Set-Item
+    /// Env:TEMP ~`, `Remove-Item Env:TEMP` and `cd Env:; Set-Item TEMP ~`
+    /// change `$env:TEMP`. And `Set-Item Variable:HOME C:\x` changes `$HOME`.
+    /// So each is then dynamic (see `Split::reassign`), here and in a cmd the
     /// line starts.
     ///
     /// Each word is read as the walk reads it, with its escapes and quotes
@@ -559,14 +570,13 @@ impl Walker<'_> {
     /// What each word changes:
     /// - a name written out changes that variable;
     /// - a wildcard changes each it matches;
-    /// - a word only known when it runs may be on either drive and change
-    ///   any.
+    /// - a dynamic word may be on either drive and change any.
     ///
     /// A plain name is an item of a drive when the line may have gone there
     /// (`cd Env:`). It is one too when the cmdlet moves an item of it
     /// (`Rename-Item Env:FOO TEMP`). A location cmdlet's folder on one of
     /// them puts the line there. There a plain name may also set what a
-    /// program reads as its arguments (see [`Walker::env_item`]).
+    /// program reads as its arguments (see [`PowerShellWalker::env_item`]).
     pub(super) fn session_changes(&mut self, root: Node<'_>) {
         let mut commands = Vec::new();
         let mut chains = Vec::new();
@@ -586,11 +596,10 @@ impl Walker<'_> {
         self.variable_location = location[Session::Variables as usize];
     }
 
-    /// Each item cmdlet's words that may name an item, with whether it moves
-    /// one, and the item cmdlets by node, for the stages before them.
+    /// Each item cmdlet's words that may name an item, and whether it moves one.
     ///
-    /// A location cmdlet's folder on a session drive marks the drive in
-    /// `location`.
+    /// It also gives the item cmdlets by node, for the stages before them. A
+    /// location cmdlet's folder on a session drive marks the drive in `location`.
     fn item_changes(
         &mut self,
         commands: Vec<Node<'_>>,
@@ -622,9 +631,10 @@ impl Walker<'_> {
         (changes, changing)
     }
 
-    /// Notes in `changed` what an item cmdlet's `words` change. A plain name
-    /// is an item of each drive the line may be on (`location`), or of one
-    /// the cmdlet `moves` an item of.
+    /// Notes in `changed` what an item cmdlet's `words` change.
+    ///
+    /// A plain name is an item of each drive the line may be on (`location`),
+    /// or of one the cmdlet `moves` an item of.
     fn note_item_change(
         &mut self,
         changed: &mut SessionChanges,
@@ -671,9 +681,11 @@ impl Walker<'_> {
         }
     }
 
-    /// Add what each listing before an item cmdlet in a pipeline names,
-    /// written out, as what that cmdlet changes (`Get-ChildItem Env:TE* |
-    /// Remove-Item`); `changing` holds the item cmdlets by node.
+    /// Add what each listing before an item cmdlet names, as the cmdlet's changes.
+    ///
+    /// The listing is in the same pipeline, and what it names is written out.
+    /// An example is `Get-ChildItem Env:TE* | Remove-Item`. The `changing` map
+    /// holds the item cmdlets by node.
     fn add_listed_changes(
         &mut self,
         chains: Vec<Node<'_>>,
@@ -706,8 +718,10 @@ impl Walker<'_> {
         }
     }
 
-    /// The keys of the command `node` may run: its own, and each the line
-    /// sets its name to stand for (see [`Walker::readings`]).
+    /// The keys of the commands that `node` may run.
+    ///
+    /// These are its own, and each the line sets its name to stand for (see
+    /// [`PowerShellWalker::readings`]).
     pub(super) fn session_keys(&mut self, node: Node<'_>) -> Vec<String> {
         let Some(name) = node.child_by_field_name("command_name") else {
             return Vec::new();
@@ -794,11 +808,14 @@ impl Walker<'_> {
         is
     }
 
-    /// `$ExecutionContext.InvokeCommand.$h = $b`, `….psobject.Properties[…]
-    /// .Value = $b`: a member of the session set by a way the guard cannot
-    /// name may be a hook, whose block runs for every command. A hook named
-    /// as text (`$x.psobject.Properties['CommandNotFoundAction'].Value =
-    /// $b`) is the hook on any object. True when the assignment sets such a
+    /// Whether an assignment sets a session member that may be a hook.
+    ///
+    /// Examples are `$ExecutionContext.InvokeCommand.$h = $b` and
+    /// `….psobject.Properties[…] .Value = $b`. A member of the session set by a
+    /// way the guard cannot name may be a hook, whose block runs for every
+    /// command. A hook named as text
+    /// (`$x.psobject.Properties['CommandNotFoundAction'].Value = $b`) is the
+    /// hook on any object. The answer is true when the assignment sets such a
     /// hook, whose block runs later.
     pub(super) fn session_member(&mut self, node: Node<'_>) -> bool {
         let Some(target) = blocks::assigned_target(node) else {
@@ -827,10 +844,11 @@ impl Walker<'_> {
         true
     }
 
-    /// Whether an assignment sets `$PSDefaultParameterValues` or one of its
-    /// entries, which give a command a parameter it runs with: a block for
+    /// Whether an assignment sets `$PSDefaultParameterValues` or one of its entries.
+    ///
+    /// The entries give a command a parameter it runs with. A block for
     /// `Invoke-Command:ScriptBlock` runs where the command does. A value that
-    /// may be a block only known when it runs is unknown, unless its key is
+    /// may be a dynamic block is unknown. The exception is when its key is
     /// written out and names a parameter that never takes one (see
     /// [`blocks::plain_default`]).
     pub(super) fn sets_defaults(&mut self, node: Node<'_>) -> bool {
@@ -884,9 +902,9 @@ impl Walker<'_> {
 
     /// Whether a method call adds an entry to `$PSDefaultParameterValues`.
     ///
-    /// Such calls are `.Add(key, value)` and `.set_Item(key, value)`. As for
-    /// an assignment (see [`Self::sets_defaults`]), a value that may be a
-    /// block only known when it runs is unknown.
+    /// Such calls are `.Add(key, value)` and `.set_Item(key, value)`. As for an
+    /// assignment (see [`Self::sets_defaults`]), a value that may be a dynamic
+    /// block is unknown.
     pub(super) fn adds_default(&mut self, node: Node<'_>) -> bool {
         let mut cursor = node.walk();
         let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
@@ -900,7 +918,7 @@ impl Walker<'_> {
             .iter()
             .find(|child| child.kind() == node_kinds::MEMBER_NAME)
             .and_then(|member| blocks::called(*member, self.source));
-        // A method only known when it runs may be one of them.
+        // A dynamic method may be one of them.
         self.split
             .note_sets_defaults(matches!(method.as_deref(), None | Some("add" | "set_item")));
         if !matches!(method.as_deref(), Some("add" | "set_item")) {
@@ -938,7 +956,7 @@ impl Walker<'_> {
 enum NameKnown {
     /// Written out in the line.
     Written,
-    /// Only known when the line runs, so any variable may be it.
+    /// Dynamic, so any variable may be it.
     OnlyWhenRun,
 }
 
@@ -951,8 +969,9 @@ enum Shells {
     Left,
 }
 
-/// The name of the environment variable `text`, a variable written `$env:X`
-/// or `${env:X}`; `None` for another variable.
+/// The name of the environment variable `text`, written `$env:X` or `${env:X}`.
+///
+/// The answer is `None` for another variable.
 fn env_variable_name(text: &str) -> Option<&str> {
     let name = text
         .strip_prefix("${")
@@ -964,8 +983,9 @@ fn env_variable_name(text: &str) -> Option<&str> {
         .and_then(|_| name.get(4..))
 }
 
-/// The string literal `right` holds as its only child, at any depth, or the
-/// innermost node of single children.
+/// The string literal `right` holds as its only child, at any depth.
+///
+/// Otherwise it is the innermost node of single children.
 fn string_or_innermost(mut right: Node<'_>) -> Node<'_> {
     while right.kind() != node_kinds::STRING_LITERAL && right.named_child_count() == 1 {
         match right.named_child(0) {

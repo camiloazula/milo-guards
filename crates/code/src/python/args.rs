@@ -7,7 +7,7 @@ use crate::parse_budget;
 use super::node_kinds;
 
 /// The arguments of a call.
-pub(super) struct Args<'t> {
+pub(super) struct PythonArgs<'t> {
     pub(super) positional: Vec<Node<'t>>,
     pub(super) keywords: Vec<(String, Node<'t>)>,
     /// Whether `*args` or `**kwargs` may stand for any argument.
@@ -24,7 +24,7 @@ pub(super) struct Args<'t> {
     pub(super) dir_fd: bool,
 }
 
-impl<'t> Args<'t> {
+impl<'t> PythonArgs<'t> {
     pub(super) fn read(call: Node<'t>, src: &str) -> Self {
         let mut args = Self {
             positional: Vec::new(),

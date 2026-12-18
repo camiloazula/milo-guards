@@ -1,5 +1,7 @@
-//! The options of `curl` and `wget` that name a file, and every other option each has, so that a
-//! name written as the start of one is read.
+//! The options of `curl` and `wget` that name a file, and all their others.
+//!
+//! Every other option is listed so that a name written as the start of one is
+//! read.
 
 /// `curl`'s short options that take a value and send none of it from a file.
 pub(crate) const CURL_VALUES: &str = "AbcCDeEKmoPQrtuUwxXyYz";
@@ -7,8 +9,9 @@ pub(crate) const CURL_VALUES: &str = "AbcCDeEKmoPQrtuUwxXyYz";
 /// wget's short options that take a value.
 pub(crate) const WGET_VALUES: &str = "oOaAiBTtwQPUDIlReX";
 
-/// The short options of curl that take a value, so that a value's letters in
-/// a cluster are not read as options.
+/// The short options of curl that take a value.
+///
+/// So a value's letters in a cluster are not read as options.
 pub(super) const CURL_VALUED: &str = "AbcCdDeEFHKmoPQrtTuUwxXyYz";
 
 /// The long options of curl that name a file it writes.
@@ -40,8 +43,10 @@ pub(super) const WGET_LONG: [&str; 8] = [
     "ocsp-file",
 ];
 
-/// The long options of wget2 that name the file it writes its statistics to,
-/// `[FORMAT:]FILE`; `--stats-all` too, a file only after `=`.
+/// The long options of wget2 that name the file it writes its statistics to.
+///
+/// The value is `[FORMAT:]FILE`. `--stats-all` is one too, but names a file
+/// only after `=`.
 pub(super) const WGET_STATS: [&str; 6] = [
     "stats-dns",
     "stats-ocsp",
@@ -57,9 +62,11 @@ pub(crate) const WGET_PLUGINS: [&str; 3] = ["plugin", "plugin-dirs", "plugin-opt
 /// The long option of wget that names the prefix of the archive it writes.
 pub(super) const WGET_WARC: &str = "warc-file";
 
-/// Every other long option of curl (8.x). With them, a name written as the
-/// start of one is not read as the start of an option that writes a file. So
-/// `--ssl` is its own option, not `--ssl-sessions`.
+/// Every other long option of curl (8.x).
+///
+/// With them, a name written as the start of one is not read as the start of an
+/// option that writes a file. So `--ssl` is its own option, not
+/// `--ssl-sessions`.
 pub(super) const CURL_OTHER: &[&str] = &[
     "abstract-unix-socket",
     "anyauth",
@@ -325,8 +332,9 @@ pub(super) const CURL_OTHER: &[&str] = &[
     "xattr",
 ];
 
-/// Every other long option of wget, as [`CURL_OTHER`] is curl's. `hsts` is
-/// the boolean beside `hsts-file`.
+/// Every other long option of wget, as [`CURL_OTHER`] is curl's.
+///
+/// `hsts` is the boolean beside `hsts-file`.
 pub(super) const WGET_OTHER: &[&str] = &[
     "accept",
     "accept-regex",

@@ -13,9 +13,9 @@ use super::strings::arguments;
 use super::tables::{
     is_fileutils, EVALS, INDIRECT, INDIRECT_RECEIVERS, LOADS, READS_ENVIRONMENT, TRAP_WORDS,
 };
-use super::{Reader, Receiver};
+use super::{Receiver, RubyReader};
 
-impl Reader<'_, '_> {
+impl RubyReader<'_, '_> {
     /// Read a call: what it does to files, or what it runs.
     pub(super) fn call(&mut self, call: Node<'_>) {
         let Some(method) = call.child_by_field_name("method") else {
@@ -257,8 +257,9 @@ impl Reader<'_, '_> {
         self.each(args, 1, TakenBy::Change, Act::Write);
     }
 
-    /// `IO.copy_stream(src, dst)`. Only paths: an `IO` given is no file the
-    /// call opens.
+    /// Reads the act of `IO.copy_stream(src, dst)`.
+    ///
+    /// Only paths: an `IO` given is no file the call opens.
     fn copy_stream(&mut self, args: &[Node<'_>]) {
         if let Some(from) = args.first().filter(|arg| arg.kind() == node_kinds::STRING) {
             let source = self.read_arg(*from);

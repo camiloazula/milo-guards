@@ -5,7 +5,7 @@
 //! replacement string stands (`{}`, `{.}`, `{1}`), or after the words when none
 //! does. `sem` (`parallel --semaphore`) runs its command once, with no value.
 
-use super::interpreters::{interpreter, is_interpreter, is_shell, shell, Input};
+use super::interpreters::{interpreter, is_interpreter, is_shell, shell, InterpreterInput};
 use super::option_readers::{join, shell_word};
 use crate::launch::Launch;
 use crate::located::Source;
@@ -14,14 +14,16 @@ use crate::Shell;
 
 mod fill;
 
-use fill::{fill, jobs, trimmed, Job};
+use fill::{fill, jobs, trimmed, ParallelJob};
 
-/// How many jobs the values of a line may make before it runs too many to
-/// read one by one.
+/// How many jobs the values of a line may make.
+///
+/// Past this, it runs too many to read one by one.
 const MAX_JOBS: usize = 256;
 
-/// How many sources of values (`:::`, `::::`, `-a`) a line may give before
-/// it is not read: each job holds a value of each.
+/// How many sources of values (`:::`, `::::`, `-a`) a line may give.
+///
+/// Past this, it is not read. Each job holds a value of each.
 const MAX_SOURCES: usize = 32;
 
 /// The longest replacement string (`-I`) read: a real one is a few bytes.
@@ -32,8 +34,9 @@ const UNREAD: &str = "runs commands built in a way that cannot be read";
 const TOO_MANY: &str = "runs more commands than can be read one by one";
 const TOO_LONG: &str = "runs commands too long to read";
 
-/// The short options that take a value, as the next word or the rest of
-/// the bundle.
+/// The short options that take a value.
+///
+/// The value is the next word or the rest of the bundle.
 const SHORT_VALUES: &str = "adEIjJLnNPSsW";
 
 /// The short options that take none (`-l`, `-i` and `-e` take theirs only
@@ -200,8 +203,10 @@ const SEMAPHORE: &[&str] = &[
     "wait",
 ];
 
-/// The options that change how a value is split, named or put in the
-/// command, or what the separators are: what a job runs then is not read.
+/// The options after which what a job runs is not read.
+///
+/// They change how a value is split, named or put in the command, or what the
+/// separators are.
 const LONG_UNREAD: &[&str] = &[
     "arg-file-sep",
     "arg-sep",
@@ -225,9 +230,10 @@ const LONG_UNREAD: &[&str] = &[
     "slotreplace",
 ];
 
-/// The options that put more than one value, or values from several sources in
-/// step, into one job. A job's numbered replacement string (`{2}`) then names a
-/// value the guard does not pair.
+/// The options that put several values into one job.
+///
+/// The values may also come from several sources in step. A job's numbered
+/// replacement string (`{2}`) then names a value the guard does not pair.
 const LONG_GROUPING: [&str; 7] = [
     "max-args",
     "max-replace-args",
@@ -243,7 +249,7 @@ const LONG_GROUPING: [&str; 7] = [
 enum JobValue {
     /// Known on the line.
     Known(String),
-    /// Only known when it runs: its source text.
+    /// Dynamic: its source text.
     Later(String),
     /// A line of the input, or of a file `-a` or `::::` names.
     Input,
@@ -261,8 +267,9 @@ struct ParallelOptions {
     grouping: bool,
     /// Sources named by `-a` (`--arg-file`).
     files: usize,
-    /// `--trim`: the sides of each value whose spaces are taken off, `l`
-    /// and `r` (`n`, none).
+    /// `--trim`: the sides of each value whose spaces are taken off.
+    ///
+    /// They are `l` and `r`, or `n` for none.
     trim: String,
     /// `--semaphore`: the command runs once, as `sem` runs it.
     semaphore: bool,
@@ -285,10 +292,11 @@ pub(super) fn parallel(args: &[Arg], input: bool) -> Launch {
     read(args, ParallelMode::Parallel { input })
 }
 
-/// `sem`, GNU parallel's `parallel --semaphore`: its options, as
-/// `parallel`'s, then the command, which it runs once, with no value and
-/// without reading its input. With no command (`sem --wait`) it runs
-/// nothing.
+/// `sem`, GNU parallel's `parallel --semaphore`.
+///
+/// Its options are read as `parallel`'s. Then comes the command, which it runs
+/// once, with no value and without reading its input. With no command (`sem
+/// --wait`) it runs nothing.
 pub(super) fn sem(args: &[Arg]) -> Launch {
     read(args, ParallelMode::Semaphore)
 }
@@ -355,8 +363,9 @@ fn read(args: &[Arg], mode: ParallelMode) -> Launch {
     }
 }
 
-/// The values the `words` after a separator (`:::`) give the jobs, each
-/// trimmed as `trim` says.
+/// The values that the `words` after a separator (`:::`) give the jobs.
+///
+/// Each is trimmed as `trim` says.
 fn source_values(words: &[Arg], trim: &str) -> Vec<JobValue> {
     words
         .iter()
@@ -376,17 +385,17 @@ fn source_values(words: &[Arg], trim: &str) -> Vec<JobValue> {
 /// interpreter its code (`sh`, `python3`, not `sh -c '…'`, `sh build.sh` or
 /// `python3 x.py`).
 ///
-/// The program is the first word as the job's shell splits it, or with `-q`
-/// the whole first word. One a replacement string makes is a value. Each
-/// known value is read as the program. One only known when it runs, or read
-/// from a file, is read as any. A word after it that holds a replacement
-/// string, or that is only known when it runs, may be any ([`reads_input`]).
+/// The program is the first word as the job's shell splits it, or with `-q` the
+/// whole first word. One a replacement string makes is a value. Each known
+/// value is read as the program. A dynamic one, or one read from a file, is
+/// read as any. A word after it that holds a replacement string, or that is
+/// dynamic, may be any ([`reads_input`]).
 fn job_reads(
     command: &[Arg],
     options: &ParallelOptions,
     sources: &[Vec<JobValue>],
 ) -> Option<InputReader> {
-    // A program only known when it runs may be any.
+    // A dynamic program may be any.
     if command.first()?.known().is_none() {
         return Some(InputReader::Shell);
     }
@@ -429,8 +438,8 @@ fn job_reads(
 /// A shell (or `powershell`) reads commands, and an interpreter reads code.
 /// That holds when it is read as reading its input, or cannot be read. A word
 /// that may be any (`None`) is read two ways. One is `-`, the word that has a
-/// shell or an interpreter read its input where it stands. The other is a word
-/// only known when it runs.
+/// shell or an interpreter read its input where it stands. The other is a
+/// dynamic word.
 fn reads_input(name: &str, args: &[Option<&str>]) -> Option<InputReader> {
     let key = unit::key(name, Shell::Posix);
     let shell_reads = is_shell(&key);
@@ -453,7 +462,7 @@ fn reads_input(name: &str, args: &[Option<&str>]) -> Option<InputReader> {
         let launch = if shell_reads {
             shell(&key, &args, Shell::Posix)
         } else {
-            interpreter(&key, &args, Shell::Posix, Input::Handed)
+            interpreter(&key, &args, Shell::Posix, InterpreterInput::Handed)
         };
         reads(&launch)
     });
@@ -465,8 +474,10 @@ fn reads_input(name: &str, args: &[Option<&str>]) -> Option<InputReader> {
     reads.then_some(kind)
 }
 
-/// Whether `launch` reads its input, in any reading of it that has two (fish
-/// given only `-C` runs those and then reads what it is given).
+/// Whether `launch` reads its input, in any of its readings.
+///
+/// An example of a launch with two readings is fish given only `-C`. It runs
+/// those and then reads what it is given.
 fn reads(launch: &Launch) -> bool {
     match launch {
         Launch::Reads(_) | Launch::Unread(_) => true,
@@ -542,13 +553,14 @@ fn run(
     }
 }
 
-/// The script of the `jobs`' lines, each the command `template` filled with
-/// its values (see [`fill`]).
+/// The script of the `jobs`' lines.
+///
+/// Each line is the command `template` filled with its values (see [`fill`]).
 ///
 /// The lines are one script, which is not read past the longest line:
 /// building them stops there.
 fn jobs_script(
-    jobs: &[Job<'_>],
+    jobs: &[ParallelJob<'_>],
     template: &[&str],
     quote: usize,
     replace: &str,
@@ -570,8 +582,10 @@ fn jobs_script(
     ))
 }
 
-/// With no command, each job's values are its line, run as they are; lines
-/// read from the input are run as a shell runs its input.
+/// The lines that run when there is no command.
+///
+/// Each job's values are its line, run as they are. Lines read from the input
+/// are run as a shell runs its input.
 fn values_as_lines(sources: &[Vec<JobValue>]) -> Launch {
     let Some(jobs) = jobs(sources) else {
         return Launch::Opaque(TOO_MANY);
@@ -599,15 +613,18 @@ fn values_as_lines(sources: &[Vec<JobValue>]) -> Launch {
     Launch::Script(Shell::Posix, Arg::Known(lines.join("\n")), Source::NONE)
 }
 
-/// Whether `text` starts a source of values: `:::` (the words after it),
-/// `::::` (the files after it), and `:::+` and `::::+`, which read theirs in
-/// step with the one before.
+/// Whether `text` starts a source of values.
+///
+/// The separators are `:::` (the words after it) and `::::` (the files after
+/// it). `:::+` and `::::+` read theirs in step with the one before.
 fn is_separator(text: &str) -> bool {
     matches!(text, ":::" | "::::" | ":::+" | "::::+")
 }
 
-/// Whether the command's words reach the shell as the same words: each is
-/// known and plain, and the only replacement string is the whole value.
+/// Whether the command's words reach the shell as the same words.
+///
+/// They do when each is known and plain, and the only replacement string is the
+/// whole value.
 fn plain(command: &[Arg], options: &ParallelOptions) -> bool {
     command.iter().enumerate().all(|(at, word)| {
         word.known().is_some_and(|text| {
@@ -622,10 +639,11 @@ fn plain(command: &[Arg], options: &ParallelOptions) -> bool {
     })
 }
 
-/// The options before the command, read as `parallel` reads them. Short letters
-/// may be bundled, and a long option may be given by an unambiguous start of
-/// its name. It is `None` for an option that changes how jobs are built, or
-/// that it does not know.
+/// The options before the command, read as `parallel` reads them.
+///
+/// Short letters may be bundled, and a long option may be given by an
+/// unambiguous start of its name. It is `None` for an option that changes how
+/// jobs are built, or that it does not know.
 fn read_options(args: &[Arg]) -> Option<ParallelOptions> {
     let mut options = ParallelOptions {
         start: args.len(),
@@ -666,9 +684,11 @@ fn read_options(args: &[Arg]) -> Option<ParallelOptions> {
     Some(options)
 }
 
-/// Read the long option `long` (its text after `--`) at `at` into
-/// `options`, moving `at` past a value it takes as the next word. Gives the
-/// option's full name, or `None` for one `read_options` refuses.
+/// Read the long option `long` at `at` into `options`.
+///
+/// `long` is its text after `--`. It moves `at` past a value the option takes
+/// as the next word. It gives the option's full name, or `None` for one
+/// `read_options` refuses.
 fn read_long_option(
     options: &mut ParallelOptions,
     args: &[Arg],
@@ -707,8 +727,10 @@ fn read_long_option(
 }
 
 /// Read the bundle of short letters `bundle` (its text after `-`) at `at` into
-/// `options`. Move `at` past a value a letter takes as the next word. `None`
-/// for a letter `read_options` refuses.
+/// `options`.
+///
+/// Move `at` past a value a letter takes as the next word. `None` for a letter
+/// `read_options` refuses.
 fn read_short_bundle(
     options: &mut ParallelOptions,
     args: &[Arg],
@@ -756,8 +778,10 @@ fn read_short_bundle(
     Some(())
 }
 
-/// The long option `name` stands for: its own name, or the one it is an
-/// unambiguous start of. `--replace` is `-i`'s long name, read apart.
+/// The long option that `name` stands for.
+///
+/// It is its own name, or the one it is an unambiguous start of. `--replace` is
+/// `-i`'s long name, read apart.
 fn long_name(name: &str) -> Option<&'static str> {
     let every = || {
         LONG_VALUES
@@ -779,9 +803,11 @@ fn long_name(name: &str) -> Option<&'static str> {
     }
 }
 
-/// A replacement string an option names. `None` for an empty one, which would
-/// stand everywhere. It is also `None` for one longer than [`MAX_REPLACE`],
-/// which would be looked for at every byte of the command.
+/// The replacement string an option names, or `None` when it cannot be one.
+///
+/// It is `None` for an empty one, which would stand everywhere. It is also
+/// `None` for one longer than [`MAX_REPLACE`], which would be looked for at
+/// every byte of the command.
 fn replacement(text: &str) -> Option<String> {
     (!text.is_empty() && text.len() <= MAX_REPLACE).then(|| text.to_string())
 }

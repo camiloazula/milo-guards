@@ -12,7 +12,7 @@ use super::option_readers::{
     getopt_subcommand, getopt_word, join, runs, shell_word, shell_words, WrapperWord,
 };
 use super::wrappers::{
-    folder_option, getopt, running, Getopt, GetoptWord, ShortValue, ValuedOption,
+    folder_option, getopt, running, Getopt, GetoptWord, ShortValue, Takes, ValuedOption,
 };
 use crate::launch::Launch;
 use crate::located::Source;
@@ -30,8 +30,9 @@ pub(super) use secrets::{aws_vault, direnv, dotenv, secrets_run};
 pub(super) use trace::{ltrace, nsenter, strace};
 use trace::{LTRACE_OPTIONS, STRACE_LONG, STRACE_SHORT};
 
-/// The options of util-linux's `flock`, as `getopt_long` reads them: it
-/// stops at the lock file, so a word after it is the command's own.
+/// The options of util-linux's `flock`, as `getopt_long` reads them.
+///
+/// It stops at the lock file, so a word after it is the command's own.
 const FLOCK_OPTIONS: Getopt = Getopt {
     short: &[
         ('c', "command"),
@@ -39,36 +40,39 @@ const FLOCK_OPTIONS: Getopt = Getopt {
         ('E', "conflict-exit-code"),
     ],
     long: &[
-        ("shared", false),
-        ("exclusive", false),
-        ("unlock", false),
-        ("nb", false),
-        ("nonblock", false),
-        ("timeout", true),
-        ("wait", true),
-        ("conflict-exit-code", true),
-        ("no-fork", false),
-        ("close", false),
-        ("command", true),
-        ("verbose", false),
-        ("help", false),
-        ("version", false),
+        ("shared", Takes::Nothing),
+        ("exclusive", Takes::Nothing),
+        ("unlock", Takes::Nothing),
+        ("nb", Takes::Nothing),
+        ("nonblock", Takes::Nothing),
+        ("timeout", Takes::Value),
+        ("wait", Takes::Value),
+        ("conflict-exit-code", Takes::Value),
+        ("no-fork", Takes::Nothing),
+        ("close", Takes::Nothing),
+        ("command", Takes::Value),
+        ("verbose", Takes::Nothing),
+        ("help", Takes::Nothing),
+        ("version", Takes::Nothing),
     ],
 };
 
-/// How many words only known when it runs flock's options are read as
-/// possibly being, before the line is `unknown`: each is another reading.
+/// How many dynamic words are read as possibly being flock's options.
+///
+/// Each is another reading. Past this, the line is `unknown`.
 const FLOCK_UNKNOWNS: usize = 2;
 
 /// `flock [OPTIONS] FILE COMMAND…` runs the command after the lock file with
-/// its own words. With `flock [OPTIONS] FILE -c LINE` (or `-c LINE` among the
-/// options), it hands a line to a shell. A `-c` is flock's only among its own
-/// options and straight after the file. In the command's words it is the
-/// command's (`flock f python3 -c …`, `flock f git -c a=b push`).
+/// its own words.
 ///
-/// A word only known when it runs, where the lock file would stand (`flock
-/// $OPTS f -c …`), may be any of these. It may be the lock file, any options (a
-/// flag, an option and its value), or none. Each reading is judged.
+/// With `flock [OPTIONS] FILE -c LINE` (or `-c LINE` among the options), it
+/// hands a line to a shell. A `-c` is flock's only among its own options and
+/// straight after the file. In the command's words it is the command's (`flock
+/// f python3 -c …`, `flock f git -c a=b push`).
+///
+/// A dynamic word where the lock file would stand (`flock $OPTS f -c …`) may be
+/// any of these. It may be the lock file, any options (a flag, an option and
+/// its value), or none. Each reading is judged.
 pub(super) fn flock(args: &[Arg]) -> Launch {
     let mut readings = Vec::new();
     flock_from(args, 0, 0, &mut readings);
@@ -88,8 +92,8 @@ fn flock_from(args: &[Arg], from: usize, unknowns: usize, readings: &mut Vec<Lau
         readings.push(reading);
     }
     let Some(file) = file else { return };
-    // The word where the lock file stands is only known when it runs: it may
-    // be options (and a value), so the file is after it.
+    // The word where the lock file stands is dynamic. It may be options (and a
+    // value), so the file is after it.
     if args[file].known().is_none() && file + 1 < args.len() {
         if unknowns >= FLOCK_UNKNOWNS {
             readings.push(Launch::Unread(args[file].clone()));
@@ -102,8 +106,9 @@ fn flock_from(args: &[Arg], from: usize, unknowns: usize, readings: &mut Vec<Lau
     }
 }
 
-/// What `args` run when their options start at `from` and the lock file is
-/// the word at `file`.
+/// What `args` run, for one placing of the options and the lock file.
+///
+/// The options start at `from`, and the lock file is the word at `file`.
 fn flock_reading(args: &[Arg], from: usize, file: usize) -> Launch {
     let mut at = from;
     while let Some(text) = args.get(at).and_then(Arg::known).filter(|_| at < file) {
@@ -141,9 +146,11 @@ fn flock_reading(args: &[Arg], from: usize, file: usize) -> Launch {
 /// `cargo`'s own options that take a value, before its command.
 const CARGO_VALUES: [&str; 5] = ["-C", "--color", "--config", "-Z", "--explain"];
 
-/// `cargo COMMAND`: the command is the first word past an optional
-/// `+toolchain` and cargo's own options. One only known when it runs is
-/// any of cargo's, or a program it finds by that name.
+/// `cargo COMMAND`: the command after cargo's own options.
+///
+/// The command is the first word past an optional `+toolchain` and cargo's own
+/// options. A dynamic one is any of cargo's, or a program it finds by that
+/// name.
 pub(super) fn cargo(args: &[Arg]) -> Launch {
     let skip = usize::from(
         args.first()
@@ -157,20 +164,21 @@ pub(super) fn cargo(args: &[Arg]) -> Launch {
     }
 }
 
-/// The options of GNU `time`, which also names a long one by a shorter start of
-/// it. Of them, `-a`, `-p`, `-q` and `-v` take no value. The `-o` of the BSDs
-/// and macOS is the same.
+/// The options of GNU `time`, which also takes a shorter start of a long one.
+///
+/// Of them, `-a`, `-p`, `-q` and `-v` take no value. The `-o` of the BSDs and
+/// macOS is the same.
 pub(super) const TIME_OPTIONS: Getopt = Getopt {
     short: &[('f', "format"), ('o', "output")],
     long: &[
-        ("append", false),
-        ("format", true),
-        ("help", false),
-        ("output", true),
-        ("portability", false),
-        ("quiet", false),
-        ("verbose", false),
-        ("version", false),
+        ("append", Takes::Nothing),
+        ("format", Takes::Value),
+        ("help", Takes::Nothing),
+        ("output", Takes::Value),
+        ("portability", Takes::Nothing),
+        ("quiet", Takes::Nothing),
+        ("verbose", Takes::Nothing),
+        ("version", Takes::Nothing),
     ],
 };
 
@@ -180,13 +188,15 @@ pub(super) fn ssh_agent(args: &[Arg]) -> Launch {
     runs(args, after_getopt(args, "aEOPt", &[]))
 }
 
-/// `chronic` (moreutils) runs the program after its flags, and shows its
-/// output only when it fails.
+/// `chronic` (moreutils) runs the program after its flags.
+///
+/// It shows the program's output only when it fails.
 pub(super) fn chronic(args: &[Arg]) -> Launch {
     runs(args, after_options(args, &[]))
 }
 
 /// `launchctl asuser UID cmd…` and `launchctl bsexec PID cmd…` run a program.
+///
 /// With `launchctl submit … -- cmd…` it starts one as a job. There `-p` names
 /// the program, whose arguments follow the `--`, its own name first.
 pub(super) fn launchctl(unit: &Unit) -> Launch {
@@ -215,16 +225,17 @@ pub(super) fn launchctl(unit: &Unit) -> Launch {
     }
 }
 
-/// Why a wrapper's command is not read when the wrapper is given an option the
-/// guard does not know. The option may take the word after it, so where the
-/// command starts, or what it is, is not known.
+/// Why a wrapper's command is not read after an option the guard does not know.
+///
+/// The option may take the word after it. So where the command starts, or what
+/// it is, is not known.
 pub(super) const UNKNOWN_OPTION: &str = "runs a command after an option that cannot be read";
 
-/// The index of the first word of `args`, from `at`, that is not a wrapper option.
+/// The index of the first word of `args`, from `at`, that is no wrapper option.
 ///
 /// `read` gives how many words each option takes, itself among them. A `--`
-/// ends the options. `Err` with the index of an option `read` does not know
-/// (`None`).
+/// ends the options. It is `Err` with the index of an option that `read` does
+/// not know (`None`).
 pub(super) fn after_known(
     args: &[Arg],
     mut at: usize,
@@ -243,9 +254,10 @@ pub(super) fn after_known(
     Ok(at)
 }
 
-/// Why a wrapper's command is not read when a word only known when it runs
-/// stands where its options or its subcommand do. The word may be the option,
-/// or the subcommand, that runs a command.
+/// Why a wrapper's command is not read after a dynamic word.
+///
+/// The word stands where its options or its subcommand do. It may be the
+/// option, or the subcommand, that runs a command.
 pub(super) const UNKNOWN_WORD: &str = "runs a command after a word only known when it runs";
 
 /// Whether one of `words` is among `args` from `at`.
@@ -270,7 +282,7 @@ pub(super) fn unknown_before(args: &[Arg], at: usize, subcommands: &[&str]) -> L
     }
 }
 
-/// What a program does when a word only known when it runs stands for its subcommand.
+/// What a program does when a dynamic word stands for its subcommand.
 ///
 /// When one of `words`, which follow the subcommand that runs a command,
 /// follows from `at`, the word may be that subcommand. Then the command is

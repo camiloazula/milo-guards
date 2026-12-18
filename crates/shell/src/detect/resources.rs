@@ -48,18 +48,23 @@ enum Say<'a> {
     Safe,
     /// A reason a prompt can show, and the thing it acts on.
     Destroys(&'static str, Option<&'a Arg>),
-    /// As `Destroys`, when only an argument only known when it runs that
-    /// may be the option that destroys turns it on (see [`hedged`]).
+    /// As `Destroys`, when only a dynamic argument may turn the option on.
+    ///
+    /// The argument may be the option that destroys (see [`hedged`]).
     May(&'static str, Option<&'a Arg>),
-    /// The command is only known when it runs; `None` is the usual reason
-    /// ("runs a docker command only known when it runs"), `Some` its own.
+    /// The command is dynamic.
+    ///
+    /// `None` is the usual reason ("runs a docker command only known when it
+    /// runs"), and `Some` holds its own.
     Unread(Option<&'static str>),
 }
 
 use Say::{Destroys, May, Safe, Unread};
 
-/// `Destroys` for an option written out, `May` for one an argument only
-/// known when it runs may be, and `Safe` without it.
+/// What an option that destroys says, by how it is given.
+///
+/// It is `Destroys` for an option written out, and `May` for one a dynamic
+/// argument may be. It is `Safe` without it.
 fn destroys<'a>(flagged: Flagged, reason: &'static str, target: Option<&'a Arg>) -> Say<'a> {
     match flagged {
         Flagged::Written => Destroys(reason, target),
@@ -69,9 +74,10 @@ fn destroys<'a>(flagged: Flagged, reason: &'static str, target: Option<&'a Arg>)
 }
 
 impl Say<'_> {
-    /// What `self` says, or what `next` says when that is more: a line
-    /// that destroys outweighs one only known when it runs, and that one a
-    /// safe one.
+    /// What `self` says, or what `next` says when that is more.
+    ///
+    /// A line that destroys outweighs a dynamic one, and a dynamic one outweighs
+    /// a safe one.
     fn or_else(self, next: impl FnOnce() -> Self) -> Self {
         match self {
             Destroys(..) => self,
@@ -91,14 +97,16 @@ impl Say<'_> {
 impl Checker<'_> {
     /// Containers, clusters, infrastructure stacks and cloud resources.
     #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
-    pub(super) fn resources(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_resources(&mut self, unit: &Unit, key: &str) {
         if unit.shell == Shell::PowerShell && !has_extension(unit) {
             if let Some((flagged, reason)) =
                 cloud_cmdlet(key, &unit.args, self.split.sets_defaults())
             {
                 match flagged {
-                    Flagged::Written => self.add(Rule::DestroyResources, reason, None),
-                    Flagged::Unread => self.add(Rule::DestroyResources, hedged(reason), None),
+                    Flagged::Written => self.add_finding(Rule::DestroyResources, reason, None),
+                    Flagged::Unread => {
+                        self.add_finding(Rule::DestroyResources, hedged(reason), None);
+                    }
                     Flagged::Absent => {}
                 }
                 return;
@@ -294,10 +302,10 @@ impl Checker<'_> {
         let said = said.or_else(|| scaled(key, args, &values));
         match said {
             Safe => {}
-            Destroys(reason, target) => self.add(Rule::DestroyResources, reason, target),
-            May(reason, target) => self.add(Rule::DestroyResources, hedged(reason), target),
-            Unread(Some(reason)) => self.add(Rule::Unknown, reason, None),
-            Unread(None) => self.add(
+            Destroys(reason, target) => self.add_finding(Rule::DestroyResources, reason, target),
+            May(reason, target) => self.add_finding(Rule::DestroyResources, hedged(reason), target),
+            Unread(Some(reason)) => self.add_finding(Rule::Unknown, reason, None),
+            Unread(None) => self.add_finding(
                 Rule::Unknown,
                 format!(
                     "runs {} {key} command only known when it runs",
@@ -309,8 +317,9 @@ impl Checker<'_> {
     }
 }
 
-/// Whether the unit is PowerShell's `sls`, written bare (any case, no
-/// extension, no path): the alias of `Select-String`.
+/// Whether the unit is PowerShell's `sls`, the alias of `Select-String`.
+///
+/// It must be written bare: any case, no extension and no path.
 fn is_select_string_alias(unit: &Unit) -> bool {
     unit.shell == Shell::PowerShell
         && unit
@@ -320,6 +329,7 @@ fn is_select_string_alias(unit: &Unit) -> bool {
 }
 
 /// The article before a program's name: `an aws command`, `a docker command`.
+///
 /// Programs read as letters (`sst`) count by the sound of the first one.
 fn article(program: &str) -> &'static str {
     if program.starts_with(['a', 'e', 'i', 'o', 'u'])
@@ -331,7 +341,9 @@ fn article(program: &str) -> &'static str {
     }
 }
 
-/// The program a front end, a build of another name or a second copy is read as.
+/// The program that a front end, a renamed build or a copy is read as.
+///
+/// A renamed build is a build of another name, and a copy is a second copy.
 ///
 /// Each takes the same commands as the program it stands for:
 /// - `kubecolor` colours kubectl's output;

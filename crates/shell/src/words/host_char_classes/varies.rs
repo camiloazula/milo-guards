@@ -1,5 +1,7 @@
-//! Whether a POSIX shell text holds a character a host's C library may read
-//! in a way of its own, found in one pass with a stack.
+//! Whether a POSIX shell text holds a character a host may read its own way.
+//!
+//! The host's C library may read such a character in a way of its own. The text
+//! is read in one pass with a stack.
 
 use std::collections::VecDeque;
 
@@ -12,13 +14,15 @@ pub(super) enum Posix {
     Code,
     /// Inside `( … )` or `$( … )`: commands, to the matching `)`.
     Paren,
-    /// Inside `$(( … ))` or `(( … ))`: arithmetic, to its `))`, where `<<`
-    /// is a shift.
+    /// Inside `$(( … ))` or `(( … ))`: arithmetic, to its `))`.
+    ///
+    /// There `<<` is a shift.
     Arith,
     /// Inside a `( … )` of arithmetic.
     Group,
-    /// Inside the `[ … ]` of a subscript (`a[1<<2]`, `${a[1<<2]}`, `$[1<<2]`),
-    /// where `<<` is a shift.
+    /// Inside the `[ … ]` of a subscript (`a[1<<2]`, `${a[1<<2]}`, `$[1<<2]`).
+    ///
+    /// There `<<` is a shift.
     Bracket,
     /// Inside backticks: commands, to the closing one.
     Tick,
@@ -26,8 +30,9 @@ pub(super) enum Posix {
     Brace,
     /// Inside double quotes: text, with expansions and substitutions in it.
     Double,
-    /// The body of a here-document whose delimiter is not quoted: text as
-    /// double quotes read it, a `"` a plain character.
+    /// The body of a here-document whose delimiter is not quoted.
+    ///
+    /// Its text is read as double quotes read it, with a `"` a plain character.
     Here,
     /// Inside single quotes, or the body of a quoted here-document.
     Single,
@@ -39,8 +44,9 @@ pub(super) enum Posix {
 #[derive(Clone, Copy)]
 pub(super) struct Frame {
     pub(super) kind: Posix,
-    /// Whether an arithmetic expression or a subscript is this level or one
-    /// that holds it, where `<<` is a shift and no here-document starts.
+    /// Whether this level, or one holding it, is arithmetic or a subscript.
+    ///
+    /// There `<<` is a shift and no here-document starts.
     pub(super) arith: bool,
 }
 
@@ -61,17 +67,20 @@ pub(super) struct Document {
     pub(super) quoted: bool,
 }
 
-/// What a POSIX shell text holds that a host's C library may read in a way
-/// of its own (see [`posix_varies`]).
+/// What a POSIX text holds that a host's C library may read its own way.
+///
+/// See [`posix_varies`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Varies {
     /// Nothing: the line gets the answer of its ASCII twin.
     No,
-    /// A blank where a scanner may ask, or a character past ASCII in the
-    /// name of an assignment.
+    /// A blank where a scanner may ask, or a non-ASCII character in a name.
+    ///
+    /// The name is that of an assignment.
     Unknown,
-    /// A here-document with a character past ASCII in its delimiter: the
-    /// grammar is handed the same word for two of a length.
+    /// A here-document with a character past ASCII in its delimiter.
+    ///
+    /// The grammar is handed the same word for two of a length.
     Unreadable,
 }
 
@@ -218,8 +227,9 @@ impl VariesScan {
         }
     }
 
-    /// Read the line of a here-document's body that starts here, if one is
-    /// being read, and say whether the whole line is done with.
+    /// Read the line of a here-document's body that starts here, if any.
+    ///
+    /// It says whether the whole line is done with.
     fn body_line(&mut self) -> bool {
         let Some((document, base)) = &self.body else {
             return false;
@@ -286,8 +296,10 @@ impl VariesScan {
         }
     }
 
-    /// Read a character of the text of double quotes or of an unquoted
-    /// here-document's body, and say whether a word starts after it.
+    /// Read a character of double-quoted text or of an unquoted here-document.
+    ///
+    /// The here-document is read in its body. It says whether a word starts
+    /// after the character.
     fn text(&mut self, c: char, context: Posix) -> bool {
         let next = self.at(self.i + 1);
         let mut starts = false;
@@ -330,8 +342,9 @@ impl VariesScan {
         starts
     }
 
-    /// Read a character where commands, arithmetic or a parameter are read,
-    /// and say whether a word starts after it.
+    /// Read a character where commands, arithmetic or a parameter are read.
+    ///
+    /// It says whether a word starts after it.
     fn code(&mut self, c: char, context: Posix) -> Result<bool, Stop> {
         let depth = self.stack.len();
         self.word_head(c, context);
@@ -353,9 +366,10 @@ impl VariesScan {
         Ok(starts)
     }
 
-    /// The word that starts here: a name and a `=` make an assignment, and a
-    /// character past ASCII in the name makes zsh read one where bash runs a
-    /// command.
+    /// The word that starts here.
+    ///
+    /// A name and a `=` make an assignment. A character past ASCII in the name
+    /// makes zsh read one where bash runs a command.
     fn word_head(&mut self, c: char, context: Posix) {
         if self.place.word_start
             && self.place.cmd_pos
@@ -467,8 +481,9 @@ impl VariesScan {
         Ok(())
     }
 
-    /// Read a `<<` that starts at the position: a here-string, a shift, or a
-    /// here-document to come.
+    /// Read a `<<` that starts at the position.
+    ///
+    /// It is a here-string, a shift, or a here-document to come.
     fn shift_or_here(&mut self, context: Posix, arith: bool) -> Result<(), Stop> {
         self.i += 1;
         if self.at(self.i + 1) == Some('<') {
@@ -519,12 +534,14 @@ pub(super) fn assignment(chars: &[char], at: usize) -> Option<bool> {
     None
 }
 
-/// The most characters of a word read to tell whether it is a keyword: the
-/// longest of them is `coproc`, six.
+/// The most characters of a word read to tell whether it is a keyword.
+///
+/// The longest keyword is `coproc`, six.
 const LONGEST_KEYWORD: usize = 8;
 
-/// Whether the word that starts at `at` is one after which a command's name
-/// may stand again (`if`, `then`, `do`, `!`, `time` and the like).
+/// Whether the word at `at` is one after which a command's name may stand.
+///
+/// Examples are `if`, `then`, `do`, `!`, `time` and the like.
 pub(super) fn keyword(chars: &[char], at: usize) -> bool {
     let word: String = chars
         .get(at..)
@@ -539,8 +556,10 @@ pub(super) fn keyword(chars: &[char], at: usize) -> bool {
     )
 }
 
-/// Start reading the body of a here-document: text as double quotes read it
-/// when its delimiter was not quoted, plain text when it was.
+/// Start reading the body of a here-document.
+///
+/// It is read as double quotes read text when its delimiter was not quoted, and
+/// as plain text when it was.
 pub(super) fn push_body(stack: &mut Vec<Frame>, document: &Document) {
     open(
         stack,
@@ -553,7 +572,7 @@ pub(super) fn push_body(stack: &mut Vec<Frame>, document: &Document) {
 }
 
 /// A here-document's delimiter as it is read (see [`delimiter`]).
-pub(super) struct Delimiter {
+pub(super) struct ReadDelimiter {
     pub(super) document: Document,
     /// Where the delimiter ends.
     pub(super) end: usize,
@@ -566,7 +585,7 @@ pub(super) struct Delimiter {
 /// Its quotes and backslashes are taken off. The answer also says where it
 /// ends: at an ASCII space or one of `;&|<>()`, as the grammar reads it. The
 /// grammar is handed no space past ASCII. A quote holds spaces (`<<"E F"`).
-pub(super) fn delimiter(chars: &[char], start: usize, tabs: bool) -> Delimiter {
+pub(super) fn delimiter(chars: &[char], start: usize, tabs: bool) -> ReadDelimiter {
     let mut word = Vec::new();
     let mut quoted = false;
     let mut quote: Option<char> = None;
@@ -599,7 +618,7 @@ pub(super) fn delimiter(chars: &[char], start: usize, tabs: bool) -> Delimiter {
         }
         i += 1;
     }
-    Delimiter {
+    ReadDelimiter {
         document: Document { word, tabs, quoted },
         end: i,
         wide,

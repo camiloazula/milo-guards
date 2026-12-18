@@ -7,28 +7,28 @@ use crate::file_ops::apply_file_op;
 use crate::parse_budget::Arg;
 use crate::{mode, writes, Act, Ancestor};
 
-use super::args::Args;
-use super::call_kinds::{kind, Kind};
+use super::args::PythonArgs;
+use super::call_kinds::{kind, PythonCallKind};
 use super::encoding::declares_other_encoding;
 use super::node_kinds;
-use super::Reader;
+use super::PythonReader;
 
 /// A call being read: its node, its arguments and what it calls.
 ///
 /// It holds the dotted name of what it calls, when it has one.
-struct Call<'t> {
+struct PythonCall<'t> {
     node: Node<'t>,
-    args: Args<'t>,
+    args: PythonArgs<'t>,
     name: Option<String>,
 }
 
-impl Reader<'_> {
+impl PythonReader<'_> {
     /// Read a call: what it does to files and what it runs.
     pub(super) fn call<'t>(&mut self, node: Node<'t>, field: Option<&str>, above: &[Ancestor<'t>]) {
         let Some(function) = node.child_by_field_name("function") else {
             return;
         };
-        let args = Args::read(node, self.src);
+        let args = PythonArgs::read(node, self.src);
         let name = self.qualified(function, 0);
         let kind = name.as_deref().and_then(kind);
         if matches!(
@@ -44,34 +44,39 @@ impl Reader<'_> {
         }
         // The acts this call adds start here.
         let before = self.reading.acts.len();
-        let call = Call { node, args, name };
+        let call = PythonCall { node, args, name };
         match kind {
-            Some(Kind::File(op)) => apply_file_op(self, op, &call.args),
-            Some(Kind::Copy) => self.on_copy(&call),
-            Some(Kind::Archive) => self.on_archive(&call),
-            Some(Kind::ReadFile) => self.on_read_file(&call),
-            Some(Kind::NetRc) => self.on_netrc(&call),
-            Some(Kind::Write) => self.on_write(&call),
-            Some(Kind::Chmod) => self.on_chmod(&call),
-            Some(Kind::CopyMode) => self.on_copy_mode(&call),
-            Some(Kind::FileInput) => self.file_input(&call.args, node),
-            Some(Kind::Kill) => self.on_kill(&call),
-            Some(Kind::Fchdir) => self.on_fchdir(&call),
-            Some(Kind::Code) => self.on_code(&call),
-            Some(Kind::Open) => self.on_open(&call),
-            Some(Kind::OsOpen) => self.on_os_open(&call),
-            Some(Kind::Script) => self.on_script(&call),
-            Some(Kind::Subprocess) => self.subprocess(&call.args),
-            Some(Kind::Exec) => {
+            Some(PythonCallKind::File(op)) => apply_file_op(self, op, &call.args),
+            Some(PythonCallKind::Copy) => self.on_copy(&call),
+            Some(PythonCallKind::Archive) => self.on_archive(&call),
+            Some(PythonCallKind::ReadFile) => self.on_read_file(&call),
+            Some(PythonCallKind::NetRc) => self.on_netrc(&call),
+            Some(PythonCallKind::Write) => self.on_write(&call),
+            Some(PythonCallKind::Chmod) => self.on_chmod(&call),
+            Some(PythonCallKind::CopyMode) => self.on_copy_mode(&call),
+            Some(PythonCallKind::FileInput) => self.file_input(&call.args, node),
+            Some(PythonCallKind::Kill) => self.on_kill(&call),
+            Some(PythonCallKind::Fchdir) => self.on_fchdir(&call),
+            Some(PythonCallKind::Code) => self.on_code(&call),
+            Some(PythonCallKind::Open) => self.on_open(&call),
+            Some(PythonCallKind::OsOpen) => self.on_os_open(&call),
+            Some(PythonCallKind::Script) => self.on_script(&call),
+            Some(PythonCallKind::Subprocess) => self.subprocess(&call.args),
+            Some(PythonCallKind::Exec) => {
                 let words = self.argv(call.args.positional.clone());
                 self.programs(words);
             }
-            Some(Kind::Unread) => self.reading.unread(self.text(node)),
-            Some(Kind::Eval) => self.on_eval(&call, above),
-            Some(Kind::Import | Kind::Getattr) => self.on_lookup(&call, field, above),
+            Some(PythonCallKind::Unread) => self.reading.unread(self.text(node)),
+            Some(PythonCallKind::Eval) => self.on_eval(&call, above),
+            Some(PythonCallKind::Import | PythonCallKind::Getattr) => {
+                self.on_lookup(&call, field, above);
+            }
             None => self.on_unknown(&call, function, before),
         }
-        if matches!(kind, Some(Kind::Script | Kind::Subprocess | Kind::Exec)) {
+        if matches!(
+            kind,
+            Some(PythonCallKind::Script | PythonCallKind::Subprocess | PythonCallKind::Exec)
+        ) {
             self.environed(&call.args, before);
             // What starts a program is run from where `cwd` says.
             self.within(&call.args, before);
@@ -79,7 +84,7 @@ impl Reader<'_> {
     }
 
     /// Add a read of each source the argument at `at` or named `names` has.
-    fn read_sources(&mut self, args: &Args<'_>, at: usize, names: &[&str]) {
+    fn read_sources(&mut self, args: &PythonArgs<'_>, at: usize, names: &[&str]) {
         for source in self.read_target(args, at, names) {
             self.reading.acts.push(Act::Read(source));
         }
@@ -88,7 +93,7 @@ impl Reader<'_> {
     /// `shutil.copy(src, dst)` and its kin.
     ///
     /// The source is read, unless it is a URL, and the destination is written.
-    fn on_copy(&mut self, call: &Call<'_>) {
+    fn on_copy(&mut self, call: &PythonCall<'_>) {
         // The source of a copy is read, unless it is a URL.
         if !matches!(
             call.name.as_deref(),
@@ -111,7 +116,7 @@ impl Reader<'_> {
     /// `shutil.make_archive(base_name, format, root_dir, base_dir)`.
     ///
     /// The archive is written, and what it packs is read, all the way down.
-    fn on_archive<'t>(&mut self, call: &Call<'t>) {
+    fn on_archive<'t>(&mut self, call: &PythonCall<'t>) {
         let args = &call.args;
         let target = self.target(args, 0, &["base_name"]);
         self.act(target.map(Act::Write));
@@ -125,12 +130,12 @@ impl Reader<'_> {
     }
 
     /// `linecache.getline(filename, …)`: the first argument is a file read.
-    fn on_read_file(&mut self, call: &Call<'_>) {
+    fn on_read_file(&mut self, call: &PythonCall<'_>) {
         self.read_sources(&call.args, 0, &["filename"]);
     }
 
     /// `netrc.netrc(file)`: reads the file, or `~/.netrc` when none is given.
-    fn on_netrc(&mut self, call: &Call<'_>) {
+    fn on_netrc(&mut self, call: &PythonCall<'_>) {
         let args = &call.args;
         // No file is `~/.netrc`.
         let file = args
@@ -149,14 +154,14 @@ impl Reader<'_> {
     /// A call that writes, makes or truncates its first argument.
     ///
     /// That is unless the argument is a database in memory.
-    fn on_write(&mut self, call: &Call<'_>) {
+    fn on_write(&mut self, call: &PythonCall<'_>) {
         let target = self.target(&call.args, 0, &["path", "base_name", "database"]);
         let memory = target.as_ref().and_then(Arg::known) == Some(":memory:");
         self.act(target.filter(|_| !memory).map(Act::Write));
     }
 
     /// `os.chmod(path, mode)`.
-    fn on_chmod(&mut self, call: &Call<'_>) {
+    fn on_chmod(&mut self, call: &PythonCall<'_>) {
         let path = self.target(&call.args, 0, &["path"]);
         let mode = self.mode(&call.args, 1);
         self.act(path.map(|path| Act::Chmod { path, mode }));
@@ -167,14 +172,14 @@ impl Reader<'_> {
     ///
     /// Called as `(src, dst)`, they set the permission bits of `dst`, as
     /// `chmod` does.
-    fn on_copy_mode(&mut self, call: &Call<'_>) {
+    fn on_copy_mode(&mut self, call: &PythonCall<'_>) {
         let path = self.target(&call.args, 1, &["dst"]);
         let mode = Arg::Unknown("the mode of another file".to_string());
         self.act(path.map(|path| Act::Chmod { path, mode }));
     }
 
     /// `os.kill(pid, sig)` and `os.killpg(pgid, sig)`.
-    fn on_kill(&mut self, call: &Call<'_>) {
+    fn on_kill(&mut self, call: &PythonCall<'_>) {
         match call.args.get(0, &["pid", "pgid"]) {
             // `*args` may hold the process id, or come before it.
             _ if call.args.splat => self.reading.unread(self.text(call.node)),
@@ -187,14 +192,14 @@ impl Reader<'_> {
     }
 
     /// `os.fchdir(fd)`: a dynamic directory.
-    fn on_fchdir(&mut self, call: &Call<'_>) {
+    fn on_fchdir(&mut self, call: &PythonCall<'_>) {
         self.act(Some(Act::Chdir(Arg::Unknown(crate::shorten(
             self.text(call.node),
         )))));
     }
 
     /// A library call that runs the code it is given as a string.
-    fn on_code(&mut self, call: &Call<'_>) {
+    fn on_code(&mut self, call: &PythonCall<'_>) {
         let setup = call
             .name
             .as_deref()
@@ -203,7 +208,7 @@ impl Reader<'_> {
     }
 
     /// `open(path, mode)` and the calls that open a file the same way.
-    fn on_open(&mut self, call: &Call<'_>) {
+    fn on_open(&mut self, call: &PythonCall<'_>) {
         let args = &call.args;
         // No mode reads; a dynamic mode may write.
         let writes_file = match args.get(1, &["mode"]) {
@@ -219,7 +224,7 @@ impl Reader<'_> {
     }
 
     /// `os.open(path, flags)`: a read for `O_RDONLY`, a write otherwise.
-    fn on_os_open(&mut self, call: &Call<'_>) {
+    fn on_os_open(&mut self, call: &PythonCall<'_>) {
         let args = &call.args;
         let flags = args.get(1, &["flags"]);
         let reads = flags.is_some_and(|flags| {
@@ -234,13 +239,13 @@ impl Reader<'_> {
     }
 
     /// A call that runs a command line.
-    fn on_script(&mut self, call: &Call<'_>) {
+    fn on_script(&mut self, call: &PythonCall<'_>) {
         let command = self.target(&call.args, 0, &["command", "cmd"]);
         self.act(command.map(Act::Script));
     }
 
     /// `eval` and `exec`.
-    fn on_eval<'t>(&mut self, call: &Call<'t>, above: &[Ancestor<'t>]) {
+    fn on_eval<'t>(&mut self, call: &PythonCall<'t>, above: &[Ancestor<'t>]) {
         // The value of `eval` may be a module or an object the reader
         // follows. That counts when the call is not a statement of its own,
         // is not just printed, and comes back under no name.
@@ -254,7 +259,12 @@ impl Reader<'_> {
     ///
     /// With a literal name the call is a name (`qualified`). The rest is a
     /// lookup the reader cannot follow.
-    fn on_lookup<'t>(&mut self, call: &Call<'t>, field: Option<&str>, above: &[Ancestor<'t>]) {
+    fn on_lookup<'t>(
+        &mut self,
+        call: &PythonCall<'t>,
+        field: Option<&str>,
+        above: &[Ancestor<'t>],
+    ) {
         if self.qualified(call.node, 0).is_none() {
             self.reading.unread(self.text(call.node));
         } else {
@@ -267,7 +277,7 @@ impl Reader<'_> {
     ///
     /// It is a method of a value, or a function the reader does not know.
     /// `before` is how many acts there were before the call.
-    fn on_unknown(&mut self, call: &Call<'_>, function: Node<'_>, before: usize) {
+    fn on_unknown(&mut self, call: &PythonCall<'_>, function: Node<'_>, before: usize) {
         self.method(function, &call.args);
         // A call the reader does not know is given a path.
         if self.reading.acts.len() == before {
@@ -281,7 +291,7 @@ impl Reader<'_> {
     /// it, so each is a write. Files given as anything but a string or a list
     /// of strings are dynamic. So are files not given: they then come from the
     /// arguments of the script.
-    pub(super) fn file_input(&mut self, args: &Args<'_>, call: Node<'_>) {
+    pub(super) fn file_input(&mut self, args: &PythonArgs<'_>, call: Node<'_>) {
         let inplace = match args.get(1, &["inplace"]) {
             // The default only reads.
             None => args.splat,
@@ -340,7 +350,7 @@ impl Reader<'_> {
     ///
     /// That is as if the line had gone there first. A dynamic directory cannot
     /// be told, so the call is `unknown` besides.
-    pub(super) fn within(&mut self, args: &Args<'_>, before: usize) {
+    pub(super) fn within(&mut self, args: &PythonArgs<'_>, before: usize) {
         let Some(node) = args
             .keywords
             .iter()
@@ -417,7 +427,7 @@ impl Reader<'_> {
     /// `eval("…")` and `exec("…")` run code that is read as Python.
     ///
     /// Anything else is dynamic code.
-    pub(super) fn eval(&mut self, args: &Args<'_>, call: Node<'_>) {
+    pub(super) fn eval(&mut self, args: &PythonArgs<'_>, call: Node<'_>) {
         match args.positional.first().and_then(|node| match node.kind() {
             node_kinds::STRING | node_kinds::CONCATENATED_STRING => self.code_literal(*node),
             _ => None,
@@ -427,11 +437,12 @@ impl Reader<'_> {
         }
     }
 
-    /// `timeit.timeit(stmt, setup)`, `cProfile.run(statement)`. The code they
-    /// run is read as Python when it is a literal. A callable (`lambda`) is
-    /// walked where it is written. Anything else (a name, a computed string,
-    /// `*args`) is dynamic code.
-    pub(super) fn runs_code(&mut self, args: &Args<'_>, call: Node<'_>, setup: bool) {
+    /// Reads the code run by `timeit.timeit(stmt, setup)` or `cProfile.run(statement)`.
+    ///
+    /// The code they run is read as Python when it is a literal. A callable
+    /// (`lambda`) is walked where it is written. Anything else (a name, a
+    /// computed string, `*args`) is dynamic code.
+    pub(super) fn runs_code(&mut self, args: &PythonArgs<'_>, call: Node<'_>, setup: bool) {
         const CODE: [&str; 4] = ["stmt", "statement", "command", "expression"];
         let mut pieces = Vec::new();
         pieces.extend(args.get(0, &CODE));
@@ -458,7 +469,7 @@ impl Reader<'_> {
     }
 
     /// The mode argument of a `chmod`, in octal when the code gives a number.
-    pub(super) fn mode(&mut self, args: &Args<'_>, at: usize) -> Arg {
+    pub(super) fn mode(&mut self, args: &PythonArgs<'_>, at: usize) -> Arg {
         match args.get(at, &["mode"]) {
             Some(node) => {
                 let text = self.text(node);
@@ -474,7 +485,7 @@ impl Reader<'_> {
     /// `subprocess.run(["rm", "-rf", "~"])` runs the program.
     ///
     /// With a shell, or a string, the command line is read as a script.
-    pub(super) fn subprocess(&mut self, args: &Args<'_>) {
+    pub(super) fn subprocess(&mut self, args: &PythonArgs<'_>) {
         // `*args` and `**options` may hold the program, `cwd`, `executable`;
         // so may the positional arguments of `Popen` after the first
         // (`bufsize`, `executable`, ...).
@@ -601,7 +612,7 @@ impl Reader<'_> {
 }
 
 /// The value of the keyword argument `name`, when the call gives it.
-fn keyword<'t>(args: &Args<'t>, name: &str) -> Option<Node<'t>> {
+fn keyword<'t>(args: &PythonArgs<'t>, name: &str) -> Option<Node<'t>> {
     args.keywords
         .iter()
         .find(|(keyword, _)| keyword == name)

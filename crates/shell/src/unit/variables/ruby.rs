@@ -6,16 +6,20 @@
 use crate::programs::zip_env_options::Names;
 use crate::unit::Arg;
 
-/// Whether the variable `name` is one Ruby's tools read for every program,
-/// whatever it is: a loader, `BUNDLE_GEMFILE` or `LOCATION`.
+/// Whether the variable `name` is one Ruby's tools read for every program.
+///
+/// They read it whatever the program is. Examples are a loader,
+/// `BUNDLE_GEMFILE` and `LOCATION`.
 pub(crate) fn matters_to_ruby(name: &str) -> bool {
     ruby_loader(name, Names::Folded).is_some()
         || name.eq_ignore_ascii_case("BUNDLE_GEMFILE")
         || name.eq_ignore_ascii_case("LOCATION")
 }
 
-/// How a machine compares the names of variables: in any case on Windows
-/// (`windows`), as written elsewhere.
+/// How a machine compares the names of variables.
+///
+/// On Windows (`windows`) it compares them in any case, and elsewhere as
+/// written.
 pub(crate) fn names_on(windows: bool) -> Names {
     if windows {
         Names::Folded
@@ -24,8 +28,9 @@ pub(crate) fn names_on(windows: bool) -> Names {
     }
 }
 
-/// The loader that `name` is, if it is a variable Ruby, its tools or Perl load
-/// code through.
+/// The loader that `name` is, if it is a variable that loads code.
+///
+/// Ruby, its tools or Perl load code through such a variable.
 ///
 /// - `RUBYOPT` and `RAKEOPT` hold options; `-r` loads a file first.
 /// - `RUBYLIB`, `GEM_HOME`, `GEM_PATH`, `BUNDLE_PATH`, `BUNDLE_APP_CONFIG` and
@@ -84,8 +89,9 @@ fn version_manager(name: &str, names: Names) -> bool {
         })
 }
 
-/// The folder, under the home folder, where the version manager of the variable
-/// `name` keeps its programs by default.
+/// The default folder, under the home folder, of a version manager's programs.
+///
+/// The version manager is the one of the variable `name`.
 ///
 /// A variable that names this folder changes nothing: the manager is there
 /// without it.
@@ -169,8 +175,9 @@ pub(in crate::unit) const MOST_RUBY_PARTS_IN_ALL: usize = 32;
 /// [`MOST_RUBY_VALUES`]).
 pub(in crate::unit) const MOST_RUBY_PROJECTS: usize = 8;
 
-/// The most values of Ruby's variables noted one by one, for names in another
-/// case (see [`MOST_RUBY_VALUES`]).
+/// The most values of Ruby's variables noted one by one, for other-case names.
+///
+/// These are names in another case (see [`MOST_RUBY_VALUES`]).
 pub(in crate::unit) const MOST_OTHER_VALUES: usize = 4;
 
 /// The most bytes those values hold together (see [`MOST_OTHER_VALUES`]).
@@ -180,25 +187,27 @@ pub(in crate::unit) const MOST_OTHER_BYTES: usize = 256;
 /// newest ones.
 ///
 /// If the line gave the variable more, the append is joined to these, and is
-/// also only known when it runs.
+/// also dynamic.
 pub(in crate::unit) const MOST_JOINED: usize = 8;
 
 /// A value of a variable Ruby loads code through, with its name.
 pub(in crate::unit) type RubyValue = (String, Arg);
 
-/// How many of the values a line gave in a loop or a trap are looked through
-/// for the ones Ruby loads code through. Past it, a value is only known when it
-/// runs.
+/// How many values a line gave in a loop or a trap are looked through.
+///
+/// They are looked through for the ones Ruby loads code through. Past it, a
+/// value is dynamic.
 pub(in crate::unit) const MOST_LOOKED_AT: usize = 256;
 
 /// How many distinct values the grants of a line are looked through for.
 ///
 /// The grants are those of its loops, traps and actions that run later. Past
-/// this, a grant is given a value only known when it runs.
+/// this, a grant is given a dynamic value.
 pub(in crate::unit) const MOST_GRANTED: usize = 32;
 
-/// How many values of any variable an append may look through, for each value
-/// the line noted before it.
+/// How many values of any variable an append may look through.
+///
+/// That many are allowed for each value the line noted before it.
 ///
 /// The append looks for the values its own variable holds. This credit keeps a
 /// line of appends linear: no append looks back through every value of the
@@ -262,8 +271,10 @@ pub(in crate::unit) fn is_ruby_name(name: &str) -> bool {
     ruby_loader(name, Names::Exact).is_some() || name == "BUNDLE_GEMFILE" || name == "LOCATION"
 }
 
-/// Whether `loader`, an answer of [`ruby_loader`], holds a list of options, not
-/// a path or a list of folders. A word of its options may load code.
+/// Whether `loader`, an answer of [`ruby_loader`], holds a list of options.
+///
+/// It does not hold a path or a list of folders. A word of its options may load
+/// code.
 pub(crate) fn is_option_loader(loader: &str) -> bool {
     OPTION_LOADERS.contains(&loader)
 }

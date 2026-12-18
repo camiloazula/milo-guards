@@ -77,8 +77,9 @@ fn shell_of(through: Through, unit: &Unit) -> Shell {
     }
 }
 
-/// The commands a program runs that the line names, and the shell it hands
-/// them to.
+/// The commands a program runs that the line names, and their shell.
+///
+/// The shell is the one the program hands them to.
 pub(in crate::launch) struct NamedCommands {
     pub(in crate::launch) shell: Shell,
     /// Each command, with whether a variable named it.
@@ -89,29 +90,35 @@ pub(in crate::launch) struct NamedCommands {
     pub(in crate::launch) libraries: Vec<Arg>,
 }
 
-/// The most values the line may give the variables one program reads. Each is a
-/// command it may run, and a line that sets them again and again would have
-/// every value read at every program. Past it, the line is unreadable.
+/// The most values the line may give the variables one program reads.
+///
+/// Each is a command it may run, and a line that sets them again and again
+/// would have every value read at every program. Past it, the line is
+/// unreadable.
 const MOST_VALUES: usize = 64;
 
-/// The most values of the variables that name a command any program runs
-/// that are walked for one program: past it, the line is unreadable as it is
-/// past [`MOST_VALUES`].
+/// The most values of the command-naming variables walked for one program.
+///
+/// The variables are those that name a command any program runs. Past this, the
+/// line is unreadable, as it is past [`MOST_VALUES`].
 const MOST_WALKED: usize = 4 * MOST_VALUES;
 
-/// The least a read of a command a variable sets costs of the budget, in bytes.
+/// The least budget, in bytes, that reading a variable's command costs.
 ///
 /// Even a short one is a parse of its own. So a line that runs it at every
 /// program of thousands is stopped after about a thousand.
 pub(in crate::launch) const LEAST_READ: usize = 64;
 
-/// Why a line is unreadable past [`MOST_VALUES`] or past the bound on what
-/// the commands variables set are read for.
+/// Why a line is unreadable when variables set too many commands.
+///
+/// That is past [`MOST_VALUES`], or past the bound on what the commands
+/// variables set are read for.
 pub(in crate::launch) const TOO_MANY: &str =
     "runs the command a variable sets too many times to read";
 
-/// The program name [`VARIABLES`] keys the editor of Ruby's tools by: what
-/// `bundle open` and `rails credentials:edit` run (see
+/// The program name [`VARIABLES`] keys the editor of Ruby's tools by.
+///
+/// That editor is what `bundle open` and `rails credentials:edit` run (see
 /// [`opens_in_editor`]).
 const RUBY_EDITOR: &str = "ruby-editor";
 
@@ -142,8 +149,10 @@ fn opens_in_editor(key: &str, args: &[Arg]) -> bool {
     })
 }
 
-/// The commands the program `key` of `unit` runs that the line names, each
-/// with whether a variable named it, and the shell it hands them to.
+/// The commands the program `key` of `unit` runs that the line names.
+///
+/// Each comes with whether a variable named it. The answer also gives the shell
+/// the program hands them to.
 pub(in crate::launch) fn commands(key: &str, unit: &Unit) -> NamedCommands {
     let key = editing_key(key, unit);
     let mut found = Vec::new();
@@ -192,9 +201,10 @@ pub(in crate::launch) fn commands(key: &str, unit: &Unit) -> NamedCommands {
     }
 }
 
-/// The commands the options of the program `key` of `unit` name. A program
-/// that hands them to a shell of its own says so in `through`. The libraries
-/// its options load go in `libraries`.
+/// The commands the options of the program `key` of `unit` name.
+///
+/// A program that hands them to a shell of its own says so in `through`. The
+/// libraries its options load go in `libraries`.
 fn option_commands(
     key: &str,
     unit: &Unit,
@@ -225,9 +235,10 @@ fn option_commands(
     }
 }
 
-/// The program name `key` stands for as [`VARIABLES`] keys it. So `sudo -e`
-/// runs the editor `sudoedit` runs. A Ruby tool that opens an editor runs the
-/// editor of Ruby's tools.
+/// The program name `key` stands for as [`VARIABLES`] keys it.
+///
+/// So `sudo -e` runs the editor `sudoedit` runs. A Ruby tool that opens an
+/// editor runs the editor of Ruby's tools.
 fn editing_key<'a>(key: &'a str, unit: &Unit) -> &'a str {
     if key == "sudo" && super::sudo::sudo_edits(&unit.args).is_some() {
         "sudoedit"
@@ -242,8 +253,10 @@ fn editing_key<'a>(key: &'a str, unit: &Unit) -> &'a str {
     }
 }
 
-/// The values the line gives the `variables` the program `key` reads, the
-/// newest first, with how each is read; `too_many` is set past the bounds.
+/// The values the line gives the `variables` that the program `key` reads.
+///
+/// They come newest first, each with how it is read. `too_many` is set past the
+/// bounds.
 fn given_values<'u>(
     key: &str,
     unit: &'u Unit,
@@ -282,7 +295,7 @@ fn given_values<'u>(
 /// - A program is a line of that one word.
 /// - A preprocessor's line comes after the marks that say how less reads it.
 ///
-/// A value only known when it runs stays one.
+/// A dynamic value stays one.
 fn read_value(value: &Arg, kind: CommandValueKind) -> Arg {
     let Some(text) = value.known() else {
         return value.clone();
@@ -318,8 +331,7 @@ fn values_of(
     while let Some(arg) = args.get(at) {
         at += 1;
         let Some(text) = arg.known() else {
-            // `--name=$VALUE` and `-x$VALUE`: the value is only known when
-            // it runs.
+            // `--name=$VALUE` and `-x$VALUE`: the value is dynamic.
             found.extend(unit::unknown_joined(arg, &long));
             found.extend(unit::unknown_attached(arg, |c| Some(c) == letter, short));
             continue;

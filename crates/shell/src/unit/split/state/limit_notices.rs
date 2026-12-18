@@ -5,7 +5,7 @@
 pub(crate) enum Notice {
     /// The line has more readings with the values of variables than it makes.
     ValuedReadings,
-    /// The line splits a value at an `IFS` only known when it runs.
+    /// The line splits a value at a dynamic `IFS`.
     UnknownIfs,
     /// The line holds a brace list it does not spell out.
     UnspelledBraces,
@@ -27,8 +27,9 @@ pub(crate) struct Notices {
 }
 
 impl Notices {
-    /// Note that `notice` is said, and tell whether this is the first time:
-    /// only then is there something to say.
+    /// Note that `notice` is said, and tell whether this is the first time.
+    ///
+    /// Only the first time is there something to say.
     pub(in crate::unit) fn first(&mut self, notice: Notice) -> bool {
         if self.said.contains(&notice) {
             return false;

@@ -27,8 +27,10 @@ use std::collections::HashSet;
 use crate::arg::Arg;
 use crate::arg::OPAQUE;
 
-/// What stands for a shell expansion in a script that holds some. The text it
-/// expands to is not known, so only a place where any text may stand takes it.
+/// What stands for a shell expansion in a script that holds some.
+///
+/// The text it expands to is not known, so only a place where any text may
+/// stand takes it.
 const HOLE: char = '\u{1}';
 
 /// The delimiters of `s` and `y` that are read: any other is unusual.
@@ -39,8 +41,9 @@ const DELIMITERS: &str = "/|,#:;@%!_-+=~^.?*<>&'\"";
 pub(crate) struct SedActs<'a> {
     /// The script that runs a command (`e`), when one does.
     pub(crate) runs: Option<&'a Arg>,
-    /// The script that is not read: one the guard cannot split, one only
-    /// known when it runs.
+    /// The script that is not read.
+    ///
+    /// It is one the guard cannot split, or a dynamic one.
     pub(crate) unread: Option<&'a Arg>,
     /// The file a script is taken from (`-f`).
     pub(crate) script_file: Option<&'a Arg>,
@@ -103,9 +106,10 @@ pub(crate) fn read(args: &[Arg]) -> SedActs<'_> {
     acts
 }
 
-/// Read the long option `arg` of `sed` (`long` after its `--`), taking its
-/// value from `iter` when it is not attached. Gives whether it gives a
-/// script.
+/// Read the long option `arg` of `sed`, and say whether it gives a script.
+///
+/// `long` is what follows its `--`. Its value is taken from `iter` when it is
+/// not attached.
 fn read_long<'a>(
     arg: &'a Arg,
     long: &str,
@@ -140,9 +144,11 @@ fn read_long<'a>(
     given
 }
 
-/// Read the bundle of one-letter options `arg` of `sed`, whose text is
-/// `text`, taking a value from `iter` when it is not attached. Gives whether
-/// it gives a script.
+/// Read a bundle of one-letter `sed` options, and say whether it gives a
+/// script.
+///
+/// The bundle is `arg`, whose text is `text`. A value is taken from `iter` when
+/// it is not attached.
 fn read_short<'a>(
     arg: &'a Arg,
     text: &str,
@@ -229,8 +235,9 @@ fn read_scripts<'a>(scripts: &[(&'a Arg, usize)], acts: &mut SedActs<'a>) {
     }
 }
 
-/// What the script `pieces` make, joined one to a line, does. `None` when
-/// no reading of it parses.
+/// What the script `pieces` make does, joined one to a line.
+///
+/// It is `None` when no reading of it parses.
 fn effects(pieces: &[SedPiece]) -> Option<SedEffects> {
     let mut chars = Vec::new();
     let mut holes = Vec::new();
@@ -268,8 +275,9 @@ fn effects(pieces: &[SedPiece]) -> Option<SedEffects> {
     found
 }
 
-/// For each position in `chars`, how many holes come before it; empty when
-/// there are no `holes`.
+/// For each position in `chars`, how many holes come before it.
+///
+/// It is empty when there are no `holes`.
 fn holes_before(chars: &[char], holes: &[String]) -> Vec<usize> {
     let mut before = Vec::new();
     if !holes.is_empty() {
@@ -284,8 +292,9 @@ fn holes_before(chars: &[char], holes: &[String]) -> Vec<usize> {
     before
 }
 
-/// The characters of `arg`, with a hole for each expansion; `None` for a
-/// word only known when it runs, whose script is not its text.
+/// The characters of `arg`, with a hole for each expansion.
+///
+/// It is `None` for a dynamic word, whose script is not its text.
 fn piece(arg: &Arg, skip: usize) -> Option<SedPiece> {
     match arg {
         Arg::Known(text) if !text.contains(HOLE) => Some(SedPiece {
@@ -312,11 +321,13 @@ fn piece(arg: &Arg, skip: usize) -> Option<SedPiece> {
 /// What one part of a command between its delimiters is.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Part {
-    /// A regular expression, whose bracket expressions may hold the
-    /// delimiter (an address, the first part of `s`).
+    /// A regular expression, whose bracket expressions may hold the delimiter.
+    ///
+    /// Examples are an address and the first part of `s`.
     Regex,
-    /// Plain text, where `[` is a character (the second part of `s`, both
-    /// parts of `y`).
+    /// Plain text, where `[` is a character.
+    ///
+    /// Examples are the second part of `s`, and both parts of `y`.
     Text,
 }
 
@@ -327,8 +338,10 @@ struct SedPass<'a> {
     /// Whether a bracket expression holds a delimiter (BSD's and POSIX's
     /// reading) or not (GNU's).
     brackets: bool,
-    /// The text of each expansion, in order, and for each position of the
-    /// script how many expansions come before it.
+    /// The text of each expansion, in order.
+    ///
+    /// The field `before` gives, for each position of the script, how many
+    /// expansions come before it.
     holes: &'a [String],
     before: &'a [usize],
     found: SedEffects,
@@ -415,8 +428,10 @@ impl SedPass<'_> {
         }
     }
 
-    /// After a command: a blank, then the end of the script, of the line, a
-    /// `;`, a `}` or a comment.
+    /// Read what ends a command.
+    ///
+    /// That is a blank, then the end of the script or of the line, a `;`, a `}`
+    /// or a comment.
     fn end(&mut self) -> Option<()> {
         self.blanks();
         match self.peek() {
@@ -425,8 +440,9 @@ impl SedPass<'_> {
         }
     }
 
-    /// The digits of a line number in an address; `None` when an expansion
-    /// stands among them.
+    /// The digits of a line number in an address.
+    ///
+    /// It is `None` when an expansion stands among them.
     fn digits(&mut self) -> Option<()> {
         while matches!(self.peek(), Some('0'..='9')) {
             self.at += 1;
@@ -440,8 +456,9 @@ impl SedPass<'_> {
         }
     }
 
-    /// The name of a label (`:a`), which a hole cannot make and which ends
-    /// at a blank or a `;`.
+    /// The name of a label (`:a`), which ends at a blank or a `;`.
+    ///
+    /// A hole cannot make it.
     fn label(&mut self) -> Option<()> {
         let from = self.at;
         while !matches!(self.peek(), None | Some(' ' | '\t' | '\n' | ';')) {
@@ -478,8 +495,10 @@ impl SedPass<'_> {
         Some(())
     }
 
-    /// One address: a line number, `first~step`, `$` or a pattern with its
-    /// flags; whether there was one.
+    /// One address, and whether there was one.
+    ///
+    /// An address is a line number, `first~step`, `$` or a pattern with its
+    /// flags.
     fn one(&mut self) -> Option<bool> {
         match self.peek() {
             // An expansion in a line number may be more script than a number
@@ -523,9 +542,11 @@ impl SedPass<'_> {
         }
     }
 
-    /// Past one part that a `delimiter` ends: a backslash escapes the next
-    /// character, and a bracket expression of a [`Part::Regex`] holds the
-    /// delimiter, if this reading says so. An escaped new line is not read.
+    /// Step past one part that a `delimiter` ends.
+    ///
+    /// A backslash escapes the next character. A bracket expression of a
+    /// [`Part::Regex`] holds the delimiter, if this reading says so. An escaped
+    /// new line is not read.
     fn pattern(&mut self, delimiter: char, part: Part) -> Option<()> {
         while let Some(c) = self.take() {
             match c {
@@ -616,8 +637,10 @@ impl SedPass<'_> {
         self.end()
     }
 
-    /// The text of `a`, `i` and `c`: after a backslash and a new line, or a
-    /// blank, to the end of the line, which a backslash continues.
+    /// The text of `a`, `i` and `c`, to the end of the line.
+    ///
+    /// It starts after a backslash and a new line, or a blank. A backslash
+    /// continues it past the end of the line.
     fn text(&mut self) {
         self.blanks();
         if self.peek() == Some('\\') {
@@ -638,8 +661,9 @@ impl SedPass<'_> {
         }
     }
 
-    /// The file name that ends the command, to the end of the line: a file
-    /// only known when it runs if it holds an expansion.
+    /// The file name that ends the command, to the end of the line.
+    ///
+    /// It is a dynamic file if it holds an expansion.
     fn file(&mut self) -> Option<Arg> {
         self.blanks();
         let from = self.at;

@@ -1,5 +1,6 @@
-//! Where a unit opens from: the folder it runs in, once the walk has seen what
-//! moved before it.
+//! Where a unit opens from: the folder it runs in.
+//!
+//! That folder is known once the walk has seen what moved before it.
 
 use std::ops::Range;
 use std::rc::Rc;
@@ -22,7 +23,7 @@ pub(crate) enum StartRead {
 }
 
 impl StartRead {
-    /// [`Self::Plain`] when `plain`, otherwise [`Self::MayRun`].
+    /// Gives [`Self::Plain`] when `plain`, otherwise [`Self::MayRun`].
     pub(crate) fn plain_if(plain: bool) -> Self {
         if plain {
             Self::Plain
@@ -38,8 +39,10 @@ impl StartRead {
 pub(crate) enum FileNaming {
     /// By the folder it is opened from (`> out.txt`).
     ByFolder,
-    /// Not by folder (`2>&1`, `> /dev/null`). The folder of a call to a
-    /// function that moves the line does not place it.
+    /// Not by folder (`2>&1`, `> /dev/null`).
+    ///
+    /// The folder of a call to a function that moves the line does not place
+    /// it.
     Fixed,
 }
 
@@ -72,8 +75,7 @@ impl Split {
     /// - the function has not been called before;
     /// - the line was surely there when the function was defined.
     ///
-    /// When it is not certain, the call starts in a folder only known when it
-    /// runs.
+    /// When it is not certain, the call starts in a dynamic folder.
     fn function_starts(&mut self, units: Range<usize>, moved_at: usize) -> Vec<Dir> {
         if self.definitions.moving_definitions == 0 {
             return Vec::new();
@@ -238,9 +240,11 @@ impl Split {
         }
     }
 
-    /// The first of `units` that moves the line (`cd`, `pushd`,
-    /// `Set-Location`), by its place in [`Output::units`]. The units are only
-    /// added to, so a range holds the same units each time it is asked for:
+    /// The first of `units` that moves the line, by its place in
+    /// [`Output::units`].
+    ///
+    /// Such a unit is a `cd`, `pushd` or `Set-Location`. The units are only
+    /// added to, so a range holds the same units each time it is asked for. So
     /// each range is read once, however often it is asked for.
     fn mover(&mut self, units: Range<usize>) -> Option<usize> {
         let key = (units.start, units.end);
@@ -309,10 +313,12 @@ impl Split {
         self.cds.entered_starts.push(moved);
     }
 
-    /// Put the line back where the command the last [`Self::enter_start`]
-    /// read from moved it to. When what was read in between moved the line
-    /// itself (see `Cds::moved_since_start`), the command moves it on from
-    /// there, and may not have moved it at all.
+    /// Put the line back where the command the last [`Self::enter_start`] read
+    /// from moved it to.
+    ///
+    /// When what was read in between moved the line itself (see
+    /// `Cds::moved_since_start`), the command moves it on from there, and may
+    /// not have moved it at all.
     pub(crate) fn leave_start(&mut self) {
         if let Some(mover) = self.step_out() {
             self.move_on(mover);
@@ -370,6 +376,7 @@ impl Split {
     }
 
     /// Put the line back where it was before the last [`Self::enter_from`].
+    ///
     /// What was read in between is a POSIX substitution, which runs in a
     /// subshell of its own and moves no later command.
     pub(crate) fn leave_from(&mut self) {
@@ -405,16 +412,20 @@ impl Split {
         None
     }
 
-    /// Move the line on from where it is by `mover`, which
-    /// [`Self::step_out`] gave back; it may fail and leave the line there.
+    /// Move the line on from where it is by `mover`.
+    ///
+    /// The function [`Self::step_out`] gave `mover` back. The move may fail and
+    /// leave the line there.
     pub(crate) fn move_on(&mut self, mover: usize) {
         if let Some((target, shell)) = self.output.moved_on_to(mover) {
             self.move_line(&target, shell, CdRan::Maybe);
         }
     }
 
-    /// Where a redirect read before [`Self::move_on`] opens its file from:
-    /// where the line is, and where `mover` will move it on to from there.
+    /// Where a redirect read before [`Self::move_on`] opens its file from.
+    ///
+    /// That is where the line is, and where `mover` will move it on to from
+    /// there.
     pub(crate) fn opens_moved_on(&self, mover: usize) -> OpensFrom {
         let Some((target, shell)) = self.output.moved_on_to(mover) else {
             return OpensFrom::Line;
@@ -468,8 +479,10 @@ impl Split {
         placed
     }
 
-    /// Where a redirect on a group, a loop or a branch that begins now opens
-    /// its file from: the folder the line is in now.
+    /// Where a redirect on a group, loop or branch beginning now opens its
+    /// file.
+    ///
+    /// It opens it from the folder the line is in now.
     ///
     /// The body may then run again from where its last pass left the line.
     /// Or an earlier `cd` may not have moved the line. Then either may be

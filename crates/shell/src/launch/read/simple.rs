@@ -16,11 +16,15 @@ pub(super) struct SimpleWrapper {
     names: &'static [&'static str],
     /// The options that take the next argument; any other starts no value.
     values: &'static [&'static str],
-    /// How many operands stand between its options and the program: the
-    /// duration of `timeout`, the mask of `taskset`, the root of `chroot`.
+    /// How many operands stand between its options and the program.
+    ///
+    /// Examples are the duration of `timeout`, the mask of `taskset` and the
+    /// root of `chroot`.
     operands: usize,
-    /// Whether cmd is left out: a Unix tool runs from a POSIX shell or from
-    /// PowerShell (which runs it on Linux and macOS), never from cmd.
+    /// Whether cmd is left out, for a Unix tool.
+    ///
+    /// A Unix tool runs from a POSIX shell or from PowerShell (which runs it on
+    /// Linux and macOS), never from cmd.
     unix_only: bool,
 }
 
@@ -63,7 +67,9 @@ impl SimpleWrapper {
     }
 }
 
-/// Every wrapper of the table, one entry each. No name stands in two.
+/// Every wrapper of the table, one entry each.
+///
+/// No name stands in two.
 const SIMPLE_WRAPPERS: &[SimpleWrapper] = &[
     SimpleWrapper::unix(&["doas", "pkexec"], SUDO_VALUES).in_every_shell(),
     SimpleWrapper::unix(

@@ -8,16 +8,26 @@ use crate::unit::Arg;
 /// How a program that reads its options as GNU `getopt_long` does reads them.
 ///
 /// It holds the short options that take a value, each with the name of the
-/// long one it stands for. It also holds the long options, each with whether
-/// it takes a value.
+/// long one it stands for. It also holds the long options, each with what it
+/// takes.
 pub(crate) struct Getopt {
     pub(in crate::launch) short: &'static [(char, &'static str)],
-    pub(in crate::launch) long: &'static [(&'static str, bool)],
+    pub(in crate::launch) long: &'static [(&'static str, Takes)],
 }
 
-/// `env`'s options (GNU coreutils, and BSD's `-C` and `-S`). BSD's `-P
-/// altpath` and FreeBSD's `-L` and `-U user[/class]` also take a value; they
-/// have no long form, so they stand under names no long option has.
+/// Whether a long option takes a value.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Takes {
+    /// The option takes a value, after `=` or in the next word.
+    Value,
+    /// The option takes no value.
+    Nothing,
+}
+
+/// `env`'s options (GNU coreutils, and BSD's `-C` and `-S`).
+///
+/// BSD's `-P altpath` and FreeBSD's `-L` and `-U user[/class]` also take a
+/// value; they have no long form, so they stand under names no long option has.
 pub(super) const ENV_OPTIONS: Getopt = Getopt {
     short: &[
         ('a', "argv0"),
@@ -29,19 +39,19 @@ pub(super) const ENV_OPTIONS: Getopt = Getopt {
         ('u', "unset"),
     ],
     long: &[
-        ("argv0", true),
-        ("block-signal", false),
-        ("chdir", true),
-        ("debug", false),
-        ("default-signal", false),
-        ("help", false),
-        ("ignore-environment", false),
-        ("ignore-signal", false),
-        ("list-signal-handling", false),
-        ("null", false),
-        ("split-string", true),
-        ("unset", true),
-        ("version", false),
+        ("argv0", Takes::Value),
+        ("block-signal", Takes::Nothing),
+        ("chdir", Takes::Value),
+        ("debug", Takes::Nothing),
+        ("default-signal", Takes::Nothing),
+        ("help", Takes::Nothing),
+        ("ignore-environment", Takes::Nothing),
+        ("ignore-signal", Takes::Nothing),
+        ("list-signal-handling", Takes::Nothing),
+        ("null", Takes::Nothing),
+        ("split-string", Takes::Value),
+        ("unset", Takes::Value),
+        ("version", Takes::Nothing),
     ],
 };
 
@@ -92,8 +102,9 @@ pub(crate) struct ValuedOption {
     pub(crate) value: Option<Arg>,
 }
 
-/// How the program `spec` describes reads the word `text`, which starts with a
-/// dash, given the word `next` after it.
+/// How the program that `spec` describes reads a word that starts with a dash.
+///
+/// The word is `text`, and `next` is the word after it.
 ///
 /// A bundle of short options ends at the first that takes a value. The rest of
 /// the word is the value (`-iCDIR`), or the next word when there is none. A
@@ -112,10 +123,12 @@ pub(crate) fn getopt(text: &str, next: Option<&Arg>, spec: &Getopt) -> GetoptWor
             .find(|(full, _)| *full == name)
             .or_else(|| prefixed.next().filter(|_| prefixed.next().is_none()));
         return match (found, joined) {
-            (Some(&(full, true)), Some(value)) if !name.is_empty() => {
+            (Some(&(full, Takes::Value)), Some(value)) if !name.is_empty() => {
                 GetoptWord::attached(full, value)
             }
-            (Some(&(full, true)), None) if !name.is_empty() => GetoptWord::takes_next(full, next),
+            (Some(&(full, Takes::Value)), None) if !name.is_empty() => {
+                GetoptWord::takes_next(full, next)
+            }
             _ => GetoptWord::FLAGS,
         };
     }
@@ -144,8 +157,9 @@ pub(crate) fn in_folder(folder: Option<Arg>, launch: Launch) -> Launch {
 /// Where a command's options may stand among its operands.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum OptionPlaces {
-    /// Among them, up to a `--`, as GNU `getopt` and a fish function's
-    /// `argparse` take them.
+    /// Among the operands, up to a `--`.
+    ///
+    /// GNU `getopt` and a fish function's `argparse` take them so.
     Anywhere,
     /// Before the first, as fish's builtin `set` reads them.
     BeforeOperands,

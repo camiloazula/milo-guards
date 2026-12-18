@@ -1,5 +1,7 @@
-//! The packet filters: `iptables`, `nft`, `ufw`, `pfctl`, `firewall-cmd` and `socketfilterfw`, and
-//! what empties or opens their rules.
+//! The packet filters, and what empties or opens their rules.
+//!
+//! The filters are `iptables`, `nft`, `ufw`, `pfctl`, `firewall-cmd` and
+//! `socketfilterfw`.
 
 use super::options::{
     first_word, getopt_operands, has_long, is_option, short_options, takes_value, unknown_option,
@@ -11,13 +13,15 @@ use crate::detect::Checker;
 use crate::unit::{has_flag, operands, Arg, Unit};
 use crate::Rule;
 
-/// One word of an `nft` command: its text in lower case, or `None` when it
-/// is only known when the line runs.
+/// One word of an `nft` command: its text in lower case.
+///
+/// It is `None` when it is dynamic.
 pub(super) type NftWord = Option<String>;
 
-/// The commands in the operands of `nft`, which joins its arguments with spaces
-/// and reads them as one line. A command ends at `;` or a newline, whichever
-/// argument it is in.
+/// The commands in the operands of `nft`.
+///
+/// `nft` joins its arguments with spaces and reads them as one line. A
+/// command ends at `;` or a newline, whichever argument it is in.
 pub(super) fn nft_commands(words: &[&Arg]) -> Vec<Vec<NftWord>> {
     let mut commands = Vec::new();
     let mut current = Vec::new();
@@ -43,9 +47,10 @@ pub(super) fn nft_commands(words: &[&Arg]) -> Vec<Vec<NftWord>> {
     commands
 }
 
-/// What `nft flush` empties without losing the ruleset: the rest are
-/// `ruleset`, `table` and `chain`, and a word that is none of these is not
-/// read.
+/// What `nft flush` empties without losing the ruleset.
+///
+/// The rest are `ruleset`, `table` and `chain`. A word that is none of these
+/// is not read.
 const NFT_FLUSH_OBJECTS: [&str; 3] = ["set", "map", "meter"];
 
 /// What `nft delete` and `nft destroy` remove that is not a table or chain.
@@ -64,8 +69,9 @@ const NFT_DELETE_OBJECTS: [&str; 12] = [
     "meter",
 ];
 
-/// Whether one `nft` command empties or removes the firewall's rules, or
-/// is something only known when it runs.
+/// Whether one `nft` command empties or removes the firewall's rules.
+///
+/// A dynamic command also counts.
 fn nft_empties(command: &[NftWord]) -> bool {
     let Some(verb) = command.first() else {
         return false;
@@ -100,10 +106,11 @@ pub(super) fn base_name(key: &str) -> &str {
 }
 
 /// Whether `iptables` arguments name a command (`-A`, `-L`, `--flush`).
-/// The program refuses a second one, so once a command is named an
-/// argument only known when it runs cannot add one: without one, it may be
-/// any (`iptables $flag`). A bundle is read up to its first letter that
-/// takes a value (`-nL`, but not `-jACCEPT`).
+///
+/// The program refuses a second one, so once a command is named a dynamic
+/// argument cannot add one: without one, it may be any (`iptables $flag`). A
+/// bundle is read up to its first letter that takes a value (`-nL`, but not
+/// `-jACCEPT`).
 fn names_tables_command(args: &[Arg]) -> bool {
     const COMMANDS: [&str; 13] = [
         "append",
@@ -140,56 +147,64 @@ fn names_tables_command(args: &[Arg]) -> bool {
 /// The programs that read the rules of a firewall as `iptables` does.
 pub(super) const TABLES: [&str; 4] = ["iptables", "ip6tables", "ebtables", "arptables"];
 
-/// Whether `key` is the `-restore` of one of [`TABLES`], which loads a
-/// whole ruleset (`iptables-restore`, `iptables-legacy-restore`).
+/// Whether `key` is the `-restore` of one of [`TABLES`].
+///
+/// Such a program loads a whole ruleset (`iptables-restore`,
+/// `iptables-legacy-restore`).
 pub(super) fn is_restore(key: &str) -> bool {
     key.strip_suffix("-restore")
         .is_some_and(|name| TABLES.contains(&base_name(name)))
 }
 
 impl Checker<'_> {
-    /// `iptables`, and `ebtables` and `arptables`, which take the same
-    /// commands: emptying the rules (`ebtables --init-table` too), deleting
-    /// a chain, an ACCEPT policy, and a rule that lets everything in.
-    pub(super) fn iptables(&mut self, args: &[Arg]) {
+    /// Judges `iptables`, and `ebtables` and `arptables`, which take the same commands.
+    ///
+    /// It finds these:
+    /// - emptying the rules (`ebtables --init-table` too);
+    /// - deleting a chain;
+    /// - an ACCEPT policy;
+    /// - a rule that lets everything in.
+    pub(super) fn judge_iptables(&mut self, args: &[Arg]) {
         let flushes = has_flag(args, Some('F'), None)
             || has_long(args, "flush", 2)
             || has_long(args, "init-table", 2);
         let deletes = has_flag(args, Some('X'), None) || has_long(args, "delete-chain", 8);
         let accepts = self.accepts_by_default(args);
         if flushes || deletes || accepts {
-            self.add(Rule::SystemSettings, "changes the firewall", None);
+            self.add_finding(Rule::SystemSettings, "changes the firewall", None);
         } else if firewall::opens_everything(args) {
-            self.add(Rule::SystemSettings, firewall::OPENS, None);
+            self.add_finding(Rule::SystemSettings, firewall::OPENS, None);
         } else if !names_tables_command(args) && args.iter().any(|arg| arg.known().is_none()) {
-            self.add(Rule::SystemSettings, FIREWALL_UNKNOWN, None);
+            self.add_finding(Rule::SystemSettings, FIREWALL_UNKNOWN, None);
         }
     }
 
-    /// `firewall-cmd`: panic mode, the default zone, a zone that accepts
-    /// everything, and the direct interface, whose pass-through and rules
-    /// are iptables arguments.
-    pub(super) fn firewall_cmd(&mut self, args: &[Arg]) {
+    /// Judges `firewall-cmd`.
+    ///
+    /// It finds panic mode, the default zone and a zone that accepts everything.
+    /// It also reads the direct interface, whose pass-through and rules are
+    /// iptables arguments.
+    pub(super) fn judge_firewall_cmd(&mut self, args: &[Arg]) {
         if has_long(args, "panic-on", 8) || has_long(args, "set-default-zone", 7) {
-            self.add(Rule::SystemSettings, "changes the firewall", None);
+            self.add_finding(Rule::SystemSettings, "changes the firewall", None);
             return;
         }
         if let Some(rule) = firewall::direct_rule(args) {
-            self.iptables(&rule);
+            self.judge_iptables(&rule);
             return;
         }
         if firewall::zone_opens(args) {
-            self.add(Rule::SystemSettings, firewall::OPENS, None);
+            self.add_finding(Rule::SystemSettings, firewall::OPENS, None);
         } else if unknown_option(args, firewall_cmd_valued) {
-            self.add(Rule::SystemSettings, FIREWALL_UNKNOWN, None);
+            self.add_finding(Rule::SystemSettings, FIREWALL_UNKNOWN, None);
         }
     }
 
-    /// Whether `-P chain ACCEPT` (or `--policy`) sets a chain's default to
-    /// let everything in, or to a policy only known when it runs. The
-    /// chain may be attached (`-PINPUT`, `-nPINPUT`, `--policy=INPUT`), and
-    /// then the policy is the next argument, not the one after. `OUTPUT`
-    /// accepting is the default, so it is not read.
+    /// Whether `-P chain ACCEPT` (or `--policy`) lets everything in by default.
+    ///
+    /// A dynamic policy counts too. The chain may be attached (`-PINPUT`,
+    /// `-nPINPUT`, `--policy=INPUT`). The policy is then the next argument, not
+    /// the one after. `OUTPUT` accepting is the default, so it is not read.
     fn accepts_by_default(&self, args: &[Arg]) -> bool {
         let args: Vec<&Arg> = args
             .iter()
@@ -231,13 +246,14 @@ impl Checker<'_> {
         false
     }
 
-    /// `nft` joins its arguments and reads them as one command line, so
-    /// `nft 'flush ruleset'` and `nft flush ruleset` are the same, and
-    /// `;` starts another command. A command that empties the ruleset,
-    /// removes a table or chain, or names something not read, is risky.
-    /// So is a chain whose policy lets everything in, and a ruleset loaded
-    /// with `-f` or `-i` that may add anything.
-    pub(super) fn nft(&mut self, at: usize, unit: &Unit) {
+    /// Judges `nft`, which reads its joined arguments as one command line.
+    ///
+    /// So `nft 'flush ruleset'` and `nft flush ruleset` are the same, and `;`
+    /// starts another command. A command that empties the ruleset, removes a
+    /// table or chain, or names something not read, is risky. So is a chain
+    /// whose policy lets everything in. So is a ruleset loaded with `-f` or `-i`
+    /// that may add anything.
+    pub(super) fn judge_nft(&mut self, at: usize, unit: &Unit) {
         let args = unit.args.as_slice();
         let words = getopt_operands(args, "fIDd", &["file", "includepath", "define", "debug"]);
         // Under `-j` the operands are JSON, which is not read: any object or
@@ -253,15 +269,15 @@ impl Checker<'_> {
             });
         let commands = nft_commands(&words);
         if holds_json || commands.iter().any(|command| nft_empties(command)) {
-            self.add(Rule::SystemSettings, "changes the firewall", None);
+            self.add_finding(Rule::SystemSettings, "changes the firewall", None);
         } else if firewall::nft_opens(&commands) {
-            self.add(Rule::SystemSettings, firewall::OPENS, None);
-        } else if self.nft_loads(at, unit) {
-            self.add(Rule::SystemSettings, firewall::REPLACES, None);
+            self.add_finding(Rule::SystemSettings, firewall::OPENS, None);
+        } else if self.judge_nft_loads(at, unit) {
+            self.add_finding(Rule::SystemSettings, firewall::REPLACES, None);
         }
     }
 
-    pub(super) fn ufw(&mut self, args: &[Arg]) {
+    pub(super) fn judge_ufw(&mut self, args: &[Arg]) {
         let words = operands(args, &[]);
         let reason = match first_word(&words) {
             Word::Missing => None,
@@ -286,15 +302,17 @@ impl Checker<'_> {
             },
         };
         if let Some(reason) = reason {
-            self.add(Rule::SystemSettings, reason, None);
+            self.add_finding(Rule::SystemSettings, reason, None);
         }
     }
 
-    /// `pfctl -d` turns the firewall off, and `-F` flushes what its
-    /// modifier names: all, the rules or the translation rules. The
-    /// modifier may be abbreviated and attached (`-Fa`, `-qFrules`). `-f`
-    /// replaces the rules with what it loads, unless `-n` only parses it.
-    pub(super) fn pfctl(&mut self, args: &[Arg]) {
+    /// Judges `pfctl`.
+    ///
+    /// `pfctl -d` turns the firewall off. `-F` flushes what its modifier names:
+    /// all, the rules or the translation rules. The modifier may be abbreviated
+    /// and attached (`-Fa`, `-qFrules`). `-f` replaces the rules with what it
+    /// loads, unless `-n` only parses it.
+    pub(super) fn judge_pfctl(&mut self, args: &[Arg]) {
         let mut risky = false;
         let mut loads = false;
         let mut parses = false;
@@ -309,15 +327,15 @@ impl Checker<'_> {
             parses |= letter == 'n';
         }
         if risky {
-            self.add(Rule::SystemSettings, "changes the firewall", None);
+            self.add_finding(Rule::SystemSettings, "changes the firewall", None);
         } else if loads && !parses {
-            self.add(Rule::SystemSettings, firewall::REPLACES, None);
+            self.add_finding(Rule::SystemSettings, firewall::REPLACES, None);
         } else if unknown_option(args, |text| takes_value(text, PFCTL_VALUED, &[])) {
-            self.add(Rule::SystemSettings, FIREWALL_UNKNOWN, None);
+            self.add_finding(Rule::SystemSettings, FIREWALL_UNKNOWN, None);
         }
     }
 
-    pub(super) fn socketfilterfw(&mut self, args: &[Arg]) {
+    pub(super) fn judge_socketfilterfw(&mut self, args: &[Arg]) {
         let off = args
             .iter()
             .position(|arg| {
@@ -333,9 +351,9 @@ impl Checker<'_> {
                 None => false,
             });
         if off {
-            self.add(Rule::SystemSettings, "turns the firewall off", None);
+            self.add_finding(Rule::SystemSettings, "turns the firewall off", None);
         } else if unknown_option(args, socketfilterfw_valued) {
-            self.add(Rule::SystemSettings, FIREWALL_UNKNOWN, None);
+            self.add_finding(Rule::SystemSettings, FIREWALL_UNKNOWN, None);
         }
     }
 }

@@ -5,20 +5,23 @@ use crate::detect::Checker;
 use crate::unit::{Arg, Unit};
 
 impl Checker<'_> {
+    /// Judges a copy from a container to this machine.
+    ///
     /// `docker cp`, `podman cp` and `nerdctl cp`, and their `container` and
     /// `compose` forms, copy a file of the container to where they are told on
     /// this machine. That is a write where it lands.
-    pub(crate) fn container_copy(&mut self, unit: &Unit, key: &str) {
+    pub(crate) fn judge_container_copy(&mut self, unit: &Unit, key: &str) {
         let (_, written) = container_copy(resources::read_as(key), &unit.args);
         for file in written {
-            self.write(unit.shell, unit.scope(), &file, "writes to");
+            self.judge_content_write(unit.shell, unit.scope(), &file, "writes to");
         }
     }
 }
 
-/// The commands of `docker`, `podman` and `nerdctl` that copy a file between
-/// a container and this machine, whose operands come after the command:
-/// `cp`, `container cp` and `compose cp`.
+/// The operands of a command that copies a file between a container and here.
+///
+/// The programs are `docker`, `podman` and `nerdctl`. The operands come after
+/// the command: `cp`, `container cp` and `compose cp`.
 fn copy_operands<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
     if !matches!(key, "docker" | "podman" | "nerdctl") {
         return None;
@@ -54,10 +57,10 @@ fn in_container(arg: &Arg) -> bool {
 
 /// The files of this machine a container copy reads, and the ones it writes.
 ///
-/// They come as `(read, written)`. The operand after the container's file
-/// is where it lands. The operand before it is read to go in. `-` (the input
-/// or the output of a tar) is no file. A word only known when it runs may be
-/// either of the container's or this machine's.
+/// They come as `(read, written)`. The operand after the container's file is
+/// where it lands. The operand before it is read to go in. `-` (the input or
+/// the output of a tar) is no file. A dynamic word may be either of the
+/// container's or this machine's.
 pub(crate) fn container_copy(key: &str, args: &[Arg]) -> (Vec<Arg>, Vec<Arg>) {
     let Some(rest) = copy_operands(key, args) else {
         return (Vec::new(), Vec::new());
@@ -75,7 +78,7 @@ pub(crate) fn container_copy(key: &str, args: &[Arg]) -> (Vec<Arg>, Vec<Arg>) {
         (true, false) => written.extend(Some(*to).filter(local)),
         (false, true) => read.extend(Some(*from).filter(local)),
         (false, false) => {
-            // A word only known when it runs may be the container's.
+            // A dynamic word may be the container's.
             if from.known().is_some() {
                 read.extend(Some(*from).filter(local).filter(|_| to.known().is_none()));
             } else {

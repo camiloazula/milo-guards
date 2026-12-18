@@ -10,7 +10,7 @@ use super::alias::define_aliases;
 use super::outcomes::unread_script;
 use super::wrapper_loop::add_launched;
 use crate::launch::read::alias_words::{fish_aliases, unread_alias};
-use crate::launch::read::commands::{command_after, fed, is_stdin, Operands, StartedBy};
+use crate::launch::read::commands::{command_after, fed, is_stdin, CommandPrefixArgs, StartedBy};
 use crate::launch::read::interpreters;
 use crate::launch::read::interpreters::{is_shell, trap_inherited, ShellFamily};
 use crate::launch::read::option_readers::runs_users_shell;
@@ -51,7 +51,7 @@ pub(super) fn fish_launch(key: &str, unit: &Unit, launched: Launch) -> Launch {
         // fish takes `NAME=value` words before the command after each of
         // them, as bash does after `time`.
         "begin" | "and" | "or" | "not" if !args.is_empty() => {
-            command_after(Operands::of_fish(unit), 0, StartedBy::Other)
+            command_after(CommandPrefixArgs::of_fish(unit), 0, StartedBy::Other)
         }
         "eval" | "trap" => match launched {
             Launch::Script(Shell::Posix, Arg::Known(text), source) => {
@@ -98,9 +98,10 @@ pub(super) fn fish_alias(args: &[Arg], launched: Launch) -> Launch {
     }
 }
 
-/// The shell `key` is, when it is csh, tcsh or fish: the shells whose
-/// commands the guard reads with the POSIX grammar though they are not POSIX
-/// ones.
+/// The shell `key` is, when it is csh, tcsh or fish.
+///
+/// These are the shells whose commands the guard reads with the POSIX grammar,
+/// though they are not POSIX ones.
 pub(super) fn foreign_dialect(key: &str) -> Option<ShellFamily> {
     ShellFamily::of(key).filter(|family| {
         matches!(
@@ -127,11 +128,12 @@ pub(super) fn runs_sh(key: &str) -> bool {
         )
 }
 
-/// `launched`, what the program `key` does, read both ways when it hands a
-/// script that names `time` to a `sh` (see [`runs_sh`]). One way is as bash
-/// reads it. The other is as dash does, where `time` is the program. A line
-/// takes the findings of both. A script that does not name `time` reads the
-/// same either way.
+/// `launched`, read both ways when it hands a `sh` a script that names `time`.
+///
+/// `launched` is what the program `key` does (see [`runs_sh`]). One way is as
+/// bash reads it. The other is as dash does, where `time` is the program. A
+/// line takes the findings of both. A script that does not name `time` reads
+/// the same either way.
 pub(super) fn both_readings(key: &str, launched: Launch) -> Launch {
     fn names_time(launch: &Launch) -> bool {
         match launch {
@@ -168,10 +170,11 @@ pub(super) fn both_readings(key: &str, launched: Launch) -> Launch {
     }
 }
 
-/// Add `unit`, read as `script` says it runs (a script a `sh` is given) with
-/// its `time` the program, as the second reading of [`both_readings`]. It
-/// leaves the `left` wrappers the walk has not taken off yet, as each launch
-/// that reads `unit` again does.
+/// Add `unit`, read with its `time` as the program.
+///
+/// It is read as `script` says it runs (a script a `sh` is given). This is the
+/// second reading of [`both_readings`]. It leaves the `left` wrappers the walk
+/// has not taken off yet, as each launch that reads `unit` again does.
 pub(super) fn add_plain(split: &mut Split, unit: Unit, depth: usize, left: usize, script: Launch) {
     split.note_second_reading();
     add_launched(split, unit, depth, left, Some(script));
@@ -186,8 +189,9 @@ pub(super) enum ScriptReading {
     Second,
 }
 
-/// Whether `time` in the script the program `key` runs is the program, not the
-/// shell's word.
+/// Whether `time` in the script that the program `key` runs is the program.
+///
+/// If not, it is the shell's word.
 ///
 /// It is the program in dash and ash, which have no such word. It is also the
 /// program in the second reading (`second`) of what a `sh` is given (see
@@ -204,10 +208,11 @@ pub(super) fn time_is_program(key: &str, outer: bool, reading: ScriptReading) ->
     }
 }
 
-/// Start reading the commands the program `key` runs, and give back what the
-/// shell read before was, to put back once they are read. What csh, tcsh and
-/// fish are given is read with the POSIX grammar, and is theirs: `setenv` and
-/// `set -x` export.
+/// Start reading the commands the program `key` runs.
+///
+/// It gives back what the shell read before was, to put back once they are
+/// read. What csh, tcsh and fish are given is read with the POSIX grammar, and
+/// is theirs: `setenv` and `set -x` export.
 pub(super) fn enter_shell(reading: &mut ReadingShell, key: &str) -> ReadingShell {
     let plain = reading.take_second_reading();
     let outer = *reading;
@@ -230,8 +235,9 @@ pub(super) fn enter_shell(reading: &mut ReadingShell, key: &str) -> ReadingShell
     outer
 }
 
-/// The script `script` the program `key` runs, as it is read, and the text it
-/// was written as when that is not what is read.
+/// The script `script` that the program `key` runs, as it is read.
+///
+/// It also gives the text it was written as, when that is not what is read.
 ///
 /// A `trap` action in double quotes is expanded when the trap is set, and its
 /// result is read as code when it runs. This is what `eval "…"` does: whatever
@@ -261,9 +267,10 @@ fn script_to_read(
     }
 }
 
-/// What launches a script. It holds the program, the shell it runs the script
-/// in, and whether it runs it in a folder the line does not name. It also holds
-/// how deep the line is.
+/// What launches a script.
+///
+/// It holds the program, the shell it runs the script in, and whether it runs
+/// it in a folder the line does not name. It also holds how deep the line is.
 #[derive(Clone, Copy)]
 pub(super) struct Launching<'a> {
     pub(super) key: &'a str,
@@ -273,8 +280,10 @@ pub(super) struct Launching<'a> {
 }
 
 /// Add `unit`, a program that runs `script` in `shell`, and what the script
-/// runs. Examples are `bash -c '…'`, `eval '…'`, `trap '…' EXIT` and `alias
-/// x='…'`. `elsewhere` says it runs it in a folder the line does not name (`git
+/// runs.
+///
+/// Examples are `bash -c '…'`, `eval '…'`, `trap '…' EXIT` and `alias x='…'`.
+/// `elsewhere` says it runs it in a folder the line does not name (`git
 /// submodule foreach`).
 ///
 /// It reads the facts it needs off `unit`, adds `unit`, and then reads the
@@ -312,15 +321,17 @@ pub(super) fn add_script(
     leave_script(split, &run, outer, shell_at, written.as_deref());
 }
 
-/// How a program runs the script it is given, read off its unit before the
-/// unit is added.
+/// How a program runs the script it is given.
+///
+/// It is read off its unit before the unit is added.
 struct ScriptRun<'a> {
     /// The program, the script's shell, and where it runs the script.
     launching: Launching<'a>,
     /// The shell options it starts the script with.
     starts: StartOptions,
-    /// A shell handed a file or a pipe on its input hands it on to what its
-    /// script runs (`cmd /c python < x.py`).
+    /// Whether a shell hands its input on to what its script runs.
+    ///
+    /// The input is a file or a pipe (`cmd /c python < x.py`).
     hands_input: bool,
     /// Whether a subshell may copy a `trap`'s action (see [`trap_inherited`]).
     inherited: ActionCopied,
@@ -349,8 +360,9 @@ impl<'a> ScriptRun<'a> {
         }
     }
 
-    /// Where it runs the script: in this shell, a `cd` in it moves
-    /// the rest of the line.
+    /// Where it runs the script.
+    ///
+    /// When it runs in this shell, a `cd` in it moves the rest of the line.
     ///
     /// `eval` does. In a pipeline only zsh's last stage does, but as for a
     /// `cd` the guard counts any stage. PowerShell's `Invoke-Expression` runs
@@ -364,7 +376,7 @@ impl<'a> ScriptRun<'a> {
     }
 }
 
-/// What the line was before a script is read, to put back once it is read.
+/// What the line was before a script is read, to put back after.
 struct BeforeScript {
     /// Whether names that start with a dot matched.
     hidden: Hidden,
@@ -380,8 +392,9 @@ struct BeforeScript {
     variables: Option<VariablesMark>,
 }
 
-/// Set the line up to read the script `run` runs, and give back what to put
-/// back once it is read.
+/// Set the line up to read the script that `run` runs.
+///
+/// It gives back what to put back once the script is read.
 fn enter_script(split: &mut Split, run: &ScriptRun<'_>) -> BeforeScript {
     // A script in a process of its own sets its options for itself. But
     // `eval` and `trap` run in this shell, or in a subshell when they are a
@@ -499,9 +512,8 @@ impl StartOptions {
 
 /// Whether the script `unit` hands on runs once for each item it reads.
 ///
-/// A script `xargs` or `parallel` hands to a shell runs as a loop body
-/// runs: its `$1` and `$@` are a different value each time, only known when
-/// it runs.
+/// A script `xargs` or `parallel` hands to a shell runs as a loop body runs.
+/// Its `$1` and `$@` are a different value each time, and dynamic.
 fn runs_per_item(unit: &Unit, key: &str) -> bool {
     key == "parallel"
         || unit

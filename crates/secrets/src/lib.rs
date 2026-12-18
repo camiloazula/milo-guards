@@ -80,17 +80,18 @@ pub type Assessment = milo_guards_core::Assessment<Rule>;
 /// can show (`holds an AWS access key`).
 pub type Finding = milo_guards_core::Finding<Rule>;
 
-/// The kinds of secret and personal data a text is read for. Each finding
-/// names one.
+/// The kinds of secret and personal data a text is read for.
+///
+/// Each finding names one.
 ///
 /// A rule is a kind, and a kind is as wide as what a caller would treat
 /// alike: all the keys of providers are [`Rule::ApiKey`] and the reason says
 /// which. A finer split later is a new rule, never a rename.
 ///
-/// This enum is exhaustive on purpose: a rule added here breaks every
-/// caller's `match` at compile time. So each caller decides what to do with
-/// the new rule, rather than meeting it as an unhandled case at run time.
-/// [`Rule::ALL`] lists every rule.
+/// This enum is exhaustive on purpose: a rule added here breaks every caller's
+/// `match` at compile time. So each caller decides what to do with the new
+/// rule, rather than meeting it as an unhandled case at run time. The list
+/// [`Rule::ALL`] holds every rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Rule {
     /// A private key.
@@ -173,8 +174,10 @@ impl Rule {
         Self::PublicIp,
     ];
 
-    /// The rule's stable name on the wire. It never changes once a caller
-    /// uses it, whatever the variant is called in code.
+    /// The rule's stable name on the wire.
+    ///
+    /// It never changes once a caller uses it, whatever the variant is called
+    /// in code.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {

@@ -8,7 +8,7 @@ use crate::{parse_budget, walk, Act, Language};
 use super::call_kinds::{kind, module_named, rebase, PATHS};
 use super::node_kinds;
 use super::tables::{fresh, HOLDERS};
-use super::{parse, translate_newlines, Reader};
+use super::{parse, translate_newlines, PythonReader};
 
 /// The modules whose `import *` the reader follows.
 const STAR_MODULES: [&str; 8] = [
@@ -74,7 +74,7 @@ const STAR_NAMES: [&str; 46] = [
     "FileInput",
 ];
 
-impl<'s> Reader<'s> {
+impl<'s> PythonReader<'s> {
     pub(super) fn text(&self, node: Node<'_>) -> &'s str {
         parse_budget::text(&node, self.src)
     }
@@ -115,7 +115,7 @@ impl<'s> Reader<'s> {
             Parsed::Error | Parsed::Failed => return false,
         };
         let root = tree.root_node();
-        let mut inner = Reader::new(
+        let mut inner = PythonReader::new(
             &translated,
             self.budget,
             self.cache.aliases.clone(),
@@ -269,12 +269,13 @@ impl<'s> Reader<'s> {
         }
     }
 
-    /// Record that `name` stands for `value`. A name is one thing in the
-    /// reader's table wherever and however often it is written. A name may be
-    /// bound again to something else (`import os`, then `if 0: import json as
-    /// os`; a binding in a function that is never called). When either of the
-    /// two is one the reader looks for, it cannot follow the name, and the line
-    /// is unread.
+    /// Record that `name` stands for `value`.
+    ///
+    /// A name is one thing in the reader's table wherever and however often it
+    /// is written. A name may be bound again to something else (`import os`,
+    /// then `if 0: import json as os`; a binding in a function that is never
+    /// called). When either of the two is one the reader looks for, it cannot
+    /// follow the name, and the line is unread.
     pub(super) fn bind(&mut self, name: &str, value: String, at: Node<'_>) {
         if let Some(before) = self.cache.aliases.get(name) {
             if *before != value && (self.followed(before) || self.followed(&value)) {

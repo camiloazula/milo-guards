@@ -1,5 +1,7 @@
-//! zsh's `extendedglob`: the option, and how a word reads under it; and the
-//! reading of a zsh option the line turns on, which `autocd` shares.
+//! zsh's `extendedglob`: the option, and how a word reads under it.
+//!
+//! It also holds the reading of a zsh option the line turns on, which `autocd`
+//! shares.
 //!
 //! With the option on, zsh reads `#`, `##`, `^` and `~` in an unquoted word
 //! as parts of a pattern:
@@ -29,8 +31,9 @@ use crate::words::dotglob::Turn;
 pub(crate) struct ZshOption {
     name: &'static str,
     letter: Option<char>,
-    /// The name of bash's option that does the same, which `shopt -s` and
-    /// a bash's `-O` turn on.
+    /// The name of bash's option that does the same.
+    ///
+    /// `shopt -s` and a bash's `-O` turn it on.
     bash: Option<&'static str>,
 }
 
@@ -48,8 +51,10 @@ pub(crate) const AUTO_CD: ZshOption = ZshOption {
     bash: Some("autocd"),
 };
 
-/// zsh's reading of an option name: `Some(true)` for the option's name in
-/// any case and with any underscores, `Some(false)` for it with `no` before.
+/// zsh's reading of an option name.
+///
+/// It is `Some(true)` for the option's name in any case and with any
+/// underscores, and `Some(false)` for it with `no` before.
 fn named(option: ZshOption, name: &str) -> Option<bool> {
     let name: String = name
         .chars()
@@ -65,8 +70,9 @@ fn named(option: ZshOption, name: &str) -> Option<bool> {
     }
 }
 
-/// Whether `flags`, the letters of one word after its `-` or `+`, hold the
-/// option's letter.
+/// Whether `flags` hold the option's letter.
+///
+/// The `flags` are the letters of one word after its `-` or `+`.
 fn lettered(option: ZshOption, flags: &str) -> bool {
     option.letter.is_some_and(|letter| flags.contains(letter))
 }
@@ -80,10 +86,10 @@ fn lettered(option: ZshOption, flags: &str) -> bool {
 /// - `set` and `emulate` name it after `-o` or `+o`, or by its letter
 ///   (`set -J`).
 ///
-/// On wins when a line names it both ways. A name only known when it runs,
-/// and a `-m` pattern, which may name it, count as on. So does `source` or
-/// `.`, whose file the guard cannot read. Bash's `shopt -s` turns on the
-/// option of bash's that does the same (see [`shopt`]).
+/// On wins when a line names it both ways. A dynamic name, and a `-m` pattern,
+/// which may name it, count as on. So does `source` or `.`, whose file the
+/// guard cannot read. Bash's `shopt -s` turns on the option of bash's that does
+/// the same (see [`shopt`]).
 pub(crate) fn change(option: ZshOption, key: &str, args: &[Arg]) -> Option<bool> {
     match key {
         "shopt" => shopt(option, args),
@@ -97,8 +103,9 @@ pub(crate) fn change(option: ZshOption, key: &str, args: &[Arg]) -> Option<bool>
     }
 }
 
-/// The words of `emulate` before its `-c` (alone or in a group, `-Lc`):
-/// what comes after is the script it runs and that script's words.
+/// The words of `emulate` before its `-c`, alone or in a group (`-Lc`).
+///
+/// What comes after is the script it runs and that script's words.
 fn script_flags(args: &[Arg]) -> &[Arg] {
     let end = args
         .iter()
@@ -114,11 +121,10 @@ fn script_flags(args: &[Arg]) -> &[Arg] {
 /// Whether an assignment to zsh's `options` table turns the option on.
 ///
 /// These turn it on:
-/// - `options[extendedglob]=on`, where the key is the option's name in any
-///   case and with any underscores, or only known when it runs. The value
-///   is not the one that turns it off.
-/// - `options=(…)` or `options+=(…)` that names it or holds a word only
-///   known when it runs.
+/// - `options[extendedglob]=on`, where the key is the option's name in any case
+///   and with any underscores, or is dynamic. The value is not the one that
+///   turns it off.
+/// - `options=(…)` or `options+=(…)` that names it or holds a dynamic word.
 ///
 /// `name` is the assignment's name as written, `values` its value's words.
 pub(crate) fn assigns(option: ZshOption, name: &str, values: &[Arg]) -> bool {
@@ -159,9 +165,9 @@ fn and(change: Option<bool>, one: bool) -> bool {
 /// What bash's `shopt` does to the option.
 ///
 /// The answer is `Some(true)` when it sets it (`shopt -s autocd`). It is too
-/// when it sets a name only known when it runs: `shopt -s $o`, and
-/// `shopt $f autocd`, whose `$f` may be `-s`. Unsetting it is not read, and
-/// neither is a `shopt` that only prints or asks.
+/// when it sets a dynamic name: `shopt -s $o`, and `shopt $f autocd`, whose
+/// `$f` may be `-s`. Unsetting it is not read, and neither is a `shopt` that
+/// only prints or asks.
 fn shopt(option: ZshOption, args: &[Arg]) -> Option<bool> {
     let bash = option.bash?;
     let mut setting = None;
@@ -255,8 +261,8 @@ fn set(option: ZshOption, args: &[Arg]) -> Option<bool> {
 /// - Bash's `-O` and the name of bash's option that does the same
 ///   (`bash -O autocd`).
 ///
-/// A name or flag only known when it runs counts as on. Only the flags
-/// before the script are read.
+/// A dynamic name or flag counts as on. Only the flags before the script are
+/// read.
 pub(crate) fn starts_with(option: ZshOption, args: &[Arg]) -> bool {
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -304,23 +310,27 @@ pub(crate) fn starts_with(option: ZshOption, args: &[Arg]) -> bool {
 /// What a word reads as with the option on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ExtglobMeaning {
-    /// A plain pattern (`*`, `?`, `[…]`) that matches every name the word
-    /// can, and maybe more.
+    /// A plain pattern (`*`, `?`, `[…]`) matching every name the word can, or
+    /// more.
     Pattern(String),
     /// Two plain patterns that take between them every name the word can.
     ///
     /// One is for the names that start with a dot, and one for the rest. So
     /// `x#.git` is `.git`, and `*.git`.
     Either(String, String),
-    /// A pattern no plain one stands for: a leading dot repeated (`.#git`
-    /// is `git` and `.git`), a group (`(a|b)#`).
+    /// A pattern no plain one stands for.
+    ///
+    /// Examples are a leading dot repeated (`.#git` is `git` and `.git`), and a
+    /// group (`(a|b)#`).
     Unknown,
 }
 
-/// The ranges of `chars` that are one element of a pattern each: a bracket
-/// expression as a whole (`[!.]`, `[[:alpha:]#]`), anything else one
-/// character. A quoted or escaped `[` opens nothing. Linear in the word: a
-/// run of `[` that never closes does not scan to its end at each one.
+/// The ranges of `chars` that are one element of a pattern each.
+///
+/// A bracket expression is one as a whole (`[!.]`, `[[:alpha:]#]`), and
+/// anything else is one character. A quoted or escaped `[` opens nothing. It is
+/// linear in the word. A run of `[` that never closes does not scan to its end
+/// at each one.
 fn elements(chars: &[(char, bool)]) -> Vec<(usize, usize)> {
     let closes = closes(chars);
     let mut out = Vec::new();
@@ -411,8 +421,9 @@ pub(crate) fn reading(chars: &[(char, bool)]) -> Option<ExtglobMeaning> {
     read(chars, EitherReading::Allowed)
 }
 
-/// Whether a word may still be read as [`ExtglobMeaning::Either`]: once only,
-/// so the word is read at most twice.
+/// Whether a word may still be read as [`ExtglobMeaning::Either`].
+///
+/// It may once only, so the word is read at most twice.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum EitherReading {
     /// It may.
@@ -448,8 +459,9 @@ fn single(chars: &[(char, bool)], (start, end): (usize, usize)) -> Option<(char,
 
 /// What of the part [`WordRead`] reads can be left out.
 #[derive(Clone, Copy)]
-struct Open {
+struct LeftOut {
     /// Whether what the part holds so far can be left out (`x#`, `x#y#`).
+    ///
     /// Then what follows may start the name.
     now: bool,
     /// `now` for what came before the part's last element.
@@ -458,10 +470,10 @@ struct Open {
     plain: bool,
 }
 
-impl Open {
+impl LeftOut {
     /// The part has one more element, `last`, which cannot be left out.
     fn next(&mut self, last: LastElement) {
-        *self = Open {
+        *self = LeftOut {
             now: false,
             before: self.now,
             plain: last == LastElement::Plain,
@@ -469,7 +481,7 @@ impl Open {
     }
 }
 
-/// What the last element of a part is, for [`Open::next`].
+/// What the last element of a part is, for [`LeftOut::next`].
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum LastElement {
     /// One plain character.
@@ -504,11 +516,12 @@ struct WordRead<'a> {
     /// Whether a `^` has taken the rest of the part.
     negated: bool,
     /// What of the part can be left out.
-    open: Open,
+    open: LeftOut,
     /// Where the part starts in `chars`.
     part_chars: usize,
-    /// The reading of the word with the names that start with a dot, once it
-    /// splits.
+    /// The reading of the word with the names that start with a dot.
+    ///
+    /// It is set once the word splits.
     hidden: Option<String>,
 }
 
@@ -531,7 +544,7 @@ impl<'a> WordRead<'a> {
             part: 0,
             last: None,
             negated: false,
-            open: Open {
+            open: LeftOut {
                 now: true,
                 before: true,
                 plain: false,
@@ -618,8 +631,9 @@ impl<'a> WordRead<'a> {
             .is_some_and(is)
     }
 
-    /// Reads the word a second time with what can be left out left out, up to
-    /// the `dot` that then starts the name.
+    /// Reads the word a second time, with what can be left out left out.
+    ///
+    /// It reads up to the `dot` that then starts the name.
     fn split_at_dot(&mut self, dot: usize) -> Result<(), Unreadable> {
         if self.either == EitherReading::Spent {
             return Err(Unreadable);
@@ -633,8 +647,9 @@ impl<'a> WordRead<'a> {
     }
 }
 
-/// The reading of a word read as `out`, with the names that start with a dot
-/// read as `hidden`.
+/// The reading of a word read as `out`, with dot names read as `hidden`.
+///
+/// Dot names are the names that start with a dot.
 ///
 /// It is `None` when nothing in it was `changed`, and unknown when it holds a
 /// `group`.
@@ -652,8 +667,9 @@ fn reading_of(
     }
 }
 
-/// End the part of `out` that starts at `part` with a `*`, unless it ends
-/// with one.
+/// End the part of `out` that starts at `part` with a `*`.
+///
+/// Nothing is added when it already ends with one.
 fn end_part_with_star(out: &mut String, part: usize) {
     if !out[part..].ends_with('*') {
         out.push('*');
@@ -691,8 +707,10 @@ mod tests {
             .collect()
     }
 
-    /// A word as typed: `\` makes the next character itself, and so does
-    /// anything inside `'…'`.
+    /// A word as typed.
+    ///
+    /// A `\` makes the next character itself, and so does anything inside
+    /// `'…'`.
     fn word(text: &str) -> Vec<(char, bool)> {
         let mut out = Vec::new();
         let (mut quoted, mut escaped) = (false, false);

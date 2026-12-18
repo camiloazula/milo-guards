@@ -11,7 +11,7 @@
 
 use tree_sitter::Node;
 
-use super::Walker;
+use super::PosixWalker;
 use crate::arg::OPAQUE;
 use crate::posix::node_kinds;
 use crate::shell_startup;
@@ -33,12 +33,15 @@ const EXPANDING: [&str; 4] = [
     node_kinds::PROCESS_SUBSTITUTION,
 ];
 
-/// The special parameters whose value is always a number: the status, the
-/// count of arguments, and process ids.
+/// The special parameters whose value is always a number.
+///
+/// They are the status, the count of arguments, and process ids.
 const NUMBERS: [&str; 4] = ["?", "#", "$", "!"];
 
-/// The variables bash gives a number each time they are read, as long as the
-/// line does not unset or declare them, which takes that away.
+/// The variables bash gives a number each time they are read.
+///
+/// That holds as long as the line does not unset or declare them, which takes
+/// it away.
 pub(super) const COUNTERS: [&str; 9] = [
     "RANDOM",
     "SRANDOM",
@@ -51,8 +54,9 @@ pub(super) const COUNTERS: [&str; 9] = [
     "EUID",
 ];
 
-/// The builtins that set the variables they are given by name, and read a
-/// subscript in the name as arithmetic.
+/// The builtins that set the variables they are given by name.
+///
+/// They read a subscript in the name as arithmetic.
 const SETTERS: [&str; 5] = ["read", "mapfile", "readarray", "printf", "getopts"];
 
 /// The builtins that declare variables.
@@ -60,7 +64,7 @@ const DECLARERS: [&str; 5] = ["declare", "typeset", "local", "export", "readonly
 
 /// The attributes a `declare` gives the variables it names.
 #[derive(Default, Clone, Copy)]
-struct Attributes {
+struct DeclaredAttributes {
     /// `-i`: each value is read as arithmetic.
     integer: bool,
     /// `-A`: the keys of the array are text.
@@ -69,10 +73,11 @@ struct Attributes {
     reference: bool,
 }
 
-impl Attributes {
-    /// The attributes the option words `words` of `program`, one of
-    /// [`DECLARERS`], give. `export -n` takes the export away, and gives no
-    /// reference.
+impl DeclaredAttributes {
+    /// The attributes that the option words `words` of `program` give.
+    ///
+    /// The `program` is one of [`DECLARERS`]. The option `export -n` takes the
+    /// export away, and gives no reference.
     fn of<'w>(program: &str, words: impl IntoIterator<Item = &'w str>) -> Self {
         let mut found = Self::default();
         for word in words {
@@ -86,7 +91,7 @@ impl Attributes {
     }
 }
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// Note the value `node` gives a variable, if it gives one.
     ///
     /// Values come from:
@@ -95,8 +100,7 @@ impl Walker<'_> {
     /// - a `${x:=v}`;
     /// - the positional parameters `set --` and a call of a function the line
     ///   defines give;
-    /// - `read`, `mapfile`, `printf -v` and `getopts`, as a value only known
-    ///   when it runs.
+    /// - `read`, `mapfile`, `printf -v` and `getopts`, as a dynamic value.
     ///
     /// Every node of the line is handed here before the walk. Which value
     /// reaches a read is not worked out: every value counts.
@@ -144,8 +148,9 @@ impl Walker<'_> {
             .push((name.to_string(), value));
     }
 
-    /// Whether `node` is an assignment before a command (`IFS=: cmd`), which
-    /// the command alone sees, and not one the shell makes.
+    /// Whether `node` is an assignment before a command (`IFS=: cmd`).
+    ///
+    /// Only the command sees such an assignment. The shell does not make it.
     fn is_prefix(node: Node<'_>) -> bool {
         node.kind() == node_kinds::VARIABLE_ASSIGNMENT
             && node
@@ -180,10 +185,10 @@ impl Walker<'_> {
             None => vec![VariableValue::Text(String::new())],
             Some(array) if array.kind() == node_kinds::ARRAY => self.array_values(array),
             // An assignment in `for (( ))` whose value is the next one
-            // (`x=y=0`) holds what that one gives. It is read here as only
-            // known when it runs, and written as the start of the next one
-            // (`y=…`). Kept as the rest of the chain at each, a chain at the
-            // length limit copied the square of its length.
+            // (`x=y=0`) holds what that one gives. It is read here as dynamic,
+            // and written as the start of the next one (`y=…`). Kept as the
+            // rest of the chain at each, a chain at the length limit copied the
+            // square of its length.
             Some(inner) if inner.kind() == node_kinds::VARIABLE_ASSIGNMENT => {
                 let next = inner
                     .child_by_field_name("name")
@@ -213,8 +218,9 @@ impl Walker<'_> {
         }
     }
 
-    /// The values of the elements of `array`, an array's right side. A
-    /// `[k]=v` element gives `v`.
+    /// The values of the elements of `array`, an array's right side.
+    ///
+    /// A `[k]=v` element gives `v`.
     fn array_values(&self, array: Node<'_>) -> Vec<VariableValue> {
         let mut cursor = array.walk();
         array
@@ -234,11 +240,10 @@ impl Walker<'_> {
 
     /// Note that `node`, a word that gives `name` its `value`, is made of other variables.
     ///
-    /// That is when `value` is only known when it runs because it expands
-    /// them (`y=$x`, `z="$y/id_rsa"`). A command that expands `name` is read
-    /// with the values the line gives those variables. For an
-    /// [`AssignOp::Append`] (`name+=…`), it notes what each text it held, or
-    /// none, comes to with this added.
+    /// That is when `value` is dynamic because it expands them (`y=$x`,
+    /// `z="$y/id_rsa"`). A command that expands `name` is read with the values
+    /// the line gives those variables. For an [`AssignOp::Append`] (`name+=…`),
+    /// it notes what each text it held, or none, comes to with this added.
     fn note_made(&mut self, name: &str, node: Node<'_>, value: &VariableValue, op: AssignOp) {
         if !matches!(value, VariableValue::Unknown(_))
             || !matches!(
@@ -256,8 +261,10 @@ impl Walker<'_> {
         self.split.variable_values_mut().add_made(name, &arg, op);
     }
 
-    /// Whether the word `node` ends where the shell ends it: at the end of
-    /// the line, or before a blank or an operator.
+    /// Whether the word `node` ends where the shell ends it.
+    ///
+    /// The shell ends it at the end of the line, or before a blank or an
+    /// operator.
     fn ends_word(&self, node: Node<'_>) -> bool {
         self.source
             .get(node.end_byte()..)
@@ -270,11 +277,10 @@ impl Walker<'_> {
 
     /// The value `node`, the right side of an assignment, gives.
     ///
-    /// It is its text. An arithmetic expansion, and a parameter that is
-    /// always a number (`$?`, `$#`, `${#a[@]}`, `$RANDOM`), are taken as a
-    /// number. The value is only known when it runs when anything else in it
-    /// expands. So is one with an unquoted backslash before a `$` or a
-    /// backtick.
+    /// It is its text. An arithmetic expansion, and a parameter that is always
+    /// a number (`$?`, `$#`, `${#a[@]}`, `$RANDOM`), are taken as a number. The
+    /// value is dynamic when anything else in it expands. So is one with an
+    /// unquoted backslash before a `$` or a backtick.
     fn value(&self, node: Node<'_>) -> VariableValue {
         let written = unit::text(&node, self.source);
         if self.is_number(node) {
@@ -287,10 +293,10 @@ impl Walker<'_> {
                 VariableValue::Text,
             );
         }
-        // Any other node is a value only known when it runs, whatever it
-        // holds, so it is not walked. An assignment in `for (( ))` gives the
-        // next one as its value (`x=x=…=0`). Walked from each, a chain at the
-        // length limit took seconds.
+        // Any other node is a dynamic value, whatever it holds, so it is not
+        // walked. An assignment in `for (( ))` gives the next one as its value
+        // (`x=x=…=0`). Walked from each, a chain at the length limit took
+        // seconds.
         if !matches!(
             node.kind(),
             node_kinds::ARITHMETIC_EXPANSION
@@ -351,9 +357,11 @@ impl Walker<'_> {
         expands
     }
 
-    /// Whether the only expansions in `node` are the home directory's
-    /// variable, `$HOME` or `${HOME}`, which the guard reads as `~` while the
-    /// line does not set it.
+    /// Whether the only expansions in `node` are of the home directory's
+    /// variable.
+    ///
+    /// That is `$HOME` or `${HOME}`. The guard reads it as `~` while the line
+    /// does not set it.
     fn expands_only_home(&self, node: Node<'_>) -> bool {
         let mut stack = vec![node];
         while let Some(at) = stack.pop() {
@@ -408,8 +416,9 @@ impl Walker<'_> {
             || self.only_read(inner)
     }
 
-    /// Whether `name`, one of the [`COUNTERS`], is named by the line only
-    /// where it reads it.
+    /// Whether the line names `name` only where it reads it.
+    ///
+    /// The `name` is one of the [`COUNTERS`].
     ///
     /// Reads are `$name` and `${name}`. Other places unset, declare or set it.
     /// Each counter is looked for in the line once, however many assignments
@@ -431,9 +440,9 @@ impl Walker<'_> {
 
     /// `for x in a b c`: each word.
     ///
-    /// A word that expands or matches names (`*.txt`) is a value only known
-    /// when it runs. So is a loop over the arguments (`for x; do`). A range of
-    /// numbers (`{1..5}`) is numbers.
+    /// A word that expands or matches names (`*.txt`) is a dynamic value. So is
+    /// a loop over the arguments (`for x; do`). A range of numbers (`{1..5}`)
+    /// is numbers.
     fn note_loop(&mut self, node: Node<'_>) {
         let Some(name) = node.child_by_field_name("variable") else {
             return;
@@ -472,16 +481,18 @@ impl Walker<'_> {
         }
     }
 
-    /// `declare -i n`, `local -A m`, `declare -n r=…`: the attributes of the
-    /// variables named, and a quoted assignment (`export "x=…"`), which the
-    /// grammar reads as a string.
+    /// Note the attributes of the variables a declaration names.
+    ///
+    /// Examples are `declare -i n`, `local -A m` and `declare -n r=…`. It also
+    /// notes a quoted assignment (`export "x=…"`), which the grammar reads as a
+    /// string.
     fn note_declaration(&mut self, node: Node<'_>) {
         let mut cursor = node.walk();
         let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
         let program = node
             .child(0)
             .map_or("", |keyword| unit::text(&keyword, self.source));
-        let attributes = Attributes::of(
+        let attributes = DeclaredAttributes::of(
             program,
             children.iter().map(|child| unit::text(child, self.source)),
         );
@@ -501,7 +512,7 @@ impl Walker<'_> {
     }
 
     /// Give `name` the attributes `attributes` say.
-    fn attribute(&mut self, name: &str, attributes: Attributes) {
+    fn attribute(&mut self, name: &str, attributes: DeclaredAttributes) {
         if attributes.integer {
             self.split.variable_values_mut().integer(name);
         }
@@ -513,9 +524,12 @@ impl Walker<'_> {
         }
     }
 
-    /// A word `declare` reads that is not a plain assignment to the grammar:
-    /// `"x=…"`, or every word of a `declare` behind `builtin` or `command`.
-    fn declared_word(&mut self, node: Node<'_>, arg: &Arg, attributes: Attributes) {
+    /// Read a word that `declare` reads but the grammar does not see as an
+    /// assignment.
+    ///
+    /// That is `"x=…"`, or every word of a `declare` behind `builtin` or
+    /// `command`.
+    fn declared_word(&mut self, node: Node<'_>, arg: &Arg, attributes: DeclaredAttributes) {
         if let Some(name) = arg.known().filter(|word| !word.starts_with(['-', '+'])) {
             let name = name.split('[').next().unwrap_or_default().to_string();
             if !name.contains('=') {
@@ -541,10 +555,10 @@ impl Walker<'_> {
 
     /// The program `command` runs, and the words it is given.
     ///
-    /// The program is found once `builtin` and `command` are taken off, and
-    /// its name is read as the shell reads it (`\let`, `'let'`). The answer
-    /// is `None` when the name is only known when it runs, or for
-    /// `command -v`, which only says what the program is.
+    /// The program is found once `builtin` and `command` are taken off, and its
+    /// name is read as the shell reads it (`\let`, `'let'`). The answer is
+    /// `None` when the name is dynamic, or for `command -v`, which only says
+    /// what the program is.
     fn program<'t>(&self, command: Node<'t>) -> Option<(String, Vec<Node<'t>>)> {
         let name = command.child_by_field_name("name")?;
         let mut program = self.arg(name).known()?.to_string();
@@ -572,8 +586,10 @@ impl Walker<'_> {
         Some((program, args.get(at..).unwrap_or_default().to_vec()))
     }
 
-    /// The names `program`, one of [`SETTERS`], sets from its words `args`,
-    /// as written: `read x`, `mapfile x`, `printf -v x …`, `getopts o x`.
+    /// The names that `program` sets from its words `args`, as written.
+    ///
+    /// The `program` is one of [`SETTERS`]. Examples are `read x`, `mapfile x`,
+    /// `printf -v x …` and `getopts o x`.
     fn set_names(&self, program: &str, args: &[Node<'_>]) -> Vec<String> {
         let words: Vec<String> = args
             .iter()
@@ -605,8 +621,7 @@ impl Walker<'_> {
 
     /// Note a command that sets variables.
     ///
-    /// - `read x` and the other [`SETTERS`] give a value only known when it
-    ///   runs;
+    /// - `read x` and the other [`SETTERS`] give a dynamic value;
     /// - `declare` behind `builtin` or `command` declares as `declare` does;
     /// - `set -- a b`, and a call of a function the line defines, give the
     ///   positional parameters;
@@ -617,10 +632,9 @@ impl Walker<'_> {
         };
         let written = unit::text(&node, self.source).to_string();
         if SETTERS.contains(&program.as_str()) {
-            // What `printf -v NAME` puts in the variable, when the line
-            // writes it out, is a value besides the one only known when it
-            // runs. The variable may be an integer, which reads it as an
-            // expression.
+            // What `printf -v NAME` puts in the variable, when the line writes
+            // it out, is a value besides the dynamic one. The variable may be
+            // an integer, which reads it as an expression.
             if program == "printf" {
                 let words: Vec<Arg> = args.iter().map(|arg| self.arg(*arg)).collect();
                 if let Some((variable, from)) = super::printf_variable(&words) {
@@ -639,7 +653,7 @@ impl Walker<'_> {
             }
         } else if DECLARERS.contains(&program.as_str()) {
             let words: Vec<Arg> = args.iter().map(|arg| self.arg(*arg)).collect();
-            let attributes = Attributes::of(&program, words.iter().filter_map(Arg::known));
+            let attributes = DeclaredAttributes::of(&program, words.iter().filter_map(Arg::known));
             for word in &words {
                 self.declared_word(node, word, attributes);
             }
@@ -671,8 +685,10 @@ impl Walker<'_> {
         }
     }
 
-    /// The positional parameters `words` give, from `$1` on, each also under
-    /// [`variable_values::POSITIONAL`] for `$@` and `$*`.
+    /// The positional parameters that `words` give, from `$1` on.
+    ///
+    /// Each is also kept under [`variable_values::POSITIONAL`] for `$@` and
+    /// `$*`.
     fn positional(&mut self, node: Node<'_>, words: &[Node<'_>]) {
         for (at, word) in words.iter().enumerate() {
             let value = self.value(*word);
@@ -681,12 +697,14 @@ impl Walker<'_> {
         }
     }
 
-    /// `${x:-w}`, `${x-w}`, `${x:=w}`, `${x=w}`, `${x:+w}` and `${x+w}` come
-    /// to `w` where the variable has no value (or has one), and in an agent's
-    /// shell it usually has none. The word is kept as a value of the
-    /// expansion as it is written, which a word that expands it is read with.
-    /// A word that is another such expansion is read as that one is, and one
-    /// that holds code is only known when it runs, so it is not kept.
+    /// Note the word of an expansion that has an alternative value.
+    ///
+    /// The expansions `${x:-w}`, `${x-w}`, `${x:=w}`, `${x=w}`, `${x:+w}` and
+    /// `${x+w}` come to `w` where the variable has no value (or has one). In an
+    /// agent's shell it usually has none. The word is kept as a value of the
+    /// expansion as it is written. A word that expands it is read with that
+    /// value. A word that is another such expansion is read as that one is. One
+    /// that holds code is dynamic, so it is not kept.
     fn note_alternative(&mut self, node: Node<'_>) {
         let mut at = node;
         loop {
@@ -716,8 +734,9 @@ impl Walker<'_> {
         }
     }
 
-    /// `${x:=v}` and `${x=v}` set `x` to `v` when it has no value: a word
-    /// written out plainly, or a value only known when it runs.
+    /// Note that `${x:=v}` and `${x=v}` set `x` to `v` when it has no value.
+    ///
+    /// The `v` is a word written out plainly, or a dynamic value.
     fn note_default(&mut self, node: Node<'_>) {
         let Some((name, rest)) = Self::parts(unit::text(&node, self.source)) else {
             return;

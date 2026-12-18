@@ -7,7 +7,7 @@ use crate::ruby_perl_shared::{ScriptReader, TakenBy};
 use crate::{environment, Parts, Reading};
 
 use super::node_kinds;
-use super::Reader;
+use super::PerlReader;
 
 /// The start of a glob pattern, up to its first wildcard.
 ///
@@ -35,7 +35,7 @@ pub(super) fn is_plain_string(node: Node<'_>) -> bool {
     )
 }
 
-impl Reader<'_, '_> {
+impl PerlReader<'_, '_> {
     /// The start of a `glob` pattern that is no wildcard.
     pub(super) fn globbed(&mut self, pattern: Node<'_>, level: usize) -> Parts {
         let parts = self.parts(pattern, level + 1);
@@ -164,8 +164,9 @@ impl Reader<'_, '_> {
         Parts::whole(text)
     }
 
-    /// `left . right`: the two strings joined; any other operator gives no
-    /// string the reader knows.
+    /// The string `left . right` makes: the two strings joined.
+    ///
+    /// Any other operator gives no string the reader knows.
     fn concatenation(&mut self, node: Node<'_>, level: usize) -> Parts {
         let (Some(left), Some(operator), Some(right)) = (
             node.child_by_field_name("left"),
@@ -217,7 +218,7 @@ impl Reader<'_, '_> {
     }
 }
 
-impl<'s> ScriptReader<'s> for Reader<'s, '_> {
+impl<'s> ScriptReader<'s> for PerlReader<'s, '_> {
     fn src(&self) -> &'s str {
         self.src
     }

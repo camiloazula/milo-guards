@@ -214,9 +214,10 @@ pub(crate) fn name(name: &str) -> Verdict {
     }
 }
 
-/// Whether `name` is `suffix` or a name under it. Every table of names a
-/// host is judged by holds an ending that is itself one of the names it
-/// means: `localhost`, `home.arpa` (RFC 8375), `nip.io`.
+/// Whether `name` is `suffix` or a name under it.
+///
+/// Every table of names a host is judged by holds an ending that is itself one
+/// of the names it means: `localhost`, `home.arpa` (RFC 8375), `nip.io`.
 fn is_or_under(name: &str, suffix: &str) -> bool {
     ends_with_name(name, suffix) || name == suffix
 }

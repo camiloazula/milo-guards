@@ -1,19 +1,23 @@
-//! The jobs of `parallel`: each line, its command filled with the values the
-//! job is given.
+//! The jobs of `parallel`, each a line run with its values.
+//!
+//! Each line is its command filled with the values the job is given.
 
 use super::{shell_word, JobValue, MAX_JOBS, MAX_SOURCES, TOO_LONG, UNREAD};
 
-/// A job: for each source, the values it is given (one, or all of them for
-/// the job that stands for every job at once).
-pub(super) type Job<'a> = Vec<Vec<&'a JobValue>>;
+/// A job: for each source, the values it is given.
+///
+/// That is one value, or all of them for the job that stands for every job at
+/// once.
+pub(super) type ParallelJob<'a> = Vec<Vec<&'a JobValue>>;
 
-/// Every job: one value from each source, each source in turn. `None` past
-/// [`MAX_JOBS`] or [`MAX_SOURCES`].
-pub(super) fn jobs(sources: &[Vec<JobValue>]) -> Option<Vec<Job<'_>>> {
+/// Every job: one value from each source, each source in turn.
+///
+/// It is `None` past [`MAX_JOBS`] or [`MAX_SOURCES`].
+pub(super) fn jobs(sources: &[Vec<JobValue>]) -> Option<Vec<ParallelJob<'_>>> {
     if sources.len() > MAX_SOURCES {
         return None;
     }
-    let mut jobs: Vec<Job<'_>> = vec![Vec::new()];
+    let mut jobs: Vec<ParallelJob<'_>> = vec![Vec::new()];
     for source in sources {
         if jobs.len().checked_mul(source.len().max(1))? > MAX_JOBS {
             return None;
@@ -44,8 +48,8 @@ pub(super) fn jobs(sources: &[Vec<JobValue>]) -> Option<Vec<Job<'_>>> {
 /// values, quoted. When there is none, the values come after the words. Each
 /// word from the one at `quote` on (every word with `-q`) is one word of the
 /// line, its text quoted around the values. A word before it is text the shell
-/// reads as it is. A value only known when it runs stands as `"$1"`, which the
-/// shell's grammar reads as one.
+/// reads as it is. A dynamic value stands as `"$1"`, which the shell's grammar
+/// reads as one.
 ///
 /// Why not, in these cases:
 ///
@@ -86,8 +90,9 @@ pub(super) fn fill(
     Ok(filling.line)
 }
 
-/// The words of `values`, each through `transform`, as shell words. A value
-/// only known when it runs is `"$1"`.
+/// The words of `values`, each through `transform`, as shell words.
+///
+/// A dynamic value is `"$1"`.
 fn job_words(values: &[&JobValue], transform: &str) -> String {
     values
         .iter()
@@ -192,11 +197,13 @@ impl Filling<'_> {
     }
 }
 
-/// A replacement string at the start of `text` other than the whole value:
-/// `{.}`, `{/}`, `{//}`, `{/.}`, `{#}`, `{%}`, and each with a source's
-/// number in front (`{1}`, `{2.}`). Its number, its transform and the text
-/// after it. Only the few bytes a transform takes are looked at past the
-/// number, so a `{` that never closes costs no more than itself.
+/// A replacement string at the start of `text`, other than the whole value.
+///
+/// The strings are `{.}`, `{/}`, `{//}`, `{/.}`, `{#}` and `{%}`, each also
+/// with a source's number in front (`{1}`, `{2.}`). It gives its number, its
+/// transform and the text after it. Only the few bytes a transform takes are
+/// looked at past the number. So a `{` that never closes costs no more than
+/// itself.
 fn token(text: &str) -> Option<(Option<usize>, &str, &str)> {
     let inner = text.strip_prefix('{')?;
     let digits = inner.len() - inner.trim_start_matches(|c: char| c.is_ascii_digit()).len();
@@ -230,9 +237,10 @@ pub(super) fn trimmed<'a>(value: &'a str, sides: &str) -> &'a str {
     }
 }
 
-/// A value as a replacement string gives it: `{.}` without its extension,
-/// `{/}` its last part, `{//}` its folder, `{/.}` its last part without the
-/// extension.
+/// A value as a replacement string gives it.
+///
+/// `{.}` gives it without its extension, `{/}` its last part, `{//}` its
+/// folder, and `{/.}` its last part without the extension.
 fn transformed(value: &str, transform: &str) -> String {
     match transform {
         "." => without_extension(value).to_string(),

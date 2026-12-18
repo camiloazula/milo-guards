@@ -1,5 +1,6 @@
-//! The files a program uploads, named in its own arguments: `socat`, mail programs, gists and
-//! `gh`.
+//! The files a program uploads, named in its own arguments.
+//!
+//! The programs are `socat`, mail programs, gists and `gh`.
 
 use super::cloud_uploads::{aws_files, bits_files, blob_files};
 use super::tables::{MAILERS, SOCAT_FILES, SOCAT_NETWORK};
@@ -75,9 +76,11 @@ pub(super) fn uploads(unit: &Unit, key: &str) -> Vec<Upload> {
     }
 }
 
-/// The files `socat` reads to send: a `FILE:`, `OPEN:`, `GOPEN:` or
-/// `READFILE:` address (its path up to the first `,`), when another of its
-/// addresses reaches another machine (`TCP:host:1`, `OPENSSL:…`).
+/// The files `socat` reads to send.
+///
+/// Each is a `FILE:`, `OPEN:`, `GOPEN:` or `READFILE:` address, with its path
+/// up to the first `,`. It counts when another of its addresses reaches
+/// another machine (`TCP:host:1`, `OPENSSL:…`).
 fn socat_files(args: &[Arg]) -> Vec<Upload> {
     let addresses: Vec<&str> = args
         .iter()
@@ -108,9 +111,10 @@ fn socat_files(args: &[Arg]) -> Vec<Upload> {
         .collect()
 }
 
-/// The files `mail`, `mailx`, `s-nail`, `mutt` and `neomutt` attach. They are
-/// the values of `-a`, `-A` and `--attach`, given apart or joined, up to the
-/// next option (`mutt -a f1 f2 -- to`).
+/// The files `mail`, `mailx`, `s-nail`, `mutt` and `neomutt` attach.
+///
+/// They are the values of `-a`, `-A` and `--attach`, given apart or joined, up
+/// to the next option (`mutt -a f1 f2 -- to`).
 fn attachments(args: &[Arg]) -> Vec<Upload> {
     let mut files = Vec::new();
     let mut taking = false;
@@ -145,8 +149,9 @@ fn attachments(args: &[Arg]) -> Vec<Upload> {
     files
 }
 
-/// The files `gh gist create` (`gh gist new`) posts, `-` for its input;
-/// `None` for any other `gh` command.
+/// The files `gh gist create` (`gh gist new`) posts, `-` for its input.
+///
+/// It is `None` for any other `gh` command.
 pub(super) fn gist_files(args: &[Arg]) -> Option<Vec<Upload>> {
     let all = operands(args, &["-d", "--desc", "-f", "--filename"]);
     let verb = |at: usize, verbs: &[&str]| {
@@ -169,9 +174,11 @@ pub(super) fn gist_files(args: &[Arg]) -> Option<Vec<Upload>> {
     )
 }
 
-/// The files `gh gist edit` posts. They are the files `-a` (`--add`) adds, and
-/// the local file after the gist, which replaces the file `-f` (`--filename`)
-/// names. It is `None` for any other `gh` command.
+/// The files `gh gist edit` posts.
+///
+/// They are the files `-a` (`--add`) adds, and the local file after the gist,
+/// which replaces the file `-f` (`--filename`) names. It is `None` for any
+/// other `gh` command.
 fn gist_edit_files(args: &[Arg]) -> Option<Vec<Upload>> {
     let all = operands(
         args,

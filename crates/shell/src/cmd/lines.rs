@@ -7,13 +7,17 @@ use super::find_unquoted;
 use crate::cmd::node_kinds;
 use crate::unit;
 
-/// The characters that end the name of a built-in command where the line goes
-/// on (`rem.x`, `rem/x`, `cd..`, `echo(x`): cmd takes the name before them.
+/// The characters that end a built-in command's name where the line goes on.
+///
+/// Examples are `rem.x`, `rem/x`, `cd..` and `echo(x`. Cmd takes the name
+/// before them.
 pub(super) const REM_ENDS: &[char] = &['.', '\\', ':', '+', '/', '[', ']', ',', ';', '=', '('];
 
-/// The characters that may make a line more than a label, a comment or a `rem`
-/// (see [`Walker::skipped`]): a quote, a variable, an operator, a parenthesis,
-/// a `'VBS` marker.
+/// The characters that may make a line more than a label or comment.
+///
+/// The comment may be a `::` comment or a `rem` (see [`CmdWalker::skipped`]). The
+/// characters are a quote, a variable, an operator, a parenthesis and a `'VBS`
+/// marker.
 pub(super) const MORE_THAN_SKIPPED: [char; 9] = ['"', '%', '&', '|', '<', '>', '(', ')', '\''];
 
 /// The characters that end a command's name as a space does.
@@ -46,7 +50,9 @@ pub(super) fn touches(source: &str, end: usize, start: usize) -> bool {
     escapes % 2 == 0 && (caret.len() == end || caret.len() + 1 == end)
 }
 
-/// Whether a word's end at `end` in `source` is a `^`, a line break and a blank.
+/// Whether a `^`, a line break and a blank follow a word.
+///
+/// The word ends at `end` in `source`.
 ///
 /// The blank is a space or a tab. The grammar may have taken the `^` into
 /// the word, so the one before `end` counts too.
@@ -65,8 +71,9 @@ pub(super) fn blank_after_join(source: &str, end: usize) -> bool {
             .is_some_and(|text| join(text) && source[..end].ends_with('^'))
 }
 
-/// The first line of `text`, to the first line break that no `^` joins to
-/// the next line.
+/// The first line of `text`, ending where no `^` joins the next line.
+///
+/// It ends at the first line break that no `^` joins to the next line.
 ///
 /// A `^` before that caret escapes it, so the break ends the line.
 pub(super) fn first_line(text: &str) -> &str {
@@ -87,7 +94,9 @@ pub(super) fn first_line(text: &str) -> &str {
     text
 }
 
-/// Whether `text`, the lines a caret joins, are one line to cmd and the grammar alike.
+/// Whether `text` is one line to cmd and the grammar alike.
+///
+/// The `text` is lines that a caret joins.
 ///
 /// Every line break in it must follow a `^` that joins the next line, but
 /// for the one the text may end with. None of them may be followed by a
@@ -132,7 +141,9 @@ pub(super) fn joined_split(text: &str) -> Option<(&str, &str)> {
     None
 }
 
-/// Whether `text`, a label or a `::` comment, is more than a label when cmd runs it.
+/// Whether `text` is more than a label when cmd runs it.
+///
+/// The `text` is a label or a `::` comment.
 ///
 /// It is more when it holds:
 /// - an `&`, `|`, `<` or `>` outside double quotes and not escaped with a
@@ -163,9 +174,10 @@ pub(super) fn is_rem(text: &str) -> bool {
         && matches!(rest.as_bytes().get(3), None | Some(b' ' | b'\t'))
 }
 
-/// Whether `node`, a comment, follows a label in a `( … )` block: cmd runs
-/// the line after a label there as a command, even one that starts with
-/// `::`.
+/// Whether the comment `node` follows a label in a `( … )` block.
+///
+/// Cmd runs the line after a label there as a command, even one that starts
+/// with `::`.
 pub(super) fn after_label(node: Node<'_>, source: &str) -> bool {
     node.parent()
         .is_some_and(|parent| parent.kind() == node_kinds::PARENTHESIZED)

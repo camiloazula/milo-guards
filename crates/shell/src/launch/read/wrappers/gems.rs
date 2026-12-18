@@ -5,10 +5,11 @@ use crate::located::Source;
 use crate::unit::{Arg, InputReader, Unit};
 use crate::Shell;
 
-/// `rvm-shell VERSION -c TEXT` runs TEXT in a shell, with the Ruby the version
-/// picks first on `PATH`. The `-c` may stand in a bundle of flags (`-lc`), as a
-/// shell reads it. Without one, it reads its commands from its input, as the
-/// shell does.
+/// `rvm-shell VERSION -c TEXT`: it runs TEXT in a shell.
+///
+/// The Ruby that the version picks comes first on `PATH`. The `-c` may stand in
+/// a bundle of flags (`-lc`), as a shell reads it. Without one, it reads its
+/// commands from its input, as the shell does.
 pub(crate) fn rvm_shell(args: &[Arg]) -> Launch {
     let command = args.iter().position(|arg| {
         arg.known().is_some_and(|text| {
@@ -23,8 +24,9 @@ pub(crate) fn rvm_shell(args: &[Arg]) -> Launch {
     }
 }
 
-/// The file `gem install -g` (`--file`) and `gem build` evaluate: a list of
-/// gems that is Ruby, and a gemspec.
+/// The file `gem install -g` (`--file`) and `gem build` evaluate.
+///
+/// It is a list of gems that is Ruby, or a gemspec.
 pub(super) fn gem_file(args: &[Arg]) -> Option<Arg> {
     // RubyGems' own `-C DIR` moves to DIR before the command runs.
     let mut moved = None;
@@ -58,8 +60,10 @@ pub(super) fn gem_file(args: &[Arg]) -> Option<Arg> {
     }
 }
 
-/// The files `gem`'s global `--config-file` names (`--config-file=FILE`
-/// too): code the guard does not read where it is not the workspace's own.
+/// The files `gem`'s global `--config-file` names (`--config-file=FILE` too).
+///
+/// They are code the guard does not read, where they are not the workspace's
+/// own.
 pub(crate) fn gem_config_files(args: &[Arg]) -> Vec<Arg> {
     let mut found = Vec::new();
     let mut at = 0;
@@ -99,8 +103,9 @@ pub(super) fn gem_command_file(args: &[Arg]) -> Option<Arg> {
     }
 }
 
-/// The word after an option that may have a value, when it is not an
-/// option itself (`-g FILE`).
+/// The word after an option that may have a value, when it is no option.
+///
+/// An example is `-g FILE`.
 fn placed(iter: &mut std::iter::Peekable<std::slice::Iter<'_, Arg>>) -> Option<Arg> {
     match iter.peek() {
         Some(next) if next.known().is_none_or(|text| !text.starts_with('-')) => {
@@ -110,8 +115,9 @@ fn placed(iter: &mut std::iter::Peekable<std::slice::Iter<'_, Arg>>) -> Option<A
     }
 }
 
-/// The file of gems `gem install` or `gem update` reads with `-g`, from
-/// the words after the command in `iter`.
+/// The file of gems `gem install` or `gem update` reads with `-g`.
+///
+/// It is found in the words after the command in `iter`.
 fn file_to_install(iter: &mut std::iter::Peekable<std::slice::Iter<'_, Arg>>) -> Option<Arg> {
     let mut flagged = false;
     let mut file = None;
@@ -291,9 +297,11 @@ pub(super) const BUNDLE_COMMANDS: [&str; 31] = [
     "version", "viz",
 ];
 
-/// The command of `names` that `word` is, as written or by the start of its
-/// name only one has. `RubyGems` and Thor accept `inst` for `install`. It is
-/// `None` for a word that starts none, or more than one.
+/// The command of `names` that `word` is.
+///
+/// It is written in full, or as a start of the name that only one command has.
+/// `RubyGems` and Thor accept `inst` for `install`. It is `None` for a word
+/// that starts none, or more than one.
 pub(super) fn command_of(word: &str, names: &[&'static str]) -> Option<&'static str> {
     if let Some(exact) = names.iter().find(|name| **name == word) {
         return Some(exact);
@@ -305,8 +313,10 @@ pub(super) fn command_of(word: &str, names: &[&'static str]) -> Option<&'static 
     starts.next().is_none().then_some(*first)
 }
 
-/// Whether the subcommand of `bundle` in `args` is `open`, or the start of its
-/// name that is no other command's: it opens a gem in the user's editor.
+/// Whether the `bundle` subcommand in `args` is `open`, which opens an editor.
+///
+/// It also matches a start of the name that is no other command's. It opens a
+/// gem in the user's editor.
 pub(crate) fn bundle_opens(key: &str, args: &[Arg]) -> bool {
     let values = packages::run_values(key).unwrap_or_default();
     bundle_word(args, values)
@@ -316,9 +326,10 @@ pub(crate) fn bundle_opens(key: &str, args: &[Arg]) -> bool {
         == Some("open")
 }
 
-/// The `.gem` files `gem install` is given, by their paths: the package is
-/// unpacked and its extensions built (`extconf.rb`) from where it is, code the
-/// guard does not read.
+/// The `.gem` files `gem install` is given, by their paths.
+///
+/// The package is unpacked and its extensions built (`extconf.rb`) from where
+/// it is. That is code the guard does not read.
 pub(crate) fn gem_local_files(args: &[Arg]) -> Vec<Arg> {
     let (rest, word) = bundle_word(args, GEM_EXEC_VALUES);
     let Some(at) = word.and_then(|word| rest.iter().position(|arg| std::ptr::eq(arg, word))) else {
@@ -349,8 +360,10 @@ pub(crate) fn gem_local_files(args: &[Arg]) -> Vec<Arg> {
     files
 }
 
-/// The definition file `rbenv install DEFINITION` (and `ruby-build`) is given
-/// by its path: a shell script that builds the Ruby, run from where it is.
+/// The definition file that `rbenv install DEFINITION` is given by its path.
+///
+/// `ruby-build` reads it the same way. It is a shell script that builds the
+/// Ruby, run from where it is.
 pub(crate) fn rbenv_definition(key: &str, args: &[Arg]) -> Option<Arg> {
     let operands = match key {
         "rbenv" => {
@@ -368,8 +381,8 @@ pub(crate) fn rbenv_definition(key: &str, args: &[Arg]) -> Option<Arg> {
     // None of the options takes a word: `-p`/`--patch` (a patch read from the
     // input), `--version`'s kin and `-s`/`--skip-existing`. The first word that
     // is no option is the definition, and `ruby-build`'s second is the folder
-    // it installs to. The definition is a name when it has no slash. One only
-    // known when it runs may be a path.
+    // it installs to. The definition is a name when it has no slash. A dynamic
+    // one may be a path.
     operands
         .iter()
         .find(|arg| arg.known().is_none_or(|text| !text.starts_with('-')))
@@ -377,8 +390,9 @@ pub(crate) fn rbenv_definition(key: &str, args: &[Arg]) -> Option<Arg> {
         .cloned()
 }
 
-/// Whether the command of `gem` in `args` is `open`, or the start of its name
-/// that is no other command's.
+/// Whether the `gem` command in `args` is `open`.
+///
+/// It also matches a start of the name that is no other command's.
 pub(crate) fn gem_opens(args: &[Arg]) -> bool {
     bundle_word(args, GEM_EXEC_VALUES)
         .1
@@ -387,8 +401,9 @@ pub(crate) fn gem_opens(args: &[Arg]) -> bool {
         == Some("open")
 }
 
-/// Whether the subcommand of `bundle` in `args` is `console`, or the start of
-/// its name that is no other command's.
+/// Whether the `bundle` subcommand in `args` is `console`.
+///
+/// It also matches a start of the name that is no other command's.
 pub(super) fn bundle_console(args: &[Arg]) -> bool {
     let values = packages::run_values("bundle").unwrap_or_default();
     bundle_word(args, values)
@@ -453,11 +468,12 @@ pub(super) fn requires_bundler(key: &str, unit: &Unit) -> Option<bool> {
     found
 }
 
-/// Whether the library `name` may be `bundler` or one of its files. The name is
-/// compared in any case, as Ruby expands each candidate path (`.` and `..` and
-/// doubled `/` dropped, `\` as `/`). A name that still holds `..` after that
-/// may be, and so may one with a `~` past its start (a short name of Windows,
-/// `bundle~1`).
+/// Whether the library `name` may be `bundler` or one of its files.
+///
+/// The name is compared in any case, as Ruby expands each candidate path (`.`
+/// and `..` and doubled `/` dropped, `\` as `/`). A name that still holds `..`
+/// after that may be, and so may one with a `~` past its start (a short name of
+/// Windows, `bundle~1`).
 pub(super) fn names_bundler(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     let mut parts: Vec<&str> = Vec::new();
@@ -499,7 +515,7 @@ pub(super) fn variable_values(unit: &Unit, name: &str) -> Vec<(Arg, bool)> {
             found.push((value.clone(), other));
         }
     }
-    // Past what the list notes, a value that is only known when it runs.
+    // Past what the list notes, a value is dynamic.
     let (over, over_other) = unit.argument_variables.ruby_overflow();
     for (is_over, other) in [(over, false), (over_other, true)] {
         if is_over {
@@ -529,9 +545,10 @@ pub(super) fn rake_values(key: &str, unit: &Unit, name: &str) -> Vec<(Arg, bool)
         .collect()
 }
 
-/// The arguments of `bundle` past the version `RubyGems` lets a gem's program
-/// be started at (`bundle _2.4.0_ exec`), and its subcommand, the first word
-/// past its options.
+/// The arguments of `bundle` past the version, and its subcommand.
+///
+/// `RubyGems` lets a gem's program be started at a version (`bundle _2.4.0_
+/// exec`). The subcommand is the first word past its options.
 pub(super) fn bundle_word<'a>(args: &'a [Arg], values: &[&str]) -> (&'a [Arg], Option<&'a Arg>) {
     let skip = usize::from(
         args.first()
@@ -563,7 +580,7 @@ pub(crate) fn bundle_note(key: &str, unit: &Unit) -> Option<&'static str> {
     bundler_note(key, unit)
 }
 
-/// [`bundle_note`] for `asdf`.
+/// The note of [`bundle_note`], for `asdf`.
 fn asdf_note(unit: &Unit) -> Option<&'static str> {
     let (rest, word) = bundle_word(&unit.args, &[]);
     let word = word?;
@@ -592,7 +609,7 @@ fn asdf_note(unit: &Unit) -> Option<&'static str> {
     }
 }
 
-/// [`bundle_note`] for `gem`.
+/// The note of [`bundle_note`], for `gem`.
 fn gem_note(unit: &Unit) -> Option<&'static str> {
     let (_, word) = bundle_word(&unit.args, GEM_EXEC_VALUES);
     // The command is the first word that is one (`gem -C DIR install x`
@@ -613,7 +630,7 @@ fn bundler_note(key: &str, unit: &Unit) -> Option<&'static str> {
     let (rest, word) = bundle_word(&unit.args, values);
     let word = word?;
     let at = rest.iter().position(|arg| std::ptr::eq(arg, word))?;
-    // The words after the subcommand, each only known when it runs a word.
+    // The words after the subcommand, each `None` when it is dynamic.
     let after: Vec<Option<&str>> = rest[at + 1..]
         .iter()
         .filter(|arg| arg.known().is_none_or(|text| !text.starts_with('-')))
@@ -649,8 +666,10 @@ fn bundler_note(key: &str, unit: &Unit) -> Option<&'static str> {
     }
 }
 
-/// The folder a `Gemfile`'s path names it in: a path written with `/`, or
-/// with `\` where it has no `/` (`C:\Users\me\x\Gemfile`, `..\x\Gemfile`).
+/// The folder that holds a `Gemfile`, by its path.
+///
+/// The path is written with `/`, or with `\` where it has no `/`
+/// (`C:\Users\me\x\Gemfile`, `..\x\Gemfile`).
 pub(super) fn gemfile_folder(gemfile: &Arg) -> Arg {
     match gemfile.known() {
         Some(text) => {

@@ -1,5 +1,7 @@
-//! Where a `cd`, `pushd` or `popd` moves the shell: the target a unit moves to,
-//! how the dots in it fold, and the lists of folders the walk keeps.
+//! Where a `cd`, `pushd` or `popd` moves the shell.
+//!
+//! It holds the target a unit moves to, how the dots in it fold, and the lists
+//! of folders the walk keeps.
 
 use std::borrow::Cow;
 use std::ops::Range;
@@ -44,8 +46,9 @@ pub(super) fn makes_physical(unit: &Unit) -> bool {
             && unit.args.iter().any(|arg| arg.known() == Some("physical")))
 }
 
-/// The drive a cmd unit switches to: `D:` is read as the program `D` given
-/// `:`.
+/// The drive a cmd unit switches to.
+///
+/// `D:` is read as the program `D` given `:`.
 pub(super) fn cmd_drive_switch(unit: &Unit) -> Option<char> {
     let program = unit.program.known()?;
     let mut chars = program.chars();
@@ -54,8 +57,9 @@ pub(super) fn cmd_drive_switch(unit: &Unit) -> Option<char> {
         .then_some(letter)
 }
 
-/// The folders in `elsewhere` and `stayed` that are not `dir`, each once,
-/// and a folder only known when it runs when the line is `adrift` (see
+/// The folders in `elsewhere` and `stayed` that are not `dir`, each once.
+///
+/// A dynamic folder is among them when the line is `adrift` (see
 /// [`Unit::others`]).
 pub(super) fn others(
     dir: Option<&Arg>,
@@ -83,8 +87,8 @@ pub(super) fn others(
 
 /// Add `folder` to `folders`, while they are fewer than [`MAX_ELSEWHERE`].
 ///
-/// It is not added when it is there already, or is only known when it runs.
-/// A loop's or a body's folder only known when it runs stands for every one.
+/// It is not added when it is there already, or is dynamic. A loop's or a
+/// body's dynamic folder stands for every one.
 pub(super) fn add_folder(folders: &mut Vec<Dir>, folder: &Dir) {
     let unknown = folder
         .as_deref()
@@ -105,10 +109,10 @@ pub(super) fn add_folder(folders: &mut Vec<Dir>, folder: &Dir) {
 
 /// The ranges of indices `bodies` cover, each once and in order, with their folders.
 ///
-/// Each range comes with the folders of every body that holds it. Bodies
-/// nest, so each one's folders are joined once with those of the one around
-/// it. An index is read once however deep it is. Each range has at most
-/// [`MAX_ELSEWHERE`] known folders, and the one only known when it runs.
+/// Each range comes with the folders of every body that holds it. Bodies nest,
+/// so each one's folders are joined once with those of the one around it. An
+/// index is read once however deep it is. Each range has at most
+/// [`MAX_ELSEWHERE`] known folders, and the dynamic one.
 pub(super) fn spread(
     bodies: impl Iterator<Item = (Range<usize>, Vec<Dir>)>,
 ) -> Vec<(Range<usize>, Folders)> {
@@ -157,40 +161,43 @@ pub(super) fn spread(
     spread
 }
 
-/// A folder the line is in: `None` where the line began, else where a `cd` moved.
+/// A folder the line is in.
 ///
-/// It is shared, not copied. Every unit after a `cd` holds the folder it is
-/// in. A folder only known when it runs keeps its whole text, such as a path
-/// of 30 KB, which no `cd` follows. So a copy per unit made the memory of a
-/// line grow with the square of its length.
+/// It is `None` where the line began, and otherwise where a `cd` moved.
+///
+/// It is shared, not copied. Every unit after a `cd` holds the folder it is in.
+/// A dynamic folder keeps its whole text, such as a path of 30 KB, which no
+/// `cd` follows. So a copy per unit made the memory of a line grow with the
+/// square of its length.
 pub(crate) type Dir = Option<Rc<Arg>>;
 
-/// The folders a unit may run again from (see [`Unit::rerun`]), shared by
-/// every unit of a body.
+/// The folders a unit may run again from, shared by every unit of a body.
+///
+/// See [`Unit::rerun`].
 pub(crate) type Folders = Rc<Vec<Dir>>;
 
-/// Where a pass of a loop or a call of a function before a unit may have
-/// left the line (see [`Unit::again`]).
+/// Where a loop pass or a call before a unit may have left the line.
+///
+/// The pass is one of a loop, and the call is one of a function. See
+/// [`Unit::again`].
 pub(super) const AGAIN: &str = "where a pass or a call before it left the line";
 
 /// Whether `a` and `b` are the same folder to judge a path from.
 ///
-/// They are when they are the same one. They are too when both are only
-/// known when they run. From those every relative path is only known when it
-/// runs too, whatever their text says.
+/// They are when they are the same one. They are too when both are dynamic.
+/// From those every relative path is dynamic too, whatever their text says.
 pub(super) fn same_folder(a: Option<&Arg>, b: Option<&Arg>) -> bool {
     a == b || matches!((a, b), (Some(a), Some(b)) if a.known().is_none() && b.known().is_none())
 }
 
 /// The folder `folder` names, as a key two spellings of one folder share.
 ///
-/// The `..` a `cd` folds is folded under the rules of `folds`, the shell
-/// whose spelling it is (`None`: not folded). So two spellings of one
-/// folder compare equal, as do any two only known when they run. `None` is
-/// where the line began.
+/// The `..` a `cd` folds is folded under the rules of `folds`, the shell whose
+/// spelling it is (`None`: not folded). So two spellings of one folder compare
+/// equal, as do any two dynamic folders. `None` is where the line began.
 pub(super) fn folder_key(folder: Option<&Arg>, folds: Option<Shell>) -> Option<Cow<'_, Arg>> {
     match (folder, folds) {
-        // Every folder only known when it runs is one (see [`same_folder`]).
+        // Every dynamic folder is one (see [`same_folder`]).
         (Some(folder), _) if folder.known().is_none() => {
             Some(Cow::Owned(Arg::Unknown(String::new())))
         }
@@ -210,7 +217,7 @@ pub(super) fn folder_key(folder: Option<&Arg>, folds: Option<Shell>) -> Option<C
 /// Examples are `shopt -s cdable_vars`, `setopt CDABLE_VARS`,
 /// `set -o cdablevars` and `unsetopt nocdablevars`. It counts any word that
 /// names the option, however zsh spells it and whichever way it is
-/// switched. An option only known when it runs counts too.
+/// switched. A dynamic option counts too.
 pub(super) fn cdable(unit: &Unit) -> bool {
     let Some(key) = unit.key() else {
         return false;
@@ -266,11 +273,10 @@ pub(super) fn names_defaults(unit: &Unit) -> bool {
 
 /// Where a POSIX `cd` or `pushd` to `target` goes when the line sets `CDPATH`.
 ///
-/// A relative name that does not start with `.` or `..` is looked up in
-/// each folder `CDPATH` names before the working folder. So it goes to a
-/// place only known when it runs. So it does with `cdable_vars` on (see
-/// [`ShellOptions::cdable`]), which takes a name that is not a folder for a
-/// variable that holds one.
+/// A relative name that does not start with `.` or `..` is looked up in each
+/// folder `CDPATH` names before the working folder. So it goes to a dynamic
+/// place. So it does with `cdable_vars` on (see [`ShellOptions::cdable`]),
+/// which takes a name that is not a folder for a variable that holds one.
 pub(super) fn by_cdpath(unit: &Unit, target: Arg) -> Arg {
     let searched = (unit.read_as.autocd
         || matches!(unit.key().as_deref(), Some("cd" | "chdir" | "pushd")))
@@ -284,9 +290,10 @@ pub(super) fn by_cdpath(unit: &Unit, target: Arg) -> Arg {
     }
 }
 
-/// Whether a `cd` to `target` only steps up (`..`, `../..`) or stays (`.`):
-/// it goes back through folders the shell came through, so it is taken as
-/// run (see [`Locations::stayed`]).
+/// Whether a `cd` to `target` only steps up (`..`, `../..`) or stays (`.`).
+///
+/// It goes back through folders the shell came through, so it is taken as run
+/// (see [`Locations::stayed`]).
 pub(super) fn steps_up(target: &Arg, shell: Shell) -> bool {
     let separators: &[char] = if shell == Shell::Posix {
         &['/']
@@ -302,9 +309,10 @@ pub(super) fn steps_up(target: &Arg, shell: Shell) -> bool {
     })
 }
 
-/// Whether a `cd` to `target` goes to a whole path the line writes out,
-/// wherever it starts from: `/srv/app` or `~/app` in a POSIX shell, `C:\app`
-/// in PowerShell and cmd.
+/// Whether a `cd` to `target` goes to a whole path the line writes out.
+///
+/// It goes there wherever it starts from. Examples are `/srv/app` or `~/app` in
+/// a POSIX shell, and `C:\app` in PowerShell and cmd.
 pub(super) fn whole_path(target: &Arg, shell: Shell) -> bool {
     target.known().is_some_and(|text| match shell {
         Shell::Posix => text.starts_with('/') || text == "~" || text.starts_with("~/"),
@@ -325,14 +333,16 @@ pub(super) fn names_after_dots(text: &str) -> bool {
         .any(|part| !matches!(part, "" | "." | ".."))
 }
 
-/// Whether the folder `text`, the `cd`s joined, is spelt longer than
-/// [`MAX_DIR_LEN`] or deeper than [`MAX_DIR_PARTS`].
+/// Whether the folder `text`, the `cd`s joined, is too long or too deep.
+///
+/// It is too long past [`MAX_DIR_LEN`], and too deep past [`MAX_DIR_PARTS`].
 pub(super) fn too_long(text: &str) -> bool {
     text.len() > MAX_DIR_LEN || text.matches(['/', '\\']).count() > MAX_DIR_PARTS
 }
 
-/// `text`, a folder the `cd`s joined, with its `..` parts folded as a `cd`
-/// folds them.
+/// `text`, a folder the `cd`s joined, with its `..` parts folded.
+///
+/// They are folded as a `cd` folds them.
 ///
 /// Each `..` after a name is folded into it, so `a/b/../..` is `.`. Each
 /// empty part past the first is dropped. The part after a root (`/`, `C:`,
@@ -398,8 +408,8 @@ pub(crate) fn moves_to(unit: &Unit) -> Option<Arg> {
     {
         return None;
     }
-    // A block or a script run by a name only known when it runs may hold a
-    // `cd` of the session.
+    // A block or a script run by a dynamic name may hold a `cd` of the
+    // session.
     if unit.acts.relocates {
         return Some(Arg::Unknown(unit.program.text().to_string()));
     }
@@ -415,8 +425,10 @@ pub(crate) fn moves_to(unit: &Unit) -> Option<Arg> {
     builtin_target(unit, key)
 }
 
-/// Where a program name that is itself a move goes: a drive (`D:`), or a
-/// `cd` joined to its folder (`cd..`, `cd\`).
+/// Where a program name that is itself a move goes.
+///
+/// It goes to a drive (`D:`), or it is a `cd` joined to its folder (`cd..`,
+/// `cd\`).
 fn moved_by_name(unit: &Unit, program: &str) -> Option<Arg> {
     let lower = program.to_ascii_lowercase();
     // `D:` moves to another drive, whose current folder the line does not
@@ -452,13 +464,14 @@ fn moved_by_name(unit: &Unit, program: &str) -> Option<Arg> {
     None
 }
 
-/// Where the builtin or cmdlet `key` of `unit` moves to, when it is one
-/// that moves.
+/// Where the builtin or cmdlet `key` of `unit` moves to.
+///
+/// It is set when the builtin or cmdlet is one that moves.
 fn builtin_target(unit: &Unit, key: String) -> Option<Arg> {
     match (unit.shell, key.as_str()) {
         (Shell::Posix, "cd" | "chdir") => match operands(&unit.args, &[]).first() {
             Some(Arg::Known(dash)) if dash == "-" => Some(Arg::Unknown(dash.clone())),
-            // A directory stack entry is a folder only known when it runs.
+            // A directory stack entry is a dynamic folder.
             Some(Arg::Known(entry)) if crate::path::stack_home(entry).is_some() => {
                 Some(Arg::Unknown(entry.clone()))
             }
@@ -545,8 +558,7 @@ fn location_target(unit: &Unit, key: String) -> Option<Arg> {
 /// in for a location cmdlet when it is:
 /// - named as one (`Set-Alias popd Get-Date`);
 /// - one that stands for one under another name;
-/// - one whose name is only known when it runs (`Set-Alias $n …`,
-///   `Import-Alias`).
+/// - one whose name is dynamic (`Set-Alias $n …`, `Import-Alias`).
 pub(super) fn renames_location(unit: &Unit, key: &str) -> bool {
     match key {
         "set-alias" | "new-alias" | "sal" | "nal" => unit.args.iter().any(|arg| match arg {
@@ -569,9 +581,8 @@ pub(super) fn renames_location(unit: &Unit, key: &str) -> bool {
 /// - `pushd` alone swaps the top of the stack;
 /// - `pushd +1` and `pushd -1` rotate it;
 /// - `-` goes back;
-/// - an option the guard does not know (`-q`, `--help`), or a word only
-///   known when the line runs, may be any of them. So the folder is only
-///   known when it runs.
+/// - an option the guard does not know (`-q`, `--help`), or a dynamic word, may
+///   be any of them. So the folder is dynamic.
 ///
 /// A `--` ends the options.
 fn pushd_target(args: &[Arg], key: &str) -> Option<Arg> {
@@ -606,8 +617,10 @@ fn pushd_target(args: &[Arg], key: &str) -> Option<Arg> {
     then(stays, Arg::Unknown(key.to_string()))
 }
 
-/// zsh's builtins and reserved words: with `autocd` on, a command of one
-/// of these names runs as itself, never as a `cd` (see [`Autocd::on`]).
+/// The builtins and reserved words of zsh.
+///
+/// With `autocd` on, a command of one of these names runs as itself, never as a
+/// `cd` (see [`Autocd::on`]).
 pub(super) const ZSH_BUILTINS: &[&str] = &[
     "-",
     ".",

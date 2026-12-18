@@ -1,5 +1,7 @@
-//! How the walk follows the working directory: a `cd` or `pushd`, the folders
-//! the line may be in, and the marks it restores.
+//! How the walk follows the working directory.
+//!
+//! It follows a `cd` or `pushd`, the folders the line may be in, and the marks
+//! it restores.
 
 use std::rc::Rc;
 
@@ -34,8 +36,9 @@ impl Split {
         !(self.locations.pwd.physical || self.moves_by_cdpath() || self.locations.dir_holds_code)
     }
 
-    /// Whether the line sets `CDPATH` and moves: the folder `cd` finds on it
-    /// is the name `PWD` takes.
+    /// Whether the line sets `CDPATH` and moves.
+    ///
+    /// Then the folder `cd` finds on it is the name `PWD` takes.
     fn moves_by_cdpath(&self) -> bool {
         self.cds.all > 0 && (self.options.cdable || self.variables.reassigned("CDPATH"))
     }
@@ -142,7 +145,7 @@ impl Split {
         }
         let key = unit.key()?;
         // An alias of a location cmdlet's name (`Set-Alias popd Get-Date`),
-        // or of a name only known when it runs, may stand in for it.
+        // or of a dynamic name, may stand in for it.
         if renames_location(unit, &key) {
             self.powershell.lose_locations();
             return None;
@@ -183,8 +186,10 @@ impl Split {
         }
     }
 
-    /// Whether a location step surely runs once, here, with its own words:
-    /// on a path always taken, outside loops and bodies, not wrapped or piped.
+    /// Whether a location step surely runs once, here, with its own words.
+    ///
+    /// That is on a path always taken, outside loops and bodies, and not
+    /// wrapped or piped.
     fn location_step_is_certain(&self, unit: &Unit, key: &str, piped: bool) -> bool {
         self.depth.branches == self.depth.always_taken
             && self.depth.repeats == 0
@@ -194,8 +199,10 @@ impl Split {
             && crate::powershell::location_binds(&unit.args, key)
     }
 
-    /// The stack a location step names, in lower case; `None` when that is
-    /// only known when it runs (`-StackName $s`, or no value at all).
+    /// The stack a location step names, in lower case.
+    ///
+    /// It is `None` when the name is dynamic (`-StackName $s`, or no value at
+    /// all).
     fn stack_name(&self, params: &crate::powershell::Params<'_>, named: bool) -> Option<String> {
         if named {
             match params.values(&["stackname"]).first() {
@@ -211,8 +218,9 @@ impl Split {
         }
     }
 
-    /// Save where the line is on the stack `name` (`Push-Location`); an
-    /// unknown name leaves every stack unknown.
+    /// Save where the line is on the stack `name` (`Push-Location`).
+    ///
+    /// An unknown name leaves every stack unknown.
     fn push_location(&mut self, name: Option<String>) {
         let Some(name) = name else {
             self.powershell.stacks.lost = true;
@@ -236,8 +244,9 @@ impl Split {
         }
     }
 
-    /// Take the last folder saved on the stack `name` (`Pop-Location`), or
-    /// `None` when no stack can be read.
+    /// Take the last folder saved on the stack `name` (`Pop-Location`).
+    ///
+    /// It is `None` when no stack can be read.
     fn pop_location(&mut self, name: Option<String>) -> Option<Saved> {
         let Some(name) = name else {
             self.powershell.stacks.lost = true;
@@ -266,7 +275,7 @@ impl Split {
     pub(super) fn moved_to(&self, from: Option<&Arg>, target: &Arg, shell: Shell) -> Arg {
         match crate::path::within(from, target, shell) {
             // Once the line makes a drive, a drive letter may name it: the
-            // place is only known when it runs.
+            // place is dynamic.
             Arg::Known(text)
                 if self.powershell.psdrive && crate::path::drive_of(&text).is_some() =>
             {
@@ -444,8 +453,10 @@ impl Split {
         self.set_stayed(stayed);
     }
 
-    /// Put the line back where it was before the folders wrappers started
-    /// their programs in since `mark` (see [`Self::start_in`]).
+    /// Put the line back where it was before wrappers' folders since `mark`.
+    ///
+    /// Those are the folders wrappers started their programs in (see
+    /// [`Self::start_in`]).
     pub(crate) fn leave_folders(&mut self, mark: usize) {
         if mark < self.locations.wrapped_from.len() {
             let mut left = self.locations.wrapped_from.split_off(mark);
@@ -454,8 +465,7 @@ impl Split {
         }
     }
 
-    /// Run what comes next from a folder only known when it runs, `why`, as a
-    /// `cd` there would.
+    /// Run what comes next from a dynamic folder, `why`, as a `cd` there would.
     ///
     /// It is for the script a program runs in a folder of its own choosing
     /// (`git submodule foreach`). Put the line back with [`Self::restore_dir`]
@@ -471,8 +481,10 @@ impl Split {
         self.locations.last_cd_stayed.clear();
     }
 
-    /// Where the line has moved to, to put back after a subshell or a nested
-    /// script whose `cd` must not reach the rest of the line.
+    /// Where the line has moved to, to put back after a subshell or script.
+    ///
+    /// The `cd` of such a subshell or nested script must not reach the rest of
+    /// the line.
     pub(crate) fn dir_snapshot(&self) -> SavedLocation {
         SavedLocation {
             dir: self.locations.dir.clone(),

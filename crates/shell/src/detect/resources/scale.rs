@@ -1,5 +1,6 @@
-//! Scaling a workload down to nothing, which destroys it: a replica count of zero, or one only
-//! known when it runs.
+//! Scaling a workload down to nothing, which destroys it.
+//!
+//! That is a replica count of zero, or a dynamic one.
 
 use super::args::{is_one_of, words, written};
 use super::Say;
@@ -16,7 +17,7 @@ pub(super) enum Replicas {
 }
 
 impl Replicas {
-    /// The riskier of two counts: a zero, then one only known when it runs.
+    /// The riskier of two counts: a zero, then a dynamic one.
     fn or(self, other: Self) -> Self {
         match (self, other) {
             (Self::Zero, _) | (_, Self::Zero) => Self::Zero,
@@ -26,10 +27,11 @@ impl Replicas {
     }
 }
 
-/// The last count the line gives the option `name` (`--replicas 0`,
-/// `--replicas=0`, and for a short one `-N0` too). It is read before `--`, from
-/// the arguments that are not another option's value (`--cache-dir
-/// --replicas=0` is a directory).
+/// The last count the line gives the option `name`.
+///
+/// Examples are `--replicas 0`, `--replicas=0`, and for a short one `-N0`
+/// too. It is read before `--`, from the arguments that are not another
+/// option's value. So in `--cache-dir --replicas=0` it is a directory.
 pub(super) fn count_of(args: &[Arg], name: &str, values: &[&str]) -> Replicas {
     let short = name.len() == 2 && !name.starts_with("--");
     let mut found = Replicas::Other;
@@ -95,9 +97,10 @@ fn number(text: &str) -> Replicas {
     }
 }
 
-/// Whether `digits` (no sign) is a zero that `ParseInt(…, 0, …)` takes. That is
-/// a prefix, then only zeros and underscores. Each underscore comes after a
-/// digit or the prefix, and none is last (Go's `underscoreOK`).
+/// Whether `digits` (no sign) is a zero that `ParseInt(…, 0, …)` takes.
+///
+/// That is a prefix, then only zeros and underscores. Each underscore comes
+/// after a digit or the prefix, and none is last (Go's `underscoreOK`).
 fn zero_in_base_zero(digits: &str) -> bool {
     let bytes = digits.as_bytes();
     let (body, mut after_digit) = match bytes {
@@ -129,9 +132,10 @@ const SCALES_TO_NOTHING: &str = "scales a workload down to nothing";
 
 const SCALES_UNREAD: &str = "scales to a count only known when it runs";
 
-/// Commands that set how many of a thing run, by the CLI, the words of the
-/// command and the options that set the count. A count of zero takes the
-/// service down as a delete would.
+/// Commands that set how many of a thing run.
+///
+/// Each has the CLI, the words of the command and the options that set the
+/// count. A count of zero takes the service down as a delete would.
 const SCALES: &[(&str, &[&str], &[&str])] = &[
     ("aws", &["ecs", "update-service"], &["--desired-count"]),
     (
@@ -164,9 +168,9 @@ const SCALES: &[(&str, &[&str], &[&str])] = &[
     ),
 ];
 
-/// A count of zero, or one only known when it runs, given to one of the
-/// [`SCALES`] commands of `key`. A release track of gcloud in front of a
-/// command changes nothing here.
+/// A count of zero, or a dynamic one, given to a [`SCALES`] command of `key`.
+///
+/// A release track of gcloud in front of a command changes nothing here.
 pub(super) fn scaled<'a>(key: &str, args: &'a [Arg], values: &[&str]) -> Say<'a> {
     let words = words(args, values);
     let skip = gcloud_track(key, words.first().and_then(|word| word.known()));
@@ -191,8 +195,9 @@ pub(super) fn scaled<'a>(key: &str, args: &'a [Arg], values: &[&str]) -> Say<'a>
     said_of(found, None)
 }
 
-/// `fly scale count 0`, `fly scale count web=0 worker=2`: the count of
-/// machines, for the app or for a process group, as an operand.
+/// Judges `fly scale count 0` and `fly scale count web=0 worker=2`.
+///
+/// The operand is the count of machines, for the app or for a process group.
 pub(super) fn fly_scale<'a>(args: &'a [Arg], values: &[&str]) -> Say<'a> {
     let values: Vec<&str> = values.iter().chain(FLY_SCALE_VALUES).copied().collect();
     let words = words(args, &values);
@@ -234,9 +239,11 @@ const FLY_SCALE_VALUES: &[&str] = &[
     "--wait-timeout",
 ];
 
-/// `heroku ps:scale web=0` (also `scale` and `dyno:scale`): a count for each
-/// process type, `type=COUNT[:SIZE]`, or a change of it, `type+N` and
-/// `type-N`. A decrease may leave none, which only shows when it runs.
+/// Judges `heroku ps:scale web=0`, and also `scale` and `dyno:scale`.
+///
+/// Each operand is a count for a process type, `type=COUNT[:SIZE]`. It may
+/// also be a change of it, `type+N` and `type-N`. A decrease may leave none,
+/// which only shows when it runs.
 pub(super) fn heroku_scale<'a>(args: &'a [Arg], values: &[&str]) -> Say<'a> {
     let words = words(args, values);
     if !is_one_of(words.first().copied(), &["ps:scale", "scale", "dyno:scale"]) {

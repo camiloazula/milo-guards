@@ -3,7 +3,7 @@
 use super::{
     after_options, bundle_console, bundle_word, call_script, folder_option, gemfile_folder,
     in_folder, join, list_values, located, npm_call_readings, npm_explore, packages, prefix_folder,
-    programs, reads_input, running_package, uv_run, uv_script, Launch, Opts, ShortValue,
+    programs, reads_input, running_package, uv_run, uv_script, Launch, RunnerOptions, ShortValue,
     WrapperWord, BUN_VALUES, GEM_EXEC_VALUES, MAX_FORKS, NPM_VALUES, PNPM_RECURSIVE, PNPM_VALUES,
     UV_VALUES, YARN_VALUES,
 };
@@ -11,8 +11,9 @@ use crate::located::Source;
 use crate::unit::{has_flag, Arg, InputReader, Unit};
 use crate::Shell;
 
-/// How `pnpm` reads one word that starts with a dash: the options it lists,
-/// and npm's settings, take the next word.
+/// How `pnpm` reads one word that starts with a dash.
+///
+/// The options it lists, and npm's settings, take the next word.
 pub(super) fn pnpm_word(text: &str) -> WrapperWord {
     // `-w` is `--workspace-root` for pnpm, not npm's `--workspace`.
     let npm = text
@@ -106,21 +107,22 @@ pub(crate) fn rvm_in(args: &[Arg]) -> Option<Arg> {
     args.get(at + 1).filter(|_| at + 1 < end).cloned()
 }
 
-/// Where the program of a package runner starts: the words that lead to it
-/// (each with the options that may stand before it), then the options of
-/// the runner. The first index is where the runner's own options start,
-/// the second the program, when there is one.
+/// Where the program of a package runner starts.
+///
+/// First come the words that lead to it, each with the options that may stand
+/// before it. Then come the options of the runner. The first index is where the
+/// runner's own options start, and the second the program, when there is one.
 pub(super) fn locate(
     args: &[Arg],
-    steps: &[(Opts, &[&str])],
-    own: Opts,
+    steps: &[(RunnerOptions, &[&str])],
+    own: RunnerOptions,
 ) -> Option<(usize, Option<usize>)> {
     let mut from = 0;
     for (opts, words) in steps {
         let rest = args.get(from..)?;
         // A listed runner's options may also take a word its table misses
         // (see [`subcommand`]); npm's and pnpm's are read by their parsers.
-        let at = if let Opts::List(values) = opts {
+        let at = if let RunnerOptions::List(values) = opts {
             listed_subcommand(rest, values, words)?
         } else {
             let at = opts.after(rest)?;
@@ -198,8 +200,10 @@ pub(super) fn package_runner(key: &str, unit: &Unit) -> Launch {
     unread.unwrap_or_else(|| runs_located_program(key, unit))
 }
 
-/// The shell a script handed to npm or pnpm runs in: the system shell, which
-/// is cmd on Windows, whichever shell the line is for.
+/// The shell a script handed to npm or pnpm runs in.
+///
+/// It is the system shell, which is cmd on Windows, whichever shell the line is
+/// for.
 fn system_shell(unit: &Unit) -> Shell {
     if unit.shell == Shell::Posix {
         Shell::Posix
@@ -215,8 +219,7 @@ fn npm_explore_script(unit: &Unit) -> Option<Launch> {
     Some(Launch::Script(system_shell(unit), line, Source::NONE))
 }
 
-/// A word of rvm only known when it runs, before its `do` or `exec`, may be a
-/// command.
+/// A dynamic word of rvm, before its `do` or `exec`, may be a command.
 fn unread_before_do(args: &[Arg]) -> Option<Launch> {
     for arg in args {
         match arg.known() {
@@ -228,18 +231,20 @@ fn unread_before_do(args: &[Arg]) -> Option<Launch> {
     None
 }
 
-/// A runner's command is the first word past its own options: one only known
-/// when it runs may be `exec`, `dlx` or `run`. An option the list of a runner
-/// does not name may take the word after it, so that word is read as the
-/// command, which only makes the line riskier.
+/// What a runner's command may be, when the word is unread.
+///
+/// A runner's command is the first word past its own options. A dynamic one may
+/// be `exec`, `dlx` or `run`. An option the list of a runner does not name may
+/// take the word after it. So that word is read as the command, which only
+/// makes the line riskier.
 fn unread_command(key: &str, args: &[Arg]) -> Option<Launch> {
     let options = match key {
-        "npm" => Opts::Npm,
-        "pnpm" => Opts::Pnpm,
-        "yarn" => Opts::List(YARN_VALUES),
-        "uv" => Opts::List(UV_VALUES),
-        "pipx" => Opts::List(&[]),
-        _ => Opts::List(packages::run_values(key)?),
+        "npm" => RunnerOptions::Npm,
+        "pnpm" => RunnerOptions::Pnpm,
+        "yarn" => RunnerOptions::List(YARN_VALUES),
+        "uv" => RunnerOptions::List(UV_VALUES),
+        "pipx" => RunnerOptions::List(&[]),
+        _ => RunnerOptions::List(packages::run_values(key)?),
     };
     let mut at = options.after(args);
     // pnpm's `recursive` is a spelling of `-r`: its command follows.
@@ -259,7 +264,7 @@ fn unread_command(key: &str, args: &[Arg]) -> Option<Launch> {
     word.known().is_none().then(|| Launch::Unread(word.clone()))
 }
 
-/// A subcommand only known when it runs may be `exec`.
+/// A dynamic subcommand may be `exec`.
 fn unread_subcommand(key: &str, args: &[Arg]) -> Option<Launch> {
     let values = packages::run_values(key).unwrap_or(match key {
         "gem" => GEM_EXEC_VALUES,
@@ -270,9 +275,10 @@ fn unread_subcommand(key: &str, args: &[Arg]) -> Option<Launch> {
         .map(|word| Launch::Unread(word.clone()))
 }
 
-/// `rvm-exec [VERSION] CMD`: the Ruby to use is optional. So the first word may
-/// be the version, with the command after it, or be the command itself. Each
-/// reading is judged.
+/// `rvm-exec [VERSION] CMD`: the Ruby to use is optional.
+///
+/// So the first word may be the version, with the command after it, or be the
+/// command itself. Each reading is judged.
 fn rvm_exec(key: &str, unit: &Unit) -> Launch {
     let args = unit.args.as_slice();
     let Some(first) = after_options(args, &[]) else {
@@ -293,9 +299,10 @@ fn rvm_exec(key: &str, unit: &Unit) -> Launch {
     }
 }
 
-/// `chruby-exec VERSION -- CMD` hands the words after the `--` to a shell,
-/// joined by spaces, after `chruby VERSION &&`: `-- echo 'x; rm -rf ~'` runs
-/// both commands.
+/// `chruby-exec VERSION -- CMD` hands the words after `--` to a shell.
+///
+/// They are joined by spaces, after `chruby VERSION &&`. So `-- echo 'x; rm -rf
+/// ~'` runs both commands.
 fn chruby_exec(key: &str, unit: &Unit) -> Launch {
     let args = unit.args.as_slice();
     let at = args.iter().position(|arg| arg.known() == Some("--"));
@@ -333,8 +340,9 @@ fn chruby_exec(key: &str, unit: &Unit) -> Launch {
     )
 }
 
-/// What a runner runs, once its words are read: a script it hands to a shell,
-/// or the program its arguments name.
+/// What a runner runs, once its words are read.
+///
+/// It is a script it hands to a shell, or the program its arguments name.
 fn runs_located_program(key: &str, unit: &Unit) -> Launch {
     let Some((from, program)) = located(key, &unit.args) else {
         return Launch::Itself;
@@ -359,8 +367,9 @@ fn runs_located_program(key: &str, unit: &Unit) -> Launch {
     script.unwrap_or_else(|| found.program_launch())
 }
 
-/// Where the program of a package runner stands among the arguments of the
-/// line, as [`located`] finds it.
+/// Where the program of a package runner stands among the line's arguments.
+///
+/// It is found the way [`located`] finds it.
 struct RunnerProgram<'a> {
     key: &'a str,
     unit: &'a Unit,
@@ -405,9 +414,10 @@ impl RunnerProgram<'_> {
         ))
     }
 
-    /// `bundle exec 'rm -rf ~'`: a word that holds white space or a shell's
-    /// characters is no program bundler finds, and it hands the word to the
-    /// system's shell.
+    /// `bundle exec 'rm -rf ~'`: a script word that bundler hands to a shell.
+    ///
+    /// A word that holds white space or a shell's characters is no program
+    /// bundler finds. So it hands the word to the system's shell.
     fn bundle_script(&self) -> Option<Launch> {
         let program = self.program.filter(|at| at + 1 == self.args().len())?;
         let word = &self.args()[program];
@@ -428,9 +438,11 @@ impl RunnerProgram<'_> {
             })
     }
 
-    /// `-c` (`--call`) runs a script in place of a program, wherever the option
-    /// stands among npm's. It may be in a bundle (`-yc`), spelt `--c`, or have
-    /// its value after `=`. For npm it may also stand before `exec`.
+    /// The script that `-c` (`--call`) runs in place of a program.
+    ///
+    /// The option may stand anywhere among npm's. It may be in a bundle
+    /// (`-yc`), spelt `--c`, or have its value after `=`. For npm it may also
+    /// stand before `exec`.
     fn npm_script(&self) -> Option<Launch> {
         let options = if self.key == "npm" {
             &self.args()[..self.end()]
@@ -445,7 +457,9 @@ impl RunnerProgram<'_> {
         npm_call_readings(self.shell(), self.unit).map(|launch| self.in_project(launch))
     }
 
-    /// pnpm reads its options wherever they stand: `pnpm -c exec 'cmd'` is
+    /// The script pnpm runs in shell mode, wherever its options stand.
+    ///
+    /// pnpm reads its options wherever they stand. So `pnpm -c exec 'cmd'` is
     /// shell mode as much as `pnpm exec -c 'cmd'`.
     fn pnpm_script(&self) -> Option<Launch> {
         let before = &self.args()[..self.program.unwrap_or(self.from)];
@@ -463,8 +477,10 @@ impl RunnerProgram<'_> {
         Some(self.joined_script(self.program?))
     }
 
-    /// `uv run file.py` and `uv run --script file` run Python on the file,
-    /// and `uv run -` on its input: read like `python file`.
+    /// What `uv run` runs, read like `python file`.
+    ///
+    /// `uv run file.py` and `uv run --script file` run Python on the file. `uv
+    /// run -` runs it on its input.
     fn uv_launch(&self) -> Option<Launch> {
         let program = self.program?;
         let args = self.args();
@@ -475,9 +491,10 @@ impl RunnerProgram<'_> {
             .then(|| self.in_project(Launch::Reads(InputReader::Interpreter)))
     }
 
-    /// The program the runner names, run in its place. Also each of the words
-    /// that may be the program too, where an option the runner's table does not
-    /// list may take the word after it or not.
+    /// The program the runner names, run in its place.
+    ///
+    /// Also each of the words that may be the program too, where an option the
+    /// runner's table does not list may take the word after it or not.
     fn program_launch(&self) -> Launch {
         let Some(program) = self.program else {
             return Launch::Itself;
@@ -510,8 +527,9 @@ impl RunnerProgram<'_> {
         self.in_project(launch)
     }
 
-    /// The words, besides the `program` the table finds, that may be the
-    /// program, each judged too.
+    /// The other words that may be the program, each judged too.
+    ///
+    /// They are besides the `program` the table finds.
     fn other_programs(&self, program: usize) -> Vec<usize> {
         let (key, args) = (self.key, self.args());
         list_values(key, args, self.from)

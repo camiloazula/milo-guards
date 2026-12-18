@@ -14,7 +14,7 @@ impl Checker<'_> {
     /// library (`-i inplace`) edits each file awk reads, so each is a write.
     /// So is the file `-o`, `-p` or `-d` is given. The options are read as
     /// gawk's `getopt_long` reads them (see [`awk_options`]).
-    pub(super) fn awk(&mut self, unit: &Unit) {
+    pub(super) fn judge_awk(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let read = awk_options(args);
         let AwkGiven {
@@ -24,7 +24,7 @@ impl Checker<'_> {
             mut extension,
         } = self.awk_given(unit, &read);
         if let Some(arg) = read.unread {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "gives awk an option the guard does not read",
                 Some(arg),
@@ -38,37 +38,38 @@ impl Checker<'_> {
             }
         }
         if file {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "runs an awk script the guard does not read",
                 None,
             );
         }
-        self.read_awk_programs(programs, &mut libraries, &mut extension);
+        self.judge_awk_programs(programs, &mut libraries, &mut extension);
         if extension.loaded {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "loads an awk extension the guard does not read",
                 extension.word,
             );
         }
-        self.report_libraries(&libraries);
+        self.judge_awk_libraries(&libraries);
         let in_place = in_place_of(&libraries);
         // Each file awk reads, but `-` (its input) and an assignment
         // (`x=1`), which it reads as one.
-        self.when_flagged(in_place, |checker| {
+        self.judge_when_flagged(in_place, |checker| {
             for operand in operands.iter().filter(|operand| {
                 !operand
                     .known()
                     .is_some_and(|text| text == "-" || assigns(text))
             }) {
-                checker.write(unit.shell, unit.scope(), operand, "edits");
+                checker.judge_content_write(unit.shell, unit.scope(), operand, "edits");
             }
         });
     }
 
-    /// What the options of awk give it, read as `read` holds them. The files
-    /// its `-o`, `-p` and `-d` name are written.
+    /// What the options of awk give it, read as `read` holds them.
+    ///
+    /// The files its `-o`, `-p` and `-d` name are written.
     fn awk_given<'a>(&mut self, unit: &Unit, read: &AwkOptions<'a>) -> AwkGiven<'a> {
         let mut given = AwkGiven {
             programs: Vec::new(),
@@ -90,7 +91,12 @@ impl Checker<'_> {
                 "include" => given.libraries.push(value.map_or(Library::Other, library)),
                 "dump-variables" | "pretty-print" | "profile" => {
                     if let Some(value) = value {
-                        self.write(unit.shell, unit.scope(), &value.arg(), "writes to");
+                        self.judge_content_write(
+                            unit.shell,
+                            unit.scope(),
+                            &value.arg(),
+                            "writes to",
+                        );
                     }
                 }
                 _ => {}
@@ -99,9 +105,10 @@ impl Checker<'_> {
         given
     }
 
-    /// Reads the awk code of each program, for what it runs and the libraries
-    /// and extensions it loads.
-    fn read_awk_programs<'a>(
+    /// Reads the awk code of each program.
+    ///
+    /// It reads what the code runs and the libraries and extensions it loads.
+    fn judge_awk_programs<'a>(
         &mut self,
         programs: Vec<AwkValue<'a>>,
         libraries: &mut Vec<Library<'a>>,
@@ -111,7 +118,7 @@ impl Checker<'_> {
             match program.known() {
                 Some(code) => {
                     if awk_runs_commands(code) {
-                        self.add(
+                        self.add_finding(
                             Rule::Unknown,
                             "runs commands or writes files from awk code",
                             None,
@@ -124,7 +131,7 @@ impl Checker<'_> {
                         }
                     }
                 }
-                None => self.add(
+                None => self.add_finding(
                     Rule::Unknown,
                     "runs awk code only known when it runs",
                     Some(&program.arg()),
@@ -134,9 +141,9 @@ impl Checker<'_> {
     }
 
     /// Says so when a library the code loads is one the guard does not read.
-    fn report_libraries(&mut self, libraries: &[Library<'_>]) {
+    fn judge_awk_libraries(&mut self, libraries: &[Library<'_>]) {
         if libraries.iter().any(|library| *library != Library::InPlace) {
-            self.add(
+            self.add_finding(
                 Rule::Unknown,
                 "runs an awk script the guard does not read",
                 libraries.iter().find_map(|library| match library {
@@ -155,7 +162,7 @@ pub(super) enum Library<'a> {
     InPlace,
     /// Any other, which the guard does not read.
     Other,
-    /// One only known when it runs, which may be either.
+    /// A dynamic one, which may be either.
     Unread(&'a Arg),
 }
 
@@ -180,8 +187,10 @@ enum AwkTakes {
     Optional,
 }
 
-/// gawk's options as its `getopt_long` table has them: the long name, the
-/// letter (none for a space), and how it takes a value.
+/// gawk's options as its `getopt_long` table has them.
+///
+/// Each has the long name, the letter (none for a space), and how it takes a
+/// value.
 const AWK_OPTIONS: [(&str, char, AwkTakes); 33] = [
     ("assign", 'v', AwkTakes::Value),
     ("bignum", 'M', AwkTakes::Nothing),
@@ -246,9 +255,10 @@ impl<'a> AwkValue<'a> {
 struct AwkOptions<'a> {
     /// Each option given, by its long name, with its value.
     pub(super) options: Vec<(&'static str, Option<AwkValue<'a>>)>,
-    /// The first word that is an option the guard cannot tell: a long one
-    /// more than one name starts with, or a `-W` one only known when it
-    /// runs.
+    /// The first word that is an option the guard cannot tell.
+    ///
+    /// That is a long one that more than one name starts with, or a dynamic
+    /// `-W` one.
     pub(super) unread: Option<&'a Arg>,
     /// Where the operands start: past the options, `--` and `-E`'s file.
     pub(super) end: usize,
@@ -259,7 +269,7 @@ struct AwkOptions<'a> {
 /// They are read up to the first word that is not one, since its option
 /// list starts with `+`.
 ///
-/// - A bundle is read one letter at a time (`-bf s.awk`).
+/// - A bundle is read one letter at a time (`-bf s.judge_awk`).
 /// - A letter that takes a value takes the rest of the bundle, or else the
 ///   next word. One that may take one takes only the rest.
 /// - A long option is read by any prefix only one name starts with
@@ -295,8 +305,9 @@ fn awk_options(args: &[Arg]) -> AwkOptions<'_> {
     read
 }
 
-/// The letters of the bundle `bundle` (past its dash), from the word `arg`;
-/// a value in the next word is the one at `at`.
+/// The letters of the bundle `bundle` (past its dash), from the word `arg`.
+///
+/// A value in the next word is the one at `at`.
 fn awk_bundle<'a>(
     bundle: &'a str,
     arg: &'a Arg,
@@ -343,8 +354,10 @@ fn awk_bundle<'a>(
     }
 }
 
-/// The long option `text` names (`name` or `name=value`, past its dashes),
-/// from the word `arg`; a value in the next word is the one at `at`.
+/// The long option `text` names, from the word `arg`.
+///
+/// `text` is `name` or `name=value`, past its dashes. A value in the next
+/// word is the one at `at`.
 fn awk_long<'a>(
     text: &'a str,
     arg: &'a Arg,
@@ -390,7 +403,7 @@ fn awk_long<'a>(
     read.options.push((full, value));
 }
 
-/// The library `name` is: gawk finds `inplace` as `inplace.awk` in its own
+/// The library `name` is: gawk finds `inplace` as `inplace.judge_awk` in its own
 /// folder.
 fn named_library(name: &str) -> Library<'static> {
     if matches!(name, "inplace" | "inplace.awk") {
@@ -440,9 +453,10 @@ fn directives(code: &str) -> Vec<Directive> {
         .collect()
 }
 
-/// awk code past the blanks gawk's lexer skips between two tokens: spaces,
-/// tabs, carriage returns, and a backslash before a newline, with or
-/// without a carriage return between.
+/// awk code past the blanks gawk's lexer skips between two tokens.
+///
+/// The blanks are spaces, tabs and carriage returns. They also include a
+/// backslash before a newline, with or without a carriage return between.
 fn skip_blanks(mut code: &str) -> &str {
     loop {
         let trimmed = code.trim_start_matches([' ', '\t', '\r']);
@@ -456,8 +470,9 @@ fn skip_blanks(mut code: &str) -> &str {
     }
 }
 
-/// Whether an awk operand is an assignment (`x=1`, `ns::x=1`), which awk
-/// reads as one and not as a file.
+/// Whether an awk operand is an assignment (`x=1`, `ns::x=1`).
+///
+/// awk reads one as an assignment and not as a file.
 fn assigns(text: &str) -> bool {
     text.split_once('=').is_some_and(|(name, _)| {
         name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
@@ -496,8 +511,9 @@ fn awk_runs_commands(code: &str) -> bool {
     })
 }
 
-/// What the libraries an awk program includes say of editing in place: an
-/// `inplace` library does so, one the guard does not read may.
+/// What the libraries an awk program includes say of editing in place.
+///
+/// An `inplace` library does so, and one the guard does not read may.
 fn in_place_of(libraries: &[Library<'_>]) -> Flagged {
     if libraries.contains(&Library::InPlace) {
         Flagged::Written
@@ -511,8 +527,9 @@ fn in_place_of(libraries: &[Library<'_>]) -> Flagged {
     }
 }
 
-/// Whether awk loads a shared library, with the word that names it when that is
-/// only known when it runs.
+/// Whether awk loads a shared library.
+///
+/// It holds the word that names it when that word is dynamic.
 #[derive(Default)]
 struct Extension<'a> {
     loaded: bool,
@@ -535,7 +552,8 @@ struct AwkGiven<'a> {
     file: bool,
     /// The libraries `-i` includes.
     libraries: Vec<Library<'a>>,
-    /// A shared library `-l` loads, with the word that names it when that is
-    /// only known when it runs.
+    /// A shared library `-l` loads.
+    ///
+    /// It holds the word that names it when that word is dynamic.
     extension: Extension<'a>,
 }

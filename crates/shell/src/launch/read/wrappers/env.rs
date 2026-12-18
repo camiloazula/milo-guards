@@ -9,8 +9,10 @@ use crate::located::Source;
 use crate::unit::{Arg, Unit};
 use crate::{unit, Shell};
 
-/// The command `rsync -e` (`--rsh`) runs: also at the end of a bundle
-/// (`-avze 'ssh -p 22'`) or joined (`-essh`, `--rsh=ssh`).
+/// The command that `rsync -e` (`--rsh`) runs.
+///
+/// It is also read at the end of a bundle (`-avze 'ssh -p 22'`) or joined
+/// (`-essh`, `--rsh=ssh`).
 pub(crate) fn rsh(args: &[Arg]) -> Option<Arg> {
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -84,8 +86,8 @@ pub(crate) fn env(unit: &Unit) -> Launch {
                 at += used;
             }
             Some(text) if text.contains('=') && !text.starts_with('=') => at += 1,
-            // `X=$(f)`, `PATH=$PATH:/x`: a value only known when it runs
-            // makes the word an assignment all the same.
+            // `X=$(f)`, `PATH=$PATH:/x`: a dynamic value makes the word an
+            // assignment all the same.
             None if is_assignment_word(arg) => at += 1,
             _ => return in_folder(folder, Launch::Runs(at)),
         }
@@ -95,10 +97,9 @@ pub(crate) fn env(unit: &Unit) -> Launch {
 
 /// `env -S STRING` at `at`: `env` again, with the words of the string in place.
 ///
-/// The option and its value take `used` words. A string only known when it runs
-/// runs a command only known when it runs. A word with a `${NAME}` that `env`
-/// fills in from its environment is only known when it runs. So `rm -rf
-/// ${HOME}` deletes a path only known when it runs.
+/// The option and its value take `used` words. A dynamic string runs a dynamic
+/// command. A word with a `${NAME}` that `env` fills in from its environment is
+/// dynamic. So `rm -rf ${HOME}` deletes a dynamic path.
 ///
 /// `env` refuses to split some strings: another `$`, an escape it does not
 /// know, a quote left open. Such a string runs nothing, as `env` stops
@@ -136,8 +137,10 @@ pub(super) fn split_string(
     Launch::Replace(Box::new(again))
 }
 
-/// `env` refuses an `env -S` string and runs nothing: a `$` not followed by
-/// `{NAME}`, an escape it does not know, a quote left open.
+/// `env` refuses an `env -S` string and runs nothing.
+///
+/// It refuses a `$` not followed by `{NAME}`, an escape it does not know, and a
+/// quote left open.
 pub(super) struct Refused;
 
 /// The words `env -S` splits `text` into:
@@ -149,7 +152,7 @@ pub(super) struct Refused;
 ///
 /// GNU's and BSD's `env` both refuse a string they cannot split so. Both fill
 /// in `${NAME}` outside single quotes, in the word it stands in, so such a word
-/// is only known when it runs.
+/// is dynamic.
 pub(super) fn env_split(text: &str) -> Result<Vec<Arg>, Refused> {
     let mut split = EnvWords::default();
     let mut quote = None;
@@ -235,8 +238,10 @@ enum EnvEscape {
     EndString,
 }
 
-/// What `\` and `c` do in an `env -S` string, `quoted` when they are in
-/// double quotes. An escape `env` does not know it refuses.
+/// What `\` and `c` do in an `env -S` string.
+///
+/// `quoted` says they are in double quotes. `env` refuses an escape it does not
+/// know.
 fn env_escape(c: char, quoted: bool) -> Result<EnvEscape, Refused> {
     Ok(EnvEscape::Char(match c {
         c @ ('\\' | '\'' | '"' | '#' | '$') => c,
@@ -252,9 +257,11 @@ fn env_escape(c: char, quoted: bool) -> Result<EnvEscape, Refused> {
     }))
 }
 
-/// Reads the `{NAME}` after a `$` in an `env -S` string from `chars`. The name
-/// starts with a letter or `_` and goes on with letters, digits and `_`, closed
-/// by `}`. Anything else `env` refuses. It gives `${NAME}` back, as written.
+/// Reads the `{NAME}` after a `$` in an `env -S` string from `chars`.
+///
+/// The name starts with a letter or `_` and goes on with letters, digits and
+/// `_`, closed by `}`. Anything else `env` refuses. It gives `${NAME}` back, as
+/// written.
 pub(super) fn variable(chars: &mut std::str::Chars<'_>) -> Result<String, Refused> {
     if chars.next() != Some('{') {
         return Err(Refused);
@@ -278,8 +285,9 @@ pub(super) fn variable(chars: &mut std::str::Chars<'_>) -> Result<String, Refuse
     }
 }
 
-/// The variables `env` sets (`X=1`) or unsets (`-u X`) for the program it
-/// runs, read as [`env`] reads its arguments.
+/// The variables `env` sets (`X=1`) or unsets (`-u X`) for the program it runs.
+///
+/// They are read as [`env`] reads its arguments.
 pub(crate) fn env_sets(args: &[Arg]) -> Vec<String> {
     let mut names = Vec::new();
     let mut at = 0;
@@ -330,10 +338,10 @@ pub(crate) fn env_sets(args: &[Arg]) -> Vec<String> {
 
 /// The value the wrapper's own word `arg` gives the variable `name`.
 ///
-/// `NAME=value` gives the value. Some words give a value only known when it
-/// runs, kept as written:
+/// `NAME=value` gives the value. Some words give a dynamic value, kept as
+/// written:
 ///
-/// - one whose value is only known then (`NAME=$x`, `NAME="$(f)"`)
+/// - one whose value is dynamic (`NAME=$x`, `NAME="$(f)"`)
 /// - one that appends (`NAME+=value`) to what the line may not know
 pub(super) fn value_of(arg: &Arg, name: &str) -> Option<Arg> {
     match arg {
@@ -357,15 +365,16 @@ pub(super) fn value_of(arg: &Arg, name: &str) -> Option<Arg> {
     }
 }
 
-/// The most values of `npm_config_call` one runner reads, each a command it
-/// may run: a line that sets more of them is a command only known when it
-/// runs.
+/// The most values of `npm_config_call` one runner reads.
+///
+/// Each is a command it may run. A line that sets more of them is a dynamic
+/// command.
 pub(super) const MOST_CALLS: usize = 8;
 
 /// What `npx` and `npm exec` run for each value the line gave `npm_config_call`.
 ///
-/// Each command is a reading of the runner. Past [`MOST_CALLS`] of them, it
-/// is a command only known when it runs. `None` when the line gave none.
+/// Each command is a reading of the runner. Past [`MOST_CALLS`] of them, it is
+/// a dynamic command. It is `None` when the line gave none.
 pub(super) fn npm_call_readings(shell: Shell, unit: &Unit) -> Option<Launch> {
     let mut scripts: Vec<&Arg> = Vec::new();
     for (name, script) in unit.argument_variables.iter() {
@@ -386,10 +395,11 @@ pub(super) fn npm_call_readings(shell: Shell, unit: &Unit) -> Option<Launch> {
     }))
 }
 
-/// The values `NODE_OPTIONS` is given by the wrapper's own arguments, the
-/// ones before the program at `start` (`env NODE_OPTIONS=… node`, `sudo
-/// NODE_OPTIONS=… node`, `time NODE_OPTIONS=… node`). One only known when
-/// it runs is kept as it is.
+/// The values the wrapper's own arguments give `NODE_OPTIONS`.
+///
+/// Those are the arguments before the program at `start` (`env NODE_OPTIONS=…
+/// node`, `sudo NODE_OPTIONS=… node`, `time NODE_OPTIONS=… node`). A dynamic
+/// one is kept as it is.
 pub(crate) fn node_options(args: &[Arg], start: usize) -> Vec<Arg> {
     args.iter()
         .take(start)
@@ -406,8 +416,10 @@ pub(crate) fn python_path(args: &[Arg], start: usize) -> Vec<Arg> {
         .collect()
 }
 
-/// The values `ZIPOPT` and `ZIP` are given by the wrapper's own arguments,
-/// by name and in order, as [`node_options`] reads `NODE_OPTIONS`.
+/// The values the wrapper's own arguments give `ZIPOPT` and `ZIP`.
+///
+/// They are kept by name and in order, as [`node_options`] reads
+/// `NODE_OPTIONS`.
 pub(crate) fn zip_env(args: &[Arg], start: usize) -> Vec<(&'static str, Arg)> {
     args.iter()
         .take(start)
@@ -421,10 +433,10 @@ pub(crate) fn zip_env(args: &[Arg], start: usize) -> Vec<(&'static str, Arg)> {
 
 /// The variables `env -u` takes out of the environment of the program it runs.
 ///
-/// `-u` is also `--unset`. It is read in a bundle, with the value joined or
-/// as the next word, and a long option by any start of its name. This is as
+/// `-u` is also `--unset`. It is read in a bundle, with the value joined or as
+/// the next word, and a long option by any start of its name. This is as
 /// [`env`] reads its options: the words before the program at `start`. A
-/// name only known when it runs is `None`, which may be any.
+/// dynamic name is `None`, which may be any.
 pub(crate) fn env_unset(args: &[Arg], start: usize) -> Vec<Option<String>> {
     let mut names = Vec::new();
     let mut at = 0;
@@ -457,10 +469,11 @@ pub(crate) fn env_unset(args: &[Arg], start: usize) -> Vec<Option<String>> {
     names
 }
 
-/// The values `TF_CLI_ARGS` and `TF_CLI_ARGS_<command>` are given by the
-/// wrapper's own arguments, by name, as [`node_options`] reads
-/// `NODE_OPTIONS` (`env TF_CLI_ARGS=-destroy terraform apply`). One only
-/// known when it runs is kept as it is.
+/// The values the wrapper's own arguments give the `TF_CLI_ARGS` variables.
+///
+/// The variables are `TF_CLI_ARGS` and `TF_CLI_ARGS_<command>`, kept by name.
+/// They are read as [`node_options`] reads `NODE_OPTIONS` (`env
+/// TF_CLI_ARGS=-destroy terraform apply`). A dynamic one is kept as it is.
 pub(crate) fn tf_cli_args(args: &[Arg], start: usize) -> Vec<(String, Arg)> {
     args.iter()
         .take(start)

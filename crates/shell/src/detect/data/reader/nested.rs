@@ -1,11 +1,15 @@
-//! SQL inside a string of SQL: the body of a function, a `dblink` call and a dynamic statement.
+//! SQL inside a string of SQL.
+//!
+//! That is the body of a function, a `dblink` call and a dynamic statement.
 
 use super::deletes::STARTS_A_STATEMENT;
 use super::tokenize::{is_word, Quote, Token};
 use super::{read_sql, Backslash, Dialect, SqlFindings};
 
-/// How a read of SQL is placed: the client's dialect, whether the text came
-/// from a double-quoted shell word, and how it came to be read.
+/// How a read of SQL is placed.
+///
+/// It holds the client's dialect and whether the text came from a
+/// double-quoted shell word. It also holds how the text came to be read.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct SqlContext {
     pub(super) dialect: Dialect,
@@ -25,8 +29,9 @@ pub(super) const MAX_DEPTH: usize = 8;
 /// What a string of SQL inside SQL is.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Nested {
-    /// The body of a `DO`, a function or a procedure: PL/pgSQL, whose
-    /// `EXECUTE` runs text built at run time.
+    /// The body of a `DO`, a function or a procedure.
+    ///
+    /// It is PL/pgSQL, whose `EXECUTE` runs text built at run time.
     Body,
     /// Text a statement runs, as `EXEC('…')` does.
     Text,
@@ -52,8 +57,10 @@ impl SqlContext {
     }
 }
 
-/// What the text of a string, read as SQL, does. A string whose backslashes
-/// escape is not read as its text says, so it is unknown.
+/// What the text of a string, read as SQL, does.
+///
+/// A string whose backslashes escape is not read as its text says, so it is
+/// unknown.
 pub(super) fn read_string(quote: &Quote, scope: SqlContext) -> SqlFindings {
     if quote.escapes && quote.body.contains('\\') {
         return SqlFindings::UNREADABLE;
@@ -61,8 +68,9 @@ pub(super) fn read_string(quote: &Quote, scope: SqlContext) -> SqlFindings {
     read_sql(&quote.body, scope)
 }
 
-/// The string literals that are the arguments of a call from `from` on, and
-/// the index after them.
+/// The string literals that are a call's arguments from `from` on.
+///
+/// The index after them comes with them.
 ///
 /// Each is `[@name =] [N]'text'`, and commas separate them. The choice `run`
 /// takes the first one only, or every one. It is `None` when an argument is
@@ -101,8 +109,10 @@ fn literal_args(tokens: &[Token], from: usize, run: RunStrings) -> Option<(Vec<&
     Some((found, i))
 }
 
-/// The words that may stand between `REPLACE` and `TABLE` in a statement
-/// that replaces a table: `CREATE OR REPLACE TEMPORARY TABLE`.
+/// The words that may stand between `REPLACE` and `TABLE`.
+///
+/// They are in a statement that replaces a table:
+/// `CREATE OR REPLACE TEMPORARY TABLE`.
 const TABLE_KINDS: [&str; 7] = [
     "TEMPORARY",
     "TEMP",
@@ -113,10 +123,12 @@ const TABLE_KINDS: [&str; 7] = [
     "VOLATILE",
 ];
 
-/// Whether the `REPLACE` at `at` replaces a table, and with it the rows the
-/// table held. That is `CREATE OR REPLACE TABLE` (`MariaDB`, `DuckDB`,
-/// `ClickHouse`) and `ClickHouse`'s `REPLACE TABLE`. A `REPLACE INTO` adds
-/// rows, and `replace(…)` is a function.
+/// Whether the `REPLACE` at `at` replaces a table.
+///
+/// It then replaces the rows the table held too. That is
+/// `CREATE OR REPLACE TABLE` (`MariaDB`, `DuckDB`, `ClickHouse`) and
+/// `ClickHouse`'s `REPLACE TABLE`. A `REPLACE INTO` adds rows, and
+/// `replace(…)` is a function.
 pub(super) fn replaces_table(tokens: &[Token], at: usize) -> bool {
     tokens
         .get(at + 1..)
@@ -126,8 +138,9 @@ pub(super) fn replaces_table(tokens: &[Token], at: usize) -> bool {
         .is_some_and(|token| is_word(Some(token), "TABLE"))
 }
 
-/// Whether the `RESTORE` at `at` writes a backup over a database: `RESTORE
-/// DATABASE` or `RESTORE LOG` with a `FROM` after it.
+/// Whether the `RESTORE` at `at` writes a backup over a database.
+///
+/// That is `RESTORE DATABASE` or `RESTORE LOG` with a `FROM` after it.
 pub(super) fn restores_backup(tokens: &[Token], at: usize) -> bool {
     matches!(tokens.get(at + 1), Some(Token::Word(w)) if matches!(w.as_str(), "DATABASE" | "LOG"))
         && tokens
@@ -145,8 +158,9 @@ pub(super) enum Prefix {
     Unicode,
 }
 
-/// Whether the string at `at` comes right after `AS`, or after `AS` and the
-/// prefix of a string (`E`, `U&`), as the body of a function does.
+/// Whether the string at `at` comes right after `AS`, as a function's body does.
+///
+/// The prefix of a string (`E`, `U&`) may stand between them.
 pub(super) fn body_prefix(tokens: &[Token], at: usize) -> Option<Prefix> {
     let back = |n: usize| at.checked_sub(n).and_then(|i| tokens.get(i));
     if is_word(back(1), "AS") || (is_word(back(1), "E") && is_word(back(2), "AS")) {
@@ -161,8 +175,10 @@ pub(super) fn body_prefix(tokens: &[Token], at: usize) -> Option<Prefix> {
     }
 }
 
-/// Whether a `CREATE` statement makes a function or a procedure, whose body
-/// runs when it is called: `FUNCTION` or `PROCEDURE` before its first `(`.
+/// Whether a `CREATE` statement makes a function or a procedure.
+///
+/// Their body runs when they are called. The statement holds `FUNCTION` or
+/// `PROCEDURE` before its first `(`.
 pub(super) fn creates_routine(tokens: &[Token]) -> bool {
     tokens
         .iter()
@@ -170,10 +186,12 @@ pub(super) fn creates_routine(tokens: &[Token]) -> bool {
         .any(|token| is_word(Some(token), "FUNCTION") || is_word(Some(token), "PROCEDURE"))
 }
 
-/// The arguments of a `dblink` call from `from` (after its `(`): the strings
-/// it is given, which are its connection and its SQL, and the index after
-/// them. A `TRUE` or `FALSE` (whether an error fails the call) is skipped.
-/// `None` when an argument is anything else: SQL only known when it runs.
+/// The arguments of a `dblink` call from `from`, after its `(`.
+///
+/// They are the strings it is given, which are its connection and its SQL.
+/// The index after them comes with them. A `TRUE` or `FALSE` (whether an
+/// error fails the call) is skipped. It is `None` when an argument is
+/// anything else, which is dynamic SQL.
 fn dblink_args(tokens: &[Token], from: usize) -> Option<(Vec<&Quote>, usize)> {
     let mut found = Vec::new();
     let mut i = from;
@@ -197,8 +215,9 @@ fn dblink_args(tokens: &[Token], from: usize) -> Option<(Vec<&Quote>, usize)> {
     Some((found, i))
 }
 
-/// Whether `name`, in upper case, is one of `dblink`'s functions that run
-/// the SQL they are given.
+/// Whether `name`, in upper case, is a `dblink` function that runs SQL.
+///
+/// Those functions run the SQL they are given.
 fn is_dblink(name: &str) -> bool {
     matches!(name, "DBLINK" | "DBLINK_EXEC" | "DBLINK_SEND_QUERY")
 }
@@ -212,9 +231,11 @@ fn runs_text(name: &str) -> Option<RunStrings> {
     }
 }
 
-/// What text that is run as SQL by the token at `at` does: `EXEC('…')`,
-/// `sp_executesql`, `sp_MSforeachtable`, MySQL's `PREPARE s FROM '…'`; `None`
-/// when the token runs nothing. Text that is not a literal is unknown.
+/// What text run as SQL by the token at `at` does.
+///
+/// Examples are `EXEC('…')`, `sp_executesql`, `sp_MSforeachtable` and MySQL's
+/// `PREPARE s FROM '…'`. It is `None` when the token runs nothing. Text that
+/// is not a literal is unknown.
 pub(super) fn dynamic_sql(tokens: &[Token], at: usize, scope: SqlContext) -> Option<SqlFindings> {
     let found = match tokens.get(at)? {
         Token::Word(word) if matches!(word.as_str(), "EXEC" | "EXECUTE") => {

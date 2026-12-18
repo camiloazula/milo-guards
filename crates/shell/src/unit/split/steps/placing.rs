@@ -1,8 +1,9 @@
-//! The steps of `placing`, the ranges [`crate::locate`] asks for: how the
-//! rest of the crate reaches the group, and the steps that join it with
-//! `output`.
+//! The steps of `placing`, the ranges [`crate::locate`] asks for.
 //!
-//! The group's type, [`Ranges`], is in `located/`, with the code that
+//! They cover how the rest of the crate reaches the group, and the steps that
+//! join it with `output`.
+//!
+//! The group's type, [`KeptRanges`], is in `located/`, with the code that
 //! measures ranges. The four steps that need `output` hand it a unit or a
 //! count from there (`located/split_ranges.rs`).
 
@@ -13,14 +14,18 @@ use crate::unit::{Arg, Split};
 
 /// The steps that place launched code and findings, which need `output`.
 impl Split {
-    /// Say that the code about to be read is what `source` says of the unit at `unit`.
+    /// Say that the code about to be read is what `source` says.
+    ///
+    /// `source` says it of the unit at `unit`.
     ///
     /// It lasts until [`Split::launch_done`] (see [`Placing::launched`]).
     pub(crate) fn launch(&mut self, unit: usize, source: Source) {
         self.placing.launch(self.output.unit(unit), source);
     }
 
-    /// Say that the script about to be read is part of an argument of the unit at `unit`.
+    /// Say that the script about to be read is part of an argument.
+    ///
+    /// It is part of an argument of the unit at `unit`.
     ///
     /// The part is the argument at `at`, from `offset` on (see
     /// [`Placing::launched`]).

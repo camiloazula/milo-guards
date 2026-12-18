@@ -4,15 +4,16 @@ use tree_sitter::Node;
 
 use crate::{walk, Ancestor};
 
-use super::call_kinds::{kind, readable_member, Kind, ROOTS};
+use super::call_kinds::{kind, readable_member, JavaScriptCallKind, ROOTS};
 use super::node_kinds;
-use super::Reader;
+use super::JavaScriptReader;
 
-impl Reader<'_> {
+impl JavaScriptReader<'_> {
     /// Read every node under `root`, once the names `require`, `import` and
-    /// destructuring bound are known. The walk stops once the code is found
-    /// to nest too deeply to read: the line is unreadable whatever else is
-    /// in it.
+    /// destructuring bound are known.
+    ///
+    /// The walk stops once the code is found to nest too deeply to read: the
+    /// line is unreadable whatever else is in it.
     pub(super) fn walk_all(&mut self, root: Node<'_>) {
         self.collect_constants(root);
         self.cache.forget();
@@ -187,7 +188,7 @@ impl Reader<'_> {
         {
             return;
         }
-        if kind(&name).is_some_and(|kind| kind != Kind::Require)
+        if kind(&name).is_some_and(|kind| kind != JavaScriptCallKind::Require)
             || (self.is_module(&name) && self.escapes(node, field, above))
         {
             self.reading.unread(self.text(node));

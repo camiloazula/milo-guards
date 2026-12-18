@@ -1,11 +1,13 @@
-//! The rules: each reads a unit's program, flags, operands and redirects,
-//! and judges every path by where it resolves.
+//! The rules that judge each unit.
+//!
+//! Each rule reads a unit's program, flags, operands and redirects. It judges
+//! every path by where it resolves.
 //!
 //! `Checker` holds the state of one judging. This file holds it, the list
 //! of rule files, and `judge_unit`, which calls one method per kind of rule.
 //! The methods are spread over the files below, one `impl Checker` block
 //! each. The code map (`docs/design/shell/code-map.md`) names the file of
-//! every method, under "`Checker`'s methods by file".
+//! every method, under "The methods of `Checker` and `Judging` by file".
 
 mod archives;
 mod compressors;
@@ -68,12 +70,15 @@ use wording::{named, named_in_unknown_folder};
 use writes::CONTENTS;
 use written_patterns::WrittenPattern;
 
-/// What an option list loads, or `None` for one the guard cannot read, shared
-/// by the commands that see it ([`Checker::option_loads`]).
+/// What an option list loads, or `None` when the guard cannot read it.
+///
+/// The commands that see the list share it ([`Checker::option_loads`]).
 type Loads = Rc<Option<Vec<(Load, String)>>>;
 
-/// How many values of the options of Ruby's tools a line keeps what they
-/// load for ([`Checker::option_loads`]): more than a line notes at once.
+/// How many option values of Ruby's tools a line keeps the loads of.
+///
+/// The count is of [`Checker::option_loads`], and it is more than a line notes
+/// at once.
 const MOST_OPTION_VALUES: usize = 32;
 
 struct Checker<'a> {
@@ -83,12 +88,14 @@ struct Checker<'a> {
     /// Every file the line writes, by [`ShellResolver::file_key`]: redirects,
     /// downloads, copies, `tee`, `dd`.
     written: HashSet<String>,
-    /// Whether the line writes a file it cannot place. Its target is known only
-    /// when it runs, or comes after a `cd` to such a place. Such a file has no
-    /// key, but may be a script the line runs.
+    /// Whether the line writes a file it cannot place.
+    ///
+    /// Its target is dynamic, or comes after a `cd` to a dynamic place. Such a
+    /// file has no key, but may be a script the line runs.
     unplaced_write: bool,
-    /// The file name part of each pattern the line writes by (`*.ps1`), with
-    /// the shell that wrote it: every file it matches is written.
+    /// The file name part of each pattern the line writes by (`*.ps1`).
+    ///
+    /// Each comes with the shell that wrote it. Every file it matches is written.
     patterns: Vec<WrittenPattern>,
     /// The lower-case names of files the line writes that may be in several folders.
     ///
@@ -96,15 +103,17 @@ struct Checker<'a> {
     /// run, the file is in a folder the walk may no longer have. So a script
     /// of that name, in any folder, may be it.
     unsure_names: HashSet<String>,
-    /// Whether the line writes a file that is any file: a name a write
-    /// cmdlet takes only when it runs, or more patterns, or longer ones,
-    /// than are read ([`written_patterns::MAX_PATTERNS`]). Any script the
-    /// line runs may be it.
+    /// Whether the line writes a file that may be any file.
+    ///
+    /// It does when a write cmdlet takes a dynamic name. It also does when there
+    /// are more patterns, or longer ones, than are read
+    /// ([`written_patterns::MAX_PATTERNS`]). Any script the line runs may be it.
     anywhere: bool,
-    /// Whether a unit of the line runs a template task of rails or rake (`rails
-    /// app:template`). The template is the `LOCATION` in the environment of any
-    /// command that may run the task. Such a command is a function's call or an
-    /// action that runs later.
+    /// Whether a unit of the line runs a rails or rake template task.
+    ///
+    /// An example is `rails app:template`. The template is the `LOCATION` in the
+    /// environment of any command that may run the task. Such a command is a
+    /// function's call or an action that runs later.
     templates: std::cell::Cell<Option<bool>>,
     /// What the options a line sets for rspec, rubocop and rake's test task load.
     ///
@@ -118,12 +127,14 @@ struct Checker<'a> {
     downloaders: HashMap<usize, usize>,
     /// The first unit at each pipeline stage, by its index in the split.
     producers: HashMap<(usize, usize), usize>,
-    /// Every unit at each pipeline stage, by its index in the split: a stage
-    /// can be a group of several.
+    /// Every unit at each pipeline stage, by its index in the split.
+    ///
+    /// A stage can be a group of several units.
     stages: HashMap<(usize, usize), Vec<usize>>,
-    /// For each pipeline stage after the first, the index of the stage whose
-    /// output it is handed (see [`Checker::source_stage`]), worked out once
-    /// for the line.
+    /// For each pipeline stage after the first, the stage whose output it is given.
+    ///
+    /// The stage is held by its index (see [`Checker::source_stage`]). It is
+    /// worked out once for the line.
     sources: HashMap<(usize, usize), usize>,
     /// Whether the unit a copy reads its sources of follows the links it meets.
     ///
@@ -131,8 +142,10 @@ struct Checker<'a> {
     /// of every word of the unit, so many sources would be read in quadratic
     /// time.
     follows: std::cell::Cell<Option<bool>>,
-    /// Whether the line lists keys in Redis, once worked out: every
-    /// `redis-cli del` that is given keys asks, and the answer is the line's.
+    /// Whether the line lists keys in Redis, once worked out.
+    ///
+    /// Every `redis-cli del` that is given keys asks, and the answer holds for the
+    /// whole line.
     scans_keys: Option<bool>,
     /// What the line says to its database clients, read once for each stage.
     data: data::Cache,
@@ -148,8 +161,9 @@ struct Checker<'a> {
     /// The `Get-Process` that starts a pipeline, read when a `Stop-Process`
     /// first asks for it.
     pipelines: HashMap<usize, Option<Rc<processes::Pipeline>>>,
-    /// Where secrets are read and where they go, for the rule that finds
-    /// them sent away.
+    /// Where secrets are read and where they go.
+    ///
+    /// The rule that finds secrets sent away uses it.
     flow: send::Flow,
     /// Whether the line may change which program a bare name runs, or what it loads.
     ///
@@ -160,28 +174,32 @@ struct Checker<'a> {
     /// - declares a name it does not show;
     /// - runs `hash`, which ties a name to a file (see [`respells`]).
     respelled: bool,
-    /// The findings a unit's step says of the whole line (what its flow of
-    /// secrets comes to), for their ranges: no unit of it.
+    /// The findings a unit's step says of the whole line.
+    ///
+    /// An example is what its flow of secrets comes to. They are kept for their
+    /// ranges, which cover no single unit.
     whole: Vec<Finding>,
     /// What is kept when the line is read for its ranges:
     ///
     /// - where in memory each unit's arguments and program, and each redirect's
     ///   file, are (see [`Owners`])
     /// - the unit being judged
-    /// - what each finding's rule judged (see [`Checker::add`])
+    /// - what each finding's rule judged (see [`Checker::add_finding`])
     owners: Owners,
     current: Option<Current>,
     idents: Option<HashMap<Finding, Option<Ident>>>,
-    /// The arguments rules are judging by what they expand to (`{a,b}`, a
-    /// pattern, a variable's values), innermost last, each with what it is
-    /// (see [`Checker::judging`]).
+    /// The arguments rules are judging by what they expand to, innermost last.
+    ///
+    /// Examples are `{a,b}`, a pattern and a variable's values. Each comes with
+    /// what it is (see [`Checker::judge_values_of`]).
     standing: Vec<(Option<Owned>, String)>,
 }
 
 impl<'a> Checker<'a> {
-    /// A checker of `split` that has found nothing yet, with the stages of
-    /// its pipelines indexed once, so each unit's pipeline questions are
-    /// lookups, not scans of every unit.
+    /// A checker of `split` that has found nothing yet.
+    ///
+    /// The stages of its pipelines are indexed once. Each unit's pipeline
+    /// questions are then lookups, not scans of every unit.
     fn new(split: &'a Split, resolver: &'a ShellResolver) -> Self {
         let mut checker = Checker {
             split,
@@ -223,9 +241,10 @@ impl<'a> Checker<'a> {
         checker
     }
 
-    /// Index each unit by the stage of its pipeline: the first downloader
-    /// of each pipeline, the first unit and every unit of each stage, and
-    /// the length of each pipeline.
+    /// Index each unit by the stage of its pipeline.
+    ///
+    /// The index holds the first downloader of each pipeline, and the first unit
+    /// and every unit of each stage. It also holds the length of each pipeline.
     fn index_stages(&mut self) {
         for (at, unit) in self.split.units().iter().enumerate() {
             let Some(stage) = unit.stage else {
@@ -279,11 +298,13 @@ impl<'a> Checker<'a> {
 
 /// Whether a unit's runs of files the line wrote are judged with it.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Runs {
-    /// They are: this is the unit itself.
+enum WrittenRuns {
+    /// The rules judge them, since this is the unit itself.
     Judged,
-    /// They are not: this is a copy of the unit in another folder, and the
-    /// unit itself judges them.
+    /// The rules do not judge them.
+    ///
+    /// This is a copy of the unit in another folder, and the unit itself judges
+    /// them.
     LeftToUnit,
 }
 
@@ -293,7 +314,7 @@ impl Checker<'_> {
     /// `runs` says whether to also judge a run of a file the line wrote. A copy
     /// of the unit in another folder the line may be in leaves that run to the
     /// unit itself (see [`Unit::others`]).
-    fn judge_unit_with_views(&mut self, at: usize, unit: &Unit, runs: Runs) {
+    fn judge_unit_with_views(&mut self, at: usize, unit: &Unit, runs: WrittenRuns) {
         // A Windows program on the `PATH` that a POSIX line runs on Windows is
         // judged as cmd's rules judge it (`xcopy -E src dst` in Git Bash). They
         // judge the words the program is given (see [`crate::git_bash`]), in
@@ -305,7 +326,7 @@ impl Checker<'_> {
                 let before = self.found.len();
                 for view in &views {
                     let mine = self.found.len();
-                    self.unit_as_read(at, view, runs);
+                    self.judge_unit_as_read(at, view, runs);
                     self.keep_new_findings_once(before, mine);
                 }
                 return;
@@ -314,7 +335,7 @@ impl Checker<'_> {
         // `robocopy -E -MOVE` and `schtasks -delete` in cmd or PowerShell take
         // `-` for the `/` that starts an option, as the program does.
         if let Some(read) = crate::git_bash::dashes(unit) {
-            self.unit_as_read(at, &read, runs);
+            self.judge_unit_as_read(at, &read, runs);
             return;
         }
         // A host that names the mount judges the line as spelled too, by the
@@ -322,15 +343,15 @@ impl Checker<'_> {
         // is to the program, not as a folder of a share.
         if self.split.drives_mounted() {
             if let Some(read) = crate::git_bash::switches(unit) {
-                self.unit_as_read(at, &read, runs);
+                self.judge_unit_as_read(at, &read, runs);
                 return;
             }
         }
-        self.unit_as_read(at, unit, runs);
+        self.judge_unit_as_read(at, unit, runs);
     }
 
-    /// [`Self::judge_unit_with_views`] of `unit` as it is read, not as a view of it.
-    fn unit_as_read(&mut self, at: usize, unit: &Unit, runs: Runs) {
+    /// Runs [`Self::judge_unit_with_views`] for `unit` as it is read, not a view of it.
+    fn judge_unit_as_read(&mut self, at: usize, unit: &Unit, runs: WrittenRuns) {
         let outer = self.current;
         if self.idents.is_some() {
             self.current = Some(Current {
@@ -345,34 +366,34 @@ impl Checker<'_> {
     }
 
     /// [`Self::judge_unit_with_views`], once the unit is the one being judged.
-    fn judge_unit(&mut self, at: usize, unit: &Unit, runs: Runs) {
-        self.powershell_program_secret(unit);
+    fn judge_unit(&mut self, at: usize, unit: &Unit, runs: WrittenRuns) {
+        self.judge_powershell_program_secret(unit);
         let Some(key) = unit.key() else {
-            // A program only known when it runs may be a shell, or start one.
-            if runs == Runs::Judged {
-                self.startup_then_run(at, unit, None);
+            // A dynamic program may be a shell, or start one.
+            if runs == WrittenRuns::Judged {
+                self.judge_startup_then_run(at, unit, None);
             }
             return;
         };
-        self.elevated(unit, &key);
-        self.runs_its_input(unit, unit.reads);
-        self.secrets(at, unit, &key);
-        if runs == Runs::Judged {
-            self.ruby_loaders(unit, &key);
-            self.write_then_run(at, unit, &key);
-            self.program_then_run(unit);
-            self.startup_then_run(at, unit, Some(&key));
+        self.judge_elevated(unit, &key);
+        self.judge_runs_its_input(unit, unit.reads);
+        self.judge_secrets(at, unit, &key);
+        if runs == WrittenRuns::Judged {
+            self.judge_ruby_loaders(unit, &key);
+            self.judge_write_then_run(at, unit, &key);
+            self.judge_program_then_run(unit);
+            self.judge_startup_then_run(at, unit, Some(&key));
         }
-        self.file_ops(unit, &key);
-        self.secrets_sent(at, unit, &key);
-        self.databases(at, unit, &key);
-        self.resources(unit, &key);
+        self.judge_file_ops(unit, &key);
+        self.judge_secrets_sent(at, unit, &key);
+        self.judge_databases(at, unit, &key);
+        self.judge_resources(unit, &key);
         self.judge_mounts(unit, &key);
-        self.builds(unit, &key);
-        self.container_copy(unit, &key);
-        self.ssh_configuration(unit, &key);
-        self.disks_permissions_and_power(unit, &key);
-        self.macos_and_linux_settings(at, unit, &key);
-        self.git_and_embedded_code(unit, &key);
+        self.judge_builds(unit, &key);
+        self.judge_container_copy(unit, &key);
+        self.judge_ssh_configuration(unit, &key);
+        self.judge_disks_permissions_and_power(unit, &key);
+        self.judge_macos_and_linux_settings(at, unit, &key);
+        self.judge_git_and_embedded_code(unit, &key);
     }
 }
