@@ -32,7 +32,7 @@ const SUMMARY_CEILINGS: [(&str, usize); 8] = [
     ("guards", 0),
     ("script", 0),
     ("secrets", 0),
-    ("shell", 25),
+    ("shell", 0),
     ("url", 0),
 ];
 
@@ -48,7 +48,7 @@ const COMPRESSED_CEILINGS: [(&str, usize); 8] = [
     ("guards", 0),
     ("script", 0),
     ("secrets", 0),
-    ("shell", 1),
+    ("shell", 0),
     ("url", 0),
 ];
 
@@ -64,7 +64,7 @@ const RUN_ON_SUMMARY_CEILINGS: [(&str, usize); 8] = [
     ("guards", 0),
     ("script", 0),
     ("secrets", 0),
-    ("shell", 6),
+    ("shell", 0),
     ("url", 0),
 ];
 
@@ -95,7 +95,7 @@ const VERBLESS_SUMMARY_CEILINGS: [(&str, usize); 8] = [
     ("guards", 0),
     ("script", 0),
     ("secrets", 0),
-    ("shell", 5),
+    ("shell", 0),
     ("url", 0),
 ];
 
@@ -110,12 +110,9 @@ const IMPERATIVE_SUMMARY_CEILINGS: [(&str, usize); 8] = [
     ("guards", 0),
     ("script", 0),
     ("secrets", 0),
-    ("shell", SHELL_IMPERATIVES),
+    ("shell", 0),
     ("url", 0),
 ];
-
-/// The shell crate's ceiling of imperative summaries.
-const SHELL_IMPERATIVES: usize = 724;
 
 /// The words that open a function's summary, end in no "s", and are not verbs.
 ///
