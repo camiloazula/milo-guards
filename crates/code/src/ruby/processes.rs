@@ -13,12 +13,10 @@ use super::RubyReader;
 impl RubyReader<'_, '_> {
     /// Whether `call` ran a command through a class method of `IO`.
     ///
-    /// `IO.read("|cmd")` and the other class methods of `IO` (`piped`) run a
-    /// command when the path starts with `|`. A dynamic path may.
-    pub(super) fn piped(&mut self, call: Node<'_>, args: &[Node<'_>], piped: bool) -> bool {
-        if !piped {
-            return false;
-        }
+    /// `IO.read("|cmd")` and the other class methods of `IO` run a command
+    /// when the path starts with `|`. A dynamic path may. The caller asks only
+    /// of such a call.
+    pub(super) fn piped(&mut self, call: Node<'_>, args: &[Node<'_>]) -> bool {
         let Some(first) = args.first() else {
             return false;
         };

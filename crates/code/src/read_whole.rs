@@ -63,6 +63,15 @@ pub(super) enum PythonVersion {
     Three,
 }
 
+/// How code uses a member of a module or object that it names.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum MemberUse {
+    /// The member is called: `time.time()`.
+    Called,
+    /// The member is only read: `sys.argv`.
+    Read,
+}
+
 /// Whether code is read whole, and whether it may load a module.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum ReadWhole {

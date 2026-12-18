@@ -168,7 +168,9 @@ impl RubyReader<'_, '_> {
     ///
     /// When the call runs a command in its place, it notes the command instead.
     fn write_files(&mut self, call: Node<'_>, owner: Owner<'_>, args: &[Node<'_>]) {
-        if !self.piped(call, args, owner.is_io()) && !self.command_path(call, args) {
+        let runs_command =
+            (owner.is_io() && self.piped(call, args)) || self.command_path(call, args);
+        if !runs_command {
             self.each(args, 0, TakenBy::Change, Act::Write);
         }
     }
@@ -232,7 +234,7 @@ impl RubyReader<'_, '_> {
     ///
     /// A mode that writes truncates the file.
     fn read_file(&mut self, call: Node<'_>, owner: Owner<'_>, args: &[Node<'_>]) {
-        if self.piped(call, args, owner.is_io()) || self.command_path(call, args) {
+        if (owner.is_io() && self.piped(call, args)) || self.command_path(call, args) {
             return;
         }
         if self.opens_for_write(args) {

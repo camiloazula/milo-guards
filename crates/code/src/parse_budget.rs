@@ -683,7 +683,10 @@ fn parse_once(
     use std::rc::Rc;
     let spent = budget.spent.get();
     let read_to = Rc::new(Cell::new(0_usize));
-    let logged = start_log(parser, spent.level, &read_to, quiet.is_none());
+    let logged = new_log(spent.level, &read_to);
+    if quiet.is_none() {
+        attach_log(parser, &logged);
+    }
     let run = Run {
         budget,
         code,
@@ -811,19 +814,17 @@ impl<'a> Run<'a> {
     }
 }
 
-/// Starts the parse log for [`parse_once`] when `logging`.
+/// Returns a new parse log for [`parse_once`], starting at `level`.
 ///
-/// The log is the shared record the parser's logger fills in, starting at
-/// `level`.
-fn start_log(
-    parser: &mut tree_sitter::Parser,
+/// The log is the shared record the parser's logger fills in, once
+/// [`attach_log`] hands it to the parser.
+fn new_log(
     level: usize,
     read_to: &std::rc::Rc<std::cell::Cell<usize>>,
-    logging: bool,
 ) -> std::rc::Rc<std::cell::RefCell<Logged>> {
     use std::cell::RefCell;
     use std::rc::Rc;
-    let logged = Rc::new(RefCell::new(Logged {
+    Rc::new(RefCell::new(Logged {
         erred: false,
         accepted: false,
         level,
@@ -831,16 +832,17 @@ fn start_log(
         counted_at: 0,
         read_to: Rc::clone(read_to),
         selected: 0,
-    }));
-    if logging {
-        let logged = Rc::clone(&logged);
-        parser.set_logger(Some(Box::new(move |kind, message: &str| {
-            if kind == tree_sitter::LogType::Parse {
-                logged.borrow_mut().parse_entry(message);
-            }
-        })));
-    }
-    logged
+    }))
+}
+
+/// Sets the parser's logger to fill in `logged`.
+fn attach_log(parser: &mut tree_sitter::Parser, logged: &std::rc::Rc<std::cell::RefCell<Logged>>) {
+    let logged = std::rc::Rc::clone(logged);
+    parser.set_logger(Some(Box::new(move |kind, message: &str| {
+        if kind == tree_sitter::LogType::Parse {
+            logged.borrow_mut().parse_entry(message);
+        }
+    })));
 }
 
 /// What one parse of [`parse_once`] counted, once the parser returned.

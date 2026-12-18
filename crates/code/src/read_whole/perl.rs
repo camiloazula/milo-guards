@@ -697,7 +697,7 @@ impl<'a> Parser<'a> {
                 return None;
             }
             self.i += 1;
-            self.subscript(open == b'{', close)?;
+            self.subscript(close)?;
             self.previous = Previous::Other;
         } else {
             if !self.is_declared(b'$', name) {
@@ -709,12 +709,12 @@ impl<'a> Parser<'a> {
         Some(())
     }
 
-    /// What is in `[…]` or `{…}` after a name.
+    /// Reads what is in `[…]` or `{…}` after a name, up to `close`.
     ///
-    /// For a hash, a plain word is the key.
-    fn subscript(&mut self, hash: bool, close: u8) -> Done {
+    /// For a hash, whose subscript `close`s with `}`, a plain word is the key.
+    fn subscript(&mut self, close: u8) -> Done {
         self.blank();
-        if hash {
+        if close == b'}' {
             if let Some(word) = self.word() {
                 let after = self.after_space(self.i + word.len());
                 if self.s.get(after) == Some(&close) {

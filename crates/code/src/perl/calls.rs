@@ -71,11 +71,13 @@ impl PerlReader<'_, '_> {
             "chdir" => self.chdir(args),
             "system" | "exec" => self.spawn(call),
             "readpipe" => self.readpipe(args),
-            "open2" | "open3" => self.open_pipes(call, base == "open2"),
+            "open2" => self.open_pipes(call, 2),
+            "open3" => self.open_pipes(call, 3),
             "kill" => self.kill_pids(args),
             "delete" => self.delete(args),
             "eval" | "do" => {}
-            list if LISTS.contains(&list) => self.list_dir(args, list == "opendir"),
+            "opendir" => self.list_dir(args, 1),
+            list if LISTS.contains(&list) => self.list_dir(args, 0),
             _ if bare
                 && (PURE.contains(&base) || POSIX_PURE.contains(&base) || is_file_test(base)) => {}
             _ if !bare && call.qualified() == Some("POSIX") && POSIX_PURE.contains(&base) => {}
@@ -198,8 +200,7 @@ impl PerlReader<'_, '_> {
     }
 
     /// Notes the command `open2` or `open3` runs, after its two or three handles.
-    fn open_pipes(&mut self, call: &Shape<'_>, two: bool) {
-        let handles = if two { 2 } else { 3 };
+    fn open_pipes(&mut self, call: &Shape<'_>, handles: usize) {
         let words: Vec<Node<'_>> = call.args.iter().skip(handles).copied().collect();
         self.command(&words, call.node);
     }
@@ -230,9 +231,10 @@ impl PerlReader<'_, '_> {
 
     /// Reads `opendir` and `glob`: a literal path is one the code lists.
     ///
-    /// The `opendir` call takes it after its handle.
-    fn list_dir(&mut self, args: &[Node<'_>], after_handle: bool) {
-        if let Some(arg) = args.get(usize::from(after_handle)) {
+    /// The path is the argument at `path_arg`: `opendir` takes it after its
+    /// handle.
+    fn list_dir(&mut self, args: &[Node<'_>], path_arg: usize) {
+        if let Some(arg) = args.get(path_arg) {
             let parts = self.parts(*arg, 1);
             let found = parts.value().as_deref().and_then(named_path);
             if let Some(found) = found {

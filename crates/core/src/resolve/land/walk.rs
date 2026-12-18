@@ -5,7 +5,7 @@ use super::{Landed, LinkPicked, Start, Target, Tree, MOST_HOPS, NONE};
 use crate::canonical;
 use crate::resolve::matching::{fold, is_globstar};
 use crate::resolve::mount::{letter, Budget, Mounts, Pattern};
-use crate::resolve::windows::{short_name, windows_name};
+use crate::resolve::windows::{short_name, windows_name, WhichPart};
 use crate::resolve::{Flavour, Loc, Root};
 use crate::spelling::glob::WILDCARDS;
 use std::collections::VecDeque;
@@ -880,7 +880,7 @@ pub(super) fn split(text: &str, flavour: Flavour) -> Vec<String> {
         .iter()
         .enumerate()
         .map(|(at, part)| match flavour {
-            Flavour::Windows => windows_name(part, at + 1 == names.len()),
+            Flavour::Windows => windows_name(part, WhichPart::of_index(at, names.len())),
             Flavour::Posix => part,
         })
         .filter(|part| !matches!(*part, "" | "."))

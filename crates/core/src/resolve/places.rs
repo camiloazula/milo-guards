@@ -525,7 +525,7 @@ impl Resolver {
         };
         // Only the workspace's own paths: what is beyond it is risky already.
         let startup = (touch.writes != Writes::No && place == Place::Inside)
-            .then(|| runs_on_its_own(loc, tail, flavour, hidden, touch.writes == Writes::Below))
+            .then(|| runs_on_its_own(loc, tail, flavour, hidden, touch.writes))
             .and_then(|runs| runs.then_some(Cow::Borrowed(STARTUP_WORDS)));
         Placed {
             place,

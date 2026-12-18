@@ -6,17 +6,37 @@
 use super::device::device;
 use super::{Flavour, Root, Spelling};
 
-/// A part of a Windows path as Windows names it.
+/// Which part of a Windows path a part is, which says what trailing dots it loses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WhichPart {
+    /// The last part, which loses every trailing dot and space.
+    Last,
+    /// A part before the last, which loses one trailing dot only.
+    Earlier,
+}
+
+impl WhichPart {
+    /// Returns which part the one at `index` is, among `count` parts.
+    pub(crate) fn of_index(index: usize, count: usize) -> Self {
+        if index + 1 == count {
+            Self::Last
+        } else {
+            Self::Earlier
+        }
+    }
+}
+
+/// Returns a part of a Windows path as Windows names it.
 ///
 /// The `.` and `..` parts are read first. The last part then loses every
 /// trailing dot and space, so `.git.` and `.git ` are `.git`. A part before it
 /// loses one trailing dot only, and a run of dots is a name. A part that still
 /// ends in a dot or a space is not one this reads. The function
 /// [`unreadable_name`] says so.
-pub(crate) fn windows_name(part: &str, last: bool) -> &str {
+pub(crate) fn windows_name(part: &str, which: WhichPart) -> &str {
     if matches!(part, "" | "." | "..") {
         part
-    } else if last {
+    } else if which == WhichPart::Last {
         part.trim_end_matches(['.', ' '])
     } else if part.bytes().all(|b| b == b'.') {
         part
@@ -30,12 +50,13 @@ pub(crate) fn windows_name(part: &str, last: bool) -> &str {
 /// It is when it is nothing but dots and spaces (and not `.` or `..`). It is
 /// also when a part before the last still ends in a dot or a space, once its
 /// one trailing dot is gone.
-pub(super) fn unreadable_name(part: &str, last: bool) -> bool {
+pub(super) fn unreadable_name(part: &str, which: WhichPart) -> bool {
     if matches!(part, "" | "." | "..") {
         return false;
     }
     part.bytes().all(|b| matches!(b, b'.' | b' '))
-        || (!last && part.strip_suffix('.').unwrap_or(part).ends_with([' ', '.']))
+        || (which == WhichPart::Earlier
+            && part.strip_suffix('.').unwrap_or(part).ends_with([' ', '.']))
 }
 
 /// Whether `part` could be the 8.3 short name of `name`.
@@ -164,10 +185,9 @@ pub(super) fn known_when_run(path: Spelling<'_>, flavour: Flavour) -> bool {
         Spelling::Plain(text) => windows_root(text).map_or(text, |(_, rest)| rest),
     };
     let names: Vec<&str> = rest.split(flavour.separators()).collect();
-    names
-        .iter()
-        .enumerate()
-        .any(|(at, part)| part.contains(':') || unreadable_name(part, at + 1 == names.len()))
+    names.iter().enumerate().any(|(at, part)| {
+        part.contains(':') || unreadable_name(part, WhichPart::of_index(at, names.len()))
+    })
 }
 
 /// Splits a path that starts with a drive, `C:`, into its letter and the rest.

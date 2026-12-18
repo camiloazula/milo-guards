@@ -88,7 +88,7 @@ impl RubyReader<'_, '_> {
             return;
         };
         let runs_or_fetches = opener == Opener::KernelOrUri;
-        if self.piped(call, args, runs_or_fetches) {
+        if runs_or_fetches && self.piped(call, args) {
             return;
         }
         let parts = self.parts(*first, 1);
