@@ -6,6 +6,7 @@ use std::ops::Range;
 
 use crate::unit::walk_types::{Opening, OpensFrom, Redirect};
 use crate::unit::Arg;
+use crate::unit::Split;
 
 /// What the walk keeps of the line's redirects, here-strings and the
 /// descriptors they open.
@@ -35,31 +36,31 @@ pub(crate) struct Redirections {
 
 impl Redirections {
     /// The redirects of files onto units, in the order the walk read them.
-    pub(crate) fn redirects(&self) -> &[Redirect] {
+    pub(in crate::unit) fn redirects(&self) -> &[Redirect] {
         &self.files
     }
 
     /// The redirects written on a descriptor by number, in the order the
     /// walk read them.
-    pub(crate) fn openings(&self) -> &[Opening] {
+    pub(in crate::unit) fn openings(&self) -> &[Opening] {
         &self.openings
     }
 
     /// Whether an `exec` with no command opened or closed the descriptor
     /// `number`, so what a command is given on it is only known when it runs.
-    pub(crate) fn is_reopened(&self, number: u64) -> bool {
+    pub(in crate::unit) fn is_reopened(&self, number: u64) -> bool {
         self.reopened.contains(&number)
     }
 
     /// Make the redirects read from now on open their files from `from`, and
     /// give back what it was, to put back.
-    pub(crate) fn open_from(&mut self, from: OpensFrom) -> OpensFrom {
+    pub(in crate::unit) fn open_from(&mut self, from: OpensFrom) -> OpensFrom {
         std::mem::replace(&mut self.opens_from, from)
     }
 
     /// Note that the text `text`, a here-string or a here-document, is fed to
     /// `units`, as written.
-    pub(crate) fn text_fed(&mut self, units: Range<usize>, text: Arg) {
+    pub(in crate::unit) fn text_fed(&mut self, units: Range<usize>, text: Arg) {
         let index = self.fed_texts.len();
         for unit in units {
             self.fed_by_unit.entry(unit).or_default().push(index);
@@ -68,11 +69,44 @@ impl Redirections {
     }
 
     /// The text fed to the unit at `at` by a here-string or a here-document.
-    pub(crate) fn fed_to(&self, at: usize) -> impl Iterator<Item = &Arg> {
+    pub(in crate::unit) fn fed_to(&self, at: usize) -> impl Iterator<Item = &Arg> {
         self.fed_by_unit
             .get(&at)
             .into_iter()
             .flatten()
             .filter_map(|&index| self.fed_texts.get(index))
+    }
+}
+
+/// What the rest of the crate may read and change of the group `redirections`.
+impl Split {
+    /// The redirects written on a descriptor by number, in the order read.
+    pub(crate) fn descriptor_openings(&self) -> &[Opening] {
+        self.redirections.openings()
+    }
+
+    /// Whether an `exec` with no command opened or closed the descriptor `number`.
+    pub(crate) fn is_descriptor_reopened(&self, number: u64) -> bool {
+        self.redirections.is_reopened(number)
+    }
+
+    /// Note that `text`, a here-string or here-document, is fed to `units`.
+    pub(crate) fn note_text_fed(&mut self, units: Range<usize>, text: Arg) {
+        self.redirections.text_fed(units, text);
+    }
+
+    /// Make the redirects read from now on open from `from`; give back the old value.
+    pub(crate) fn open_redirects_from(&mut self, from: OpensFrom) -> OpensFrom {
+        self.redirections.open_from(from)
+    }
+
+    /// The redirects of files onto units, in the order the walk read them.
+    pub(crate) fn redirects(&self) -> &[Redirect] {
+        self.redirections.redirects()
+    }
+
+    /// The text fed to the unit at `at` by a here-string or a here-document.
+    pub(crate) fn text_fed_to(&self, at: usize) -> impl Iterator<Item = &Arg> {
+        self.redirections.fed_to(at)
     }
 }

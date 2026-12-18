@@ -1,6 +1,8 @@
 //! How much work the walk has done for the line, which its limits are counted
 //! against.
 
+use crate::unit::Split;
+
 /// The most readings of a line's commands with the values it gives their
 /// variables (see [`Split::valued_units`]): past it the line is `unknown`.
 pub(in crate::unit::split) const MOST_VALUED: usize = 256;
@@ -97,34 +99,34 @@ impl Work {
     /// (the `__testing` feature): the guard keeps these counts whatever the
     /// feature, and this changes nothing it does.
     #[cfg(feature = "__testing")]
-    pub(crate) fn lexed(&self) -> (usize, usize) {
+    pub(in crate::unit) fn lexed(&self) -> (usize, usize) {
         (self.lexed_bytes, self.parsed_bytes)
     }
 
     /// Count one more fork of the line into two readings; `false` once
     /// `most` forks have been made, when the line is not read any further.
-    pub(crate) fn fork(&mut self, most: usize) -> bool {
+    pub(in crate::unit) fn fork(&mut self, most: usize) -> bool {
         self.forks += 1;
         self.forks <= most
     }
 
     /// Count `count` more commands given to a fish; `false` once `most` have
     /// been, when the line is not read any further.
-    pub(crate) fn count_fish_codes(&mut self, count: usize, most: usize) -> bool {
+    pub(in crate::unit) fn count_fish_codes(&mut self, count: usize, most: usize) -> bool {
         self.fish_codes = self.fish_codes.saturating_add(count);
         self.fish_codes <= most
     }
 
     /// The length of the line, which the limits on spelled-out words are
     /// made for.
-    pub(crate) fn line_len(&self) -> usize {
+    pub(in crate::unit) fn line_len(&self) -> usize {
         self.line_len
     }
 
     /// The work the reader of the line's inline code may do, made at the
     /// first reading for the line's length or `code_len`, the longer.
     #[cfg(feature = "inline")]
-    pub(crate) fn inline_budget(&mut self, code_len: usize) -> &milo_guards_code::Budget {
+    pub(in crate::unit) fn inline_budget(&mut self, code_len: usize) -> &milo_guards_code::Budget {
         let len = self.line_len.max(code_len);
         self.reader
             .get_or_insert_with(|| milo_guards_code::Budget::new(len))
@@ -132,69 +134,155 @@ impl Work {
 
     /// The work the reader of the line's inline code may do, once made.
     #[cfg(all(feature = "inline", feature = "__testing"))]
-    pub(crate) fn inline_reader(&self) -> Option<&milo_guards_code::Budget> {
+    pub(in crate::unit) fn inline_reader(&self) -> Option<&milo_guards_code::Budget> {
         self.reader.as_ref()
     }
 
     /// The bytes of words the brace lists of the line have been spelled out
     /// into so far.
-    pub(crate) fn spelled_bytes(&self) -> usize {
+    pub(in crate::unit) fn spelled_bytes(&self) -> usize {
         self.spelled_bytes
     }
 
     /// How many words the brace lists of the command being read have been
     /// spelled out into so far.
-    pub(crate) fn spelled_words(&self) -> usize {
+    pub(in crate::unit) fn spelled_words(&self) -> usize {
         self.spelled_words
     }
 
     /// How many words the lists read as each element alone have made in the
     /// line.
-    pub(crate) fn alone_words(&self) -> usize {
+    pub(in crate::unit) fn alone_words(&self) -> usize {
         self.alone_words
     }
 
     /// Start counting the words a new command's brace lists spell out: an
     /// earlier command cannot use up what it may spell.
-    pub(crate) fn start_command_words(&mut self) {
+    pub(in crate::unit) fn start_command_words(&mut self) {
         self.spelled_words = 0;
     }
 
     /// Count `bytes` and `words` more that brace lists were spelled out into.
-    pub(crate) fn count_spelled(&mut self, bytes: usize, words: usize) {
+    pub(in crate::unit) fn count_spelled(&mut self, bytes: usize, words: usize) {
         self.spelled_bytes += bytes;
         self.spelled_words += words;
     }
 
     /// Count `words` more, of `bytes`, that lists read as each element alone
     /// made.
-    pub(crate) fn count_alone(&mut self, words: usize, bytes: usize) {
+    pub(in crate::unit) fn count_alone(&mut self, words: usize, bytes: usize) {
         self.alone_words += words;
         self.spelled_bytes += bytes;
     }
 
     /// Count the line as having spelled out all `most` bytes it may.
-    pub(crate) fn use_up_spelled(&mut self, most: usize) {
+    pub(in crate::unit) fn use_up_spelled(&mut self, most: usize) {
         self.spelled_bytes = most;
     }
 
     /// Count `bytes` more of work `find -exec` is read to do; `false` once
     /// past `most`, when the line is not read any further.
-    pub(crate) fn count_find_work(&mut self, bytes: usize, most: usize) -> bool {
+    pub(in crate::unit) fn count_find_work(&mut self, bytes: usize, most: usize) -> bool {
         self.find_work = self.find_work.saturating_add(bytes);
         self.find_work <= most
     }
 
     /// How many arguments default parameter values have given the cmdlets
     /// of the line.
-    pub(crate) fn defaults_given(&self) -> usize {
+    pub(in crate::unit) fn defaults_given(&self) -> usize {
         self.defaults_given
     }
 
     /// Count `count` more arguments default parameter values gave; `false`
     /// once past `most`.
-    pub(crate) fn count_defaults_given(&mut self, count: usize, most: usize) -> bool {
+    pub(in crate::unit) fn count_defaults_given(&mut self, count: usize, most: usize) -> bool {
         self.defaults_given += count;
         self.defaults_given <= most
+    }
+}
+
+/// What the rest of the crate may read and change of the group `work`.
+impl Split {
+    /// How many words the lists read as each element alone have made.
+    pub(crate) fn alone_words(&self) -> usize {
+        self.work.alone_words()
+    }
+
+    /// Count `words` more, of `bytes`, that lists read as each element alone made.
+    pub(crate) fn count_alone(&mut self, words: usize, bytes: usize) {
+        self.work.count_alone(words, bytes);
+    }
+
+    /// Count `count` more arguments default parameter values gave; `false` once past `most`.
+    pub(crate) fn count_defaults_given(&mut self, count: usize, most: usize) -> bool {
+        self.work.count_defaults_given(count, most)
+    }
+
+    /// Count `bytes` more of `find -exec` work; `false` once past `most`.
+    pub(crate) fn count_find_work(&mut self, bytes: usize, most: usize) -> bool {
+        self.work.count_find_work(bytes, most)
+    }
+
+    /// Count `count` more commands given to a fish; `false` once past `most`.
+    pub(crate) fn count_fish_codes(&mut self, count: usize, most: usize) -> bool {
+        self.work.count_fish_codes(count, most)
+    }
+
+    /// Count one more fork of the line into two readings; `false` once past `most`.
+    pub(crate) fn count_fork(&mut self, most: usize) -> bool {
+        self.work.fork(most)
+    }
+
+    /// Count `bytes` and `words` more that brace lists were spelled out into.
+    pub(crate) fn count_spelled(&mut self, bytes: usize, words: usize) {
+        self.work.count_spelled(bytes, words);
+    }
+
+    /// How many arguments default parameter values have given the cmdlets of the line.
+    pub(crate) fn defaults_given(&self) -> usize {
+        self.work.defaults_given()
+    }
+
+    /// The work the reader of the line's inline code may do.
+    #[cfg(feature = "inline")]
+    pub(crate) fn inline_budget(&mut self, code_len: usize) -> &milo_guards_code::Budget {
+        self.work.inline_budget(code_len)
+    }
+
+    /// The work the reader of the line's inline code may do, once made.
+    #[cfg(all(feature = "inline", feature = "__testing"))]
+    pub(crate) fn inline_reader(&self) -> Option<&milo_guards_code::Budget> {
+        self.work.inline_reader()
+    }
+
+    /// The bytes the lexers were handed and the bytes the grammars parsed, last read.
+    #[cfg(feature = "__testing")]
+    pub(crate) fn lexed_bytes(&self) -> (usize, usize) {
+        self.work.lexed()
+    }
+
+    /// The length of the line, which the limits on spelled-out words are made for.
+    pub(crate) fn line_len(&self) -> usize {
+        self.work.line_len()
+    }
+
+    /// The bytes the line's brace lists have been spelled out into so far.
+    pub(crate) fn spelled_bytes(&self) -> usize {
+        self.work.spelled_bytes()
+    }
+
+    /// How many words the command's brace lists have been spelled out into so far.
+    pub(crate) fn spelled_words(&self) -> usize {
+        self.work.spelled_words()
+    }
+
+    /// Start counting the words a new command's brace lists spell out.
+    pub(crate) fn start_command_words(&mut self) {
+        self.work.start_command_words();
+    }
+
+    /// Count the line as having spelled out all `most` bytes it may.
+    pub(crate) fn use_up_spelled(&mut self, most: usize) {
+        self.work.use_up_spelled(most);
     }
 }

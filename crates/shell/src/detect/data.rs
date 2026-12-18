@@ -178,8 +178,7 @@ impl Checker<'_> {
         match statement {
             Arg::Unknown(source) if unit.shell == Shell::PowerShell => self
                 .split
-                .powershell
-                .template(source)
+                .powershell_template(source)
                 .unwrap_or_else(|| statement.clone()),
             _ => statement.clone(),
         }
@@ -322,7 +321,7 @@ impl Checker<'_> {
     /// here-document, a here-string). Also add what the commands it runs for
     /// are fed. Say where else its input comes from.
     fn fed(&mut self, at: usize, statements: &mut Vec<Arg>) -> Upstream {
-        statements.extend(self.split.redirections.fed_to(at).cloned());
+        statements.extend(self.split.text_fed_to(at).cloned());
         let mut up = self.upstream(at);
         statements.append(&mut up.texts);
         up

@@ -199,7 +199,6 @@ pub(crate) fn explanation(command: &str, shell: Shell, reading: &Reading) -> Exp
         command: command.to_string(),
         shell,
         units: split
-            .output
             .units()
             .iter()
             .zip(units)
@@ -218,7 +217,6 @@ fn redirects(
     folders: &mut Folders,
 ) -> Vec<RedirectExplanation> {
     split
-        .output
         .writes()
         .iter()
         .zip(writes)

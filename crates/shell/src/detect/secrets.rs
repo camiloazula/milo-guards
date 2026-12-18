@@ -38,7 +38,7 @@ impl Checker<'_> {
     /// A file a `<` redirect reads: `base64 < ~/.ssh/id_rsa`, `< file`.
     pub(super) fn redirected_read(&mut self, at: usize) {
         let split = self.split;
-        if let Some(read) = split.output.reads().get(at) {
+        if let Some(read) = split.redirect_reads().get(at) {
             let scope = ReadOrigin {
                 shell: read.shell,
                 dir: read.dir.as_deref(),
@@ -47,14 +47,13 @@ impl Checker<'_> {
             // In a `for` over words written out, with each word in place of
             // the variable.
             let enclosing: Vec<_> = split
-                .output
-                .bindings()
+                .loop_bindings()
                 .iter()
                 .filter(|binding| binding.reads.contains(&at))
                 .collect();
             // With the values the line gives the variables in the target.
             let held = crate::variable_values::held(
-                split.variables.values(),
+                split.variable_values(),
                 std::slice::from_ref(&read.target),
             );
             if held.lost {
@@ -169,8 +168,7 @@ impl Checker<'_> {
         // A `for` over words written out is read with each word in place of
         // its variable, as if the body were written out.
         let enclosing: Vec<_> = split
-            .output
-            .bindings()
+            .loop_bindings()
             .iter()
             .filter(|binding| binding.units.contains(&at))
             .collect();
@@ -248,7 +246,7 @@ impl Checker<'_> {
         // directory, which that folder may be.
         // A word that starts as an option is read as the program reads its
         // options, as in `Self::homed` (`cat -$X/.ssh/id_rsa`).
-        let windows = scope.shell != Shell::Posix || self.split.platform.on_windows();
+        let windows = scope.shell != Shell::Posix || self.split.on_windows();
         // A share of a server only known when it runs may be this machine's
         // disk. A folder only known when it runs below it is then that drive's
         // (`\\%X%\C$\%Y%\.ssh\id_rsa` is `C:\%Y%\.ssh\id_rsa`).
@@ -419,7 +417,7 @@ impl Checker<'_> {
             let Some(producer) = self
                 .producers
                 .get(&(stage.pipeline, stage.index - 1))
-                .and_then(|&index| self.split.output.unit(index))
+                .and_then(|&index| self.split.unit(index))
             else {
                 return (Vec::new(), None);
             };

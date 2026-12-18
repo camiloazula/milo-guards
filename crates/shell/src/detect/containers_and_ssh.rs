@@ -258,17 +258,16 @@ impl Checker<'_> {
         let moved = !self.split.pwd_is_plain();
         let (variable, command) = match shell {
             Shell::Posix => (
-                !self.split.variables.reassigned("PWD") && !moved,
-                !self.split.definitions.defines_function("pwd")
-                    && !self.split.definitions.is_alias("pwd")
-                    && !self.split.definitions.renames_builtins(),
+                !self.split.is_reassigned("PWD") && !moved,
+                !self.split.defines_function("pwd")
+                    && !self.split.is_alias("pwd")
+                    && !self.split.renames_builtins(),
             ),
             Shell::PowerShell => (
-                !self.split.variables.reassigned("pwd") && !moved,
-                self.split.powershell.aliases().is_empty()
-                    && !self.split.variables.reassigned("pwd"),
+                !self.split.is_reassigned("pwd") && !moved,
+                self.split.powershell_aliases().is_empty() && !self.split.is_reassigned("pwd"),
             ),
-            Shell::Cmd => (!self.split.variables.reassigned("cd") && !moved, false),
+            Shell::Cmd => (!self.split.is_reassigned("cd") && !moved, false),
         };
         Folders {
             shell,

@@ -103,11 +103,11 @@ pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
     } else {
         (text, first)
     };
-    if split.placing.is_some() {
+    if split.is_locating() {
         begin_placing(split, [original, lowered.as_ref(), text], &quoted, &tree);
     }
     walk(split, text, &tree, depth);
-    split.placing.end_text();
+    split.end_located_text();
 }
 
 /// Begin placing the findings of a line in the text it was written as.
@@ -131,8 +131,8 @@ fn begin_placing(split: &mut Split, texts: [&str; 3], quoted: &[usize], tree: &t
         ),
         (text, quotes),
     ];
-    split.placing.begin_text(original, &steps);
-    split.placing.text_read(!tree.root_node().has_error());
+    split.begin_located_text(original, &steps);
+    split.located_text_read(!tree.root_node().has_error());
 }
 
 /// The edits that put a quote at each of `quoted`, the places in the text
@@ -179,8 +179,8 @@ fn walk(split: &mut Split, text: &str, tree: &tree_sitter::Tree, depth: usize) {
         }
     });
     for name in names {
-        split.variables.reassign(&name);
-        split.effect_only.set(&name);
+        split.reassign(&name);
+        split.note_set_for_effect(&name);
     }
     // `foreach ($c in …)`: the variable holds one item of what it walks.
     unit::for_each_node(tree.root_node(), |node| {
@@ -196,7 +196,7 @@ fn walk(split: &mut Split, text: &str, tree: &tree_sitter::Tree, depth: usize) {
                     .and_then(|rest| rest.strip_suffix('}'))
                     .or_else(|| name.strip_prefix('$'))
                     .unwrap_or(name);
-                split.variables.loop_variable(name);
+                split.note_loop_variable(name);
             }
         }
     });
@@ -399,9 +399,9 @@ impl Walker<'_> {
         count: usize,
         body: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        self.split.depth.enter_branches(count);
+        self.split.enter_branches(count);
         let result = body(self);
-        self.split.depth.leave_branches(count);
+        self.split.leave_branches(count);
         result
     }
 
@@ -409,17 +409,17 @@ impl Walker<'_> {
     /// line's findings (see [`crate::located`]).
     fn spot(&mut self, range: Range<usize>, arg: &Arg, span: WordSpan) -> Option<usize> {
         let whole = span == WordSpan::Whole;
-        self.split.placing.spot_in(self.source, range, arg, whole)
+        self.split.keep_word_spot(self.source, range, arg, whole)
     }
 
     fn walk(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        if self.split.depth.too_deep_at(level) {
+        if self.split.too_deep_at(level) {
             self.split.problem(Rule::Unreadable, TOO_DEEP, None);
             return;
         }
-        let above = self.split.depth.enter_tree_level(level);
+        let above = self.split.enter_tree_level(level);
         self.walk_kind(node, stage, level);
-        self.split.depth.back_to_tree_level(above);
+        self.split.back_to_tree_level(above);
     }
 
     fn walk_kind(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
@@ -467,7 +467,7 @@ impl Walker<'_> {
     /// kept out of its frame.
     #[inline(never)]
     fn chain_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        self.split.locations.statement();
+        self.split.note_statement();
         let list = self.split.list_start();
         let mut cursor = node.walk();
         let mut at = 0;
@@ -499,15 +499,15 @@ impl Walker<'_> {
     fn pipeline_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         // A statement that is no command (`$x::Open(…)`) is placed at the
         // pipeline.
-        self.split.placing.enter_command(node.byte_range());
+        self.split.enter_located_command(node.byte_range());
         self.pipeline_stages(node, stage, level);
-        self.split.placing.leave_command();
+        self.split.leave_located_command();
     }
 
     /// [`Self::pipeline_node`], once it is begun.
     fn pipeline_stages(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        self.split.locations.statement();
-        let pipeline = self.split.output.pipeline(stage.or(self.item));
+        self.split.note_statement();
+        let pipeline = self.split.new_pipeline(stage.or(self.item));
         let mut cursor = node.walk();
         let stages: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
         // The right side of an `&&` after a chain that is not one command
@@ -529,7 +529,7 @@ impl Walker<'_> {
             self.walk(*child, Some(stage), level + 1);
         }
         if !command {
-            self.split.locations.statement();
+            self.split.note_statement();
         }
     }
 
@@ -537,10 +537,10 @@ impl Walker<'_> {
     /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     fn command_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        let first = self.split.output.next_unit();
-        self.split.placing.enter_command(node.byte_range());
+        let first = self.split.next_unit();
+        self.split.enter_located_command(node.byte_range());
         let keys = self.command(node, stage);
-        let own = first..self.split.output.next_unit();
+        let own = first..self.split.next_unit();
         let outer = self.item;
         // The block of `ForEach-Object` and `Where-Object` runs once
         // for each item of its input.
@@ -549,7 +549,7 @@ impl Walker<'_> {
             .any(|key| matches!(key.as_str(), "foreach-object" | "where-object"));
         if each {
             self.item = stage;
-            self.split.depth.enter_repeats(1);
+            self.split.enter_repeats(1);
             self.split.begin_body();
         }
         // The block of an event, and a breakpoint's action, runs
@@ -567,10 +567,10 @@ impl Walker<'_> {
             && keys
                 .iter()
                 .all(|key| self.own_runspace(Some(key), own.clone())))
-        .then(|| self.split.powershell.take_locations());
+        .then(|| self.split.take_location_stacks());
         self.command_children(node, own.clone(), level, job);
         if let Some(stacks) = stacks {
-            self.split.powershell.restore_locations(stacks);
+            self.split.restore_location_stacks(stacks);
         }
         if let Some(began) = later {
             self.split.end_later(began, ActionCopied::NotCopied);
@@ -578,21 +578,20 @@ impl Walker<'_> {
         self.item = outer;
         if each {
             self.split.end_body(None);
-            self.split.depth.leave_repeats(1);
+            self.split.leave_repeats(1);
         }
         // What a sub-expression in its arguments runs is handed to it.
         self.split
-            .output
-            .nest(own.clone(), own.end..self.split.output.next_unit());
+            .nest(own.clone(), own.end..self.split.next_unit());
         // What each reading sets: the name's own, and each
         // command an alias may make it run.
         for at in own.clone() {
-            let key = self.split.output.unit(at).and_then(Unit::key);
+            let key = self.split.unit(at).and_then(Unit::key);
             if at == own.start || key.as_ref().is_some_and(|key| keys.contains(key)) {
                 self.sets_variables(key.as_deref(), at);
             }
         }
-        self.split.placing.leave_command();
+        self.split.leave_located_command();
     }
 
     /// `trap { … }`, whose block runs later. An arm of [`Self::walk`], kept out
@@ -610,13 +609,13 @@ impl Walker<'_> {
     fn repeated_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         // A function named as a location cmdlet stands in for it.
         if node.kind() == node_kinds::FUNCTION_STATEMENT && self.names_location(node) {
-            self.split.powershell.lose_locations();
+            self.split.lose_location_stacks();
         }
-        self.split.depth.enter_repeats(1);
+        self.split.enter_repeats(1);
         self.split.begin_body();
         self.children(node, stage, level);
         self.end_body(node);
-        self.split.depth.leave_repeats(1);
+        self.split.leave_repeats(1);
     }
 
     /// What a condition guards, or a `try` may stop short of. An arm of
@@ -639,10 +638,10 @@ impl Walker<'_> {
     fn invokation_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         // A method call is no unit, and the rules know only some of
         // them: `effect` cannot say what it does.
-        self.split.effect_only.opaque();
-        let first = self.split.output.next_unit();
+        self.split.note_opaque();
+        let first = self.split.next_unit();
         let sends = self.dotnet(node, stage);
-        let own = first..self.split.output.next_unit();
+        let own = first..self.split.next_unit();
         // A hook's block, set by its method, runs later, and so does
         // a default parameter value.
         let defaults = self.adds_default(node);
@@ -656,8 +655,7 @@ impl Walker<'_> {
         // sender it stands for.
         if sends {
             self.split
-                .output
-                .nest(own.clone(), own.end..self.split.output.next_unit());
+                .nest(own.clone(), own.end..self.split.next_unit());
         }
     }
 
@@ -684,7 +682,7 @@ impl Walker<'_> {
             || defaults
             || self.variables.runs_later(node))
         .then(|| self.split.begin_later());
-        let first = self.split.output.next_unit();
+        let first = self.split.next_unit();
         self.children(node, stage, level);
         if let Some(began) = later {
             self.split.end_later(began, ActionCopied::NotCopied);
@@ -700,12 +698,12 @@ impl Walker<'_> {
     /// of these arms is a method of its own. So the frame of [`Self::walk`],
     /// which nests as deep as the tree, stays small.
     fn foreach(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        self.split.depth.enter_repeats(1);
+        self.split.enter_repeats(1);
         self.split.begin_body();
         let mut names = Vec::new();
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
-            let first = self.split.output.next_unit();
+            let first = self.split.next_unit();
             self.walk(child, stage, level + 1);
             match child.kind() {
                 node_kinds::VARIABLE => {
@@ -721,7 +719,7 @@ impl Walker<'_> {
             }
         }
         self.split.end_body(None);
-        self.split.depth.leave_repeats(1);
+        self.split.leave_repeats(1);
     }
 
     /// `switch (…) { … }`.
@@ -731,12 +729,12 @@ impl Walker<'_> {
     /// [`Self::switch_file`]). It reads the item as `$_` (or `$PSItem`). What
     /// a condition guards may not run.
     fn switch(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        self.split.depth.enter_branches(1);
-        self.split.depth.enter_repeats(1);
+        self.split.enter_branches(1);
+        self.split.enter_repeats(1);
         self.split.begin_body();
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
-            let first = self.split.output.next_unit();
+            let first = self.split.next_unit();
             let condition = child.kind() == node_kinds::SWITCH_CONDITION;
             if condition {
                 self.switch_file(child);
@@ -748,8 +746,8 @@ impl Walker<'_> {
             }
         }
         self.split.end_body(None);
-        self.split.depth.leave_repeats(1);
-        self.split.depth.leave_branches(1);
+        self.split.leave_repeats(1);
+        self.split.leave_branches(1);
     }
 
     /// An assignment whose value ran the units from `first` on.

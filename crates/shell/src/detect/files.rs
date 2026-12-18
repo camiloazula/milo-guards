@@ -30,7 +30,7 @@ impl Checker<'_> {
     /// the words of the place, as a read of the key does. The answer is
     /// whether it found one. A name that is no such file (`of=$X/out`) is not.
     pub(super) fn written_in_home(&mut self, shell: Shell, scope: Scope<'_>, file: &Arg) -> bool {
-        let windows = shell != Shell::Posix || self.split.platform.on_windows();
+        let windows = shell != Shell::Posix || self.split.on_windows();
         for home in Self::home_places(file, shell, windows) {
             let place = self
                 .resolver

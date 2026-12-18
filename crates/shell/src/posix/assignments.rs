@@ -703,7 +703,7 @@ pub(super) fn environment(split: &mut Split, root: Node<'_>, source: &str) {
     unit::for_each_node(root, |node| match node.kind() {
         node_kinds::VARIABLE_ASSIGNMENT => {
             if let Some(name) = node.child_by_field_name("name") {
-                split.effect_only.set(unit::text(&name, source));
+                split.note_set_for_effect(unit::text(&name, source));
             }
         }
         // `export "PATH=."`: a quoted assignment is a string, not an
@@ -714,7 +714,7 @@ pub(super) fn environment(split: &mut Split, root: Node<'_>, source: &str) {
                 if child.kind() != node_kinds::VARIABLE_ASSIGNMENT {
                     let text = unit::text(&child, source).trim_matches(['"', '\'']);
                     if let Some((name, _)) = text.split_once('=') {
-                        split.effect_only.set(name);
+                        split.note_set_for_effect(name);
                     }
                 }
             }
@@ -724,13 +724,13 @@ pub(super) fn environment(split: &mut Split, root: Node<'_>, source: &str) {
             for name in node.named_children(&mut cursor) {
                 let name = unit::text(&name, source);
                 if !name.starts_with('-') {
-                    split.effect_only.set(name);
+                    split.note_set_for_effect(name);
                 }
             }
         }
         node_kinds::FOR_STATEMENT => {
             if let Some(name) = node.child_by_field_name("variable") {
-                split.effect_only.kept_loop(unit::text(&name, source));
+                split.keep_loop_for_effect(unit::text(&name, source));
             }
         }
         _ => {}

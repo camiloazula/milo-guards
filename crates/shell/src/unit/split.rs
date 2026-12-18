@@ -1,46 +1,56 @@
 //! The walk of a line: [`Split`] holds everything it learns of the line, unit
 //! by unit, in groups of what belongs together. Each field is a group.
 //!
-//! A group keeps its fields to `unit`. The rest of the crate reaches a group
-//! only through its methods, in `split/state/`, so a call says what it does:
-//! - a method on `&mut self` is how the walk writes the group
-//!   (`split.depth.enter_branches(1)`);
-//! - a method on `&self` is how anyone reads it (`split.output.units()`).
+//! The groups are private to `unit`. The rest of the crate calls methods of
+//! `Split` named for what they read or do, so a call never holds a group:
+//! - a method on `&mut self` is how the walk writes a group
+//!   (`split.enter_branches(1)`);
+//! - a method on `&self` is how anyone reads one (`split.units()`).
+//!
+//! Each group's file in `split/state/` holds its type, the methods that need
+//! only it, and last an `impl Split` block: the methods the rest of the crate
+//! reaches it through. The methods in `split/steps/` are the steps that join
+//! groups: `push`, `problem`, `write_at`, `begin_body` and more.
+//!
+//! Four methods hand out a group, or part of one, by `&mut`, for code
+//! outside `unit` that changes it in place:
+//! - `variable_values_mut`, for the POSIX walk to note each value it reads;
+//! - `powershell_aliases_mut` and `powershell_defaults_mut`, for the
+//!   PowerShell walk;
+//! - `reading_shell_mut`, for `launch` to pick the shell a script is read as.
 //!
 //! The answers (`detect`, `effect`, `located`, `explain`) are handed a
-//! `&Split`, so they only read. The methods of the type `Split`, in
-//! `split/steps/`, are the steps that join groups: `push`, `problem`,
-//! `write_at`, `begin_body` and more. Two kinds of code in the answers make a
-//! `Split` of their own; see `docs/design/shell/code-map.md`, "The layers".
+//! `&Split`, so they only read. Some code in the answers makes a `Split` of
+//! its own; see `docs/design/shell/code-map.md`, "The layers".
 //!
-//! | Group | What it holds | The walk writes it with | The answers read |
+//! | Group | What it holds | The walk writes it with | The answers read it with |
 //! |---|---|---|---|
-//! | `work` | how much work the walk has done, counted against the limits | `fork` and the `count_` methods; `start_command_words`, `inline_budget` | nothing |
-//! | `platform` | what the caller and the line say of the machine | `note_slashed`, `note_mounted_start` | `on_windows`, `mounted`, `slashed`, `has_mounted_start` |
-//! | `output` | what the walk collects: units, writes, reads, findings | the steps (`push`, `problem`); `nest`, `assign`, `note_download` | `units`, `unit`, `writes`, `reads`, `findings` and the like |
-//! | `redirections` | redirects, here-strings and the descriptors they open | `open_from`, `text_fed`; the steps | `redirects`, `openings`, `is_reopened`, `fed_to` |
-//! | `locations` | the folder the `cd`s moved the line to, and the others it may be in | `statement`, `pwd_used`, `note_end`; the steps | `physical` |
-//! | `powershell` | PowerShell's location stacks, aliases, default parameter values, drives | `aliases_mut`, `defaults_mut`, `note_sets_defaults`, `take_locations` and the like | `aliases`, `sets_defaults`, `drives`, `template` |
+//! | `work` | how much work the walk has done, counted against the limits | `count_fork` and the `count_` methods; `start_command_words`, `inline_budget` | nothing |
+//! | `platform` | what the caller and the line say of the machine | `note_slashed`, `note_mounted_start` | `on_windows`, `drives_mounted`, `slashed_words`, `has_mounted_start` |
+//! | `output` | what the walk collects: units, writes, reads, findings | the steps (`push`, `problem`); `nest`, `assign_from`, `note_download` | `units`, `unit`, `writes`, `redirect_reads`, `findings` and the like |
+//! | `redirections` | redirects, here-strings and the descriptors they open | `open_redirects_from`, `note_text_fed`; the steps | `redirects`, `descriptor_openings`, `is_descriptor_reopened`, `text_fed_to` |
+//! | `locations` | the folder the `cd`s moved the line to, and the others it may be in | `note_statement`, `note_pwd_used`; the steps | `keeps_physical_path` |
+//! | `powershell` | PowerShell's location stacks, aliases, default parameter values, drives | `powershell_aliases_mut`, `powershell_defaults_mut`, `note_sets_defaults`, `take_location_stacks` and the like | `powershell_aliases`, `sets_defaults`, `powershell_drives`, `powershell_template` |
 //! | `cmd` | cmd's current drive; whether command extensions are on | the steps | nothing |
-//! | `variables` | which shell variables the line sets, reads into, locks or gives attributes | `reassign`, `loop_variable`, `lock`, `values_mut`, `note_declares_unread` | `reassigned`, `looped`, `values`, `declares_unread` |
-//! | `options` | shell options that change what a word reaches: dotglob, extendedglob, autocd | `hide`, `extend_glob`, `turn_autocd_on`, `scope_hidden` and the like | nothing |
-//! | `program_env` | what the programs the line starts get in their environment | the `add_`, `note_`, `enter_` and `leave_` methods; `set_zip_variable` | `startup` |
+//! | `variables` | which shell variables the line sets, reads into, locks or gives attributes | `reassign`, `note_loop_variable`, `lock_variable`, `variable_values_mut`, `note_declares_unread` | `is_reassigned`, `is_looped`, `variable_values`, `declares_unread` |
+//! | `options` | shell options that change what a word reaches: dotglob, extendedglob, autocd | `turn_dotglob_on`, `turn_extended_glob_on`, `turn_autocd_on`, `scope_dotglob` and the like | nothing |
+//! | `program_env` | what the programs the line starts get in their environment | the `add_`, `note_`, `enter_` and `leave_` methods; `set_zip_variable` | `startup_files` |
 //! | `readings` | which reading of a command is being added: as written, braces spelled out, with values | `enter_spelled`, `enter_valued` and their `back_to_` | `in_valued_other` |
-//! | `reading_shell` | the shell whose commands are being read, saved across a script of another shell | `read_named_shell`, `read_users_shell`, `restore` and the like | nothing |
+//! | `reading_shell` | the shell whose commands are being read, saved across a script of another shell | `reading_shell_mut`, `restore_reading_shell`, `note_second_reading` | nothing |
 //! | `notices` | limit findings already said, each once | the steps | nothing |
 //! | `depth` | how deep the walk is inside what may not run, runs again or runs apart | `enter_` and `leave_` pairs; `enter_tree_level` | nothing |
-//! | `lists` | the `&&`/`\|\|` list being read | `list_head`; the steps | nothing |
-//! | `definitions` | functions and aliases the line defines, and calls of them | `define_function`, `alias_body`, `note_last_read`, `count_alias_words` | `defines_function`, `function_bodies`, `is_alias`, `bodies_of`, `renames_builtins` |
+//! | `lists` | the `&&`/`\|\|` list being read | `set_list_head`; the steps | nothing |
+//! | `definitions` | functions and aliases the line defines, and calls of them | `define_function`, `note_alias_body`, `note_last_read`, `count_alias_words` | `defines_function`, `function_bodies`, `is_alias`, `bodies_run_by`, `renames_builtins` |
 //! | `bodies` | loops, function bodies and later actions read so far, and what each added | the steps | nothing |
 //! | `cds` | the `cd`s read, and where each is among the units | the steps | `ever_moves` |
 //! | `zsh_repeat` | zsh `repeat` bodies and the groups the grammar did not see | `note_open_groups`, `close_group`, `expect_do` and the like | nothing |
-//! | `effect_only` | what only `effect` needs; filled only when the line is read for `effect` | `set`, `kept_loop`, `opaque`, `wrapped` | `sets`, `loops`, `holds_opaque`, `wrapper_changes` |
-//! | `placing` | what `locate` needs for ranges ([`Ranges`]); `None` unless asked | `enter_command`, `leave_command`, `spot_in` and the like; `located/split_ranges.rs` | `is_some`, `as_deref` |
+//! | `effect_only` | what only `effect` needs; filled only when the line is read for `effect` | `note_set_for_effect`, `keep_loop_for_effect`, `note_opaque`, `note_wrapper_effect` | `effect_sets`, `effect_loops`, `holds_opaque`, `wrapper_changes` |
+//! | `placing` | what `locate` needs for ranges ([`Ranges`]); `None` unless asked | `enter_located_command`, `leave_located_command`, `keep_word_spot` and the like; `launch`, `place_finding` | `is_locating`, `placing` |
 //! | `grammar` | whether the grammar read the line whole; only with `__testing` | the driver | the crate's tests |
 //!
 //! "The walk" is `posix/`, `powershell/`, `cmd/`, `launch/` and the other
-//! modules of the split layer; "the steps" are `split/steps/`. Every group is
-//! also read and written by the steps.
+//! modules of the split layer. "The steps" are `split/steps/`, which also
+//! read and write every group.
 
 #[cfg(feature = "__testing")]
 use super::driver::Parsed;
@@ -64,53 +74,53 @@ pub(crate) use steps::{Added, FileNaming, LoopStart, OpensBefore, StartRead};
 pub(crate) struct Split {
     /// How much work the walk has done for the line, which its limits are
     /// counted against.
-    pub(crate) work: Work,
+    pub(super) work: Work,
     /// What the caller and the line say of the machine the line runs on.
-    pub(crate) platform: Platform,
+    pub(super) platform: Platform,
     /// What the walk collects of the line: its units, the files they write and
     /// read, and what it found.
-    pub(crate) output: Output,
+    pub(super) output: Output,
     /// What the walk keeps of the line's redirects, here-strings and the
     /// descriptors they open.
-    pub(crate) redirections: Redirections,
+    pub(super) redirections: Redirections,
     /// Where the line is: the folder the `cd`s read so far moved it to, and the
     /// others it may be in.
-    pub(crate) locations: Locations,
+    pub(super) locations: Locations,
     /// What the walk knows of a PowerShell line: its location stacks, aliases,
     /// default parameter values and drives.
-    pub(crate) powershell: PowerShellState,
+    pub(super) powershell: PowerShellState,
     /// What the walk knows of cmd: the drive it is on and whether command
     /// extensions are on.
-    pub(crate) cmd: CmdState,
+    pub(super) cmd: CmdState,
     /// What the line does to shell variables: which it sets, reads into, makes
     /// read-only or gives attributes.
-    pub(crate) variables: Variables,
+    pub(super) variables: Variables,
     /// The options of the shell reading the line that change what a word
     /// reaches.
-    pub(crate) options: ShellOptions,
+    pub(super) options: ShellOptions,
     /// What the programs the line starts are given in their environment, which
     /// the code they run does not show.
-    pub(crate) program_env: ProgramEnv,
+    pub(super) program_env: ProgramEnv,
     /// Which reading of a command the units being added belong to: as written,
     /// with its brace lists spelled out or with the values of variables.
-    pub(crate) readings: Readings,
+    pub(super) readings: Readings,
     /// What the walk knows of the shell whose commands it reads: saved while
     /// the commands of a script of another shell are read.
-    pub(crate) reading_shell: ReadingShell,
+    pub(super) reading_shell: ReadingShell,
     /// The findings about the line's own limits that were said, each once.
-    pub(crate) notices: Notices,
+    pub(super) notices: Notices,
     /// How deep the walk is inside what may not run, runs again or runs apart,
     /// and the levels of the tree it reads.
-    pub(crate) depth: Depth,
+    pub(super) depth: Depth,
     /// The list of commands joined by `&&` or `||` being read.
-    pub(crate) lists: Lists,
+    pub(super) lists: Lists,
     /// The functions and aliases the line defines, and the calls of them.
-    pub(crate) definitions: Definitions,
+    pub(super) definitions: Definitions,
     /// The loops, function bodies and actions that run later that the walk has
     /// read, and what each added.
-    pub(crate) bodies: Bodies,
+    pub(super) bodies: Bodies,
     /// The `cd`s the walk has read, and where each is among the units.
-    pub(crate) cds: Cds,
+    pub(super) cds: Cds,
     /// Whether the grammar read the line itself (depth 0) with no error.
     ///
     /// The first parse of it in the line's first read found this. The
@@ -121,12 +131,12 @@ pub(crate) struct Split {
     pub(super) grammar: Option<Parsed>,
     /// What the walk keeps of zsh's `repeat` bodies and the groups and lists
     /// the grammar did not see.
-    pub(crate) zsh_repeat: ZshRepeat,
+    pub(super) zsh_repeat: ZshRepeat,
     /// What only `effect` needs of the line, kept only when it is read for
     /// `effect`, so `judge` costs what it did.
-    pub(crate) effect_only: EffectOnly,
+    pub(super) effect_only: EffectOnly,
     /// What the walk keeps for the ranges of the line's findings, when
     /// [`crate::locate`] asks for them; `None` otherwise, when it keeps
     /// nothing (see [`crate::located`]).
-    pub(crate) placing: Ranges,
+    pub(super) placing: Ranges,
 }

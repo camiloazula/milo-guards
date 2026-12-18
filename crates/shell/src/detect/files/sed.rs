@@ -18,7 +18,7 @@ impl Checker<'_> {
         Cow::Owned(
             args.iter()
                 .map(|arg| match arg {
-                    Arg::Unknown(source) => match self.split.powershell.template(source) {
+                    Arg::Unknown(source) => match self.split.powershell_template(source) {
                         Some(Arg::Template {
                             text,
                             source,

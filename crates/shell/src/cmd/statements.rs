@@ -130,19 +130,18 @@ impl Walker<'_> {
             return;
         }
         // What is not the source as written is placed at the node.
-        self.split.placing.enter_command(node.byte_range());
-        if self.split.placing.is_some() {
+        self.split.enter_located_command(node.byte_range());
+        if self.split.is_locating() {
             match written {
                 Some(written) => self
                     .split
-                    .placing
-                    .begin_text(written, &[(text, ended_at(written, text))]),
-                None => self.split.placing.begin_text(text, &[]),
+                    .begin_located_text(written, &[(text, ended_at(written, text))]),
+                None => self.split.begin_located_text(text, &[]),
             }
         }
         self.read_text(node, reread, stage, level);
-        self.split.placing.end_text();
-        self.split.placing.leave_command();
+        self.split.end_located_text();
+        self.split.leave_located_command();
     }
 
     /// Read `text` once more where cmd may read it another way.
@@ -211,7 +210,7 @@ impl Walker<'_> {
         let parsed = phase.map(|phase| escaped_quotes_as_letters(text, phase, LineBreaks::Joined));
         let parsed = parsed.as_deref().unwrap_or(text);
         if let Some(tree) = unit::parse(self.split, parsed, &language, unit::Recovery::Cheap) {
-            self.split.placing.text_read(!tree.root_node().has_error());
+            self.split.located_text_read(!tree.root_node().has_error());
             assigned(self.split, tree.root_node(), text);
             if let Some(phase) = phase {
                 phase_problems(self.split, phase);

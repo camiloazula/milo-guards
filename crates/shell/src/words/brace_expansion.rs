@@ -159,10 +159,10 @@ fn spell_as(source: &str, split: &mut Split, spelled: SpellAs) -> BraceSpelling 
     // A command makes as many words as one of its length can hold: a word is
     // at least a byte and a space.
     let full = Room {
-        bytes: MAX_SPELLED.saturating_sub(split.work.spelled_bytes()),
-        words: (split.work.line_len() / 2)
+        bytes: MAX_SPELLED.saturating_sub(split.spelled_bytes()),
+        words: (split.line_len() / 2)
             .max(MAX_BRACES)
-            .saturating_sub(split.work.spelled_words()),
+            .saturating_sub(split.spelled_words()),
     };
     let mut room = full;
     let (mut found, mut listed) = (Vec::new(), false);
@@ -174,9 +174,7 @@ fn spell_as(source: &str, split: &mut Split, spelled: SpellAs) -> BraceSpelling 
     if !exact {
         return alone_spelling(chars, lists, full, split);
     }
-    split
-        .work
-        .count_spelled(full.bytes - room.bytes, full.words - room.words);
+    split.count_spelled(full.bytes - room.bytes, full.words - room.words);
     BraceSpelling::Words(made_of(found))
 }
 
@@ -194,16 +192,16 @@ fn alone_spelling(
     if chars.len() > MAX_APPROXIMATED || full.bytes == 0 {
         return BraceSpelling::Unknown;
     }
-    let most = (split.work.line_len())
+    let most = (split.line_len())
         .max(MAX_BRACES)
-        .saturating_sub(split.work.alone_words());
+        .saturating_sub(split.alone_words());
     let Some(words) = approximate(chars, MAX_BRACES.min(most)) else {
         return BraceSpelling::Unknown;
     };
     let bytes: usize = words.iter().map(String::len).sum();
-    split.work.count_alone(words.len(), bytes.min(full.bytes));
+    split.count_alone(words.len(), bytes.min(full.bytes));
     if bytes > full.bytes {
-        split.work.use_up_spelled(MAX_SPELLED);
+        split.use_up_spelled(MAX_SPELLED);
         return BraceSpelling::Unknown;
     }
     // Their order is lost and so is what goes with what, unless the word
@@ -305,7 +303,7 @@ fn known_variable(name: &str, split: &Split) -> Option<&'static str> {
         "TMPDIR" => "/tmp",
         _ => return None,
     };
-    (!split.variables.reassigned(name)).then_some(value)
+    (!split.is_reassigned(name)).then_some(value)
 }
 
 /// What [`scan`] reads a word for.

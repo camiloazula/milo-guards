@@ -49,7 +49,7 @@ pub(crate) use limits::{Recovery, MAX_ALIAS_WORDS, MAX_DEPTH, MAX_LEN, MAX_TREE_
 pub(crate) use limits::{LEXED_PIECE, MAX_LEXED, MAX_LEXED_BASE};
 pub(crate) use split::{
     ActionCopied, Added, Began, Binding, Exit, FileNaming, Importing, Link, List, LoopStart,
-    OpensBefore, Platform, ReadingShell, RepeatBody, SavedLocation, Split, StartRead, Variables,
+    OpensBefore, ReadingShell, RepeatBody, SavedLocation, Split, StartRead,
 };
 pub(crate) use variables::{
     argument_variable, from_pwd, literal_settings_tilde, manager_home, manager_reads,

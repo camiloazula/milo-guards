@@ -8,6 +8,7 @@ mod functions;
 mod inline_code_notes;
 mod lists_and_pipes;
 mod opens_from;
+mod placing;
 mod problems;
 mod redirects;
 mod shell_flags;

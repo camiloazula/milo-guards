@@ -123,13 +123,13 @@ fn a_line_that_has_spelled_all_it_may_spells_no_more() {
         spell("{1..256}", &mut split),
         BraceSpelling::Words(_)
     ));
-    assert_eq!(split.work.spelled_words(), MAX_BRACES);
+    assert_eq!(split.spelled_words(), MAX_BRACES);
     // The rest is each element alone, which needs no room.
     let BraceSpelling::Words(rest) = spell("{-x,y}", &mut split) else {
         panic!("not read");
     };
     assert_eq!(rest.len(), 2);
-    assert_eq!(split.work.spelled_words(), MAX_BRACES);
+    assert_eq!(split.spelled_words(), MAX_BRACES);
 }
 
 #[test]

@@ -112,11 +112,10 @@ pub fn grammar(line: &str, shell: Shell, paths: &Paths) -> Grammar {
 #[must_use]
 pub fn lexed(line: &str, shell: Shell, paths: &Paths) -> Lexed {
     let reading = Reading::new(line, shell, paths, Purpose::Judge);
-    let (handed, parsed) = reading.split.work.lexed();
+    let (handed, parsed) = reading.split.lexed_bytes();
     #[cfg(feature = "inline")]
     let reader = reading
         .split
-        .work
         .inline_reader()
         .map(milo_guards_code::testing::spent);
     Lexed {
@@ -150,7 +149,7 @@ pub struct Ranges {
 pub fn ranges(line: &str, shell: Shell, paths: &Paths) -> Ranges {
     let reading = Reading::new(line, shell, paths, Purpose::Locate);
     let (located, work) = crate::located::counted(line, &reading);
-    let (_, parsed) = reading.split.work.lexed();
+    let (_, parsed) = reading.split.lexed_bytes();
     Ranges {
         located,
         work,

@@ -351,7 +351,7 @@ pub(crate) fn entry(split: &Split, name: Option<&str>, value: Arg) -> Option<Sta
         file: value,
         sh_only,
         expanded: false,
-        assigned: split.locations.directory(),
+        assigned: split.current_dir(),
     })
 }
 
@@ -366,7 +366,7 @@ pub(crate) fn read(
 ) -> Option<Startup> {
     // `CDPATH=x cd sub` moves to a folder the line made: `PWD` is its name.
     if name == "CDPATH" {
-        split.variables.reassign(name);
+        split.reassign(name);
     }
     // `ENV=x.sh sh -c true`: the file, whatever its value, as only a shell
     // that reads it is judged by it.
@@ -375,7 +375,7 @@ pub(crate) fn read(
             file: value.clone(),
             sh_only: true,
             expanded: written.expanded,
-            assigned: split.locations.directory(),
+            assigned: split.current_dir(),
         });
     }
     if function_variable(name, Names::Exact) {
@@ -422,14 +422,14 @@ fn read_runs_later(
         );
     }
     if pwd && !unknown && !named_by_expansion {
-        split.locations.pwd_used(value.text());
+        split.note_pwd_used(value.text());
     }
     match value {
         Arg::Known(file) if bash_env && !code && !file.is_empty() => Some(Startup {
             file: value.clone(),
             sh_only: false,
             expanded,
-            assigned: split.locations.directory(),
+            assigned: split.current_dir(),
         }),
         _ => None,
     }
@@ -489,8 +489,8 @@ pub(crate) fn function(split: &mut Split, name: &str, value: &Arg, depth: usize,
     match (function_name(name, names), value.known()) {
         (Some(function), Some(body)) if body.trim_start().starts_with("()") => {
             let definition = format!("{function}{}", body.trim_start());
-            split.depth.enter_branches(1);
-            split.depth.enter_bodies(1);
+            split.enter_branches(1);
+            split.enter_bodies(1);
             let began = split.begin_later();
             unit::script_in(
                 split,
@@ -499,8 +499,8 @@ pub(crate) fn function(split: &mut Split, name: &str, value: &Arg, depth: usize,
                 depth + 1,
                 RunsIn::OwnProcess,
             );
-            split.depth.leave_branches(1);
-            split.depth.leave_bodies(1);
+            split.leave_branches(1);
+            split.leave_bodies(1);
             split.end_later(began, ActionCopied::BySubshells);
         }
         _ => split.problem(
@@ -641,7 +641,7 @@ fn plain(value: &Arg, split: &Split) -> bool {
             after.split_at(end)
         };
         let place = PLACES.contains(&name)
-            && !split.variables.reassigned(name)
+            && !split.is_reassigned(name)
             && (name != "PWD" || split.pwd_is_plain());
         if !(PLAIN.contains(&name) || place) {
             return false;
@@ -693,12 +693,12 @@ fn later(split: &mut Split, text: &str, depth: usize) {
 /// An example is `PROMPT_COMMAND`. It is read as the action of a `trap` is: a
 /// body, run when something happens, in this shell.
 fn later_script(split: &mut Split, script: &str, depth: usize) {
-    split.depth.enter_branches(1);
-    split.depth.enter_bodies(1);
+    split.enter_branches(1);
+    split.enter_bodies(1);
     let began = split.begin_later();
     unit::script_in(split, script, Shell::Posix, depth + 1, RunsIn::OwnProcess);
-    split.depth.leave_branches(1);
-    split.depth.leave_bodies(1);
+    split.leave_branches(1);
+    split.leave_bodies(1);
     split.end_later(began, ActionCopied::BySubshells);
 }
 

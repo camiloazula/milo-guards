@@ -8,6 +8,7 @@ use crate::unit::limits::MAX_ELSEWHERE;
 use crate::unit::split::{BodyStart, Pwd, SavedLocation};
 use crate::unit::walk_types::OpensFrom;
 use crate::unit::Arg;
+use crate::unit::Split;
 use crate::Shell;
 
 /// Where the line is: the folder the `cd`s read so far moved it to, and the
@@ -98,13 +99,13 @@ pub(crate) struct Locations {
 
 impl Locations {
     /// The folder the `cd`s read so far moved the line to.
-    pub(crate) fn directory(&self) -> Dir {
+    pub(in crate::unit) fn directory(&self) -> Dir {
         self.dir.clone()
     }
 
     /// Whether the line makes the shell keep the physical path (`cd -P`,
     /// `set -P`), which follows a link before it applies a `..`.
-    pub(crate) fn physical(&self) -> bool {
+    pub(in crate::unit) fn physical(&self) -> bool {
         self.pwd.physical
     }
 
@@ -145,7 +146,7 @@ impl Locations {
     /// Note where the line ends, once the line itself is read and before
     /// the walk puts it back where it began: every folder it may be in then
     /// (see [`Locations::at_end`]).
-    pub(crate) fn note_end(&mut self) {
+    pub(in crate::unit) fn note_end(&mut self) {
         self.at_end = std::iter::once(&self.dir)
             .chain(&self.elsewhere)
             .chain(&self.stayed)
@@ -155,7 +156,7 @@ impl Locations {
 
     /// Note a `PS4` or `BASH_ENV` value written with `$PWD` in it, which the
     /// shell expands again where it runs, not where it is written.
-    pub(crate) fn pwd_used(&mut self, value: &str) {
+    pub(in crate::unit) fn pwd_used(&mut self, value: &str) {
         if self.pwd.used.is_none() {
             self.pwd.used = Some(value.to_string());
         }
@@ -215,7 +216,7 @@ impl Locations {
 
     /// How many folders wrappers have started their programs in and the
     /// line is still in, to give to `Split::leave_folders`.
-    pub(crate) fn folders_mark(&self) -> usize {
+    pub(in crate::unit) fn folders_mark(&self) -> usize {
         self.wrapped_from.len()
     }
 
@@ -227,7 +228,7 @@ impl Locations {
     /// (`cd s; [ -d b ] && rm -rf ../x`). So that right side is judged from
     /// the folders that `cd` may have stayed in too (see
     /// `Split::link_start`).
-    pub(crate) fn statement(&mut self) {
+    pub(in crate::unit) fn statement(&mut self) {
         self.last_cd_stayed.clear();
     }
 
@@ -257,7 +258,40 @@ impl Locations {
     /// that command does not move the line. The list itself may have stopped
     /// elsewhere, or a plain `cd` before `&&` failed. But then its last
     /// command does not run.
-    pub(crate) fn opens_now(&self) -> OpensFrom {
+    pub(in crate::unit) fn opens_now(&self) -> OpensFrom {
         OpensFrom::start(self.dir.clone(), self.others(), !self.elsewhere.is_empty())
+    }
+}
+
+/// What the rest of the crate may read and change of the group `locations`.
+impl Split {
+    /// The folder the `cd`s read so far moved the line to.
+    pub(crate) fn current_dir(&self) -> Dir {
+        self.locations.directory()
+    }
+
+    /// Whether the line makes the shell keep the physical path (`cd -P`, `set -P`).
+    pub(crate) fn keeps_physical_path(&self) -> bool {
+        self.locations.physical()
+    }
+
+    /// Note a `PS4` or `BASH_ENV` value written with `$PWD` in it.
+    pub(crate) fn note_pwd_used(&mut self, value: &str) {
+        self.locations.pwd_used(value);
+    }
+
+    /// Note that a statement begins, or that one that negates what it runs ends.
+    pub(crate) fn note_statement(&mut self) {
+        self.locations.statement();
+    }
+
+    /// Where the line is now, with the other folders it may be in.
+    pub(crate) fn opens_now(&self) -> OpensFrom {
+        self.locations.opens_now()
+    }
+
+    /// How many wrapper folders the line is in, for `Split::leave_folders`.
+    pub(crate) fn wrapper_folders_mark(&self) -> usize {
+        self.locations.folders_mark()
     }
 }

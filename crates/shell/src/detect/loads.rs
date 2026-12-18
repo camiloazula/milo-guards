@@ -211,7 +211,7 @@ impl Checker<'_> {
             // it calls.
             if name.eq_ignore_ascii_case("LOCATION")
                 && (crate::launch::runs_template(key, &unit.args)
-                    || (self.has_templates() && self.split.definitions.defines_function(key)))
+                    || (self.has_templates() && self.split.defines_function(key)))
             {
                 self.location_template(value);
             }
@@ -222,7 +222,7 @@ impl Checker<'_> {
     /// of a call to a function).
     fn has_templates(&self) -> bool {
         self.templates.get().unwrap_or_else(|| {
-            let found = self.split.output.units().iter().any(|unit| {
+            let found = self.split.units().iter().any(|unit| {
                 unit.key()
                     .is_some_and(|key| crate::launch::runs_template(&key, &unit.args))
             });

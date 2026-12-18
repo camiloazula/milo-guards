@@ -150,9 +150,7 @@ impl Walker<'_> {
         // download, run as a script, is a download.
         for arg in nodes.iter() {
             if arg.kind() == node_kinds::PROCESS_SUBSTITUTION && self.downloads(*arg) {
-                self.split
-                    .output
-                    .note_download(unit::text(arg, self.source));
+                self.split.note_download(unit::text(arg, self.source));
             }
         }
     }
@@ -163,18 +161,12 @@ impl Walker<'_> {
     /// There are two such ends. One is the `}` that closes a group a `coproc`
     /// opened. The other is the `done` that closes the list of a `repeat N do`.
     pub(super) fn ends_group(&mut self, name: Node<'_>, nodes: &[Node<'_>]) -> bool {
-        if self.split.zsh_repeat.has_open_groups()
-            && nodes.is_empty()
-            && bare_word(name, self.source, "}")
-        {
-            self.split.zsh_repeat.close_group();
+        if self.split.has_open_groups() && nodes.is_empty() && bare_word(name, self.source, "}") {
+            self.split.close_group();
             return true;
         }
-        if self.split.zsh_repeat.has_open_dos()
-            && nodes.is_empty()
-            && bare_word(name, self.source, "done")
-        {
-            self.split.zsh_repeat.close_do();
+        if self.split.has_open_dos() && nodes.is_empty() && bare_word(name, self.source, "done") {
+            self.split.close_do();
             return true;
         }
         false
@@ -208,7 +200,7 @@ impl Walker<'_> {
     /// shells the line starts later.
     pub(super) fn note_environment_writes(&mut self, program: &Arg, args: &[Arg]) {
         if sets_globignore(program, args) {
-            self.split.options.hide();
+            self.split.turn_dotglob_on();
         }
         if program
             .known()
@@ -272,8 +264,7 @@ impl Walker<'_> {
         // In front of git itself, a value written `$PWD` is expanded by the
         // shell that starts it; a function of the name may be run instead.
         let before_git = program.known().is_some_and(|name| {
-            (name == "git" || name.starts_with("git-"))
-                && !self.split.definitions.defines_function(name)
+            (name == "git" || name.starts_with("git-")) && !self.split.defines_function(name)
         });
         let assigned = if before_git {
             Assigned::InFrontOfGit

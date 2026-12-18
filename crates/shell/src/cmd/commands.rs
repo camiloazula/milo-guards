@@ -31,7 +31,7 @@ impl Walker<'_> {
         let (args, spans) = self.args(&after);
         let mut readings = self.word(&word);
         self.skip_rem(node, &word, &readings, level);
-        let recorded = if self.split.placing.is_some() {
+        let recorded = if self.split.is_locating() {
             self.spots(&word, &readings, &args, &spans)
         } else {
             None
@@ -147,7 +147,7 @@ impl Walker<'_> {
     /// line's findings (see [`crate::located`]).
     pub(super) fn spot(&mut self, range: Range<usize>, arg: &Arg, span: WordSpan) -> Option<usize> {
         let whole = span == WordSpan::Whole;
-        self.split.placing.spot_in(self.source, range, arg, whole)
+        self.split.keep_word_spot(self.source, range, arg, whole)
     }
 
     /// Keep the words of a command.

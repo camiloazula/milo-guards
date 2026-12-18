@@ -700,7 +700,6 @@ impl Checker<'_> {
         }
         if self
             .split
-            .redirections
             .redirects()
             .iter()
             .any(|redirect| redirect.input && redirect.units.contains(&at))
@@ -708,20 +707,20 @@ impl Checker<'_> {
             return None;
         }
         let mut texts = Vec::new();
-        for text in self.split.redirections.fed_to(at) {
+        for text in self.split.text_fed_to(at) {
             texts.push(text.known()?.to_string());
         }
         if let Some(key) = feeding(unit) {
             let producers = self.stages.get(&key).cloned().unwrap_or_default();
             for producer in producers {
-                let unit = self.split.output.unit(producer)?;
+                let unit = self.split.unit(producer)?;
                 let says = match unit.key().as_deref() {
                     Some("echo" | "printf" | "write-output") => true,
                     // A `cat` passes on only the plain text fed to it.
                     Some("cat") => {
                         reads_only_input(unit)
                             && matches!(unit.stdin, Some(Arg::Known(_)))
-                            && !self.split.redirections.redirects().iter().any(|redirect| {
+                            && !self.split.redirects().iter().any(|redirect| {
                                 redirect.input && redirect.units.contains(&producer)
                             })
                     }

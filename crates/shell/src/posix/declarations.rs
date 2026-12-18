@@ -17,7 +17,7 @@ impl Walker<'_> {
     /// `unset`, kept out of `node`, which the walk recurses through.
     #[inline(never)]
     pub(super) fn unset_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        self.split.program_env.note_assignment();
+        self.split.note_assignment();
         let mut cursor = node.walk();
         let names: Vec<&str> = node
             .named_children(&mut cursor)
@@ -90,8 +90,7 @@ impl Walker<'_> {
         if effects.attributes.is_some() {
             for name in &effects.names {
                 self.split
-                    .variables
-                    .lock(name.as_deref(), effects.attributes);
+                    .lock_variable(name.as_deref(), effects.attributes);
             }
         }
     }
@@ -108,7 +107,7 @@ impl Walker<'_> {
         }
         if effects.locks || effects.unexports {
             for name in &effects.names {
-                self.split.variables.lock(name.as_deref(), None);
+                self.split.lock_variable(name.as_deref(), None);
             }
         }
         if effects.unexports {
@@ -123,7 +122,7 @@ impl Walker<'_> {
     /// `declare -n NAME=target` does (see [`Self::refer`]).
     pub(super) fn reference_assigned(&mut self, name: &str, value: &Arg) {
         let name = name.split('[').next().unwrap_or(name);
-        if !self.split.variables.is_reference(name) {
+        if !self.split.is_nameref(name) {
             return;
         }
         // A value that is no name (`R=-m`) is assigned to what `R` stands
@@ -160,7 +159,7 @@ impl Walker<'_> {
 
     /// `unset` and `export -n` take the variable out (see `ProgramEnv::forget`).
     pub(super) fn forget(&mut self, name: Option<&str>) {
-        self.split.program_env.forget(name, Certainty::Unsure);
+        self.split.forget_variable(name, Certainty::Unsure);
     }
 
     /// Whether the declaration `node` may fail (see [`declaration_fails`]).
@@ -200,7 +199,7 @@ impl Walker<'_> {
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
             if child.kind() != node_kinds::VARIABLE_ASSIGNMENT && self.arg_hides(child) {
-                self.split.options.hide();
+                self.split.turn_dotglob_on();
             }
             if child.kind() != node_kinds::VARIABLE_ASSIGNMENT {
                 self.exported_options(child);
@@ -218,15 +217,14 @@ impl Walker<'_> {
                 self.startup_words(&[self.arg(child)], written);
             }
         }
-        let first = self.split.output.next_unit();
+        let first = self.split.next_unit();
         self.declaration(node, stage);
-        let own = first..self.split.output.next_unit();
+        let own = first..self.split.next_unit();
         self.children(node, stage, level);
         // What its substitutions run is handed to it, as to a
         // command: `export $(cat .env)` sets what `cat` prints.
         self.split
-            .output
-            .nest(own.clone(), own.end..self.split.output.next_unit());
+            .nest(own.clone(), own.end..self.split.next_unit());
     }
 }
 

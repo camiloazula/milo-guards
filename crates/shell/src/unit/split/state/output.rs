@@ -10,6 +10,7 @@ use crate::unit::cd_target::{moves_to, Dir};
 use crate::unit::split::{Began, Later};
 use crate::unit::variables::{RubyValue, MOST_GRANTED, MOST_RUBY_VALUES};
 use crate::unit::walk_types::{referenced, Assigned, Nested};
+use crate::unit::Split;
 use crate::unit::{Arg, Stage, Unit, Write};
 use crate::{Finding, Shell};
 
@@ -145,87 +146,87 @@ pub(crate) struct Output {
 /// `&self`. The walk adds to it through the `&mut self` methods below.
 impl Output {
     /// The programs the line runs, in the order the walk read them.
-    pub(crate) fn units(&self) -> &[Unit] {
+    pub(in crate::unit) fn units(&self) -> &[Unit] {
         &self.units
     }
 
     /// The unit at `at`, the place it has in [`Self::units`].
-    pub(crate) fn unit(&self, at: usize) -> Option<&Unit> {
+    pub(in crate::unit) fn unit(&self, at: usize) -> Option<&Unit> {
         self.units.get(at)
     }
 
     /// The place in [`Self::units`] the next unit added takes: a mark taken
     /// before a walk step, so the units it adds are `mark..next_unit()`.
-    pub(crate) fn next_unit(&self) -> usize {
+    pub(in crate::unit) fn next_unit(&self) -> usize {
         self.units.len()
     }
 
     /// The files the line's redirects write, in the order the walk read them.
-    pub(crate) fn writes(&self) -> &[Write] {
+    pub(in crate::unit) fn writes(&self) -> &[Write] {
         &self.writes
     }
 
     /// The writes made where the line may be in more than one folder.
-    pub(crate) fn unsure_writes(&self) -> &[Write] {
+    pub(in crate::unit) fn unsure_writes(&self) -> &[Write] {
         &self.unsure_writes
     }
 
     /// The files redirected from (`< file`).
-    pub(crate) fn reads(&self) -> &[RedirectRead] {
+    pub(in crate::unit) fn reads(&self) -> &[RedirectRead] {
         &self.reads
     }
 
     /// What runs for a command inside its own arguments.
-    pub(crate) fn nested(&self) -> &[Nested] {
+    pub(in crate::unit) fn nested(&self) -> &[Nested] {
         &self.nested
     }
 
     /// The variables set from a substitution.
-    pub(crate) fn assigned(&self) -> &[Assigned] {
+    pub(in crate::unit) fn assigned(&self) -> &[Assigned] {
         &self.assigned
     }
 
     /// The `for` loops over words written out, whose variable the body does
     /// not set.
-    pub(crate) fn bindings(&self) -> &[Binding] {
+    pub(in crate::unit) fn bindings(&self) -> &[Binding] {
         &self.bindings
     }
 
     /// What the walk itself found: what could not be read, scripts known
     /// only when they run.
-    pub(crate) fn findings(&self) -> &[Finding] {
+    pub(in crate::unit) fn findings(&self) -> &[Finding] {
         &self.findings
     }
 
     /// What inline code that is not read whole comes to.
-    pub(crate) fn unread(&self) -> &[Finding] {
+    pub(in crate::unit) fn unread(&self) -> &[Finding] {
         &self.unread
     }
 
     /// The inline Python read whole that imports a module.
-    pub(crate) fn importing(&self) -> &[Importing] {
+    pub(in crate::unit) fn importing(&self) -> &[Importing] {
         &self.importing
     }
 
     /// Whether `text`, a process substitution as written, downloads.
-    pub(crate) fn is_download(&self, text: &str) -> bool {
+    pub(in crate::unit) fn is_download(&self, text: &str) -> bool {
         self.downloads.contains(text)
     }
 
     /// The finding for the unit at `at` if it reads a file whose whole path
     /// is unknown.
-    pub(crate) fn loose_read(&self, at: usize) -> Option<&Finding> {
+    pub(in crate::unit) fn loose_read(&self, at: usize) -> Option<&Finding> {
         self.loose_reads.get(&at)
     }
 
     /// The stage of an outer pipeline that each pipeline runs in, by the
     /// pipeline's number.
-    pub(crate) fn pipeline_parents(&self) -> &HashMap<usize, Stage> {
+    pub(in crate::unit) fn pipeline_parents(&self) -> &HashMap<usize, Stage> {
         &self.pipeline_parents
     }
 
     /// The stage of an outer pipeline that pipeline `pipeline` runs in.
-    pub(crate) fn pipeline_parent(&self, pipeline: usize) -> Option<Stage> {
+    pub(in crate::unit) fn pipeline_parent(&self, pipeline: usize) -> Option<Stage> {
         self.pipeline_parents.get(&pipeline).copied()
     }
 }
@@ -292,7 +293,7 @@ fn grant_events(
 impl Output {
     /// A new pipeline's number; `parent` is the stage of another pipeline it
     /// runs in.
-    pub(crate) fn pipeline(&mut self, parent: Option<Stage>) -> usize {
+    pub(in crate::unit) fn pipeline(&mut self, parent: Option<Stage>) -> usize {
         self.pipeline_count += 1;
         if let Some(parent) = parent {
             self.pipeline_parents.insert(self.pipeline_count, parent);
@@ -303,7 +304,7 @@ impl Output {
     /// An action read from text with its expansions replaced by a
     /// placeholder shows `source`, as written, wherever the placeholder
     /// would be the name of what a finding is about.
-    pub(crate) fn show_source(&mut self, began: Began, source: &str) {
+    pub(in crate::unit) fn show_source(&mut self, began: Began, source: &str) {
         let shown = |arg: &mut Arg| {
             if arg.text().contains(crate::arg::OPAQUE) {
                 *arg = Arg::Unknown(source.to_string());
@@ -362,7 +363,7 @@ impl Output {
     /// more than [`MOST_RUBY_VALUES`] of them, and a value only known when it
     /// runs past that. So the work is that of the units and the grants,
     /// whatever the number of grants a unit is in.
-    pub(crate) fn give_granted(&mut self, grants: &[(Range<usize>, Vec<RubyValue>)]) {
+    pub(in crate::unit) fn give_granted(&mut self, grants: &[(Range<usize>, Vec<RubyValue>)]) {
         let GrantValues { distinct, held } = grant_values(grants);
         let end = self.units.len();
         let events = grant_events(grants, end);
@@ -414,7 +415,7 @@ impl Output {
     }
 
     /// Whether any of `units` moves the line (`cd`, `pushd`, `Set-Location`).
-    pub(crate) fn moves_in(&self, units: Range<usize>) -> bool {
+    pub(in crate::unit) fn moves_in(&self, units: Range<usize>) -> bool {
         self.units
             .get(units)
             .into_iter()
@@ -424,7 +425,7 @@ impl Output {
 
     /// Note that the variable `name` is set from what runs in `inside` and
     /// from the variables `value` names.
-    pub(crate) fn assign(&mut self, name: &str, inside: Range<usize>, value: &str) {
+    pub(in crate::unit) fn assign(&mut self, name: &str, inside: Range<usize>, value: &str) {
         self.assign_uses(name, inside, referenced(value));
     }
 
@@ -433,7 +434,12 @@ impl Output {
     ///
     /// It works as [`Self::assign`] does, with the names already read from
     /// the value, as PowerShell reads them, for example.
-    pub(crate) fn assign_uses(&mut self, name: &str, inside: Range<usize>, uses: Vec<String>) {
+    pub(in crate::unit) fn assign_uses(
+        &mut self,
+        name: &str,
+        inside: Range<usize>,
+        uses: Vec<String>,
+    ) {
         if !inside.is_empty() || !uses.is_empty() {
             self.assigned.push(Assigned {
                 name: name.to_string(),
@@ -463,14 +469,14 @@ impl Output {
 
     /// Note that `inside`, a run of units, ran for the command whose own units
     /// are `command`.
-    pub(crate) fn nest(&mut self, command: Range<usize>, inside: Range<usize>) {
+    pub(in crate::unit) fn nest(&mut self, command: Range<usize>, inside: Range<usize>) {
         if !inside.is_empty() && !command.is_empty() {
             self.nested.push(Nested { command, inside });
         }
     }
 
     /// Note that `text`, a process substitution as written, downloads.
-    pub(crate) fn note_download(&mut self, text: &str) {
+    pub(in crate::unit) fn note_download(&mut self, text: &str) {
         self.downloads.insert(text.to_string());
     }
 
@@ -480,7 +486,134 @@ impl Output {
         not(feature = "inline"),
         allow(dead_code, reason = "only the reader of inline code notes one")
     )]
-    pub(crate) fn note_loose_read(&mut self, at: usize, finding: Finding) {
+    pub(in crate::unit) fn note_loose_read(&mut self, at: usize, finding: Finding) {
         self.loose_reads.insert(at, finding);
+    }
+}
+
+/// What the rest of the crate may read and change of the group `output`.
+impl Split {
+    /// Note that `name` is set from what runs in `inside` and the variables `value` names.
+    pub(crate) fn assign_from(&mut self, name: &str, inside: Range<usize>, value: &str) {
+        self.output.assign(name, inside, value);
+    }
+
+    /// Note that `name` is set from what runs in `inside` and the variables `uses`.
+    pub(crate) fn assign_uses_from(&mut self, name: &str, inside: Range<usize>, uses: Vec<String>) {
+        self.output.assign_uses(name, inside, uses);
+    }
+
+    /// What the walk itself found, such as what it could not read.
+    pub(crate) fn findings(&self) -> &[Finding] {
+        self.output.findings()
+    }
+
+    /// The inline Python read whole that imports a module.
+    pub(crate) fn importing_code(&self) -> &[Importing] {
+        self.output.importing()
+    }
+
+    /// Whether `text`, a process substitution as written, downloads.
+    pub(crate) fn is_download(&self, text: &str) -> bool {
+        self.output.is_download(text)
+    }
+
+    /// The `for` loops over words written out, whose variable the body does not set.
+    pub(crate) fn loop_bindings(&self) -> &[Binding] {
+        self.output.bindings()
+    }
+
+    /// The finding for the unit at `at` if it reads a file of unknown path.
+    pub(crate) fn loose_read(&self, at: usize) -> Option<&Finding> {
+        self.output.loose_read(at)
+    }
+
+    /// Whether any of `units` moves the line (`cd`, `pushd`, `Set-Location`).
+    pub(crate) fn moves_in(&self, units: Range<usize>) -> bool {
+        self.output.moves_in(units)
+    }
+
+    /// Note that the units `inside` ran for the command whose units are `command`.
+    pub(crate) fn nest(&mut self, command: Range<usize>, inside: Range<usize>) {
+        self.output.nest(command, inside);
+    }
+
+    /// What runs for a command inside its own arguments.
+    pub(crate) fn nested_runs(&self) -> &[Nested] {
+        self.output.nested()
+    }
+
+    /// A new pipeline's number; `parent` is the stage of another pipeline it runs in.
+    pub(crate) fn new_pipeline(&mut self, parent: Option<Stage>) -> usize {
+        self.output.pipeline(parent)
+    }
+
+    /// The place the next unit added takes: a mark for the units a step adds.
+    pub(crate) fn next_unit(&self) -> usize {
+        self.output.next_unit()
+    }
+
+    /// Note that `text`, a process substitution as written, downloads.
+    pub(crate) fn note_download(&mut self, text: &str) {
+        self.output.note_download(text);
+    }
+
+    /// Note `finding` for the unit at `at`, which reads a file of unknown path.
+    #[cfg_attr(
+        not(feature = "inline"),
+        allow(dead_code, reason = "only the reader of inline code notes one")
+    )]
+    pub(crate) fn note_loose_read(&mut self, at: usize, finding: Finding) {
+        self.output.note_loose_read(at, finding);
+    }
+
+    /// The stage of an outer pipeline that pipeline `pipeline` runs in.
+    pub(crate) fn pipeline_parent(&self, pipeline: usize) -> Option<Stage> {
+        self.output.pipeline_parent(pipeline)
+    }
+
+    /// The outer pipeline stage each pipeline runs in, by pipeline number.
+    pub(crate) fn pipeline_parents(&self) -> &HashMap<usize, Stage> {
+        self.output.pipeline_parents()
+    }
+
+    /// The files redirected from (`< file`).
+    pub(crate) fn redirect_reads(&self) -> &[RedirectRead] {
+        self.output.reads()
+    }
+
+    /// Show `source`, as written, where a placeholder would name a finding's target.
+    pub(crate) fn show_source(&mut self, began: Began, source: &str) {
+        self.output.show_source(began, source);
+    }
+
+    /// The variables set from a substitution.
+    pub(crate) fn substitution_assignments(&self) -> &[Assigned] {
+        self.output.assigned()
+    }
+
+    /// The unit at `at`, the place it has in [`Split::units`].
+    pub(crate) fn unit(&self, at: usize) -> Option<&Unit> {
+        self.output.unit(at)
+    }
+
+    /// The programs the line runs, in the order the walk read them.
+    pub(crate) fn units(&self) -> &[Unit] {
+        self.output.units()
+    }
+
+    /// What inline code that is not read whole comes to.
+    pub(crate) fn unread_findings(&self) -> &[Finding] {
+        self.output.unread()
+    }
+
+    /// The writes made where the line may be in more than one folder.
+    pub(crate) fn unsure_writes(&self) -> &[Write] {
+        self.output.unsure_writes()
+    }
+
+    /// The files the line's redirects write, in the order the walk read them.
+    pub(crate) fn writes(&self) -> &[Write] {
+        self.output.writes()
     }
 }

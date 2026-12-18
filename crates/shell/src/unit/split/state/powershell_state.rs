@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use crate::unit::split::LocationStacks;
 use crate::unit::Arg;
+use crate::unit::Split;
 
 /// What the walk knows of a PowerShell line: its location stacks, aliases,
 /// default parameter values and drives.
@@ -65,46 +66,46 @@ pub(crate) struct PowerShellState {
 
 impl PowerShellState {
     /// The aliases and functions a PowerShell line sets.
-    pub(crate) fn aliases(&self) -> &crate::powershell::Aliases {
+    pub(in crate::unit) fn aliases(&self) -> &crate::powershell::Aliases {
         &self.aliases
     }
 
     /// The aliases and functions a PowerShell line sets, for the PowerShell
     /// walk to note each it reads and to resolve a name through them.
-    pub(crate) fn aliases_mut(&mut self) -> &mut crate::powershell::Aliases {
+    pub(in crate::unit) fn aliases_mut(&mut self) -> &mut crate::powershell::Aliases {
         &mut self.aliases
     }
 
     /// The default parameter values of the PowerShell session the walk is in.
-    pub(crate) fn defaults(&self) -> &crate::powershell::Defaults {
+    pub(in crate::unit) fn defaults(&self) -> &crate::powershell::Defaults {
         &self.defaults
     }
 
     /// The default parameter values of the session, for the PowerShell walk
     /// to add to as the line sets them.
-    pub(crate) fn defaults_mut(&mut self) -> &mut crate::powershell::Defaults {
+    pub(in crate::unit) fn defaults_mut(&mut self) -> &mut crate::powershell::Defaults {
         &mut self.defaults
     }
 
     /// Whether the line sets `$PSDefaultParameterValues`, or may.
-    pub(crate) fn sets_defaults(&self) -> bool {
+    pub(in crate::unit) fn sets_defaults(&self) -> bool {
         self.sets_defaults
     }
 
     /// Note that the line sets `$PSDefaultParameterValues`, or may, when
     /// `sets` is true.
-    pub(crate) fn note_sets_defaults(&mut self, sets: bool) {
+    pub(in crate::unit) fn note_sets_defaults(&mut self, sets: bool) {
         self.sets_defaults |= sets;
     }
 
     /// The drives the line makes with `New-PSDrive`.
-    pub(crate) fn drives(&self) -> &[crate::path::MadeDrive] {
+    pub(in crate::unit) fn drives(&self) -> &[crate::path::MadeDrive] {
         &self.drives
     }
 
     /// Note the characters a backtick `u{…}` made in a PowerShell string that
     /// PowerShell reads as more than a character when the text runs as code.
-    pub(crate) fn note_splitting(&self, made: &[char]) {
+    pub(in crate::unit) fn note_splitting(&self, made: &[char]) {
         let mut splitting = self.splitting.borrow_mut();
         for c in made {
             if !splitting.contains(c) {
@@ -118,7 +119,7 @@ impl PowerShellState {
     /// Its expansions stand as `${}`. The note also says whether one of them
     /// runs a command (`$(…)`). It is `None` when the string cannot be read
     /// so.
-    pub(crate) fn note_template(&self, source: &str, text: Option<(String, bool)>) {
+    pub(in crate::unit) fn note_template(&self, source: &str, text: Option<(String, bool)>) {
         self.templates
             .borrow_mut()
             .entry(source.to_string())
@@ -132,7 +133,7 @@ impl PowerShellState {
     /// a database statement reads it as it reads a POSIX shell's. There an
     /// expansion is a value, and where a statement starts, a statement only
     /// known when it runs. `None` when `source` is no such string.
-    pub(crate) fn template(&self, source: &str) -> Option<Arg> {
+    pub(in crate::unit) fn template(&self, source: &str) -> Option<Arg> {
         let (text, runs) = self.templates.borrow().get(source).cloned().flatten()?;
         Some(Arg::Template {
             text,
@@ -145,7 +146,7 @@ impl PowerShellState {
     /// run as code, its words are not the ones the guard's reading of the
     /// text finds. The script need not be a whole noted string: one reached
     /// through `cmd /c` or `bash -c` is only part of the string that holds it.
-    pub(crate) fn splits_script(&self, script: &str) -> bool {
+    pub(in crate::unit) fn splits_script(&self, script: &str) -> bool {
         let splitting = self.splitting.borrow();
         !splitting.is_empty() && script.chars().any(|c| splitting.contains(&c))
     }
@@ -154,7 +155,7 @@ impl PowerShellState {
     ///
     /// A function or an alias that stands in for a location cmdlet is such a
     /// step. No location stack can be read after it.
-    pub(crate) fn lose_locations(&mut self) {
+    pub(in crate::unit) fn lose_locations(&mut self) {
         self.stack_steps += 1;
         self.stacks.lost = true;
     }
@@ -164,12 +165,80 @@ impl PowerShellState {
     /// Examples are a thread job's and a `-Parallel` block's. It gives back
     /// the line's stacks, to put back with [`Self::restore_locations`] once
     /// it is read.
-    pub(crate) fn take_locations(&mut self) -> LocationStacks {
+    pub(in crate::unit) fn take_locations(&mut self) -> LocationStacks {
         std::mem::take(&mut self.stacks)
     }
 
     /// Put back the line's location stacks, from [`Self::take_locations`].
-    pub(crate) fn restore_locations(&mut self, locations: LocationStacks) {
+    pub(in crate::unit) fn restore_locations(&mut self, locations: LocationStacks) {
         self.stacks = locations;
+    }
+}
+
+/// What the rest of the crate may read and change of the group `powershell`.
+impl Split {
+    /// Note that a step came before that the line may or may not take.
+    pub(crate) fn lose_location_stacks(&mut self) {
+        self.powershell.lose_locations();
+    }
+
+    /// Note that the line sets `$PSDefaultParameterValues`, or may, when `sets` is true.
+    pub(crate) fn note_sets_defaults(&mut self, sets: bool) {
+        self.powershell.note_sets_defaults(sets);
+    }
+
+    /// Note the characters a backtick `u{…}` made that PowerShell code splits.
+    pub(crate) fn note_splitting(&self, made: &[char]) {
+        self.powershell.note_splitting(made);
+    }
+
+    /// Note the text the PowerShell double-quoted string `source` holds.
+    pub(crate) fn note_template(&self, source: &str, text: Option<(String, bool)>) {
+        self.powershell.note_template(source, text);
+    }
+
+    /// The aliases and functions a PowerShell line sets.
+    pub(crate) fn powershell_aliases(&self) -> &crate::powershell::Aliases {
+        self.powershell.aliases()
+    }
+
+    /// The aliases and functions a PowerShell line sets, for the walk to add to.
+    pub(crate) fn powershell_aliases_mut(&mut self) -> &mut crate::powershell::Aliases {
+        self.powershell.aliases_mut()
+    }
+
+    /// The default parameter values of the PowerShell session the walk is in.
+    pub(crate) fn powershell_defaults(&self) -> &crate::powershell::Defaults {
+        self.powershell.defaults()
+    }
+
+    /// The default parameter values of the session, for the walk to add to.
+    pub(crate) fn powershell_defaults_mut(&mut self) -> &mut crate::powershell::Defaults {
+        self.powershell.defaults_mut()
+    }
+
+    /// The drives the line makes with `New-PSDrive`.
+    pub(crate) fn powershell_drives(&self) -> &[crate::path::MadeDrive] {
+        self.powershell.drives()
+    }
+
+    /// The PowerShell double-quoted string `source` as a template.
+    pub(crate) fn powershell_template(&self, source: &str) -> Option<Arg> {
+        self.powershell.template(source)
+    }
+
+    /// Put back the line's location stacks, from [`Split::take_location_stacks`].
+    pub(crate) fn restore_location_stacks(&mut self, locations: LocationStacks) {
+        self.powershell.restore_locations(locations);
+    }
+
+    /// Whether the line sets `$PSDefaultParameterValues`, or may.
+    pub(crate) fn sets_defaults(&self) -> bool {
+        self.powershell.sets_defaults()
+    }
+
+    /// Start a runspace of its own, whose location stacks are empty.
+    pub(crate) fn take_location_stacks(&mut self) -> LocationStacks {
+        self.powershell.take_locations()
     }
 }

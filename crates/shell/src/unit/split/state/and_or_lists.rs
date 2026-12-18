@@ -2,6 +2,7 @@
 //! commands after them.
 
 use crate::unit::cd_target::Dir;
+use crate::unit::Split;
 
 /// A list of commands joined by `&&` or `||` being read, from
 /// [`Split::list_start`] to [`Split::list_end`].
@@ -79,13 +80,26 @@ impl Lists {
     /// That list is the left side of the one being read (`a && b && c` is
     /// `(a && b) && c`). It is then part of the same chain, whose commands
     /// it runs first.
-    pub(crate) fn list_head(&mut self, head: bool) {
+    pub(in crate::unit) fn list_head(&mut self, head: bool) {
         self.joins = head;
     }
 
     /// Say that the next list read is not a list itself, as
     /// [`Self::list_head`] would with `false`.
-    pub(crate) fn no_list_head(&mut self) {
+    pub(in crate::unit) fn no_list_head(&mut self) {
         self.joins = false;
+    }
+}
+
+/// What the rest of the crate may read and change of the group `lists`.
+impl Split {
+    /// Say that the next list read is not a list itself.
+    pub(crate) fn no_list_head(&mut self) {
+        self.lists.no_list_head();
+    }
+
+    /// Say whether the next list read is a list itself.
+    pub(crate) fn set_list_head(&mut self, head: bool) {
+        self.lists.list_head(head);
     }
 }

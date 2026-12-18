@@ -325,7 +325,7 @@ impl Reading {
     fn effect(&self) -> Effect {
         // A `start` read as cmd's because the caller names the mount is, to
         // the line without it, a program the guard does not know.
-        if self.split.platform.has_mounted_start() {
+        if self.split.has_mounted_start() {
             return Effect::Unknown;
         }
         let merged = effect::of(&self.split, &self.judged.found, &self.resolver);
@@ -363,7 +363,7 @@ impl Reading {
             purpose,
         );
         let mut resolver = path::ShellResolver::new(paths);
-        resolver.made(split.powershell.drives());
+        resolver.made(split.powershell_drives());
         if effect {
             resolver.keep(paths);
         }
@@ -375,7 +375,7 @@ impl Reading {
                 .iter()
                 .map(|other| {
                     let mut resolver = path::ShellResolver::new(other);
-                    resolver.made(split.powershell.drives());
+                    resolver.made(split.powershell_drives());
                     if effect {
                         resolver.keep(other);
                     }

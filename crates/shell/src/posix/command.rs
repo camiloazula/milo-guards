@@ -73,11 +73,11 @@ impl Walker<'_> {
         };
         // The words its brace lists are spelled out into are counted for it
         // alone: an earlier command cannot use up what it may spell.
-        self.split.work.start_command_words();
+        self.split.start_command_words();
         // `rm -rf ${GLOBIGNORE:=x}*git`: set while the words are expanded,
         // before the wildcard is.
         if self.holds_ignore_assignment(node) {
-            self.split.options.hide();
+            self.split.turn_dotglob_on();
         }
         let assignments = variable_assignments(node);
         let mut nodes = argument_nodes(node);
@@ -133,8 +133,8 @@ impl Walker<'_> {
         let prefixed = assignments
             .iter()
             .any(|assignment| self.sets_hiding(*assignment));
-        if prefixed && program.is_some_and(|name| self.split.definitions.defines_function(name)) {
-            self.split.options.hide_functions();
+        if prefixed && program.is_some_and(|name| self.split.defines_function(name)) {
+            self.split.turn_dotglob_on_in_functions();
         }
         prefixed
     }
@@ -157,15 +157,15 @@ impl Walker<'_> {
     /// The body of [`Self::command_node`]: add the units, walk the children,
     /// and note the redirects.
     fn command_read(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        let first = self.split.output.next_unit();
-        let repeats = self.split.zsh_repeat.repeats_open();
+        let first = self.split.next_unit();
+        let repeats = self.split.repeats_open();
         self.enter_command(node);
         self.command(node, stage);
         // `repeat 3` alone: the statement after it is its body. A `do` the
         // walk read as the list of one runs what comes after it only here.
-        let alone = self.split.zsh_repeat.take_bare_count();
-        self.split.zsh_repeat.expect_no_do();
-        let own = first..self.split.output.next_unit();
+        let alone = self.split.take_bare_count();
+        self.split.expect_no_do();
+        let own = first..self.split.next_unit();
         self.with_start(&own, StartRead::plain_if(plain(node)), |walker| {
             let mut cursor = node.walk();
             for child in node.named_children(&mut cursor) {
@@ -179,8 +179,7 @@ impl Walker<'_> {
             }
         });
         self.split
-            .output
-            .nest(own.clone(), own.end..self.split.output.next_unit());
+            .nest(own.clone(), own.end..self.split.next_unit());
         self.last_command = own.clone();
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
@@ -197,12 +196,12 @@ impl Walker<'_> {
                 self.split.opens_text(own.clone(), written);
             }
             if let Some(text) = self.fed_literal(child) {
-                self.split.redirections.text_fed(own.clone(), text);
+                self.split.note_text_fed(own.clone(), text);
             }
         }
         self.split.end_repeats(repeats, self.chain);
         self.awaiting |= alone;
-        self.split.placing.leave_command();
+        self.split.leave_located_command();
     }
 
     /// Begin reading the command at `node`, for the ranges of the line's
@@ -213,19 +212,19 @@ impl Walker<'_> {
     /// [`Self::command_node`], which the walk recurses through.
     #[inline(never)]
     pub(super) fn enter_command(&mut self, node: Node<'_>) {
-        if self.split.placing.is_some() {
+        if self.split.is_locating() {
             let range = self
                 .redirected
                 .as_ref()
                 .filter(|redirected| redirected.body == node.id())
                 .map_or_else(|| node.byte_range(), |redirected| redirected.range.clone());
-            self.split.placing.enter_command(range);
+            self.split.enter_located_command(range);
         }
     }
 
     /// Read `name=value`: what runs in the value is what the variable holds.
     pub(super) fn assigned(&mut self, node: Node<'_>, level: usize) {
-        let first = self.split.output.next_unit();
+        let first = self.split.next_unit();
         self.children(node, None, level);
         if let Some(name) = node.child_by_field_name("name") {
             let name = unit::text(&name, self.source);
@@ -235,8 +234,7 @@ impl Walker<'_> {
                 .map(|value| unit::text(&value, self.source))
                 .unwrap_or_default();
             self.split
-                .output
-                .assign(name, first..self.split.output.next_unit(), value);
+                .assign_from(name, first..self.split.next_unit(), value);
         }
     }
 
@@ -278,13 +276,13 @@ impl Walker<'_> {
                         self.spot(destination.byte_range(), &target, WordSpan::Whole)
                     });
                 // Placed at the substitution, with the word of its file.
-                self.split.placing.enter_command(node.byte_range());
+                self.split.enter_located_command(node.byte_range());
                 let mut unit = Unit::new(Shell::Posix, cat, vec![target], None);
-                if self.split.placing.is_some() {
+                if self.split.is_locating() {
                     unit.words = crate::located::Worded::new(None, vec![file]);
                 }
                 self.split.push(unit);
-                self.split.placing.leave_command();
+                self.split.leave_located_command();
             }
         }
     }

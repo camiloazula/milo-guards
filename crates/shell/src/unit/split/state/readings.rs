@@ -1,6 +1,7 @@
 //! Which reading of a command the units being added are: as written, with its
 //! brace lists spelled out, or with the values of variables.
 
+use crate::unit::Split;
 use std::collections::HashSet;
 
 /// Which reading of a command the units being added are: as written, with its
@@ -37,41 +38,79 @@ pub(crate) struct Readings {
 impl Readings {
     /// Whether the units being added are the reading of a command with the
     /// words its brace lists make.
-    pub(crate) fn is_spelled(&self) -> bool {
+    pub(in crate::unit) fn is_spelled(&self) -> bool {
         self.spelled
     }
 
     /// Whether the units being added are a reading of a command with the
     /// values of its variables.
-    pub(crate) fn is_valued(&self) -> bool {
+    pub(in crate::unit) fn is_valued(&self) -> bool {
         self.valued
     }
 
     /// Turn the reading with brace lists spelled out on or off, and give
     /// back what it was, for [`Self::back_to_spelled`].
-    pub(crate) fn enter_spelled(&mut self, on: bool) -> bool {
+    pub(in crate::unit) fn enter_spelled(&mut self, on: bool) -> bool {
         std::mem::replace(&mut self.spelled, on)
     }
 
     /// Put back what [`Self::enter_spelled`] gave back.
-    pub(crate) fn back_to_spelled(&mut self, before: bool) {
+    pub(in crate::unit) fn back_to_spelled(&mut self, before: bool) {
         self.spelled = before;
     }
 
     /// Turn the reading with the values of variables on, and give back what
     /// it was, for [`Self::back_to_valued`].
-    pub(crate) fn enter_valued(&mut self) -> bool {
+    pub(in crate::unit) fn enter_valued(&mut self) -> bool {
         std::mem::replace(&mut self.valued, true)
     }
 
     /// Put back what [`Self::enter_valued`] gave back.
-    pub(crate) fn back_to_valued(&mut self, before: bool) {
+    pub(in crate::unit) fn back_to_valued(&mut self, before: bool) {
         self.valued = before;
     }
 
     /// Whether the unit at `at` may be in another folder only because the
     /// command as written leads there.
-    pub(crate) fn in_valued_other(&self, at: usize) -> bool {
+    pub(in crate::unit) fn in_valued_other(&self, at: usize) -> bool {
         self.valued_others.contains(&at)
+    }
+}
+
+/// What the rest of the crate may read and change of the group `readings`.
+impl Split {
+    /// Put back what [`Split::enter_spelled`] gave back.
+    pub(crate) fn back_to_spelled(&mut self, before: bool) {
+        self.readings.back_to_spelled(before);
+    }
+
+    /// Put back what [`Split::enter_valued`] gave back.
+    pub(crate) fn back_to_valued(&mut self, before: bool) {
+        self.readings.back_to_valued(before);
+    }
+
+    /// Turn the reading with brace lists spelled out on or off; give back the old value.
+    pub(crate) fn enter_spelled(&mut self, on: bool) -> bool {
+        self.readings.enter_spelled(on)
+    }
+
+    /// Turn the reading with variable values on; give back the old value.
+    pub(crate) fn enter_valued(&mut self) -> bool {
+        self.readings.enter_valued()
+    }
+
+    /// Whether the units being added are a reading with brace lists spelled out.
+    pub(crate) fn in_spelled_reading(&self) -> bool {
+        self.readings.is_spelled()
+    }
+
+    /// Whether the unit at `at` may be elsewhere only because of its reading with values.
+    pub(crate) fn in_valued_other(&self, at: usize) -> bool {
+        self.readings.in_valued_other(at)
+    }
+
+    /// Whether the units being added are a reading with the values of variables.
+    pub(crate) fn in_valued_reading(&self) -> bool {
+        self.readings.is_valued()
     }
 }

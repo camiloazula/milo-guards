@@ -37,7 +37,7 @@ fn arg(value: reader::Arg) -> Arg {
 /// the one budget. The budget is made for the line's length at its first
 /// reading. So nesting does not multiply the work.
 fn budget<'s>(split: &'s mut Split, code: &str) -> &'s Budget {
-    split.work.inline_budget(code.len())
+    split.inline_budget(code.len())
 }
 
 /// Read `pieces` of code in `language`, run `depth` levels deep, from the
@@ -105,7 +105,7 @@ fn start_code(split: &mut Split, code: &Code, depth: usize) {
 /// The pieces of `code`. Code in an ANSI-C word is the text it decodes to,
 /// where the shell decodes it.
 fn decoded_pieces(split: &Split, code: &Code) -> Vec<Arg> {
-    let ansi = split.reading_shell.ansi_c_words();
+    let ansi = split.reads_ansi_c_words();
     code.pieces
         .iter()
         .map(
@@ -133,7 +133,7 @@ fn whole_reading(
     pieces: &[Arg],
 ) -> Option<bool> {
     match pieces {
-        [Arg::Known(text)] if code.plain && !split.program_env.environment_set() => {
+        [Arg::Known(text)] if code.plain && !split.environment_set() => {
             let understood = if code.python2 {
                 budget(split, text).understand_python2(text)
             } else {
@@ -187,14 +187,14 @@ fn apply(split: &mut Split, language: Language, code: &str, depth: usize, start:
     if !unit::within_limits(split, code, depth) {
         return;
     }
-    if split.depth.levels_above() > unit::MAX_LEVELS_ABOVE_CODE {
+    if split.tree_levels_above() > unit::MAX_LEVELS_ABOVE_CODE {
         split.problem(Rule::Unreadable, TOO_DEEP, None);
         return;
     }
     // What the code does is placed at the word that holds it.
-    split.placing.enter_code();
+    split.enter_located_code();
     read_code(split, language, code, depth, start);
-    split.placing.leave_code();
+    split.leave_located_code();
 }
 
 /// [`apply`], once the code is let be read.
@@ -472,17 +472,17 @@ fn run_program(split: &mut Split, words: Vec<reader::Arg>, depth: usize, start: 
             instead: None,
         });
     let name = program.known().map(str::to_string);
-    let before = split.output.next_unit();
+    let before = split.next_unit();
     launch::add(split, Unit::new(Shell::Posix, program, words, None), depth);
     if let Some(finding) = finding {
-        let unit = split.output.units().get(before..).and_then(|added| {
+        let unit = split.units().get(before..).and_then(|added| {
             added
                 .iter()
                 .position(|unit| unit.key().is_some() && unit.key() == name)
         });
         match unit {
             Some(at) => {
-                split.output.note_loose_read(before + at, finding);
+                split.note_loose_read(before + at, finding);
             }
             None => split.add_finding(finding),
         }
@@ -551,7 +551,7 @@ fn opened(
 ) {
     let shown = path.text().to_string();
     args.push(path);
-    let before = split.output.next_unit();
+    let before = split.next_unit();
     run(split, program, args, depth);
     let Some(reason) = doubt else {
         return;
@@ -562,14 +562,14 @@ fn opened(
         target: Some(shown),
         instead: None,
     };
-    let unit = split.output.units().get(before..).and_then(|added| {
+    let unit = split.units().get(before..).and_then(|added| {
         added
             .iter()
             .position(|unit| unit.key().as_deref() == Some(program))
     });
     match unit {
         Some(at) => {
-            split.output.note_loose_read(before + at, finding);
+            split.note_loose_read(before + at, finding);
         }
         // The program was not added as itself: nothing says what the file is.
         None => split.add_finding(finding),

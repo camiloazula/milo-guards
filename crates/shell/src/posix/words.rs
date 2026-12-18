@@ -397,7 +397,7 @@ impl Walker<'_> {
                 },
             };
         }
-        if text.starts_with('~') && self.split.variables.reassigned("HOME") {
+        if text.starts_with('~') && self.split.is_reassigned("HOME") {
             Arg::Unknown(text)
         } else {
             Arg::Known(text)
@@ -618,7 +618,7 @@ impl Walker<'_> {
         }
         let value = unescape(source);
         // `~` is `$HOME`: once the line sets `HOME`, it is unknown.
-        if value.starts_with('~') && self.split.variables.reassigned("HOME") {
+        if value.starts_with('~') && self.split.is_reassigned("HOME") {
             Arg::Unknown(source.to_string())
         } else {
             Arg::Known(value)
@@ -766,7 +766,7 @@ impl Walker<'_> {
             .strip_prefix("${")
             .and_then(|rest| rest.strip_suffix('}'))
             .or_else(|| source.strip_prefix('$'))
-            .filter(|name| !self.split.variables.reassigned(name));
+            .filter(|name| !self.split.is_reassigned(name));
         match name {
             Some("HOME") => Arg::Known("~".to_string()),
             // After a `cd` to a name the line chose that may hold code,

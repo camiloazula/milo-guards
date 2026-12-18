@@ -135,9 +135,9 @@ impl Walker<'_> {
             Scan::Found(at) | Scan::Opaque(Some(at))
                 if text[at..].starts_with('|') && !text[at..].starts_with("||")
         );
-        self.split.depth.enter_subshells(usize::from(piped));
+        self.split.enter_subshells(usize::from(piped));
         self.tf_cli_args(node);
-        self.split.depth.leave_subshells(usize::from(piped));
+        self.split.leave_subshells(usize::from(piped));
         let at = match scan {
             Scan::Found(at) => Some(at),
             Scan::Missing => None,
@@ -174,14 +174,14 @@ impl Walker<'_> {
                 // the `set` failed. A pipe's stages are cmds of their own.
                 let or = text[at..].starts_with("||");
                 let piped = !or && text[at..].starts_with('|');
-                self.split.depth.enter_branches(usize::from(or));
+                self.split.enter_branches(usize::from(or));
                 let runs = if piped {
                     RunsIn::OwnProcess
                 } else {
                     RunsIn::ThisShell
                 };
                 unit::script_in(self.split, rest, Shell::Cmd, self.depth + 1, runs);
-                self.split.depth.leave_branches(usize::from(or));
+                self.split.leave_branches(usize::from(or));
             }
         }
     }

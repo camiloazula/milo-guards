@@ -322,9 +322,9 @@ impl Walker<'_> {
         level: usize,
         from: OpensFrom,
     ) {
-        let outer = self.split.redirections.open_from(from);
+        let outer = self.split.open_redirects_from(from);
         self.walk(redirect, stage, level + 1);
-        self.split.redirections.open_from(outer);
+        self.split.open_redirects_from(outer);
     }
 
     /// Read the backtick substitutions in the body of an unquoted here-document.
@@ -669,7 +669,6 @@ impl Walker<'_> {
         // a download.
         if destination.kind() == node_kinds::PROCESS_SUBSTITUTION && self.downloads(destination) {
             self.split
-                .output
                 .note_download(unit::text(&destination, self.source));
         }
         let end = cut_chain(destination, self.source).end;
@@ -686,9 +685,9 @@ impl Walker<'_> {
             let dirs = self.split.opening_dirs();
             self.opened.insert(node.id(), dirs);
         }
-        let before = self.split.options.qualify(self.qualified(destination));
+        let before = self.split.qualify_dotglob(self.qualified(destination));
         self.redirect_at(operator, destination, target, file);
-        self.split.options.restore_qualified(before);
+        self.split.restore_dotglob_qualified(before);
     }
 
     /// What a redirect to `destination` reads and writes, once the words of

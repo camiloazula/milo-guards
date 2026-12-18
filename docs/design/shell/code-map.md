@@ -99,14 +99,14 @@ every file of the crate to it, comments included.
 imports them with the rest of `unit`.
 
 The answers only read the line's `Split`. `detect`, `effect` and `explain`
-are handed a `&Split`, and a group's `&self` methods are all it gives
-them. The test in `code_map.rs` keeps it so: no file of theirs names
-`&mut Split`. Two kinds of code in the answers still write a `Split`:
+are handed a `&Split`, and its `&self` methods are all they use. The test
+in `code_map.rs` keeps it so: no file of theirs names `&mut Split` or has an
+`impl Split` block. `located/split_ranges.rs` holds steps of `Ranges`, the
+`placing` group, that the walk calls through `Split`'s `launch`,
+`launch_at`, `place_finding` and `place_unread`
+(`unit/split/steps/placing.rs`). One kind of code in the answers makes a
+`Split` of its own:
 
-- `located/split_ranges.rs` holds four `&mut self` steps of `Split`:
-  `launch`, `launch_at`, `place_finding` and `place_unread`. The walk calls
-  them, not the answers. They write only `placing`, the ranges `locate`
-  asks for, and read `output`.
 - `detect/data/behind.rs` (`behind`) and `detect/data/options.rs`
   (`program_split`) each make a new `Split` for a command the line hands
   on. A database client runs it, or a container or another machine does.
@@ -290,17 +290,26 @@ missing here or named here and not there.
 ## The groups of `Split`
 
 `Split` (`unit/split.rs`) is the walk's state. Each field is a group of
-what belongs together. A group's fields are private to `unit`. The rest of
-the crate reaches a group only through its methods, so a call says which
-state it touches and whether it writes it:
+what belongs together. The groups are private to `unit`. The rest of the
+crate calls methods of `Split` named for what they read or do, so a call
+never holds a group:
 
-- a method on `&mut self` is how the walk writes the group:
-  `split.options.hide()`, `split.depth.enter_branches(1)`;
-- a method on `&self` reads it: `split.output.units()`,
-  `split.redirections.redirects()`.
+- a method on `&mut self` is how the walk writes a group:
+  `split.turn_dotglob_on()`, `split.enter_branches(1)`;
+- a method on `&self` reads one: `split.units()`, `split.redirects()`.
 
-The type `Split` has its own methods for the steps that join groups:
-`push`, `problem`, `write_at`, `begin_body` and more.
+Each group's file in `unit/split/state/` ends with that group's
+`impl Split` block, the methods the rest of the crate reaches it through.
+The steps that join groups are methods of `Split` too: `push`, `problem`,
+`write_at`, `begin_body` and more.
+
+Four methods hand out a group, or part of one, by `&mut`, for code outside
+`unit` that changes it in place:
+
+- `variable_values_mut`: the POSIX walk notes each value it reads;
+- `powershell_aliases_mut` and `powershell_defaults_mut`: the PowerShell
+  walk notes aliases, functions and default parameter values;
+- `reading_shell_mut`: `launch` picks the shell a script is read as.
 
 `unit/split.rs` holds the struct and a table of the groups. For each group
 it says what the group holds, the methods the walk writes it with, and
@@ -346,13 +355,14 @@ one file to a kind of step:
 | `inline_code_notes.rs` | inline code: what it imports and reads, and code not read whole |
 | `lists_and_pipes.rs` | `&&` and `\|\|` lists and pipelines |
 | `opens_from.rs` | where a redirect or a started program opens its files from |
+| `placing.rs` | the ranges `locate` asks for: `launch`, `place_finding` and the `placing` group's methods |
 | `problems.rs` | findings: `problem` and the limits on readings with values |
 | `redirects.rs` | redirects: `write_at` and what a redirect reads |
 | `shell_flags.rs` | shell options that need more than their group: `extendedglob`, `autocd` |
 | `variables.rs` | assigning, appending and carrying variables; `BASH_ENV` files |
 
-Two more files add steps to `Split`: `located/split_ranges.rs` joins
-`output` and `placing`, and `unit/driver.rs` keeps the `grammar` field.
+One more file adds steps to `Split`: `unit/driver.rs` keeps the `grammar`
+field.
 
 ## The two layers of `launch`
 

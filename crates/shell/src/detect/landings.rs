@@ -41,7 +41,7 @@ impl Checker<'_> {
             return true;
         }
         let moved = Arg::Unknown("where the line moves to".to_string());
-        let dir = if code.runs.repeated && self.split.cds.ever_moves() {
+        let dir = if code.runs.repeated && self.split.ever_moves() {
             Some(&moved)
         } else {
             code.dir.as_deref()

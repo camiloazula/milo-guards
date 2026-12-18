@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::unit::variables::Attributes;
 use crate::unit::Arg;
+use crate::unit::Split;
 
 /// What the line does to shell variables: which it sets, reads into, makes
 /// read-only or gives attributes.
@@ -47,29 +48,29 @@ pub(crate) struct Variables {
 impl Variables {
     /// What a POSIX line sets its variables to, for the places bash reads a
     /// value again as code.
-    pub(crate) fn values(&self) -> &crate::variable_values::Values {
+    pub(in crate::unit) fn values(&self) -> &crate::variable_values::Values {
         &self.values
     }
 
     /// What a POSIX line sets its variables to, for the POSIX walk to note
     /// each value as it reads it.
-    pub(crate) fn values_mut(&mut self) -> &mut crate::variable_values::Values {
+    pub(in crate::unit) fn values_mut(&mut self) -> &mut crate::variable_values::Values {
         &mut self.values
     }
 
     /// Whether a POSIX declaration has a word whose name the guard does not
     /// read, so it may set any variable.
-    pub(crate) fn declares_unread(&self) -> bool {
+    pub(in crate::unit) fn declares_unread(&self) -> bool {
         self.declares_unread
     }
 
     /// Note that a POSIX declaration has a word whose name the guard does not
     /// read, when `unread` is true.
-    pub(crate) fn note_declares_unread(&mut self, unread: bool) {
+    pub(in crate::unit) fn note_declares_unread(&mut self, unread: bool) {
         self.declares_unread |= unread;
     }
     /// Record that the line sets the variable `name`.
-    pub(crate) fn reassign(&mut self, name: &str) {
+    pub(in crate::unit) fn reassign(&mut self, name: &str) {
         let name = name.to_ascii_lowercase();
         if !self.reassigned.contains(&name) {
             self.reassigned.push(name);
@@ -77,7 +78,7 @@ impl Variables {
     }
 
     /// Record that a loop or a `read` sets the variable `name`.
-    pub(crate) fn loop_variable(&mut self, name: &str) {
+    pub(in crate::unit) fn loop_variable(&mut self, name: &str) {
         let name = name.to_ascii_lowercase();
         if !self.loop_variables.contains(&name) {
             self.loop_variables.push(name);
@@ -85,14 +86,14 @@ impl Variables {
     }
 
     /// Whether a loop or a `read` in the line sets the variable `name`.
-    pub(crate) fn looped(&self, name: &str) -> bool {
+    pub(in crate::unit) fn looped(&self, name: &str) -> bool {
         self.loop_variables
             .iter()
             .any(|known| known.eq_ignore_ascii_case(name))
     }
 
     /// Whether the line sets the variable `name` anywhere.
-    pub(crate) fn reassigned(&self, name: &str) -> bool {
+    pub(in crate::unit) fn reassigned(&self, name: &str) -> bool {
         self.reassigned
             .iter()
             .any(|known| known.eq_ignore_ascii_case(name))
@@ -100,18 +101,18 @@ impl Variables {
 
     /// Whether the line sets, anywhere, a variable (in lower case) that
     /// `pick` says yes to.
-    pub(crate) fn reassigned_any(&self, pick: impl Fn(&str) -> bool) -> bool {
+    pub(in crate::unit) fn reassigned_any(&self, pick: impl Fn(&str) -> bool) -> bool {
         self.reassigned.iter().any(|name| pick(name))
     }
 
     /// Whether an assignment to `name` may not set what it is given.
-    pub(crate) fn is_locked(&self, name: &str) -> bool {
+    pub(in crate::unit) fn is_locked(&self, name: &str) -> bool {
         self.locked_unknown || self.locked.contains(name) || self.attributes_of(name).is_some()
     }
 
     /// Whether the line made `name` a nameref (`declare -n`, `typeset -n`,
     /// `local -n`), or a variable only known when it runs, which may be it.
-    pub(crate) fn is_reference(&self, name: &str) -> bool {
+    pub(in crate::unit) fn is_reference(&self, name: &str) -> bool {
         self.attributes_of(name)
             .is_some_and(|attributes| attributes.reference)
     }
@@ -132,7 +133,7 @@ impl Variables {
     /// - `declare -l` lowers it;
     /// - `-u` raises it;
     /// - the others give a value only known when it runs.
-    pub(crate) fn attributed(&self, name: &str, value: Arg, source: &str) -> Vec<Arg> {
+    pub(in crate::unit) fn attributed(&self, name: &str, value: Arg, source: &str) -> Vec<Arg> {
         let Some(attributes) = self.attributes_of(name) else {
             return vec![value];
         };
@@ -164,7 +165,7 @@ impl Variables {
     /// ones of `declare` (`-l`, `-u`, `-i`, `-A`, `-n`) make it another
     /// value too (see [`Self::attributed`]). A `name` only known when it
     /// runs is any variable.
-    pub(crate) fn lock(&mut self, name: Option<&str>, attributes: Option<Attributes>) {
+    pub(in crate::unit) fn lock(&mut self, name: Option<&str>, attributes: Option<Attributes>) {
         let held = if attributes.is_some() {
             self.attributes.len()
         } else {
@@ -188,5 +189,73 @@ impl Variables {
     fn add_attributes(&mut self, name: String, attributes: Attributes) {
         let held = self.attributes.entry(name).or_default();
         *held = held.with(attributes);
+    }
+}
+
+/// What the rest of the crate may read and change of the group `variables`.
+impl Split {
+    /// The values an assignment of `value`, written `source`, may give `name`.
+    pub(crate) fn attributed_values(&self, name: &str, value: Arg, source: &str) -> Vec<Arg> {
+        self.variables.attributed(name, value, source)
+    }
+
+    /// Whether a POSIX declaration has a name the guard cannot read.
+    pub(crate) fn declares_unread(&self) -> bool {
+        self.variables.declares_unread()
+    }
+
+    /// Whether the line sets, anywhere, a variable that `pick` says yes to.
+    pub(crate) fn is_any_reassigned(&self, pick: impl Fn(&str) -> bool) -> bool {
+        self.variables.reassigned_any(pick)
+    }
+
+    /// Whether a loop or a `read` in the line sets the variable `name`.
+    pub(crate) fn is_looped(&self, name: &str) -> bool {
+        self.variables.looped(name)
+    }
+
+    /// Whether `name` may be a nameref (`declare -n`), or a dynamic name may be it.
+    pub(crate) fn is_nameref(&self, name: &str) -> bool {
+        self.variables.is_reference(name)
+    }
+
+    /// Whether the line sets the variable `name` anywhere.
+    pub(crate) fn is_reassigned(&self, name: &str) -> bool {
+        self.variables.reassigned(name)
+    }
+
+    /// Whether an assignment to `name` may not set what it is given.
+    pub(crate) fn is_variable_locked(&self, name: &str) -> bool {
+        self.variables.is_locked(name)
+    }
+
+    /// Note that assignments to `name` may not set their value from here on.
+    pub(crate) fn lock_variable(&mut self, name: Option<&str>, attributes: Option<Attributes>) {
+        self.variables.lock(name, attributes);
+    }
+
+    /// Note, when `unread`, that a POSIX declaration has a name the guard cannot read.
+    pub(crate) fn note_declares_unread(&mut self, unread: bool) {
+        self.variables.note_declares_unread(unread);
+    }
+
+    /// Record that a loop or a `read` sets the variable `name`.
+    pub(crate) fn note_loop_variable(&mut self, name: &str) {
+        self.variables.loop_variable(name);
+    }
+
+    /// Record that the line sets the variable `name`.
+    pub(crate) fn reassign(&mut self, name: &str) {
+        self.variables.reassign(name);
+    }
+
+    /// What a POSIX line sets its variables to.
+    pub(crate) fn variable_values(&self) -> &crate::variable_values::Values {
+        self.variables.values()
+    }
+
+    /// What a POSIX line sets its variables to, for the walk to add to.
+    pub(crate) fn variable_values_mut(&mut self) -> &mut crate::variable_values::Values {
+        self.variables.values_mut()
     }
 }

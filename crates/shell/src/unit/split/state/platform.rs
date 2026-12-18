@@ -1,5 +1,6 @@
 //! What the caller and the line say of the machine the line runs on.
 
+use crate::unit::Split;
 use std::collections::HashSet;
 
 /// What the caller and the line say of the machine the line runs on.
@@ -31,35 +32,68 @@ pub(crate) struct Platform {
 
 impl Platform {
     /// Whether the line runs on Windows (see [`Platform::windows`]).
-    pub(crate) fn on_windows(&self) -> bool {
+    pub(in crate::unit) fn on_windows(&self) -> bool {
         self.windows
     }
 
     /// Whether the caller names a root of Git Bash or Cygwin as a mount of
     /// the drives (see [`Platform::mounted`]).
-    pub(crate) fn mounted(&self) -> bool {
+    pub(in crate::unit) fn mounted(&self) -> bool {
         self.mounted
     }
 
     /// Note that the line has a `start` read as cmd's only because of the
     /// mount (see [`Platform::mounted_start`]).
-    pub(crate) fn note_mounted_start(&mut self) {
+    pub(in crate::unit) fn note_mounted_start(&mut self) {
         self.mounted_start = true;
     }
 
     /// Whether the line has a `start` read as cmd's only because of the mount.
-    pub(crate) fn has_mounted_start(&self) -> bool {
+    pub(in crate::unit) fn has_mounted_start(&self) -> bool {
         self.mounted_start
     }
 
     /// The words the line writes with one `/`, which Git Bash hands a Windows
     /// program as a path.
-    pub(crate) fn slashed(&self) -> &HashSet<String> {
+    pub(in crate::unit) fn slashed(&self) -> &HashSet<String> {
         &self.slashed
     }
 
     /// Note `words`, written with one `/`.
-    pub(crate) fn note_slashed(&mut self, words: impl IntoIterator<Item = String>) {
+    pub(in crate::unit) fn note_slashed(&mut self, words: impl IntoIterator<Item = String>) {
         self.slashed.extend(words);
+    }
+}
+
+/// What the rest of the crate may read and change of the group `platform`.
+impl Split {
+    /// Note that the line has a `start` read as cmd's only because of the mount.
+    pub(crate) fn note_mounted_start(&mut self) {
+        self.platform.note_mounted_start();
+    }
+
+    /// Whether the caller names a root of Git Bash or Cygwin as a drive mount.
+    pub(crate) fn drives_mounted(&self) -> bool {
+        self.platform.mounted()
+    }
+
+    /// Whether the line has a `start` read as cmd's only because of the mount.
+    pub(crate) fn has_mounted_start(&self) -> bool {
+        self.platform.has_mounted_start()
+    }
+
+    /// Note `words`, written with one `/`.
+    pub(crate) fn note_slashed(&mut self, words: impl IntoIterator<Item = String>) {
+        self.platform.note_slashed(words);
+    }
+
+    /// Whether the line runs on Windows (see [`Platform::windows`]).
+    pub(crate) fn on_windows(&self) -> bool {
+        self.platform.on_windows()
+    }
+
+    /// The words the line writes with one `/`, which Git Bash turns into paths.
+    pub(crate) fn slashed_words(&self) -> &HashSet<String> {
+        self.platform.slashed()
     }
 }
