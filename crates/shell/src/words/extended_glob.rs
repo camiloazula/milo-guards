@@ -424,99 +424,180 @@ enum EitherReading {
 /// [`reading`], where `either` says whether the word may still be read as
 /// [`ExtglobMeaning::Either`].
 fn read(chars: &[(char, bool)], either: EitherReading) -> Option<ExtglobMeaning> {
-    let mut may_split = either == EitherReading::Allowed;
     let elements = elements(chars);
-    let single = |(start, end): (usize, usize)| (end == start + 1).then(|| chars[start]);
     // What a `~` past the first character leaves out is not read.
     let cut = elements
         .iter()
-        .position(|&element| element.0 > 0 && single(element) == Some(('~', true)));
-    let mut changed = cut.is_some();
+        .position(|&element| element.0 > 0 && single(chars, element) == Some(('~', true)));
     let kept = &elements[..cut.unwrap_or(elements.len())];
-    let mut group = false;
-    let mut out = String::with_capacity(chars.len());
-    // Where the part being read starts in `out`, where its last element
-    // starts, and whether a `^` has taken the rest of it.
-    let (mut part, mut last, mut negated) = (0, None::<usize>, false);
-    // Whether what the part holds so far can be left out (`x#`, `x#y#`).
-    // Then what follows may start the name. The same is kept for what came
-    // before its last element, with whether that element is one plain
-    // character.
-    let (mut open, mut open_before, mut plain) = (true, true, false);
-    // Where the part starts in `chars`, and the reading of the word with the
-    // names that start with a dot, once it splits.
-    let (mut part_chars, mut hidden) = (0, None::<String>);
-    let mut at = 0;
-    while at < kept.len() {
-        let element = kept[at];
-        at += 1;
-        let text: String = chars[element.0..element.1].iter().map(|(c, _)| c).collect();
-        match single(element) {
-            Some(('/', _)) => {
-                out.push('/');
-                part = out.len();
-                last = None;
-                negated = false;
-                open = true;
-                part_chars = element.1;
-            }
-            _ if negated => {}
-            Some(('#', true)) => {
-                changed = true;
-                let start = last.unwrap_or(out.len());
-                if start == part && &out[start..] == "." {
-                    return Some(ExtglobMeaning::Unknown);
-                }
-                out.truncate(start);
-                end_part_with_star(&mut out, part);
-                last = Some(out.len() - 1);
-                // `##`
-                let twice = kept
-                    .get(at)
-                    .is_some_and(|&next| single(next) == Some(('#', true)));
-                if twice {
-                    at += 1;
-                }
-                // `x#.git`: the `x` may be left out, and the dot then starts
-                // the name.
-                open = !twice && open_before && plain;
-                let dot = kept
-                    .get(at)
-                    .filter(|&&next| single(next).is_some_and(|(c, _)| c == '.'));
-                if let Some(&(dot, _)) = dot.filter(|_| open) {
-                    if !may_split {
-                        return Some(ExtglobMeaning::Unknown);
-                    }
-                    may_split = false;
-                    // The word with what can be left out left out: its names
-                    // that start with a dot.
-                    let Some(text) = dotted_names(chars, part_chars, dot) else {
-                        return Some(ExtglobMeaning::Unknown);
-                    };
-                    hidden = Some(text);
-                }
-            }
-            Some(('^', true)) => {
-                changed = true;
-                negated = true;
-                open = false;
-                end_part_with_star(&mut out, part);
-            }
-            Some(('(' | ')' | '|', true)) => {
-                group = true;
-                last = Some(out.len());
-                out.push_str(&text);
-                (open_before, open, plain) = (open, false, false);
-            }
-            other => {
-                last = Some(out.len());
-                out.push_str(&text);
-                let wild = matches!(other, None | Some(('*' | '?', true)));
-                (open_before, open, plain) = (open, false, !wild);
-            }
+    let mut word = WordRead::new(chars, kept, either, cut.is_some());
+    while word.at < kept.len() {
+        let element = kept[word.at];
+        word.at += 1;
+        if word.element(element).is_err() {
+            return Some(ExtglobMeaning::Unknown);
         }
     }
-    reading_of(changed, group, hidden, out)
+    reading_of(word.changed, word.group, word.hidden, word.out)
+}
+
+/// The character an element is, when it is one character.
+fn single(chars: &[(char, bool)], (start, end): (usize, usize)) -> Option<(char, bool)> {
+    (end == start + 1).then(|| chars[start])
+}
+
+/// A word that cannot be read: [`ExtglobMeaning::Unknown`].
+struct Unreadable;
+
+/// A word being read element by element, by [`read`].
+struct WordRead<'a> {
+    /// The word's characters, each with whether it is unquoted.
+    chars: &'a [(char, bool)],
+    /// The elements read, up to a `~` that cuts the rest.
+    kept: &'a [(usize, usize)],
+    /// The next element to read in `kept`.
+    at: usize,
+    /// Whether the word may still be read as [`ExtglobMeaning::Either`].
+    may_split: bool,
+    /// Whether anything read changes the word.
+    changed: bool,
+    /// Whether the word holds a group.
+    group: bool,
+    /// The reading so far.
+    out: String,
+    /// Where the part being read starts in `out`.
+    part: usize,
+    /// Where the part's last element starts in `out`.
+    last: Option<usize>,
+    /// Whether a `^` has taken the rest of the part.
+    negated: bool,
+    /// Whether what the part holds so far can be left out (`x#`, `x#y#`).
+    /// Then what follows may start the name.
+    open: bool,
+    /// `open` for what came before the part's last element.
+    open_before: bool,
+    /// Whether the part's last element is one plain character.
+    plain: bool,
+    /// Where the part starts in `chars`.
+    part_chars: usize,
+    /// The reading of the word with the names that start with a dot, once it
+    /// splits.
+    hidden: Option<String>,
+}
+
+impl<'a> WordRead<'a> {
+    /// A word about to be read, `changed` already when a `~` cut it.
+    fn new(
+        chars: &'a [(char, bool)],
+        kept: &'a [(usize, usize)],
+        either: EitherReading,
+        changed: bool,
+    ) -> Self {
+        WordRead {
+            chars,
+            kept,
+            at: 0,
+            may_split: either == EitherReading::Allowed,
+            changed,
+            group: false,
+            out: String::with_capacity(chars.len()),
+            part: 0,
+            last: None,
+            negated: false,
+            open: true,
+            open_before: true,
+            plain: false,
+            part_chars: 0,
+            hidden: None,
+        }
+    }
+
+    /// Reads one element.
+    fn element(&mut self, element: (usize, usize)) -> Result<(), Unreadable> {
+        let text: String = self.chars[element.0..element.1]
+            .iter()
+            .map(|(c, _)| c)
+            .collect();
+        match single(self.chars, element) {
+            Some(('/', _)) => self.new_part(element),
+            _ if self.negated => {}
+            Some(('#', true)) => return self.repeat(),
+            Some(('^', true)) => {
+                self.changed = true;
+                self.negated = true;
+                self.open = false;
+                end_part_with_star(&mut self.out, self.part);
+            }
+            Some(('(' | ')' | '|', true)) => {
+                self.group = true;
+                self.last = Some(self.out.len());
+                self.out.push_str(&text);
+                (self.open_before, self.open, self.plain) = (self.open, false, false);
+            }
+            other => {
+                self.last = Some(self.out.len());
+                self.out.push_str(&text);
+                let wild = matches!(other, None | Some(('*' | '?', true)));
+                (self.open_before, self.open, self.plain) = (self.open, false, !wild);
+            }
+        }
+        Ok(())
+    }
+
+    /// Starts a new part after the `/` that is `element`.
+    fn new_part(&mut self, element: (usize, usize)) {
+        self.out.push('/');
+        self.part = self.out.len();
+        self.last = None;
+        self.negated = false;
+        self.open = true;
+        self.part_chars = element.1;
+    }
+
+    /// Reads a `#` (or `##`) that repeats the last element.
+    fn repeat(&mut self) -> Result<(), Unreadable> {
+        self.changed = true;
+        let start = self.last.unwrap_or(self.out.len());
+        if start == self.part && &self.out[start..] == "." {
+            return Err(Unreadable);
+        }
+        self.out.truncate(start);
+        end_part_with_star(&mut self.out, self.part);
+        self.last = Some(self.out.len() - 1);
+        // `##`
+        let twice = self.next_is(|c| c == ('#', true));
+        if twice {
+            self.at += 1;
+        }
+        // `x#.git`: the `x` may be left out, and the dot then starts the name.
+        self.open = !twice && self.open_before && self.plain;
+        if self.open && self.next_is(|(c, _)| c == '.') {
+            self.split_at_dot(self.kept[self.at].0)?;
+        }
+        Ok(())
+    }
+
+    /// Whether the next element is one character that `is` holds for.
+    fn next_is(&self, is: impl Fn((char, bool)) -> bool) -> bool {
+        self.kept
+            .get(self.at)
+            .and_then(|&next| single(self.chars, next))
+            .is_some_and(is)
+    }
+
+    /// Reads the word a second time with what can be left out left out, up to
+    /// the `dot` that then starts the name.
+    fn split_at_dot(&mut self, dot: usize) -> Result<(), Unreadable> {
+        if !self.may_split {
+            return Err(Unreadable);
+        }
+        self.may_split = false;
+        // The word with what can be left out left out: its names that start
+        // with a dot.
+        let text = dotted_names(self.chars, self.part_chars, dot).ok_or(Unreadable)?;
+        self.hidden = Some(text);
+        Ok(())
+    }
 }
 
 /// The reading of a word read as `out`, with the names that start with a dot
