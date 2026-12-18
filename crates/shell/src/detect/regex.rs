@@ -610,18 +610,58 @@ fn run(
 ) -> bool {
     let Comparison { exact, ignore_case } = comparison;
     let open = reach == MatchReach::CommandLine;
-    let Scratch {
-        seen,
-        generation,
-        name,
-        entering,
-        threads,
-        stack,
-    } = scratch;
-    entering.clear();
-    stack.clear();
-    for at in 0..=name.len() {
-        // A search starts anywhere; an exact match only at the start.
+    scratch.entering.clear();
+    scratch.stack.clear();
+    let len = scratch.name.len();
+    for at in 0..=len {
+        let going = scratch.step(program, at, exact);
+        let threads = &scratch.threads;
+        // A match that began in the name and goes on past it: a command line
+        // is the name, a space, and arguments that are not known.
+        if open
+            && at == len
+            && threads[..going]
+                .iter()
+                .any(|&pc| takes(program, pc, ' ', ignore_case))
+        {
+            return true;
+        }
+        if (!exact || at == len) && threads.iter().any(|&pc| matches!(program[pc], Inst::Match)) {
+            return true;
+        }
+        let Some(&c) = scratch.name.get(at) else {
+            return false;
+        };
+        let Scratch {
+            entering, threads, ..
+        } = scratch;
+        entering.clear();
+        entering.extend(
+            threads
+                .iter()
+                .filter(|&&pc| takes(program, pc, c, ignore_case))
+                .map(|&pc| pc + 1),
+        );
+    }
+    false
+}
+
+impl Scratch {
+    /// The places the program can be at position `at` of the name, before
+    /// it reads the character there, put in `threads`.
+    ///
+    /// They are what each place it entered at leads to. A search starts
+    /// anywhere, and an exact match only at the start. Gives how many of
+    /// `threads` come from the places it entered at; the rest started here.
+    fn step(&mut self, program: &[Inst<'_>], at: usize, exact: bool) -> usize {
+        let Self {
+            seen,
+            generation,
+            name,
+            entering,
+            threads,
+            stack,
+        } = self;
         let carried = entering.len();
         if at == 0 || !exact {
             entering.push(0);
@@ -662,33 +702,8 @@ fn run(
         if carried == entering.len() {
             going = threads.len();
         }
-        // A match that began in the name and goes on past it: a command line
-        // is the name, a space, and arguments that are not known.
-        if open
-            && at == name.len()
-            && threads[..going]
-                .iter()
-                .any(|&pc| takes(program, pc, ' ', ignore_case))
-        {
-            return true;
-        }
-        if (!exact || at == name.len())
-            && threads.iter().any(|&pc| matches!(program[pc], Inst::Match))
-        {
-            return true;
-        }
-        let Some(&c) = name.get(at) else {
-            return false;
-        };
-        entering.clear();
-        entering.extend(
-            threads
-                .iter()
-                .filter(|&&pc| takes(program, pc, c, ignore_case))
-                .map(|&pc| pc + 1),
-        );
+        going
     }
-    false
 }
 
 /// Whether the instruction at `pc` reads the character `c`.
