@@ -422,22 +422,7 @@ pub(crate) fn script(split: &mut Split, text: &str, shell: Shell, depth: usize) 
 /// As [`script`], with the script run where `runs` says.
 pub(crate) fn script_in(split: &mut Split, text: &str, shell: Shell, depth: usize, runs: RunsIn) {
     let here = runs == RunsIn::ThisShell;
-    if !within_limits(split, text, depth) {
-        return;
-    }
-    if depth == 0 {
-        if let Some(why) = controlled(text, shell) {
-            split.problem(Rule::Unreadable, why, None);
-        }
-    }
-    if let Some(why) =
-        crate::pre_parse_limits::over_pre_parse_limit(text, shell, &mut split.work.pipes)
-    {
-        split.problem(Rule::Unreadable, why, None);
-        return;
-    }
-    if shell == Shell::PowerShell && split.powershell.splits_script(text) {
-        split.problem(Rule::Unknown, UNSEEN_SCRIPT, Some(text));
+    if !may_read_script(split, text, shell, depth) {
         return;
     }
     // A nested script (`bash -c 'cd x'`) runs in its own process. Its `cd`
@@ -490,6 +475,30 @@ pub(crate) fn script_in(split: &mut Split, text: &str, shell: Shell, depth: usiz
     if !here {
         split.restore_dir(outer);
     }
+}
+
+/// Whether `text`, run by `shell`, `depth` shells deep, is read: it is not
+/// when it is past a limit, with the finding made.
+fn may_read_script(split: &mut Split, text: &str, shell: Shell, depth: usize) -> bool {
+    if !within_limits(split, text, depth) {
+        return false;
+    }
+    if depth == 0 {
+        if let Some(why) = controlled(text, shell) {
+            split.problem(Rule::Unreadable, why, None);
+        }
+    }
+    if let Some(why) =
+        crate::pre_parse_limits::over_pre_parse_limit(text, shell, &mut split.work.pipes)
+    {
+        split.problem(Rule::Unreadable, why, None);
+        return false;
+    }
+    if shell == Shell::PowerShell && split.powershell.splits_script(text) {
+        split.problem(Rule::Unknown, UNSEEN_SCRIPT, Some(text));
+        return false;
+    }
+    true
 }
 
 /// `text` with each NUL written as another character of the same length (see
@@ -813,7 +822,6 @@ struct Run {
 /// as `log` says.
 fn parse_once(parser: &mut tree_sitter::Parser, text: &str, budget: usize, log: Log) -> Run {
     use std::cell::Cell;
-    let bytes = text.as_bytes();
     let (scan_budget, recovery_budget) = match log {
         Log::Counted { scan, recoveries } => (scan, recoveries),
         Log::Off | Log::Quiet(_) => (usize::MAX, usize::MAX),
@@ -822,15 +830,7 @@ fn parse_once(parser: &mut tree_sitter::Parser, text: &str, budget: usize, log: 
     // over, and the recoveries from an error it started.
     let logged = Rc::new([Cell::new(0_usize), Cell::new(0_usize)]);
     if let Log::Counted { .. } = log {
-        let logged = Rc::clone(&logged);
-        parser.set_logger(Some(Box::new(move |kind, message: &str| {
-            let at = match kind {
-                tree_sitter::LogType::Lex => 0,
-                tree_sitter::LogType::Parse if message.starts_with("resume version") => 1,
-                tree_sitter::LogType::Parse => return,
-            };
-            logged[at].set(logged[at].get().saturating_add(1));
-        })));
+        count_log(parser, Rc::clone(&logged));
     }
     // The bytes handed to the grammar so far.
     let lexed = Cell::new(0_usize);
@@ -845,12 +845,7 @@ fn parse_once(parser: &mut tree_sitter::Parser, text: &str, budget: usize, log: 
             lexed.set(lexed.get().saturating_add(1));
             return &[];
         }
-        // A piece at a time, ending where a character does: the lexer asks
-        // again past each piece, and whenever it goes back before one.
-        let end = (at.saturating_add(LEXED_PIECE)..=bytes.len())
-            .find(|end| text.is_char_boundary(*end))
-            .unwrap_or(bytes.len());
-        let piece = bytes.get(at..end).unwrap_or_default();
+        let piece = piece_at(text, at);
         lexed.set(lexed.get().saturating_add(piece.len().max(1)));
         piece
     };
@@ -883,6 +878,31 @@ fn parse_once(parser: &mut tree_sitter::Parser, text: &str, budget: usize, log: 
         recoveries: logged[1].get(),
         steps: steps.get(),
     }
+}
+
+/// Have the grammar's log counted into `logged`: the characters its lexer
+/// moves over, and the recoveries from an error it starts.
+fn count_log(parser: &mut tree_sitter::Parser, logged: Rc<[std::cell::Cell<usize>; 2]>) {
+    parser.set_logger(Some(Box::new(move |kind, message: &str| {
+        let at = match kind {
+            tree_sitter::LogType::Lex => 0,
+            tree_sitter::LogType::Parse if message.starts_with("resume version") => 1,
+            tree_sitter::LogType::Parse => return,
+        };
+        logged[at].set(logged[at].get().saturating_add(1));
+    })));
+}
+
+/// The piece of `text` the grammar is handed from `at`.
+///
+/// It is a piece at a time, ending where a character does: the lexer asks
+/// again past each piece, and whenever it goes back before one.
+fn piece_at(text: &str, at: usize) -> &[u8] {
+    let bytes = text.as_bytes();
+    let end = (at.saturating_add(LEXED_PIECE)..=bytes.len())
+        .find(|end| text.is_char_boundary(*end))
+        .unwrap_or(bytes.len());
+    bytes.get(at..end).unwrap_or_default()
 }
 
 /// Visit every node under `root`, without recursion, so a deep tree cannot
