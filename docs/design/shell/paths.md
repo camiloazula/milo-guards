@@ -6,17 +6,25 @@ This page is about how the shell guard finds and judges the paths a line names.
 It covers drives and links the caller passes, how a word names a path, and PowerShell's item cmdlets and drives.
 It also covers programs that write the file they name, files a tool runs on its own, and protected paths.
 
-Contents:
+## Read this first
 
-- [Drives and links the caller passes](#drives-and-links-the-caller-passes)
-- [How a word names a path](#how-a-word-names-a-path)
-- [The item cmdlets](#the-item-cmdlets)
-- [PowerShell writes and wildcards](#powershell-writes-and-wildcards)
-- [Drive-relative paths and listings](#drive-relative-paths-and-listings)
-- [Special names and cmd switches](#special-names-and-cmd-switches)
-- [Programs that write the file they name](#programs-that-write-the-file-they-name)
-- [Files a tool runs on its own](#files-a-tool-runs-on-its-own)
-- [Protected paths](#protected-paths)
+This page is long: it is the reference for how the shell guard finds and judges paths.
+Each row says whether a newcomer reads the section in the first hour, or keeps it as reference for a change that touches its subject.
+
+| Section | What it holds | Read |
+| --- | --- | --- |
+| [What a path is judged against](#what-a-path-is-judged-against) | The three places a path resolves against | First hour |
+| [Drives and links the caller passes](#drives-and-links-the-caller-passes) | Drive mounts, Git Bash's drives, and links the caller resolved | Reference |
+| [How a word names a path](#how-a-word-names-a-path) | `~`, variables that name places, and PowerShell drives | First hour |
+| [The item cmdlets](#the-item-cmdlets) | PowerShell's item cmdlets: which words are the item, and listings | Reference |
+| [PowerShell writes and wildcards](#powershell-writes-and-wildcards) | How a PowerShell write binds its paths, and its wildcards | Reference |
+| [Drive-relative paths and listings](#drive-relative-paths-and-listings) | `C:x`, drives in cmd, listings, and `del /s` near `.git` | Reference |
+| [Special names and cmd switches](#special-names-and-cmd-switches) | Device names, `/dev/fd`, names as Windows reads them, and cmd switches | Reference |
+| [Programs that write the file they name](#programs-that-write-the-file-they-name) | Downloads, copies and the other programs that write a file | Reference |
+| [Files a tool runs on its own](#files-a-tool-runs-on-its-own) | Which files run on their own, such as `.envrc`, CI workflows and git hooks | Reference |
+| [Protected paths](#protected-paths) | What the caller protects, and what a protected folder covers | First hour |
+
+## What a path is judged against
 
 A path is judged by where it resolves against three things:
 

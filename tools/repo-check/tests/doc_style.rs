@@ -1,7 +1,12 @@
-//! No design page holds more long sentences than its ceiling.
+//! No page holds more long sentences than its ceiling.
 //!
-//! The design pages are the Markdown files under `docs/design/`. Each has a
-//! ceiling: the most sentences over 30 words it may hold. A count above its
+//! A long sentence has more than 30 words, the guideline's limit. The pages
+//! read are:
+//! - every Markdown file under `docs/design/`;
+//! - every Markdown file at the repository's root and directly in `docs/`,
+//!   but those [`NOT_READ`] names.
+//!
+//! Every page's ceiling is 0, but those [`CEILINGS`] names. A count above its
 //! ceiling fails. A pull request that shortens a page lowers its ceiling to
 //! the new count, so the limit only goes down.
 //!
@@ -11,7 +16,8 @@
 //! - Each list item starts a run of its own, since it is a case, not part
 //!   of a sentence.
 //! - A heading is a run of its own.
-//! - A fenced code block and a table row are not prose, so they are not read.
+//! - A fenced code block, a table row and an HTML line are not prose, so
+//!   they are not read.
 //! - A sentence ends at a full stop, question mark or exclamation mark
 //!   followed by a space and a capital letter.
 //! - A sentence's length is its words, split at white space.
@@ -25,42 +31,32 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The most words a sentence of a design page has before it is too long.
+/// The most words a sentence of a page has before it is too long.
 const MOST_WORDS: usize = 30;
 
-/// The most sentences over [`MOST_WORDS`] each design page may hold, by its
-/// path under `docs/design/`. Lower a ceiling when a change brings its count
-/// down.
-const CEILINGS: [(&str, usize); 29] = [
-    ("architecture.md", 25),
-    ("code.md", 37),
-    ("code/code-map.md", 0),
-    ("core.md", 24),
-    ("core/code-map.md", 0),
-    ("file.md", 48),
-    ("script.md", 65),
-    ("secrets.md", 52),
-    ("shell.md", 0),
-    ("shell/archives.md", 0),
-    ("shell/code-map.md", 0),
-    ("shell/databases.md", 0),
-    ("shell/effect.md", 0),
-    ("shell/finding-ranges.md", 0),
-    ("shell/grammars.md", 0),
-    ("shell/inline-code.md", 0),
-    ("shell/machine-settings.md", 0),
-    ("shell/paths.md", 0),
-    ("shell/resources.md", 0),
-    ("shell/rules.md", 0),
-    ("shell/run-later.md", 0),
-    ("shell/secrets.md", 0),
-    ("shell/several-units.md", 0),
-    ("shell/splitting.md", 0),
-    ("shell/tests.md", 0),
-    ("shell/unknown-values.md", 0),
-    ("shell/working-folder.md", 0),
-    ("shell/wrappers-and-scripts.md", 0),
-    ("url.md", 29),
+/// The pages that may hold long sentences, each with how many, by its path
+/// from the repository's root. Every other page holds none. Lower a ceiling
+/// when a change brings its count down.
+///
+/// `README.md` keeps the Apache-2.0 contribution notice word for word, as
+/// the licence writes it: one sentence of 34 words.
+const CEILINGS: [(&str, usize); 1] = [("README.md", 1)];
+
+/// The Markdown files at the root and in `docs/` that are not read, each
+/// with why.
+const NOT_READ: [(&str, &str); 3] = [
+    (
+        "CHANGELOG.md",
+        "history: it keeps each release's lines as they were written",
+    ),
+    (
+        "CLAUDE.md",
+        "agent instructions: each point of the architecture is one numbered line",
+    ),
+    (
+        "AGENTS.md",
+        "agent instructions: each point of the architecture is one numbered line",
+    ),
 ];
 
 /// The repository's root, two folders above this crate.
@@ -69,8 +65,8 @@ fn root() -> PathBuf {
     root.canonicalize().unwrap_or(root)
 }
 
-/// Every `.md` file under `dir`.
-fn pages(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
+/// Every `.md` file in `dir`, and below it when `deep` is set.
+fn markdown_in(dir: &Path, deep: bool, found: &mut Vec<PathBuf>) -> Result<(), String> {
     let entries = fs::read_dir(dir).map_err(|e| format!("cannot list {}: {e}", dir.display()))?;
     for entry in entries {
         let entry = entry.map_err(|e| format!("cannot list {}: {e}", dir.display()))?;
@@ -79,7 +75,9 @@ fn pages(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
             .file_type()
             .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
         if kind.is_dir() {
-            pages(&path, found)?;
+            if deep {
+                markdown_in(&path, deep, found)?;
+            }
         } else if path.extension().is_some_and(|ext| ext == "md") {
             found.push(path);
         }
@@ -87,31 +85,38 @@ fn pages(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
     Ok(())
 }
 
-/// The design pages, each by its path under `docs/design/` with `/` for
+/// The pages this test reads, each by its path from the root with `/` for
 /// separators, sorted.
-fn design_pages(root: &Path) -> Result<Vec<(String, PathBuf)>, String> {
-    let design = root.join("docs").join("design");
+fn pages(root: &Path) -> Result<Vec<(String, PathBuf)>, String> {
     let mut files = Vec::new();
-    pages(&design, &mut files)?;
+    markdown_in(root, false, &mut files)?;
+    markdown_in(&root.join("docs"), false, &mut files)?;
+    markdown_in(&root.join("docs").join("design"), true, &mut files)?;
     let mut named: Vec<(String, PathBuf)> = files
         .into_iter()
         .map(|file| {
             let relative = file
-                .strip_prefix(&design)
+                .strip_prefix(root)
                 .unwrap_or(&file)
                 .to_string_lossy()
                 .replace('\\', "/");
             (relative, file)
         })
+        .filter(|(name, _)| !NOT_READ.iter().any(|(skipped, _)| skipped == name))
         .collect();
     named.sort();
     Ok(named)
 }
 
+/// Whether a line is HTML, such as the README's centred logo: not prose.
+fn is_html(body: &str) -> bool {
+    body.starts_with('<')
+}
+
 /// The text of each run of prose lines in `page`.
 ///
-/// A blank line ends a run. A list item starts one, and a heading is one. Table rows
-/// and the lines of a fenced block are left out.
+/// A blank line ends a run. A list item starts one, and a heading is one. Table
+/// rows, HTML lines and the lines of a fenced block are left out.
 fn prose_runs(page: &str) -> Vec<String> {
     let mut runs = Vec::new();
     let mut current: Vec<&str> = Vec::new();
@@ -127,7 +132,7 @@ fn prose_runs(page: &str) -> Vec<String> {
         if fenced {
             continue;
         }
-        if body.is_empty() || body.starts_with('|') {
+        if body.is_empty() || body.starts_with('|') || is_html(body) {
             runs.push(current.join(" "));
             current.clear();
             continue;
@@ -190,9 +195,9 @@ fn long_sentences(page: &str) -> usize {
 }
 
 #[test]
-fn no_design_page_holds_more_long_sentences_than_its_ceiling() -> Result<(), String> {
+fn no_page_holds_more_long_sentences_than_its_ceiling() -> Result<(), String> {
     let mut problems = Vec::new();
-    for (name, file) in design_pages(&root())? {
+    for (name, file) in pages(&root())? {
         let page = fs::read_to_string(&file)
             .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
         let count = long_sentences(&page);
@@ -202,7 +207,7 @@ fn no_design_page_holds_more_long_sentences_than_its_ceiling() -> Result<(), Str
             .map_or(0, |(_, ceiling)| *ceiling);
         if count > ceiling {
             problems.push(format!(
-                "docs/design/{name} has {count} sentences over {MOST_WORDS} words, \
+                "{name} has {count} sentences over {MOST_WORDS} words, \
                  above its ceiling of {ceiling}: split the new one"
             ));
         }
@@ -212,21 +217,39 @@ fn no_design_page_holds_more_long_sentences_than_its_ceiling() -> Result<(), Str
 }
 
 #[test]
-fn every_design_page_has_a_ceiling_and_every_ceiling_a_page() -> Result<(), String> {
-    let mut found: Vec<String> = design_pages(&root())?
-        .into_iter()
-        .map(|(name, _)| name)
-        .collect();
-    found.sort();
-    let mut named: Vec<String> = CEILINGS
-        .iter()
-        .map(|(name, _)| (*name).to_string())
-        .collect();
-    named.sort();
-    assert_eq!(
-        found, named,
-        "CEILINGS names each Markdown file under `docs/design/`, and no other"
-    );
+fn every_ceiling_and_every_page_left_out_names_a_page() -> Result<(), String> {
+    let root = root();
+    let read: Vec<String> = pages(&root)?.into_iter().map(|(name, _)| name).collect();
+    for (name, _) in CEILINGS {
+        assert!(
+            read.iter().any(|page| page == name),
+            "CEILINGS names `{name}`, which is not a page this test reads"
+        );
+    }
+    for (name, _) in NOT_READ {
+        assert!(
+            root.join(name).is_file(),
+            "NOT_READ names `{name}`, which does not exist"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn the_pages_read_include_the_top_level_ones() -> Result<(), String> {
+    let read: Vec<String> = pages(&root())?.into_iter().map(|(name, _)| name).collect();
+    for page in [
+        "README.md",
+        "CONTRIBUTING.md",
+        "GUIDELINES.md",
+        "SECURITY.md",
+        "docs/maintainers.md",
+        "docs/design/architecture.md",
+        "docs/design/shell/code-map.md",
+    ] {
+        assert!(read.iter().any(|name| name == page), "`{page}` is not read");
+    }
+    assert!(!read.iter().any(|name| name.starts_with("docs/releases/")));
     Ok(())
 }
 
@@ -253,6 +276,9 @@ fn pages_are_read_by_run_and_code_and_tables_are_left_out() {
     assert_eq!(long_sentences(&page), 0);
     // A table row is not prose.
     let page = format!("| {long} {long} |\n");
+    assert_eq!(long_sentences(&page), 0);
+    // An HTML line is not prose.
+    let page = format!("<p align=\"center\">\n<img alt=\"{long} {long}\">\n</p>\n");
     assert_eq!(long_sentences(&page), 0);
     // Each list item and each heading is read apart from the lines around it.
     let page = format!("{long}\n- {long}\n* {long}\n1. {long}\n# {long}\n{long}\n");

@@ -15,10 +15,14 @@ in [CONTRIBUTING.md](CONTRIBUTING.md).
 The workspace has these kinds of crate: the core, the guards, a reader of code
 that guards build on, and the front door:
 
-- `crates/core` (`milo-guards-core`) - what every guard shares: the `Paths` a
-  command is judged against, the verdict types (`Assessment`, `Finding`, the
-  `RuleName` trait with its stable wire names), the path model, and a test kit
-  behind the `__testing` feature. [Its design](docs/design/core.md).
+- `crates/core` (`milo-guards-core`) - what every guard shares:
+  - the `Paths` a command is judged against;
+  - the verdict types (`Assessment`, `Finding`, and the `RuleName` trait
+    with its stable wire names);
+  - the path model;
+  - a test kit behind the `__testing` feature.
+
+  [Its design](docs/design/core.md).
 - `crates/code` (`milo-guards-code`) - a reader, not a guard: `read` and
   `understand`. It reads Python, JavaScript, Ruby and Perl and says what the code
   is certain to do, or that it does not understand it. It judges nothing; the
@@ -35,18 +39,19 @@ that guards build on, and the front door:
   [Its design](docs/design/shell.md).
 - `crates/file` (`milo-guards-file`) - the file guard, `judge`. It judges one
   read or write of a path through a file API. [Its design](docs/design/file.md).
-- `crates/url` (`milo-guards-url`) - the URL guard, `judge`. It reads a URL with
-  a WHATWG parser and judges the host the parser reads, never the spelling,
-  with its scheme and user-info; `judge_address` judges the address a fetch
-  connected to with the same tables. [Its design](docs/design/url.md).
+- `crates/url` (`milo-guards-url`) - the URL guard, `judge`. It reads a URL
+  with a WHATWG parser. It judges the host the parser reads, never the
+  spelling, with its scheme and user-info. Its `judge_address` judges the
+  address a fetch connected to, with the same tables.
+  [Its design](docs/design/url.md).
 - `crates/secrets` (`milo-guards-secrets`) - the secrets guard, `find`. It reads
   a text with a table of credential shapes and returns what it holds and where,
   masked, never the secret. [Its design](docs/design/secrets.md).
 - `crates/script` (`milo-guards-script`) - the script guard, `judge`. It
-  judges Python, JavaScript, Ruby or Perl code an agent runs directly, act by act,
-  with the shell guard's rule names and reasons; a program the code starts
-  is `run_program`, its command line for the caller to ask the shell guard
-  about. [Its design](docs/design/script.md).
+  judges Python, JavaScript, Ruby or Perl code an agent runs directly, act
+  by act, with the shell guard's rule names and reasons. A program the code
+  starts is `run_program`. Its target is the command line, for the caller to
+  ask the shell guard about. [Its design](docs/design/script.md).
 - `crates/guards` (`milo-guards`) - the one crate a caller depends on.
   It re-exports each guard behind a feature; `secrets` is the one that is off by
   default.
@@ -61,11 +66,15 @@ crates depend on each other and how that is enforced is in
 ### The contract
 
 - **Every guard keeps the contract**: no I/O and no environment reads,
-  deterministic, no policy, what cannot be read is risky, never panics. No
-  I/O and the direction of the dependencies are enforced by `tools/repo-check/tests/contract/` and
-  clippy; never panics and unreadable-is-risky by each guard's `robust`
-  test, and for any input by the front door's `tests/promises.rs` and the fuzz
-  targets of `tools/fuzz` ([Fuzzing](docs/maintainers.md#fuzzing)).
+  deterministic, no policy, what cannot be read is risky, never panics.
+  - No I/O, and the direction of the dependencies, are enforced by
+    `tools/repo-check/tests/contract/` and clippy.
+  - Never panics, and unreadable-is-risky, are enforced by each guard's
+    `robust` test.
+  - For any input, they are also held by the front door's
+    `tests/promises.rs`, and by the fuzz targets of `tools/fuzz`
+    ([Fuzzing](docs/maintainers.md#fuzzing)).
+
   [Architecture](docs/design/architecture.md)
 - **Policy stays with the caller.** A guard reports findings; it never decides
   to ask, refuse or allow, and has no modes.
@@ -81,36 +90,43 @@ crates depend on each other and how that is enforced is in
   depends on no guard: a guard may build on it as on a parser.
   [Architecture](docs/design/architecture.md)
 - **Code that is not understood is never harmless.** The code reader keeps
-  every act it finds, and says `Understood` only for a few plain statements it
-  reads in full; a caller that finds no act in code that is not understood says
-  unknown. [Code](docs/design/code.md)
+  every act it finds. It says `Understood` only for a few plain statements it
+  reads in full. A caller that finds no act in code that is not understood
+  says unknown. [Code](docs/design/code.md)
 - **Every shell rule reads structure, never raw text**: the program, its flags,
   operands and redirects, and where each path lands. [Shell](docs/design/shell.md)
-- **A finding's range is what its rule judged, never a search**: the word of
-  the argument the rule was handed, told by where it is in memory, or else
-  the part of the line it was found in; no word is found by what it reads
-  as. [Shell](docs/design/shell/finding-ranges.md#where-a-finding-is)
+- **A finding's range is what its rule judged, never a search.** It is the
+  word of the argument the rule was handed, told by where it is in memory.
+  Or else it is the part of the line it was found in. No word is found by
+  what it reads as.
+  [Shell](docs/design/shell/finding-ranges.md#where-a-finding-is)
 - **The secrets guard judges the value, never the spelling, and never shows
-  it.** Escapes are read before the table runs, a shape that is common never
-  decides alone, and a finding carries a masked target and offsets, not the
+  it.** Escapes are read before the table runs. A shape that is common never
+  decides alone. A finding carries a masked target and offsets, not the
   text. [Secrets](docs/design/secrets.md)
 - **A rule's wire name never changes once a caller uses it.** Add a new rule
   rather than renaming one. [Core](docs/design/core.md)
 - **A guard's `Rule` enum is exhaustive**, never `#[non_exhaustive]`: a new
   rule must break each caller's `match` at compile time, so the caller decides
-  what to do with it. The shell guard's `Effect` (the answer of `effect`:
-  reads only, changes, unknown), the `Reach` of a reads-only answer, and
-  core's `Place`, `TopKind` and `Sensitivity` are exhaustive for the same
-  reason: a `match` on a `Place` names every variant, with no `_` arm that
+  what to do with it. These are exhaustive for the same reason:
+  - the shell guard's `Effect`, the answer of `effect` (reads only,
+    changes, unknown);
+  - the `Reach` of a reads-only answer;
+  - core's `Place`, `TopKind` and `Sensitivity`.
+
+  So a `match` on a `Place` names every variant. It has no `_` arm that
   would read a new place as harmless.
   [Shell](docs/design/shell.md)
 - **Every public function that returns a value is `#[must_use]`**, so a
-  caller who drops an answer is told. A guard's entry point (`judge`, `find`,
-  `effect`, `explain`, `locate`, `judge_address`) says what the answer is in
-  the attribute's reason; any other function carries a plain `#[must_use]`.
-  `clippy::must_use_candidate` and `return_self_not_must_use` are on and deny
-  a public function without it; the types (`Assessment` and the other
-  answers) are `#[must_use]` already.
+  caller who drops an answer is told.
+  - A guard's entry point says what the answer is in the attribute's reason.
+    The entry points are `judge`, `find`, `effect`, `explain`, `locate` and
+    `judge_address`.
+  - Any other function carries a plain `#[must_use]`.
+  - The lints `clippy::must_use_candidate` and `return_self_not_must_use`
+    are on, and deny a public function without it.
+  - The types (`Assessment` and the other answers) are `#[must_use]`
+    already.
 - **Reasons are a few plain words a permission prompt can show**, such as
   `deletes your home directory`. [Core](docs/design/core.md)
 
@@ -121,18 +137,22 @@ crates depend on each other and how that is enforced is in
   AGPL, LGPL or source-available licence, and `just deny` fails on one.
   [Architecture](docs/design/architecture.md)
 - **tree-sitter moves only with its callers.** Its `links` key allows one
-  version in a lockfile, so a caller that also links it holds it to the same
-  version; a bump here is a bump there. [Architecture](docs/design/architecture.md)
+  version in a lockfile. So a caller that also links it holds it to the same
+  version, and a bump here is a bump there.
+  [Architecture](docs/design/architecture.md)
 - **Rust only.** Checks and tools are Rust tests or binaries, never scripts in
-  another language. [Architecture](docs/design/architecture.md) The one
-  exception is the shell inside the steps of `.github/workflows/release.yml`,
-  which decides whether a tag is a release and which crates are still to
-  publish: a Rust tool there would be compiled in the job that holds the
-  publishing token. The other is the few lines of PowerShell that
-  `tools/grammar-check` hands `pwsh` to reach PowerShell's own parser, which
-  only PowerShell (or .NET) can call; they are embedded in its Rust, take
-  every line as data and run none. No other workflow and no file of the
-  repository holds a script. [Releasing](docs/maintainers.md#releasing),
+  another language. [Architecture](docs/design/architecture.md) There are
+  two exceptions:
+  - The shell inside the steps of `.github/workflows/release.yml`. It
+    decides whether a tag is a release, and which crates are still to
+    publish. A Rust tool there would be compiled in the job that holds the
+    publishing token.
+  - The few lines of PowerShell that `tools/grammar-check` hands `pwsh`, to
+    reach PowerShell's own parser. Only PowerShell (or .NET) can call it.
+    The lines are embedded in its Rust, take every line as data, and run
+    none.
+
+  No other workflow and no file of the repository holds a script. [Releasing](docs/maintainers.md#releasing),
   [Shell](docs/design/shell/grammars.md#the-grammars-beside-the-real-shells)
 
 ### Tests
@@ -141,21 +161,29 @@ crates depend on each other and how that is enforced is in
   the verdict and the reason it should get, in a case file.
   [Shell](docs/design/shell.md)
 - **A test file is named by what it checks, never by a ticket, an issue or a
-  review**. A source file's own helpers are tested in its
-  `#[cfg(test)] mod tests`; what a crate does and its edge cases in
-  `crates/<crate>/tests/<what-it-checks>.rs`, with shared helpers in
-  `tests/common`; the front door end to end in `crates/guards/tests`. A new
+  review**.
+  - A source file's own helpers are tested in its `#[cfg(test)] mod tests`.
+  - What a crate does, and its edge cases, are tested in
+    `crates/<crate>/tests/<what-it-checks>.rs`, with shared helpers in
+    `tests/common`.
+  - The front door is tested end to end in `crates/guards/tests`.
+
+  A new
   file is added to the crate's `tests/suite.rs`, the binary that runs most
   of them. A file that must run alone (timing, process-wide state) is a
   `[[test]]` of the crate's `Cargo.toml` instead.
   [Architecture](docs/design/architecture.md#where-a-test-goes)
 - **A plain case goes in a case file**, one line to a case, never in a Rust
-  table: `crates/<crate>/tests/cases/<what-it-checks>.cases`, checked by the
-  test file of the same name, in every guard, the path model and the code
-  reader. A line is the shell (and paths), the answer (`safe`, or the rules
-  it must find, with a reason or effect where it matters), ` | ` and the line
-  exactly as written, with a few fixed escapes; the runner refuses a
-  malformed line, an unknown field and a case that repeats another. Rust
+  table. The file is `crates/<crate>/tests/cases/<what-it-checks>.cases`,
+  checked by the test file of the same name. Every guard, the path model
+  and the code reader have them. A line holds, in order:
+  - the shell, and the paths;
+  - the answer: `safe`, or the rules it must find, with a reason or effect
+    where it matters;
+  - ` | ` and the line exactly as written, with a few fixed escapes.
+
+  The runner refuses a malformed line, an unknown field and a case that
+  repeats another. Rust
   keeps generated cases, timing, tests of the API and of a structure, and the
   secrets guard's credential-shaped values, which it builds so that none sits
   in the repository. [CONTRIBUTING.md](CONTRIBUTING.md#case-files)
@@ -191,6 +219,9 @@ crates depend on each other and how that is enforced is in
   case it named, nor a link.
 - **Plain words.** Prefer the common word. A project term is defined once,
   in [Words](#words), rather than coined again.
+- **Pages follow the same rules.** `tools/repo-check/tests/doc_style.rs`
+  counts the sentences over 30 words in each design page and each top-level
+  page, and a page's count only goes down.
 
 ## Words
 

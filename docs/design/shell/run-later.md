@@ -7,15 +7,23 @@ It covers traps and event blocks, function bodies, loops and aliases, and the pr
 It also covers how a PowerShell line renames commands, and the values bash reads again as code.
 In every case the guard reads the code where the line writes it, and judges it as the line's own.
 
-Contents:
+## Read this first
 
-- [Traps and PowerShell blocks](#traps-and-powershell-blocks)
-- [Function bodies and loops](#function-bodies-and-loops)
-- [PS4 and BASH_ENV](#ps4-and-bash_env)
-- [BASH_ENV is running a file](#bash_env-is-running-a-file)
-- [Where and how a registered action runs](#where-and-how-a-registered-action-runs)
-- [Aliases and functions a PowerShell line sets](#aliases-and-functions-a-powershell-line-sets)
-- [Values read again as code](#values-read-again-as-code)
+This page is long: it is the reference for code a line registers to run later.
+Each row says whether a newcomer reads the section in the first hour, or keeps it as reference for a change that touches its subject.
+
+| Section | What it holds | Read |
+| --- | --- | --- |
+| [Scripts that run later](#scripts-that-run-later) | Why a script registered for later is judged as the line's own | First hour |
+| [Traps and PowerShell blocks](#traps-and-powershell-blocks) | `trap`, and PowerShell's event and script blocks | First hour |
+| [Function bodies and loops](#function-bodies-and-loops) | Bodies run where they are called; the folders they may run from, aliases and loops | First hour |
+| [PS4 and BASH_ENV](#ps4-and-bash_env) | The prompt and start-up variables bash runs as code | Reference |
+| [BASH_ENV is running a file](#bash_env-is-running-a-file) | `BASH_ENV=<file>`, and the programs that start a shell which reads it | Reference |
+| [Where and how a registered action runs](#where-and-how-a-registered-action-runs) | The shell and the folder a registered action runs in | Reference |
+| [Aliases and functions a PowerShell line sets](#aliases-and-functions-a-powershell-line-sets) | Names a PowerShell line gives commands, and then uses | Reference |
+| [Values read again as code](#values-read-again-as-code) | Arithmetic, and the other places bash reads a value a second time | Reference |
+
+## Scripts that run later
 
 Some commands only register a script, which runs when something happens rather than now.
 The script is read where it is written, in its own grammar.

@@ -8,18 +8,26 @@ The rule `send_secret` finds a line that sends a secret to another machine.
 The page says what counts as a secret, and which programs read and send one.
 It also says how the guard follows a secret through pipelines, variables and files.
 
-Contents:
+## Read this first
 
-- [Secrets the caller names](#secrets-the-caller-names)
-- [What reads](#what-reads)
-- [The spelling of the file](#the-spelling-of-the-file)
-- [Keys below a folder only known when it runs](#keys-below-a-folder-only-known-when-it-runs)
-- [Variables the line sets](#variables-the-line-sets)
-- [A folder read all the way down](#a-folder-read-all-the-way-down)
-- [What is not a finding](#what-is-not-a-finding)
-- [Accepted false alarms](#accepted-false-alarms)
-- [Why effect still says ReadsOnly](#why-effect-still-says-readsonly)
-- [Secrets that leave the machine](#secrets-that-leave-the-machine)
+This page is long: it is the reference for the rules `read_secret` and `send_secret`.
+Each row says whether a newcomer reads the section in the first hour, or keeps it as reference for a change that touches its subject.
+
+| Section | What it holds | Read |
+| --- | --- | --- |
+| [What a secret is](#what-a-secret-is) | What counts as a secret, with lines and their answers | First hour |
+| [Secrets the caller names](#secrets-the-caller-names) | Files the caller names as secrets, and the patterns and folders that hold them | Reference |
+| [What reads](#what-reads) | The programs that read a file's contents, and files a program takes its words from | First hour |
+| [The spelling of the file](#the-spelling-of-the-file) | How the file is placed, however it is spelled | Reference |
+| [Keys below a folder only known when it runs](#keys-below-a-folder-only-known-when-it-runs) | A key's name below a folder only known when it runs | Reference |
+| [Variables the line sets](#variables-the-line-sets) | Values a line gives its variables, read where they expand | Reference |
+| [A folder read all the way down](#a-folder-read-all-the-way-down) | Programs that walk every folder below the one they are given | Reference |
+| [What is not a finding](#what-is-not-a-finding) | Files and programs the rule leaves alone | Reference |
+| [Accepted false alarms](#accepted-false-alarms) | Lines found though they read no key | Reference |
+| [Why effect still says ReadsOnly](#why-effect-still-says-readsonly) | Why a read of a key is still a read to `effect` | Reference |
+| [Secrets that leave the machine](#secrets-that-leave-the-machine) | `send_secret`: what is a secret, what sends, and how a secret reaches a sender | First hour |
+
+## What a secret is
 
 `read_secret` finds a read of a key or a credential.
 Refused on the file API, a key can be read through the shell.

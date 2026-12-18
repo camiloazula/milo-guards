@@ -17,10 +17,10 @@ too high, a `cat` of your SSH key, a fetch of the cloud metadata service.
 Something has to say which is which before it happens, and fast enough that
 the agent does not stall on every step.
 
-That is what a guard does. You hand it what the agent is about to do and the
-places the agent works in, and it answers in microseconds: safe to do without
-asking, or risky, with the reason in a few plain words a permission prompt can
-show.
+That is what a guard does. You hand it what the agent is about to do, and
+the places the agent works in. It answers in microseconds: safe to do
+without asking, or risky. A risky answer gives the reason in a few plain
+words a permission prompt can show.
 
 | The agent is about to run | The answer |
 | --- | --- |
@@ -47,18 +47,19 @@ answer for the same input on every machine.
 ## Install
 
 milo-guards is a Rust library on crates.io. The one crate a caller depends on
-is `milo-guards`; the guards are crates of their own behind it
-(`milo-guards-shell`, `-file`, `-url`, `-script`, `-secrets`, with `-core` and
-the `-code` reader), published together at one version.
+is `milo-guards`. The guards are crates of their own behind it:
+`milo-guards-shell`, `-file`, `-url`, `-script` and `-secrets`, with `-core`
+and the `-code` reader. They are published together at one version.
 
 ```toml
 [dependencies]
 milo-guards = "0.4"
 ```
 
-Each guard sits behind a cargo feature. `shell`, `file`, `url`, `script` and
-`code` are on by default; `secrets` is opt in, because most callers want the others and
-not a table of credential patterns in their binary.
+Each guard sits behind a cargo feature. These are on by default: `shell`,
+`file`, `url`, `script` and `code`. The `secrets` guard is opt in. Most
+callers want the others, and not a table of credential patterns in their
+binary.
 
 ```toml
 # Everything, the secrets guard included
@@ -81,33 +82,42 @@ tree-sitter allows one version per lockfile, and the guards are on 0.26.
 
 ### Versions
 
-The crates follow semver at `0.x`: a release that changes what a caller
-compiles against is a minor bump (`0.1` to `0.2`), and a fix of what a guard
-answers is a patch (`0.1.0` to `0.1.1`). The rule enums are exhaustive on
-purpose, so **a new rule is a minor bump**: it breaks a caller's `match` at
-compile time, where the caller decides what to do with the rule, and a
-caller pinned to `"0.1"` is never handed a rule it has no answer for. A
-guard that judges a line differently after a fix is a patch, since the API
-is the same, and the change is in [the changelog](CHANGELOG.md). Before
-each release, a step of the release done by hand (the release workflow does
-not run it) checks the crates against the release before it on crates.io
-with [cargo-semver-checks](https://github.com/obi1kenobi/cargo-semver-checks),
-so a change that breaks a caller's build does not ship in a patch. What
-breaks no build, such as an addition, is judged by hand.
+The crates follow semver at `0.x`:
+- a release that changes what a caller compiles against is a minor bump
+  (`0.1` to `0.2`);
+- a fix of what a guard answers is a patch (`0.1.0` to `0.1.1`).
+
+The rule enums are exhaustive on purpose, so **a new rule is a minor
+bump**. It breaks a caller's `match` at compile time, where the caller
+decides what to do with the rule. A caller pinned to `"0.1"` is never handed
+a rule it has no answer for.
+
+A guard that judges a line differently after a fix is a patch, since the API
+is the same. The change is in [the changelog](CHANGELOG.md).
+
+Before each release, a step done by hand checks the crates against the
+release before it on crates.io. It uses
+[cargo-semver-checks](https://github.com/obi1kenobi/cargo-semver-checks)
+(the release workflow does not run it). So a change that breaks a caller's
+build does not ship in a patch. What breaks no build, such as an addition,
+is judged by hand.
 
 The crates declare Rust 1.90 (`rust-version` in their manifests), and are
 built and tested with it against the versions in this repository's
 `Cargo.lock`. Your lockfile picks its own versions, and every requirement
-on a dependency is a range: if a later release of one needs a newer Rust
-than yours, hold it back (`cargo update -p <crate> --precise <version>`) or
-resolve with `resolver = "3"`, which picks the versions your Rust supports.
-`rust-version` is raised only when a dependency, a language feature or a
-library API the code needs requires it, never just because a new Rust is
-out, and **a raise is a minor bump**: a patch release never raises it. The
-newer Rust this repository's own checks are pinned to
+on a dependency is a range. A later release of one may need a newer Rust
+than yours. Then do one of these:
+- hold it back (`cargo update -p <crate> --precise <version>`);
+- resolve with `resolver = "3"`, which picks the versions your Rust
+  supports.
+
+The `rust-version` is raised only when something the code needs requires
+it: a dependency, a language feature or a library API. It is never raised
+just because a new Rust is out. And **a raise is a minor bump**: a patch
+release never raises it. The newer Rust this repository's own checks are pinned to
 (`rust-toolchain.toml`) is not one a caller needs, and moves freely.
 
-The guards are a Rust library and ship no command-line program: a caller
+The guards are a Rust library and ship no command-line program. A caller
 that is not written in Rust reaches them through a program of its own that
 links the crate.
 
@@ -126,18 +136,23 @@ with a `Finding` for each reason.
 | **secrets** | a text, for the credentials and personal data in it | `postgres://app:fakePass0word1@db/app` (`connection_string`) | a commit SHA | `secrets`, opt in |
 
 The **code** reader is not a guard. It reads Python, JavaScript (Node, Bun
-and Deno), Ruby and Perl and says what the code is certain to do: the files it deletes,
-writes, reads and moves, and the programs it starts. The shell guard uses it
-for the code a line hands to an interpreter, so `python3 -c "import shutil;
-shutil.rmtree('/home/me')"` is judged as the delete it is, and
-`python3 -c 'print(1)'` is safe. The script guard uses it for the code an
-agent runs through a code tool (a Python tool, a notebook, a JavaScript
-sandbox), with the shell guard's rules and reasons for the same act; a program
-the code starts is `run_program`, with its command line (for cmd on Windows,
-for a POSIX shell elsewhere) for you to ask the shell guard about and add to
-the answer. Code the reader does not understand in full is never taken for
-harmless, and code that starts a program never is: it is `unknown` too,
-whatever the shell guard says of the program.
+and Deno), Ruby and Perl. It says what the code is certain to do: the files
+it deletes, writes, reads and moves, and the programs it starts. Two guards
+use it:
+- The shell guard uses it for the code a line hands to an interpreter. So
+  `python3 -c "import shutil; shutil.rmtree('/home/me')"` is judged as the
+  delete it is, and `python3 -c 'print(1)'` is safe.
+- The script guard uses it for the code an agent runs through a code tool:
+  a Python tool, a notebook, a JavaScript sandbox. It gives the shell
+  guard's rules and reasons for the same act.
+
+A program the code starts is `run_program`. Its finding holds the command
+line, for cmd on Windows and for a POSIX shell elsewhere. You ask the shell
+guard about it, and add what it finds to the answer.
+
+Code the reader does not understand in full is never taken for harmless.
+Code that starts a program never is either. It is `unknown` too, whatever
+the shell guard says of the program.
 
 What sets the guards apart:
 
@@ -148,34 +163,37 @@ What sets the guards apart:
   Windows drives, shares, short names and any case, without touching the disk.
   A URL is judged by the host a WHATWG parser reads, so a decimal, octal or
   IPv6-mapped spelling of a local address is still local.
-- **More answers from the shell guard.** `effect` says whether a line only
-  reads, changes something or cannot be told, and whether its reads stay in the
-  workspace. `explain` shows how the line was read, unit by unit, with what
-  each unit found. `locate` says where in the line each finding is, as a byte
-  range of the line you passed: the word the rule judged, as written, or the
-  command or nested script that holds what it is about, never a word found
-  because it reads the same.
+- **More answers from the shell guard.**
+  - `effect` says whether a line only reads, changes something or cannot be
+    told. It also says whether its reads stay in the workspace.
+  - `explain` shows how the line was read, unit by unit, with what each
+    unit found.
+  - `locate` says where in the line each finding is, as a byte range of the
+    line you passed. The range is the word the rule judged, as written. Or
+    it is the command or nested script that holds what it is about. It is
+    never a word found because it reads the same.
 - **Your own files, in your own words.** Name the paths your tool keeps for
   itself, such as its settings or its rules, as protected. A finding about
   them says "deletes the agent's settings", in the words you gave.
-- **Your own secrets, too.** The guards know where keys and credentials live
-  (SSH keys, cloud logins, the system's password hashes), not a project's
-  `.env`, a token in its own files or a password vault. Name the files that
-  hold a secret on your machine, by absolute path, and a read of one is
-  `read_secret` ("reads the project's environment file") and sending one
-  `send_secret`, inside the workspace too. A recursive read or copy of a
-  folder that holds one (`grep -r KEY .`, `tar czf x.tgz .`) is not a
-  finding, as for the guards' own keys; `effect` says a line that only reads
-  so reads beyond the workspace, and so, once a secret is named in the
-  workspace, does every reader that walks it (`git status`, `git log`, `find
-  .`, `rg`). A folder handed whole to a sender (`scp -r app host:`) and a
-  one-level listing handed to a reader (`ls | xargs cat`, `Get-ChildItem |
-  Get-Content`) are not findings yet either, and `effect` says the listing
-  reads in the workspace. A relative or `~` path names nothing you mean: give
-  the path whole.
-- **No secret in a finding.** The secrets guard reports a masked target such as
-  `… (14 chars)` and the byte ranges of what it found, so you can scrub the
-  text before it goes anywhere.
+- **Your own secrets, too.** The guards know where keys and credentials
+  live: SSH keys, cloud logins, the system's password hashes. They do not
+  know a project's `.env`, a token in its own files, or a password vault.
+  - Name the files that hold a secret on your machine, by absolute path.
+    Then a read of one is `read_secret` ("reads the project's environment
+    file"), and sending one is `send_secret`, inside the workspace too.
+  - A recursive read or copy of a folder that holds one is not a finding,
+    as for the guards' own keys (`grep -r KEY .`, `tar czf x.tgz .`).
+  - Instead `effect` says a line that only reads so reads beyond the
+    workspace. Once a secret is named in the workspace, so does every
+    reader that walks it (`git status`, `git log`, `find .`, `rg`).
+  - A folder handed whole to a sender (`scp -r app host:`) is not a finding
+    yet either. Nor is a one-level listing handed to a reader
+    (`ls | xargs cat`, `Get-ChildItem | Get-Content`). The answer of
+    `effect` says the listing reads in the workspace.
+  - A relative or `~` path names nothing you mean: give the path whole.
+- **No secret in a finding.** The secrets guard reports a masked target,
+  such as `… (14 chars)`, and the byte ranges of what it found. So you can
+  scrub the text before it goes anywhere.
 - **Stable rules.** Every finding carries a rule with a wire name that never
   changes once published. The rule enums are exhaustive, so a new rule breaks
   your `match` at compile time, where you decide what to do with it; it
@@ -293,28 +311,39 @@ let verdict = file::judge(Access::Read, "keys/id_ed25519", &paths);
 assert_eq!(verdict.findings()[0].reason, "reads your SSH keys");
 ```
 
-The other guards read the same way. `url::judge(url, &paths)` judges a URL;
-it does no lookup, so `url::judge_address(address)` judges the address the
-fetch then connected to, before the request is sent, with the same tables
-(its documentation says where that address must come from). `secrets::find(text)` reads a
-text and `secrets::find_spans(text)` gives the byte ranges to scrub, and
-`code::read` and `code::understand` read a snippet of Python, JavaScript, Ruby or Perl. Every example in the crate's documentation is a test too;
+The other guards read the same way:
+- `url::judge(url, &paths)` judges a URL. It does no lookup. So
+  `url::judge_address(address)` judges the address the fetch then connected
+  to, before the request is sent, with the same tables. Its documentation
+  says where that address must come from.
+- `secrets::find(text)` reads a text, and `secrets::find_spans(text)` gives
+  the byte ranges to scrub.
+- `code::read` and `code::understand` read a snippet of Python, JavaScript,
+  Ruby or Perl.
+
+Every example in the crate's documentation is a test too.
 `cargo doc --open` shows them all, one per guard.
 
-A finding has four fields: `rule`, the enum value with its wire name; `reason`,
-the words to show; `target`, what the finding is about, when there is one; and
-`instead`, what to do instead, where there is a real way out (`git stash` before
-a `git reset --hard`). A finding about a secret never holds the secret.
+A finding has four fields:
+- `rule`: the enum value, with its wire name;
+- `reason`: the words to show;
+- `target`: what the finding is about, when there is one;
+- `instead`: what to do instead, where there is a real way out (`git stash`
+  before a `git reset --hard`).
+
+A finding about a secret never holds the secret.
 
 If a guard calls a harmless line risky, that is a bug: open an issue. If it
 calls a line safe that deletes, overwrites or sends something beyond the
 workspace, or runs something the line does not show, report it privately as
 [SECURITY.md](SECURITY.md) describes.
 
-To go further: the design pages in [docs/design](docs/design/) say how each
-guard reads its input, [GUIDELINES.md](GUIDELINES.md) holds the rules the code
-follows, and [CONTRIBUTING.md](CONTRIBUTING.md) says how to build, test and
-submit a change.
+To go further:
+- the design pages in [docs/design](docs/design/) say how each guard reads
+  its input;
+- [GUIDELINES.md](GUIDELINES.md) holds the rules the code follows;
+- [CONTRIBUTING.md](CONTRIBUTING.md) says how to build, test and submit a
+  change. Its quick start gives a reading path for your first hour.
 
 ## License
 
