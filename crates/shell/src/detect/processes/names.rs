@@ -1,11 +1,14 @@
-//! The processes and units the system needs, and how a name or a pattern is matched against them.
+//! The processes and units the system needs.
+//!
+//! This also says how a name or a pattern is matched against them.
 
 use super::ProcessNames;
 use crate::detect::regex::{self, Comparison, Syntax};
 
-/// Processes the system needs, as they are named without `.exe`: stopping
-/// one logs you out, locks you out of a remote machine, freezes the screen
-/// or takes the machine down.
+/// Processes the system needs, as they are named without `.exe`.
+///
+/// Stopping one logs you out or locks you out of a remote machine. It may
+/// also freeze the screen or take the machine down.
 pub(super) const SYSTEM_PROCESSES: [&str; 26] = [
     "launchd",
     "systemd",
@@ -220,8 +223,9 @@ fn braces_as_stars(pattern: &str) -> String {
     out
 }
 
-/// A wildcard read against one name after another, with the room it needs
-/// kept between them.
+/// A wildcard read against one name after another.
+///
+/// The room it needs is kept between them.
 pub(super) struct Matcher {
     pieces: Vec<NamePiece>,
     /// The pieces that each take one character.
@@ -298,16 +302,20 @@ impl Matcher {
     }
 }
 
-/// Whether a unit pattern may match a unit that runs a process the system
-/// needs, as [`is_system_unit`] names them.
+/// Whether a unit pattern may match a unit that runs a needed process.
+///
+/// The processes are those the system needs, as [`is_system_unit`] names
+/// them.
 pub(crate) fn unit_pattern_stops_system(pattern: &str) -> bool {
     unit_pattern_matches(pattern, &SYSTEM_PROCESSES)
         || unit_pattern_matches(pattern, &["ssh", "dbus"])
 }
 
-/// Whether a launchd label or target (`com.apple.WindowServer`,
-/// `system/com.apple.WindowServer`, `gui/501/com.apple.cfprefsd.xpc.agent`)
-/// runs a process the system needs: its name is a part of the label.
+/// Whether a launchd label or target runs a process the system needs.
+///
+/// Examples are `com.apple.WindowServer`, `system/com.apple.WindowServer` and
+/// `gui/501/com.apple.cfprefsd.xpc.agent`. It does when the process's name is
+/// a part of the label.
 pub(crate) fn is_system_label(target: &str) -> bool {
     let label = target.rsplit('/').next().unwrap_or(target);
     label
@@ -315,8 +323,9 @@ pub(crate) fn is_system_label(target: &str) -> bool {
         .any(|part| names_system_process(part, ProcessNames::Literal))
 }
 
-/// Whether `text` names a process the system needs, or (for a wildcard
-/// or a regular expression) matches one.
+/// Whether `text` names or matches a process the system needs.
+///
+/// A wildcard or a regular expression matches one.
 fn names_system_process(text: &str, kind: ProcessNames) -> bool {
     let [system] = names_process(
         text,
@@ -326,11 +335,12 @@ fn names_system_process(text: &str, kind: ProcessNames) -> bool {
     system
 }
 
-/// Which of `tables` hold a process `text` names, or (for a wildcard or a
-/// regular expression) matches. Each table is the names of processes, as
-/// they run and without `.exe`, and the command lines they usually run
-/// with, which `pkill -f` also searches. A pattern is read once for all the
-/// tables, as a line may give thousands of them.
+/// Which of `tables` hold a process `text` names or matches.
+///
+/// A wildcard or a regular expression matches one. Each table is the names
+/// of processes, as they run and without `.exe`. It also holds the command
+/// lines they usually run with, which `pkill -f` also searches. A pattern is
+/// read once for all the tables, as a line may give thousands of them.
 pub(super) fn names_process<const N: usize>(
     text: &str,
     kind: ProcessNames,
@@ -400,8 +410,9 @@ pub(super) fn names_process<const N: usize>(
     }
 }
 
-/// Whether `name`, already in the form [`process_name`] gives, is one of
-/// `processes`, which are written without `.exe`.
+/// Whether `name` is one of `processes`, written without `.exe`.
+///
+/// `name` is already in the form [`process_name`] gives.
 fn is_one_of(name: &str, processes: &[&str]) -> bool {
     processes
         .iter()
@@ -413,8 +424,9 @@ fn is_one_of(name: &str, processes: &[&str]) -> bool {
 pub(super) enum NamePiece {
     /// `*`: any run of characters. Runs of them are one.
     Star,
-    /// `?`, or a `[…]` set, which counts as any one character (that can only
-    /// make a pattern match more).
+    /// `?`, or a `[…]` set, which counts as any one character.
+    ///
+    /// That can only make a pattern match more.
     One,
     Char(char),
 }
@@ -448,8 +460,9 @@ fn wildcard_pieces(pattern: &str) -> Vec<NamePiece> {
     pieces
 }
 
-/// Whether the wildcard `pieces` match `name`, in time proportional to
-/// their number times the name's length.
+/// Whether the wildcard `pieces` match `name`.
+///
+/// It takes time proportional to their number times the name's length.
 fn wildcard_matches(pieces: &[NamePiece], name: &[char]) -> bool {
     // Every piece but a star takes one character, so a name shorter than that
     // many pieces is not matched. This also keeps the work below to the name's
@@ -493,8 +506,9 @@ fn wildcard_matches(pieces: &[NamePiece], name: &[char]) -> bool {
     at[pieces.len()]
 }
 
-/// Whether a wildcard holds a letter or digit outside its `[…]` sets: with
-/// none, it matches every name.
+/// Whether a wildcard holds a letter or digit outside its `[…]` sets.
+///
+/// With none, it matches every name.
 pub(super) fn wildcard_needs_literal(pattern: &str) -> bool {
     let mut in_set = false;
     for c in pattern.chars() {

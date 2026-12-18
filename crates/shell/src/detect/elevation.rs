@@ -1,5 +1,6 @@
-//! The rule about a program run as root or administrator: `sudo`, `runas`
-//! and the other elevators.
+//! The rule about a program run as root or administrator.
+//!
+//! The programs are `sudo`, `runas` and the other elevators.
 
 use super::Checker;
 use crate::unit::{Arg, Unit};

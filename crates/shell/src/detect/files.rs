@@ -22,7 +22,7 @@ pub(super) use items::{item_paths, splatted, MAX_ITEM_PAIRS};
 use renames::RenameTool;
 
 impl Checker<'_> {
-    /// Judges a write to a sensitive file below a folder only known when it runs.
+    /// Judges a write to a sensitive file below a dynamic folder.
     ///
     /// The file is a key, a credential or a file a tool runs on its own
     /// (`of=$X/.ssh/authorized_keys`). The write is a write to that file in
@@ -103,12 +103,11 @@ impl Checker<'_> {
                     self.delete(unit, &operands(args, &[]), "deletes");
                 }
             }
-            // An argument only known when it runs may be the option that
-            // deletes (`-delete`, `--delete`, `/MIR`) or edits in place
-            // (`-i`). Such an argument is taken as given, and the finding says
-            // it may. These are one that may split into words, one that starts
-            // with `-`, and in find's expression any that is not a test's
-            // value.
+            // A dynamic argument may be the option that deletes (`-delete`,
+            // `--delete`, `/MIR`) or edits in place (`-i`). Such an argument is
+            // taken as given, and the finding says it may. These are one that
+            // may split into words, one that starts with `-`, and in find's
+            // expression any that is not a test's value.
             "find" if shell == Shell::Posix => self.find_deletes(unit),
             "del" | "erase" if shell == Shell::Cmd => self.cmd_delete(unit, key),
             "rd" | "rmdir" if shell == Shell::Cmd && has_switch(args, "s") => {
@@ -264,8 +263,8 @@ impl Checker<'_> {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         match key {
-            // An output only known when it runs may be a disk: an unknown
-            // output of `cp` is a write, and one of `dd` writes over a disk.
+            // A dynamic output may be a disk: an unknown output of `cp` is a
+            // write, and one of `dd` writes over a disk.
             "dd" => self.dd_writes(unit),
             // In PowerShell the key is `curl` only for the program itself
             // (`curl.exe`): a bare `curl` is `Invoke-WebRequest`.

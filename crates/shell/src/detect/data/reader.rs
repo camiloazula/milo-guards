@@ -1,7 +1,8 @@
-//! A small keyword reader over the text of a database statement: SQL, a
-//! `MongoDB` script and Redis commands. It skips comments and string
-//! literals and splits SQL on `;`. There is no grammar: it finds the few
-//! words that destroy data and says what it could not read.
+//! A small keyword reader over the text of a database statement.
+//!
+//! The text is SQL, a `MongoDB` script or Redis commands. The reader skips
+//! comments and string literals and splits SQL on `;`. There is no grammar:
+//! it finds the few words that destroy data and says what it could not read.
 
 mod commands;
 mod deletes;
@@ -25,7 +26,9 @@ use tokenize::{tokenize, tokenize_prefix, Token};
 /// what it would hide is read as code, never skipped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Dialect {
-    /// `psql`: `$tag$` and `E'…'` strings, block comments that nest, and
+    /// `psql`, with its own strings, comments and commands.
+    ///
+    /// It has `$tag$` and `E'…'` strings and block comments that nest. It has
     /// backslash commands anywhere outside a string.
     Postgres,
     /// `sqlite3`: backtick and `[…]` identifiers, dot commands.
@@ -36,8 +39,10 @@ pub(super) enum Dialect {
     DuckDb,
     /// `sqlcmd`: `[…]` identifiers and block comments that nest.
     SqlServer,
-    /// `mysql`, `mariadb`: `#` comments, backslash escapes, backticks,
-    /// `/*! … */` comments that run, `\g` and `\G`, `--` needing a space.
+    /// `mysql` and `mariadb`, with their own comments, escapes and commands.
+    ///
+    /// They have `#` comments, backslash escapes and backticks. They have
+    /// `/*! … */` comments that run, and `\g` and `\G`. Their `--` needs a space.
     MySql,
     /// `clickhouse-client`: `#` comments, block comments that nest, backslash
     /// escapes, backticks, `$tag$` strings, `\G`.
@@ -136,16 +141,18 @@ impl Dialect {
         matches!(self, Self::Sqlite | Self::DuckDb)
     }
 
-    /// Whether the shell skips an input line that starts with `#` when no
-    /// statement is pending: `sqlite3`'s, and `duckdb`'s, which is derived
-    /// from it.
+    /// Whether the shell skips an input line that starts with `#`.
+    ///
+    /// It does when no statement is pending. That is `sqlite3`'s shell, and
+    /// `duckdb`'s, which is derived from it.
     fn hash_lines(self) -> bool {
         matches!(self, Self::Sqlite | Self::DuckDb)
     }
 }
 
-/// A file a client command or a statement writes: `\o FILE`, `.output FILE`,
-/// `COPY … TO 'FILE'`.
+/// A file a client command or a statement writes.
+///
+/// Examples are `\o FILE`, `.output FILE` and `COPY … TO 'FILE'`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct SqlOutputFile {
     /// The name as the client is given it.
@@ -177,19 +184,23 @@ impl Program {
     }
 }
 
-/// The most files written, and programs run, that one read keeps: past it
-/// the text is read as running what the line does not show.
+/// The most files written, and programs run, that one read keeps.
+///
+/// Past it the text is read as running what the line does not show.
 const MAX_ACTS: usize = 32;
 
-/// What client commands and statements do beside the database: the files
-/// they write and the programs they run, as the text shows them.
+/// What client commands and statements do beside the database.
+///
+/// That is the files they write and the programs they run, as the text shows
+/// them.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(super) struct Acts {
     pub(super) writes: Vec<SqlOutputFile>,
     pub(super) programs: Vec<Program>,
-    /// It moves the client to another folder (`\cd`, `.cd`): a relative file
-    /// it writes, and a program it runs, are somewhere the line does not
-    /// say.
+    /// It moves the client to another folder (`\cd`, `.cd`).
+    ///
+    /// A relative file it writes, and a program it runs, are then somewhere the
+    /// line does not say.
     pub(super) moves_folder: bool,
     /// It sets the environment of the programs it runs (`\setenv`).
     pub(super) environment: bool,
@@ -218,16 +229,19 @@ impl Acts {
 pub(super) struct SqlFindings {
     /// It drops, truncates or empties something.
     pub(super) destroys: bool,
-    /// Part of it is only known when it runs, or cannot be read.
+    /// Part of it is dynamic, or cannot be read.
     pub(super) unreadable: bool,
-    /// It runs a program of the machine the text does not show (`\!` alone,
-    /// `COPY … PROGRAM`, `.read |cmd`, `.load`).
+    /// It runs a program of the machine that the text does not show.
+    ///
+    /// Examples are `\!` alone, `COPY … PROGRAM`, `.read |cmd` and `.load`.
     pub(super) program: bool,
-    /// It opens or attaches another database (`ATTACH`, `.open`), so the
-    /// file the client was given is not the only one it can change.
+    /// It opens or attaches another database (`ATTACH`, `.open`).
+    ///
+    /// The file the client was given is then not the only one it can change.
     pub(super) moves: bool,
-    /// It runs the statements of a file (`\i`, `.read`, `source`), which
-    /// the line does not show.
+    /// It runs the statements of a file (`\i`, `.read`, `source`).
+    ///
+    /// The line does not show that file.
     pub(super) unseen: bool,
     /// The files it writes and the programs it runs that the text shows.
     pub(super) acts: Acts,
@@ -243,8 +257,9 @@ impl SqlFindings {
         acts: Acts::NONE,
     };
 
-    /// Statements the line does not show: a file, or what a program the
-    /// rule does not read hands the client.
+    /// Statements the line does not show.
+    ///
+    /// They are a file, or what a program the rule does not read hands the client.
     pub(super) const UNSEEN: Self = Self {
         destroys: false,
         unreadable: false,
@@ -303,13 +318,12 @@ impl SqlFindings {
 
 /// What the SQL in `text` does.
 ///
-/// `holes` says `text` came from a double-quoted shell word, whose
-/// expansions are only known when it runs. Where the server decides how a
-/// backslash in a string reads, it is read with each rule, and what any of
-/// them shows counts. A client sends each statement as its `;` arrives. So
-/// in such a reading, what is before a string that never closes runs. The
-/// statements that end before it count. Only the open tail, which is not a
-/// statement the client sends, is left out.
+/// `holes` says `text` came from a double-quoted shell word, whose expansions
+/// are dynamic. Where the server decides how a backslash in a string reads, it
+/// is read with each rule, and what any of them shows counts. A client sends
+/// each statement as its `;` arrives. So in such a reading, what is before a
+/// string that never closes runs. The statements that end before it count. Only
+/// the open tail, which is not a statement the client sends, is left out.
 pub(super) fn sql(text: &str, dialect: Dialect, holes: bool) -> SqlFindings {
     let scope = SqlContext {
         dialect,
@@ -353,8 +367,9 @@ fn read_sql(text: &str, scope: SqlContext) -> SqlFindings {
     try_read_sql(text, scope).unwrap_or(SqlFindings::UNREADABLE)
 }
 
-/// What the SQL in `text` does, read in `scope`; `None` when it cannot be
-/// cut into tokens or is nested too deep.
+/// What the SQL in `text` does, read in `scope`.
+///
+/// It is `None` when the text cannot be cut into tokens or is nested too deep.
 fn try_read_sql(text: &str, scope: SqlContext) -> Option<SqlFindings> {
     // SQL in a string in SQL, so deep that it is not read.
     if scope.depth > MAX_DEPTH {

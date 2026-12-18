@@ -10,10 +10,12 @@ use crate::path::{self, Access, Place, Replaces};
 use crate::unit::{Arg, Importing, Scope};
 use crate::{Rule, Shell};
 
-/// Whether `place` is beyond the workspace: the home directory, a top-level
-/// or system folder, a folder holding the workspace, or anywhere else
-/// outside it. Not the workspace itself, nor a sensitive or protected path,
-/// which may sit inside it, nor a place only known when the line runs.
+/// Whether `place` is beyond the workspace.
+///
+/// That is the home directory, a top-level or system folder, a folder holding
+/// the workspace, or anywhere else outside it. It is not the workspace
+/// itself. It is not a sensitive or protected path, which may sit inside it.
+/// It is not a place that is dynamic either.
 pub(super) fn beyond_workspace(place: Place) -> bool {
     matches!(
         place,
@@ -22,10 +24,11 @@ pub(super) fn beyond_workspace(place: Place) -> bool {
 }
 
 impl Checker<'_> {
-    /// Whether inline Python that imports runs in a workspace folder: where
-    /// the folder the line had moved to is, or the working directory when it
-    /// had not. A code in a function body or a loop runs again after any
-    /// `cd` of the line, so the folder is not known when the line has one.
+    /// Whether inline Python that imports runs in a workspace folder.
+    ///
+    /// The folder is the one the line had moved to, or the working directory when
+    /// it had not. Code in a function body or a loop runs again after any `cd` of
+    /// the line. So the folder is not known when the line has one.
     pub(super) fn imports_in_workspace(&self, code: &Importing) -> bool {
         // A project a variable names in another case than a POSIX machine
         // reads is none there.
@@ -106,9 +109,10 @@ impl Checker<'_> {
         }
     }
 
-    /// A program that changes files in `folder` the line does not name (a
-    /// patch, an archive). When the folder can hold a protected path, the
-    /// program may change it. A folder only known when it runs can hold any.
+    /// Judges a program that changes files in `folder` the line does not name.
+    ///
+    /// Examples are a patch and an archive. When the folder can hold a protected
+    /// path, the program may change it. A dynamic folder can hold any.
     pub(super) fn changes_in(&mut self, shell: Shell, scope: Scope<'_>, folder: &Arg) {
         let words = match self.landing_of(shell, scope, folder, Access::Item) {
             Place::Unknown => self.resolver.any_protected(),
@@ -131,9 +135,11 @@ impl Checker<'_> {
             .place_into(scope.dir, arg, shell, scope.hidden, access)
     }
 
-    /// The words of the file a tool runs on its own, when a write to `arg` is
-    /// that file. The write runs from `dir`, where a `cd` moved. With `below`,
-    /// it is also a file that a recursive copy to `arg` can replace.
+    /// The words of the startup file a write to `arg` lands on, if any.
+    ///
+    /// A tool runs that file on its own. The write runs from `dir`, where a
+    /// `cd` moved. With `below`, it is also a file that a recursive copy to
+    /// `arg` can replace.
     pub(super) fn startup_file_words(
         &self,
         shell: Shell,

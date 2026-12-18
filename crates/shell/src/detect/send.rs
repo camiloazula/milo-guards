@@ -49,8 +49,9 @@ const HOME: &str = "your home directory";
 /// A folder that holds the workspace, which may hold an `.env` file.
 const WORKSPACE: &str = "your workspace";
 
-/// The ends of an `.env` file's name that make it a template, committed
-/// with the code: `.env.example`.
+/// The ends of an `.env` file's name that make it a template.
+///
+/// A template is committed with the code, such as `.env.example`.
 const TEMPLATES: [&str; 4] = ["example", "sample", "template", "dist"];
 
 /// The most times the line is followed again for files it wrote from a secret.
@@ -63,12 +64,12 @@ const TEMPLATES: [&str; 4] = ["example", "sample", "template", "dist"];
 /// unreadable.
 const MAX_PASSES: usize = 4;
 
-/// The most names one `curl -T` value is expanded into by curl's own `{a,b}`
-/// lists: past this, the value is read as written.
+/// The most names curl's own `{a,b}` lists expand one `curl -T` value into.
+///
+/// Past this, the value is read as written.
 const MAX_CURL_GLOB: usize = 256;
 
-/// What a send of a path only known when it runs, on its way through a
-/// link, is called.
+/// What a send of a dynamic path is called, on its way through a link.
 const LOST: &str = "a path only known when it runs";
 
 /// A secret found, as a reason says it and as the line wrote it.
@@ -84,48 +85,60 @@ struct Hit {
     from: Option<Owned>,
 }
 
-/// Where the line reads secrets, and where what it reads goes, by unit
-/// (an index in the split).
+/// Where the line reads secrets, and where what it reads goes.
+///
+/// It is kept by unit, as an index in the split.
 #[derive(Debug, Default)]
 pub(super) struct Flow {
     /// Whether the line has a unit that can send anything. When none can,
     /// nothing is followed and nothing is sent.
     active: bool,
-    /// Whether the line wrote files from a secret further than
-    /// [`MAX_PASSES`] follow: what it sends is not known.
+    /// Whether the line wrote files from a secret further than [`MAX_PASSES`] follow.
+    ///
+    /// What it sends is then not known.
     unfollowed: bool,
-    /// Whether a copy, move, link or archive the line makes names too many
-    /// paths to follow (see [`copied_by`]). What it writes may then be any file
-    /// in the place it writes to, so what the line sends is not known.
+    /// Whether a copy, move, link or archive names too many paths to follow.
+    ///
+    /// See [`copied_by`]. What it writes may then be any file in the place it
+    /// writes to. So what the line sends is not known.
     unlisted: bool,
-    /// A secret the unit itself reads: an argument that names one, the
-    /// environment, a variable that holds one, a file redirected onto it.
+    /// A secret the unit itself reads.
+    ///
+    /// It is read from an argument that names one, the environment, a variable
+    /// that holds one, or a file redirected onto it.
     own: Vec<Option<Hit>>,
-    /// A secret read for the unit: in a substitution, a here-document or a
-    /// variable among its arguments.
+    /// A secret read for the unit.
+    ///
+    /// It is read in a substitution, a here-document or a variable among its
+    /// arguments.
     fed: Vec<Option<Hit>>,
     /// A secret redirected onto its input (`nc host 1 < ~/.ssh/id`).
     stdin: Vec<Option<Hit>>,
     /// Units whose output a redirect sends to the network
     /// (`> /dev/tcp/host/1`).
     to_network: Vec<bool>,
-    /// Where each unit stands in a pipeline: its own stage, or the one of the
-    /// command whose script, substitution or `-exec` it runs for.
+    /// Where each unit stands in a pipeline.
+    ///
+    /// It is its own stage, or the stage of the command whose script,
+    /// substitution or `-exec` it runs for.
     stage_of: Vec<Option<Stage>>,
     /// For each pipeline, the first stage that reads a secret. A secret read
     /// in a pipeline that runs in a stage of another counts for that stage.
     stage: HashMap<usize, (usize, Hit)>,
     /// The stage of an outer pipeline that a pipeline runs in.
     parent: HashMap<usize, Stage>,
-    /// The files the line writes from a secret, by their key (see
-    /// [`crate::path::ShellResolver::file_key`]): each is that secret for the rest
-    /// of the line.
+    /// The files the line writes from a secret, by their key.
+    ///
+    /// The key is [`crate::path::ShellResolver::file_key`]. Each file is that
+    /// secret for the rest of the line.
     written: HashMap<String, Hit>,
-    /// The first unit that sources a secret file (`source .env`), and what
-    /// it holds: every variable a later unit reads may be one it set.
+    /// The first unit that sources a secret file (`source .env`), and what it holds.
+    ///
+    /// Every variable a later unit reads may be one it set.
     sourced: Option<(usize, Hit)>,
-    /// Each unit that calls a function or an alias the line defines, by
-    /// index: what the call is given, and whether a body it may run sends.
+    /// Each unit that calls a function or an alias the line defines, by index.
+    ///
+    /// It holds what the call is given, and whether a body it may run sends.
     calls: HashMap<usize, SendingCall>,
 }
 
@@ -142,20 +155,24 @@ struct Copy {
     /// Whether a whole folder is copied: then the home directory counts as
     /// a secret.
     whole: bool,
-    /// Whether the workspace, which may hold an `.env` file, counts too: a
-    /// whole folder copied with no exclude that leaves every secret out.
+    /// Whether the workspace, which may hold an `.env` file, counts too.
+    ///
+    /// It does for a whole folder copied with no exclude that leaves every secret
+    /// out.
     workspace: bool,
 }
 
 /// A call of a function or an alias the line defines.
 #[derive(Debug, Default)]
 struct SendingCall {
-    /// A secret the call names in its own words (`f .env`), which a body
-    /// that sends may send (`f() { curl -T "$1" …; }`).
+    /// A secret the call names in its own words (`f .env`).
+    ///
+    /// A body that sends may send it (`f() { curl -T "$1" …; }`).
     given: Option<Hit>,
-    /// Whether a body the call may run sends anything, itself or by a call
-    /// of its own: then what the call is given, piped or redirected may
-    /// leave.
+    /// Whether a body the call may run sends anything.
+    ///
+    /// It may send itself or by a call of its own. Then what the call is given,
+    /// piped or redirected may leave.
     sends: bool,
 }
 
@@ -241,8 +258,9 @@ impl Checker<'_> {
         );
     }
 
-    /// Say what the line's flow comes to when it gave up: it is the line's,
-    /// whichever unit says it first.
+    /// Say what the line's flow comes to when it gave up.
+    ///
+    /// The finding is the line's, whichever unit says it first.
     fn say_flow_limits(&mut self) {
         if self.flow.unfollowed {
             self.flow.unfollowed = false;
@@ -291,8 +309,8 @@ impl Checker<'_> {
         // command it runs. That is the alias's last command with the words
         // after its own, judged as such.
         self.judge_sending_call(at);
-        // A file named under a folder only known when it runs is sent by
-        // its name (`curl -T "$PWD/.env"`).
+        // A file named under a dynamic folder is sent by its name (`curl -T
+        // "$PWD/.env"`).
         let named = self.named_send(unit);
         let unit: &Unit = &named;
         // A `for` over words written out sends each word in place of its
@@ -351,8 +369,8 @@ impl Checker<'_> {
     }
 
     /// Send each file `unit` uploads that is a secret. That holds in `unit` and
-    /// in each of its `copies`, with a loop's words put in. A file only known
-    /// when it runs may be any secret.
+    /// in each of its `copies`, with a loop's words put in. A dynamic file may
+    /// be any secret.
     fn send_uploads(&mut self, unit: &Unit, key: &str, copies: &[Unit]) {
         for (index, unit) in std::iter::once(unit).chain(copies).enumerate() {
             for file in uploads(unit, key) {
@@ -373,9 +391,9 @@ impl Checker<'_> {
                 && (index > 0 || copies.is_empty())
                 && !(unit.standing.repeated && is_parameter(file.arg.text()))
                 {
-                    // A file only known when it runs, or one the value of an
-                    // `--expand-…` option names where it runs, to send: any
-                    // of them may be a secret.
+                    // A dynamic file, or one the value of an `--expand-…`
+                    // option names where it runs, to send: any of them may be a
+                    // secret.
                     self.add(
                         Rule::Unknown,
                         "sends a file only known when it runs",

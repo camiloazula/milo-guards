@@ -37,8 +37,10 @@ pub(super) const NOMAD: DeleteVerbs = DeleteVerbs {
     reason: "deletes Nomad objects",
 };
 
-/// The delete verbs of `gh` and `glab`; each names what it deletes in its own
-/// words, so `reason` is filled in where the CLI is read.
+/// The delete verbs of `gh` and `glab`.
+///
+/// Each names what it deletes in its own words. So `reason` is filled in
+/// where the CLI is read.
 pub(super) const FORGE: DeleteVerbs = DeleteVerbs {
     depth: 2,
     colon: false,

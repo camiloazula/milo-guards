@@ -1,4 +1,6 @@
-//! The files `sed -i` edits, and the arguments of `sed` as its script reader takes them.
+//! The files `sed -i` edits, and the arguments of `sed`.
+//!
+//! The arguments are read as its script reader takes them.
 
 use crate::detect::Checker;
 use crate::unit::Arg;
@@ -8,9 +10,9 @@ use std::borrow::Cow;
 impl Checker<'_> {
     /// The arguments of `sed` as its script reader takes them.
     ///
-    /// A PowerShell double-quoted word whose variables are only known when it
-    /// runs (`"s/$a/b/"`) is a template, each variable standing where it is,
-    /// as a POSIX shell's is. One with a subexpression (`$(…)`) stays unknown.
+    /// A PowerShell double-quoted word whose variables are dynamic
+    /// (`"s/$a/b/"`) is a template, each variable standing where it is, as a
+    /// POSIX shell's is. One with a subexpression (`$(…)`) stays unknown.
     pub(super) fn sed_script_args<'a>(&self, shell: Shell, args: &'a [Arg]) -> Cow<'a, [Arg]> {
         if shell != Shell::PowerShell {
             return Cow::Borrowed(args);
@@ -37,9 +39,10 @@ impl Checker<'_> {
     }
 }
 
-/// The files `sed -i` edits: its operands after the script (the first
-/// operand, unless `-e` or `-f` gives it). BSD's `-i ''` and `-i .bak` take
-/// the suffix as the next argument.
+/// The files `sed -i` edits: its operands after the script.
+///
+/// The script is the first operand, unless `-e` or `-f` gives it. BSD's
+/// `-i ''` and `-i .bak` take the suffix as the next argument.
 pub(super) fn sed_files(args: &[Arg]) -> Vec<&Arg> {
     let mut script_given = false;
     let mut operands = Vec::new();

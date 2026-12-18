@@ -1,5 +1,7 @@
-//! The rules about code a line runs that it does not show: git's own
-//! commands and config, awk, expect, `AppleScript`, compiled .NET.
+//! The rules about code a line runs that it does not show.
+//!
+//! That code is git's own commands and config, awk, expect, `AppleScript`
+//! and compiled .NET.
 
 use super::Checker;
 use crate::unit::{Arg, Unit};
@@ -226,8 +228,10 @@ fn rundll32_harmless(args: &[Arg]) -> bool {
         })
 }
 
-/// Whether `fc` is given `-l`, which lists the history and runs nothing (in
-/// a bundle too, `-ln`), before any operand.
+/// Whether `fc` is given `-l` before any operand.
+///
+/// `-l` lists the history and runs nothing. It counts in a bundle too
+/// (`-ln`).
 fn fc_lists(args: &[Arg]) -> bool {
     args.iter()
         .map_while(Arg::known)

@@ -27,8 +27,9 @@ pub(super) fn blob_files(args: &[Arg]) -> Vec<Upload> {
     files
 }
 
-/// The files the AWS command line reads and sends to the service as a
-/// parameter (see [`aws_file`] and [`aws_bodies`]).
+/// The files the AWS command line reads and sends to the service.
+///
+/// It sends each as a parameter (see [`aws_file`] and [`aws_bodies`]).
 pub(super) fn aws_files(args: &[Arg]) -> Vec<Upload> {
     args.iter()
         .filter_map(aws_file)
@@ -59,8 +60,10 @@ const AWS_BODIES: [(&str, &str, &str); 6] = [
     ("mediastore-data", "put-object", "body"),
 ];
 
-/// The options of `aws` that take a value as the next word, which are not
-/// operands when the service and the operation are looked for.
+/// The options of `aws` that take a value as the next word.
+///
+/// Their values are not operands when the service and the operation are
+/// looked for.
 const AWS_GLOBALS: [&str; 10] = [
     "--profile",
     "--region",
@@ -103,13 +106,13 @@ fn aws_bodies(args: &[Arg]) -> Vec<Upload> {
 
 /// The path a word of the AWS command line names with `file://` or `fileb://`.
 ///
-/// `file://PATH` is read as text and `fileb://PATH` as bytes, the scheme in
-/// any case. The word may be an operand, the value of an option, or after
-/// the `=` of one (`--payload=fileb://f`). The CLI sends what the file holds
-/// as the parameter. The path is what follows the scheme, read as a path is:
-/// `~`, a folder only known when it runs, relative to where the line is. The
-/// CLI opens it as written, with no `localhost` host and no wildcard. A
-/// scheme later in a value (`'{"a":"file://f"}'`) is text, not a file.
+/// `file://PATH` is read as text and `fileb://PATH` as bytes, the scheme in any
+/// case. The word may be an operand, the value of an option, or after the `=`
+/// of one (`--payload=fileb://f`). The CLI sends what the file holds as the
+/// parameter. The path is what follows the scheme, read as a path is: `~`, a
+/// dynamic folder, relative to where the line is. The CLI opens it as written,
+/// with no `localhost` host and no wildcard. A scheme later in a value
+/// (`'{"a":"file://f"}'`) is text, not a file.
 pub(super) fn aws_file(arg: &Arg) -> Option<Arg> {
     let path = |text: &str| {
         let value = crate::unit::attached(text).map_or(text, |(_, value)| value);
@@ -163,8 +166,9 @@ pub(super) fn bits_files(args: &[Arg]) -> Vec<Upload> {
         .collect()
 }
 
-/// The parameters of `Start-BitsTransfer` that take a value, its own and the
-/// common ones, with the common ones' aliases.
+/// The parameters of `Start-BitsTransfer` that take a value.
+///
+/// They are its own and the common ones, with the common ones' aliases.
 const BITS_VALUES: [&str; 47] = [
     "source",
     "destination",
@@ -215,8 +219,9 @@ const BITS_VALUES: [&str; 47] = [
     "proga",
 ];
 
-/// The switches of `Start-BitsTransfer`, its own and the common ones, with
-/// the common ones' aliases: they take no value.
+/// The switches of `Start-BitsTransfer`, which take no value.
+///
+/// They are its own and the common ones, with the common ones' aliases.
 const BITS_SWITCHES: [&str; 12] = [
     "asynchronous",
     "suspended",

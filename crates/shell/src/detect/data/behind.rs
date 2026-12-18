@@ -1,4 +1,6 @@
-//! A client run in a container or on another machine: `docker exec`, `kubectl exec` and `ssh`.
+//! A database client run in a container or on another machine.
+//!
+//! The commands read are `docker exec`, `kubectl exec` and `ssh`.
 
 use super::feed::Input;
 use super::{is_option, BEHIND, MAX_BEHIND, REMOTE_UNKNOWN};
@@ -17,8 +19,10 @@ enum ExecEngine {
 }
 
 impl Checker<'_> {
-    /// `docker exec CONTAINER COMMAND…` and `docker container exec`, and
-    /// `docker compose exec`: the command runs in the container.
+    /// Judges `docker exec CONTAINER COMMAND…` and its kin.
+    ///
+    /// The kin are `docker container exec` and `docker compose exec`. The command
+    /// runs in the container.
     pub(super) fn engine_exec(&mut self, at: usize, unit: &Unit, args: &[Arg]) {
         let Some((command, rest)) = resources::command(args, resources::ENGINE_VALUES) else {
             return;
@@ -54,9 +58,11 @@ impl Checker<'_> {
         }
     }
 
-    /// The command after the container of an `exec`, whose options end at
-    /// the container; with `podman`'s `-l` (`--latest`) there is no
-    /// container, and the command starts after the options.
+    /// The command after the container of an `exec`.
+    ///
+    /// The options of the `exec` end at the container. With `podman`'s `-l`
+    /// (`--latest`) there is no container, and the command starts after the
+    /// options.
     fn container_exec(&mut self, at: usize, args: &[Arg], values: &[&str], engine: ExecEngine) {
         let latest = latest_start(args, values).filter(|_| engine == ExecEngine::Podman);
         if let Some(start) = latest {
@@ -89,8 +95,10 @@ impl Checker<'_> {
         }
     }
 
-    /// `ssh [OPTIONS] HOST COMMAND…`: the words of the command, joined with
-    /// spaces, are a line the remote shell runs.
+    /// Judges `ssh [OPTIONS] HOST COMMAND…`.
+    ///
+    /// The words of the command, joined with spaces, are a line the remote shell
+    /// runs.
     pub(super) fn ssh(&mut self, at: usize, args: &[Arg]) {
         let mut host = false;
         let mut at_command = None;
@@ -144,8 +152,7 @@ impl Checker<'_> {
                 let split = unit::split(&line, Shell::Posix, Purpose::Judge);
                 self.judge_behind(at, &split);
             }
-            // A word only known when it runs is part of the code the remote
-            // shell reads.
+            // A dynamic word is part of the code the remote shell reads.
             None => self.add(Rule::Unknown, REMOTE_UNKNOWN, words.first()),
         }
     }
@@ -168,10 +175,11 @@ impl Checker<'_> {
         self.judge_behind(at, &split);
     }
 
-    /// Judge the database clients of `split`, a line run in a container or
-    /// on another machine by the unit at `at`, which hands it its input.
-    /// What its grammar cannot read, or a program only known when it runs,
-    /// is `unknown` there as it is here.
+    /// Judge the database clients of `split`, a line run in a container or elsewhere.
+    ///
+    /// The unit at `at` runs the line on another machine or in a container, and
+    /// hands it its input. What its grammar cannot read, or a dynamic program, is
+    /// `unknown` there as it is here.
     fn judge_behind(&mut self, at: usize, split: &unit::Split) {
         let (texts, unseen) = self.passed_on(at);
         let mut inner = Checker::new(split, self.resolver);
@@ -193,10 +201,11 @@ impl Checker<'_> {
     }
 }
 
-/// Where the command starts when the options of a `podman exec` take `-l`
-/// (`--latest`), alone or bundled. Those are the options before the first word
-/// that is not one. The command then starts at the first operand of the same
-/// read. It is `None` without `-l`.
+/// Where the command starts when a `podman exec` is given `-l`.
+///
+/// The option `-l` (`--latest`) may stand alone or be bundled. The options
+/// are the words before the first word that is not one. The command then
+/// starts at the first operand of the same read. It is `None` without `-l`.
 fn latest_start(args: &[Arg], values: &[&str]) -> Option<usize> {
     let shorts: String = values
         .iter()

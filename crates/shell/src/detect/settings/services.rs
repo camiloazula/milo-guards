@@ -14,27 +14,34 @@ use crate::path::Access;
 use crate::unit::{has_flag, operands, Arg, Unit};
 use crate::Rule;
 
-/// What a command word only known when it runs may change.
+/// What a dynamic command word may change.
 pub(super) const UNKNOWN_VERB: &str = "changes a system service only known when it runs";
 
-/// The short options of `sysrc` that take a value: the file (`-f`), the
-/// jail (`-j`), the root folder (`-R`) and the service (`-s`).
+/// The short options of `sysrc` that take a value.
+///
+/// They are the file (`-f`), the jail (`-j`), the root folder (`-R`) and the
+/// service (`-s`).
 const SYSRC_VALUED: &str = "fjRs";
 
-/// The short options of `s6-svc` that take a value: the timeout (`-T`),
-/// what to wait for (`-w`) and the signal (`-s`).
+/// The short options of `s6-svc` that take a value.
+///
+/// They are the timeout (`-T`), what to wait for (`-w`) and the signal
+/// (`-s`).
 const S6_SVC_VALUED: &str = "Tws";
 
-/// The short options of `s6-rc` that take a value: the verbosity (`-v`),
-/// the dry run's throttle (`-n`), the timeout (`-t`) and the live folder
-/// (`-l`).
+/// The short options of `s6-rc` that take a value.
+///
+/// They are the verbosity (`-v`), the dry run's throttle (`-n`), the timeout
+/// (`-t`) and the live folder (`-l`).
 const S6_RC_VALUED: &str = "vntl";
 
 /// The options of `dinitctl` that take the next word as their value.
 const DINITCTL_VALUED: [&str; 5] = ["-p", "--socket-path", "-d", "--services-dir", "--from"];
 
-/// Whether an `rc.conf` value turns a service on: `rc.subr` reads `YES`,
-/// `TRUE`, `ON` and `1`, without case, as on, and anything else as off.
+/// Whether an `rc.conf` value turns a service on.
+///
+/// `rc.subr` reads `YES`, `TRUE`, `ON` and `1`, without case, as on. It reads
+/// anything else as off.
 fn is_yes(value: &str) -> bool {
     ["yes", "true", "on", "1"]
         .iter()
@@ -55,8 +62,8 @@ fn is_enable(name: &str) -> bool {
 ///   read as on;
 /// - removes it (`removes`, under `-x` or `-X`).
 ///
-/// A word only known when it runs is such a variable, unless what is known
-/// of it names another one (`sshd_flags=$f`).
+/// A dynamic word is such a variable, unless what is known of it names another
+/// one (`sshd_flags=$f`).
 fn sysrc_disables(word: &Arg, removes: bool) -> bool {
     let (text, whole) = match word.known() {
         Some(text) => (text, true),
@@ -89,19 +96,22 @@ fn ends(signal: &str) -> bool {
     !matches!(name, "CONT" | "WINCH" | "18" | "28")
 }
 
-/// Whether a signal `s6-svc -s` sends pauses the service: `STOP`, with or
-/// without `SIG`, or its number on Linux (19) and the BSDs and macOS (17).
+/// Whether a signal `s6-svc -s` sends pauses the service.
+///
+/// That is `STOP`, with or without `SIG`. It is also its number on Linux (19)
+/// and on the BSDs and macOS (17).
 fn pauses(signal: &str) -> bool {
     let upper = signal.to_ascii_uppercase();
     let name = upper.strip_prefix("SIG").unwrap_or(&upper);
     matches!(name, "STOP" | "19" | "17")
 }
 
-/// Whether the legacy arguments of `update-rc.d name start|stop NN runlevel...
-/// .` stop the service in a runlevel the system runs in. Those are `2` to `5`,
-/// or `S`, the one it boots through. These may be one of them: a group that
-/// names no runlevel (`update-rc.d ssh stop`), or a runlevel or keyword only
-/// known when it runs. The `words` start at the first keyword.
+/// Whether legacy `update-rc.d` arguments stop the service in a live runlevel.
+///
+/// The arguments are `update-rc.d name start|stop NN runlevel... .`. The live
+/// runlevels are `2` to `5`, and `S`, the one it boots through. A group that
+/// names no runlevel (`update-rc.d ssh stop`) may be one of them. So may a
+/// dynamic runlevel or keyword. The `words` start at the first keyword.
 pub(super) fn legacy_stops(words: &[&Arg]) -> bool {
     let mut iter = words.iter();
     while let Some(keyword) = iter.next() {
@@ -148,9 +158,9 @@ impl Checker<'_> {
     /// - `disable` and `set daemon status off` take it out of what starts at
     ///   boot.
     ///
-    /// A command, a variable or a value of `set status` only known when it runs
-    /// may be any of them. The tool refuses `set daemon flags NO`, so no value
-    /// of `flags` disables the daemon.
+    /// A dynamic command, variable or value of `set status` may be any of them.
+    /// The tool refuses `set daemon flags NO`, so no value of `flags` disables
+    /// the daemon.
     pub(super) fn rcctl(&mut self, args: &[Arg]) {
         let words = operands(args, &[]);
         let rest = words.get(1..).unwrap_or_default();
@@ -199,8 +209,8 @@ impl Checker<'_> {
     /// ([`sysrc_disables`]) is a disable of it. `-c` only checks whether a
     /// value would change. A file of the workspace's own (`-f ./rc.conf`) is
     /// not the system's. That changes when `-R` or `-j` has `sysrc` run again
-    /// in another root or a jail, which reads the file there. An option only
-    /// known when it runs may be `-x`.
+    /// in another root or a jail, which reads the file there. A dynamic option
+    /// may be `-x`.
     pub(super) fn sysrc(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let options = short_options(args, SYSRC_VALUED);
@@ -240,12 +250,12 @@ impl Checker<'_> {
     /// `s6-svc [options] servicedir...`: what it does to each service.
     ///
     /// `-d` and `-D` take each service down. Pausing with `-p` or `-P` (or `-s
-    /// STOP`) freezes it. The options `-u`, `-r`, `-o` and the signals that
-    /// end the process, which s6 then starts again, are everyday work. But
-    /// after `-O`, `-o` or `-Q`, s6 does not start it again. So then a signal
-    /// that ends it ([`ends`]) or a restart (`-r`, `-l`) stops it. An option
-    /// only known when it runs may be any of them. A folder is named as
-    /// [`Checker::service_folder`] reads it.
+    /// STOP`) freezes it. The options `-u`, `-r`, `-o` and the signals that end
+    /// the process, which s6 then starts again, are everyday work. But after
+    /// `-O`, `-o` or `-Q`, s6 does not start it again. So then a signal that
+    /// ends it ([`ends`]) or a restart (`-r`, `-l`) stops it. A dynamic option
+    /// may be any of them. A folder is named as [`Checker::service_folder`]
+    /// reads it.
     pub(super) fn s6_svc(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let walk = getopt_walk(args, S6_SVC_VALUED, &[]);
@@ -276,8 +286,8 @@ impl Checker<'_> {
     /// `change` with `-d` or `-D` (`-u` is its default) and `stop` take each
     /// service down. Under `-a` they take down every service that is up. The
     /// option `-p` (prune) takes down every service it is not given, as
-    /// `systemctl isolate` does. The option `-n` only shows what it would do.
-    /// A command or an option only known when it runs may be any of them.
+    /// `systemctl isolate` does. The option `-n` only shows what it would do. A
+    /// dynamic command or option may be any of them.
     pub(super) fn s6_rc(&mut self, args: &[Arg]) {
         let walk = getopt_walk(args, S6_RC_VALUED, &[]);
         let letters: Vec<char> = short_options(args, S6_RC_VALUED)
@@ -329,7 +339,7 @@ impl Checker<'_> {
     /// - a `-s` (`--system`)
     /// - a socket (`-p`, `--socket-path`), which `dinitctl` uses whatever `-u`
     ///   says
-    /// - an option only known when it runs
+    /// - a dynamic option
     pub(super) fn dinitctl(&mut self, args: &[Arg]) {
         let mut user = false;
         let mut socket = false;
@@ -390,7 +400,7 @@ impl Checker<'_> {
     /// `insserv -r script` takes a script out of the boot sequence, whatever
     /// the service. The option may be `--remove`, or a prefix of it such as
     /// `--rem`, as `getopt_long` reads one. With `-n` (`--dryrun`) it only
-    /// shows what it would do. An option only known when it runs may be `-r`.
+    /// shows what it would do. A dynamic option may be `-r`.
     pub(super) fn insserv(&mut self, args: &[Arg]) {
         if has_flag(args, Some('n'), Some("dryrun")) {
             return;
@@ -403,11 +413,12 @@ impl Checker<'_> {
         }
     }
 
-    /// `brew services command formula...`, Homebrew's: `stop` and `kill`
-    /// stop each formula's service, and under `--all` every one Homebrew
-    /// runs, any of which may protect the machine. A command only known when
-    /// it runs may be either, and a subcommand only known when it runs may
-    /// be `services` and what follows it.
+    /// Judges Homebrew's `brew services command formula...`.
+    ///
+    /// `stop` and `kill` stop each formula's service. Under `--all` they stop
+    /// every one Homebrew runs, any of which may protect the machine. A dynamic
+    /// command may be either. A dynamic subcommand may be `services` and what
+    /// follows it.
     pub(super) fn brew_services(&mut self, args: &[Arg]) {
         let words = operands(args, &["--file", "--sudo-service-user", "--max-wait"]);
         match first_word(&words) {

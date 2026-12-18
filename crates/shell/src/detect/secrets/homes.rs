@@ -9,14 +9,13 @@ use std::borrow::Cow;
 impl Checker<'_> {
     /// `arg` as the path in the home directory it may be.
     ///
-    /// This is when it is a name below a folder only known when it runs, and
-    /// that path is a key or a credential (see
-    /// [`crate::path::below_unknown_folder`]). The folder is any folder, the
-    /// home directory or one that holds it or sits below it among them. What
-    /// stands before the file in the word stays. That is an option's name and
-    /// `=`, and what curl puts before the name of a file in a value (see
-    /// [`Via`]). Nothing when the word names no file, as a value of a curl
-    /// option that reads none does not.
+    /// This is when it is a name below a dynamic folder, and that path is a key
+    /// or a credential (see [`crate::path::below_unknown_folder`]). The folder
+    /// is any folder, the home directory or one that holds it or sits below it
+    /// among them. What stands before the file in the word stays. That is an
+    /// option's name and `=`, and what curl puts before the name of a file in a
+    /// value (see [`Via`]). Nothing when the word names no file, as a value of
+    /// a curl option that reads none does not.
     pub(crate) fn home_path_of(
         &self,
         arg: &Arg,
@@ -111,8 +110,10 @@ impl Checker<'_> {
             .collect()
     }
 
-    /// `unit` with each word that is a key below a folder only known when it
-    /// runs as the path in the home directory it may be (see [`Self::home_path_of`]).
+    /// `unit` with each key below a dynamic folder put in the home directory.
+    ///
+    /// Each such word becomes the path in the home directory it may be (see
+    /// [`Self::home_path_of`]).
     pub(crate) fn homed_unit<'u>(&self, unit: &'u Unit) -> Cow<'u, Unit> {
         let curl = unit.key().as_deref() == Some("curl");
         let homes: Vec<Option<Arg>> = unit

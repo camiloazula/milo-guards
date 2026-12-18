@@ -147,8 +147,9 @@ impl TarReading {
         }
     }
 
-    /// Reads a bundle of letters, with a dash (`dashed`) or as the first word
-    /// without one.
+    /// Reads a bundle of letters.
+    ///
+    /// It has a dash (`dashed`), or it is the first word without one.
     fn bundle(&mut self, bundle: &str, dashed: bool) {
         const VALUED: &str = "fCbTXgKLNV";
         for (index, letter) in bundle.char_indices() {
@@ -250,8 +251,9 @@ fn zip_archive(args: &[Arg]) -> Option<Archive> {
     })
 }
 
-/// What `tar` packs from a folder `-C` (`--directory`) moved it to, joined
-/// to that folder: `tar czf - -C ~ .ssh` packs `~/.ssh`.
+/// What `tar` packs from a folder `-C` moved it to, joined to that folder.
+///
+/// `-C` is `--directory`. For example, `tar czf - -C ~ .ssh` packs `~/.ssh`.
 pub(super) fn tar_members(args: &[Arg]) -> Vec<Arg> {
     let mut found = Vec::new();
     let mut folder: Option<String> = None;

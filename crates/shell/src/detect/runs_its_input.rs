@@ -1,5 +1,6 @@
-//! The rule about a shell or an interpreter that runs what it reads from its
-//! input, a download piped into it included.
+//! The rule about a shell or an interpreter that runs what it reads.
+//!
+//! It reads from its input, and a download piped into it counts.
 
 use milo_guards_core::reasons::UNREAD;
 
@@ -9,8 +10,9 @@ use crate::unit::{InputReader, Unit};
 use crate::Rule;
 
 impl Checker<'_> {
-    /// A shell or an interpreter reading what to run from its input: a
-    /// download piped into it is a downloaded script.
+    /// Judges a shell or an interpreter reading what to run from its input.
+    ///
+    /// A download piped into it is a downloaded script.
     pub(super) fn runs_its_input(&mut self, unit: &Unit, reads: InputReader) {
         let downloaded = unit.stage.is_some_and(|stage| {
             self.downloaders

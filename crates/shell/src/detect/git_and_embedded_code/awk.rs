@@ -99,8 +99,9 @@ impl Checker<'_> {
         given
     }
 
-    /// Reads the awk code of each program, for what it runs and the libraries
-    /// and extensions it loads.
+    /// Reads the awk code of each program.
+    ///
+    /// It reads what the code runs and the libraries and extensions it loads.
     fn read_awk_programs<'a>(
         &mut self,
         programs: Vec<AwkValue<'a>>,
@@ -155,7 +156,7 @@ pub(super) enum Library<'a> {
     InPlace,
     /// Any other, which the guard does not read.
     Other,
-    /// One only known when it runs, which may be either.
+    /// A dynamic one, which may be either.
     Unread(&'a Arg),
 }
 
@@ -180,8 +181,10 @@ enum AwkTakes {
     Optional,
 }
 
-/// gawk's options as its `getopt_long` table has them: the long name, the
-/// letter (none for a space), and how it takes a value.
+/// gawk's options as its `getopt_long` table has them.
+///
+/// Each has the long name, the letter (none for a space), and how it takes a
+/// value.
 const AWK_OPTIONS: [(&str, char, AwkTakes); 33] = [
     ("assign", 'v', AwkTakes::Value),
     ("bignum", 'M', AwkTakes::Nothing),
@@ -246,9 +249,10 @@ impl<'a> AwkValue<'a> {
 struct AwkOptions<'a> {
     /// Each option given, by its long name, with its value.
     pub(super) options: Vec<(&'static str, Option<AwkValue<'a>>)>,
-    /// The first word that is an option the guard cannot tell: a long one
-    /// more than one name starts with, or a `-W` one only known when it
-    /// runs.
+    /// The first word that is an option the guard cannot tell.
+    ///
+    /// That is a long one that more than one name starts with, or a dynamic
+    /// `-W` one.
     pub(super) unread: Option<&'a Arg>,
     /// Where the operands start: past the options, `--` and `-E`'s file.
     pub(super) end: usize,
@@ -295,8 +299,9 @@ fn awk_options(args: &[Arg]) -> AwkOptions<'_> {
     read
 }
 
-/// The letters of the bundle `bundle` (past its dash), from the word `arg`;
-/// a value in the next word is the one at `at`.
+/// The letters of the bundle `bundle` (past its dash), from the word `arg`.
+///
+/// A value in the next word is the one at `at`.
 fn awk_bundle<'a>(
     bundle: &'a str,
     arg: &'a Arg,
@@ -343,8 +348,10 @@ fn awk_bundle<'a>(
     }
 }
 
-/// The long option `text` names (`name` or `name=value`, past its dashes),
-/// from the word `arg`; a value in the next word is the one at `at`.
+/// The long option `text` names, from the word `arg`.
+///
+/// `text` is `name` or `name=value`, past its dashes. A value in the next
+/// word is the one at `at`.
 fn awk_long<'a>(
     text: &'a str,
     arg: &'a Arg,
@@ -440,9 +447,10 @@ fn directives(code: &str) -> Vec<Directive> {
         .collect()
 }
 
-/// awk code past the blanks gawk's lexer skips between two tokens: spaces,
-/// tabs, carriage returns, and a backslash before a newline, with or
-/// without a carriage return between.
+/// awk code past the blanks gawk's lexer skips between two tokens.
+///
+/// The blanks are spaces, tabs and carriage returns. They also include a
+/// backslash before a newline, with or without a carriage return between.
 fn skip_blanks(mut code: &str) -> &str {
     loop {
         let trimmed = code.trim_start_matches([' ', '\t', '\r']);
@@ -456,8 +464,9 @@ fn skip_blanks(mut code: &str) -> &str {
     }
 }
 
-/// Whether an awk operand is an assignment (`x=1`, `ns::x=1`), which awk
-/// reads as one and not as a file.
+/// Whether an awk operand is an assignment (`x=1`, `ns::x=1`).
+///
+/// awk reads one as an assignment and not as a file.
 fn assigns(text: &str) -> bool {
     text.split_once('=').is_some_and(|(name, _)| {
         name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
@@ -496,8 +505,9 @@ fn awk_runs_commands(code: &str) -> bool {
     })
 }
 
-/// What the libraries an awk program includes say of editing in place: an
-/// `inplace` library does so, one the guard does not read may.
+/// What the libraries an awk program includes say of editing in place.
+///
+/// An `inplace` library does so, and one the guard does not read may.
 fn in_place_of(libraries: &[Library<'_>]) -> Flagged {
     if libraries.contains(&Library::InPlace) {
         Flagged::Written
@@ -511,8 +521,9 @@ fn in_place_of(libraries: &[Library<'_>]) -> Flagged {
     }
 }
 
-/// Whether awk loads a shared library, with the word that names it when that is
-/// only known when it runs.
+/// Whether awk loads a shared library.
+///
+/// It holds the word that names it when that word is dynamic.
 #[derive(Default)]
 struct Extension<'a> {
     loaded: bool,
@@ -535,7 +546,8 @@ struct AwkGiven<'a> {
     file: bool,
     /// The libraries `-i` includes.
     libraries: Vec<Library<'a>>,
-    /// A shared library `-l` loads, with the word that names it when that is
-    /// only known when it runs.
+    /// A shared library `-l` loads.
+    ///
+    /// It holds the word that names it when that word is dynamic.
     extension: Extension<'a>,
 }

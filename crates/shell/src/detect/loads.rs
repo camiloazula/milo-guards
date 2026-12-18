@@ -1,5 +1,7 @@
-//! The rules about what a program loads before it runs its script: Ruby's,
-//! Perl's and Java's loaders, preloaded files and libraries.
+//! The rules about what a program loads before it runs its script.
+//!
+//! They cover Ruby's, Perl's and Java's loaders, and preloaded files and
+//! libraries.
 
 use std::rc::Rc;
 
@@ -62,8 +64,7 @@ fn libraries(key: &str, read: &InterpreterOptions, shell: Shell, semicolon: bool
     let mut found = Vec::new();
     let includes = include_folders(key, read, semicolon);
     // Each library is looked up in each folder: past a count of those the
-    // lookups are too many to place, and what is loaded is only known when
-    // it runs.
+    // lookups are too many to place, and what is loaded is dynamic.
     if read.requires.len().saturating_mul(includes.len()) > MOST_LOOKUPS {
         found.push(Arg::Unknown("the libraries and load paths".to_string()));
         if loads_ruby_libraries(key) {
@@ -107,12 +108,15 @@ fn libraries(key: &str, read: &InterpreterOptions, shell: Shell, semicolon: bool
     found
 }
 
-/// The most lookups of libraries in folders (`-r` times `-I`) of a line that
-/// are placed one by one.
+/// The most library lookups in folders of a line that are placed one by one.
+///
+/// A lookup is a `-r` times a `-I`.
 const MOST_LOOKUPS: usize = 256;
 
-/// The folders of the `-I`s of ruby and its kin, each value being a list of
-/// them (`-Ilib:test`, `;` on Windows); perl's is one.
+/// The folders of the `-I`s of ruby and its kin.
+///
+/// Each value is a list of them (`-Ilib:test`, `;` on Windows). Perl's is
+/// one.
 fn include_folders(key: &str, read: &InterpreterOptions, semicolon: bool) -> Vec<Arg> {
     let separator = if semicolon { ';' } else { ':' };
     read.includes
@@ -131,29 +135,35 @@ fn include_folders(key: &str, read: &InterpreterOptions, semicolon: bool) -> Vec
 /// Why a variable Ruby loads code through is code the guard does not read.
 const LOADS_THROUGH: &str = "loads code through the environment that the guard does not read";
 
-/// Why a library, a load path or a project file outside the workspace is
-/// code the guard does not read.
+/// Why a library, a load path or a project file outside the workspace is risky.
+///
+/// It is code the guard does not read.
 pub(super) const LOADS_OUTSIDE: &str = "loads Ruby code from outside the workspace";
 
-/// Why a Perl module found by `PERL5LIB` or `PERLLIB` outside the workspace
-/// is code the guard does not read.
+/// Why a Perl module found by `PERL5LIB` or `PERLLIB` outside the workspace is risky.
+///
+/// It is code the guard does not read.
 const PERL_OUTSIDE: &str = "loads Perl code from outside the workspace";
 
-/// Why `PERL5OPT` and `PERL5DB`, which make Perl load a module or run code
-/// first, leave a line unknown.
+/// Why `PERL5OPT` and `PERL5DB` leave a line unknown.
+///
+/// They make Perl load a module or run code first.
 const PERL_LOADS: &str = "loads Perl code the guard does not read";
 
-/// Why a script a shell or a cmdlet runs by its path, from outside the
-/// workspace, is code the guard does not read.
+/// Why a script run by its path from outside the workspace is risky.
+///
+/// A shell or a cmdlet runs it, and it is code the guard does not read.
 pub(super) const SCRIPT_OUTSIDE: &str = "runs a script outside the workspace";
 
-/// Why a folder a version manager is pointed at outside the workspace is
-/// code the guard does not read: the shim it runs hands the program to what
-/// is there.
+/// Why a version manager pointed at a folder outside the workspace is risky.
+///
+/// It is code the guard does not read. The shim it runs hands the program to
+/// what is there.
 const MANAGER_OUTSIDE: &str = "runs a program a version manager takes from outside the workspace";
 
-/// Whether the template `location` is fetched from the network (a URL of
-/// `http:` or `https:`, its scheme in any case).
+/// Whether the template `location` is fetched from the network.
+///
+/// It is when it is a URL of `http:` or `https:`, its scheme in any case.
 fn is_fetched(location: &str) -> bool {
     location
         .split_once(':')
@@ -194,8 +204,8 @@ impl Checker<'_> {
     /// `--require`). Its other options change nothing about what is loaded, so
     /// they are let be. The others are read for the folders and files they
     /// name. A path outside the workspace, an option the guard cannot place and
-    /// a value only known when it runs are code it does not read. The variable
-    /// `RAKEOPT` holds rake's options, which the guard does not place.
+    /// a dynamic value are code it does not read. The variable `RAKEOPT` holds
+    /// rake's options, which the guard does not place.
     pub(super) fn ruby_loaders(&mut self, unit: &Unit, key: &str) {
         // Windows reads the names of variables in any case, a POSIX machine
         // as written.
@@ -218,8 +228,9 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether a unit of the line runs a template task, found once (asked only
-    /// of a call to a function).
+    /// Whether a unit of the line runs a template task, found once.
+    ///
+    /// It is asked only of a call to a function.
     fn has_templates(&self) -> bool {
         self.templates.get().unwrap_or_else(|| {
             let found = self.split.units().iter().any(|unit| {
@@ -327,8 +338,9 @@ impl Checker<'_> {
         }
     }
 
-    /// The files `TEST` or `SPEC`, given `value`, tell rake's test tasks to
-    /// run, when the program `key` is rake.
+    /// Notes the files `TEST` or `SPEC`, given `value`, tell rake's test tasks to run.
+    ///
+    /// It does so when the program `key` is rake.
     fn rake_test_files(&mut self, unit: &Unit, key: &str, value: &Arg) {
         if !crate::launch::runs_rake(key, &unit.args) {
             return;
@@ -451,9 +463,10 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether `path`, the value of the version manager's variable `name`, is
-    /// the folder the manager keeps its programs in by default, or in it
-    /// (`$HOME/.pyenv`).
+    /// Whether `path` is or is in the manager's default programs folder.
+    ///
+    /// `path` is the value of the version manager's variable `name`. The default
+    /// folder is where the manager keeps its programs (`$HOME/.pyenv`).
     fn in_manager_home(&self, unit: &Unit, name: &str, path: &str) -> bool {
         let Some(home) = crate::unit::manager_home(name) else {
             return false;

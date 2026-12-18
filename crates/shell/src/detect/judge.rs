@@ -1,6 +1,8 @@
-//! Judging a unit: `judge` reads a unit's program, flags, operands and
-//! redirects against every rule, and gathers what the rules say, with where each
-//! writes and what it names.
+//! Judging a unit against every rule.
+//!
+//! `judge` reads a unit's program, flags, operands and redirects against
+//! every rule. It gathers what the rules say, with where each writes and what
+//! it names.
 
 use std::collections::{HashMap, HashSet};
 
@@ -12,8 +14,9 @@ use crate::programs::written_files::written_with;
 use crate::unit::{Arg, Split, Unit, Write};
 use crate::{Finding, Shell};
 
-/// What the rules found in a split line: the findings of the whole line,
-/// and where each came from.
+/// What the rules found in a split line.
+///
+/// It holds the findings of the whole line, and where each came from.
 #[derive(Debug, Default)]
 pub(crate) struct Judged {
     /// Every finding, each once: what `judge` answers.
@@ -25,21 +28,25 @@ pub(crate) struct Judged {
     pub(crate) units: Vec<Vec<Finding>>,
     /// What each redirect's write produced, in the order of `Split::writes`.
     pub(crate) writes: Vec<Vec<Finding>>,
-    /// Where each of `found` came from, in step with it, when the line is
-    /// read for its ranges (see [`crate::located`]); empty otherwise.
+    /// Where each of `found` came from, in step with it.
+    ///
+    /// It is kept when the line is read for its ranges (see [`crate::located`]).
+    /// It is empty otherwise.
     pub(crate) origins: Vec<Origin>,
-    /// For each finding, what its rule judged when that was a word of the line,
-    /// as the rule first said it (see [`Checker::idents`]). It is empty when
-    /// the line is not read for its ranges.
+    /// For each finding, the word of the line its rule judged, if any.
+    ///
+    /// The word is as the rule first said it (see [`Checker::idents`]). It is
+    /// empty when the line is not read for its ranges.
     pub(crate) idents: HashMap<Finding, Option<Ident>>,
 }
 
 impl Judged {
-    /// These findings with every finding of `other`, a judging of the same
-    /// split, that they do not hold already: for the line, for each unit and
-    /// for each redirect. A finding `other` adds keeps where it came from
-    /// and what its rule judged there, in `other`'s reading of the same
-    /// split (see [`crate::located`]).
+    /// Adds every finding of `other` that these findings do not hold already.
+    ///
+    /// `other` is a judging of the same split. The findings are added for the
+    /// line, for each unit and for each redirect. A finding `other` adds keeps
+    /// where it came from and what its rule judged there. That is in `other`'s
+    /// reading of the same split (see [`crate::located`]).
     pub(crate) fn merge(&mut self, other: Self) {
         fn add(into: &mut Vec<Finding>, from: Vec<Finding>) {
             for finding in from {
@@ -69,8 +76,9 @@ impl Judged {
     }
 }
 
-/// What the rules find in `split`, a line as the walk read it: the entry
-/// point of the rules.
+/// What the rules find in `split`, a line as the walk read it.
+///
+/// This is the entry point of the rules.
 ///
 /// Every reading of a line (`judge`, `effect`, `explain` and `locate`)
 /// starts here. `resolver` places each path. A reading calls it once with
@@ -85,16 +93,19 @@ pub(crate) fn findings(split: &Split, resolver: &ShellResolver) -> Judged {
     judge(split, resolver, data::Nest::default(), None)
 }
 
-/// What the rules find in `split`, a program a database client runs, read
-/// as a line of its own `nest` deep in such programs. It runs where the
-/// line `outer` judges started, and after it: a file that line writes is
-/// one this program may run.
+/// What the rules find in `split`, a program a database client runs.
+///
+/// The program is read as a line of its own, `nest` deep in such programs. It
+/// runs where the line `outer` judges started, and after it. So a file that
+/// line writes is one this program may run.
 pub(super) fn nested(split: &Split, outer: &Checker<'_>, nest: data::Nest) -> Vec<Finding> {
     judge(split, outer.resolver, nest, Some(outer)).found
 }
 
-/// [`findings`], for a line `nest` deep in the programs database clients
-/// run (see [`data::Nest`]), and run by the line `outer` judges.
+/// Runs [`findings`] for a line nested in the programs database clients run.
+///
+/// The line is `nest` deep in those programs (see [`data::Nest`]). The line
+/// `outer` judges runs it.
 fn judge(
     split: &Split,
     resolver: &ShellResolver,
@@ -117,8 +128,9 @@ fn judge(
     judging.finish()
 }
 
-/// A redirect as it is judged from one folder: the same file from the same
-/// folder is judged once.
+/// A redirect as it is judged from one folder.
+///
+/// The same file from the same folder is judged once.
 #[derive(Hash, PartialEq, Eq)]
 struct WriteKey<'s> {
     shell: Shell,
@@ -146,8 +158,8 @@ impl<'s> WriteKey<'s> {
 ///
 /// Each is judged once from each folder. It also keeps what the redirect
 /// being read found from the folders the walk has the line in. The writes of
-/// one redirect come together, those first. From another folder the line may
-/// be in, the same finding is that one.
+/// one redirect come together, those first. A finding from another folder the
+/// line may be in that equals one of those is the same finding.
 #[derive(Default)]
 struct WriteMemo<'s> {
     judged: HashMap<WriteKey<'s>, Vec<Finding>>,
@@ -157,17 +169,22 @@ struct WriteMemo<'s> {
     plain: Vec<Finding>,
 }
 
-/// The state of judging one line: the checker, and what each step has added
-/// to what the line, each unit and each redirect found.
+/// The state of judging one line.
+///
+/// It holds the checker. It also holds what each step has added to the
+/// findings of the line, each unit and each redirect.
 struct Judging<'a> {
     split: &'a Split,
     checker: Checker<'a>,
-    /// Where each finding came from, in step with the checker's findings,
-    /// when the line is read for its ranges. Each step only adds to the end
-    /// of `found`, so what it added is its.
+    /// Where each finding came from, in step with the checker's findings.
+    ///
+    /// It is kept when the line is read for its ranges. Each step only adds to
+    /// the end of `found`, so what it added is its own.
     origins: Origins,
-    /// What each step adds to `found` is what that step found: the findings
-    /// from `split.findings` come first, and are the line's own.
+    /// The findings of the whole line.
+    ///
+    /// What each step adds to `found` is what that step found. The findings from
+    /// `split.findings` come first, and are the line's own.
     line: Vec<Finding>,
     units: Vec<Vec<Finding>>,
     writes: Vec<Vec<Finding>>,
@@ -187,8 +204,9 @@ impl<'a> Judging<'a> {
         }
     }
 
-    /// Judge each unit, from the folder the walk has it in and from every
-    /// other folder it may be run from.
+    /// Judge each unit from every folder it may be run from.
+    ///
+    /// That is the folder the walk has it in, and every other folder.
     fn judge_units(&mut self) {
         let split = self.split;
         let mut said: HashSet<Finding> = self.checker.found.iter().cloned().collect();
@@ -214,8 +232,9 @@ impl<'a> Judging<'a> {
         }
     }
 
-    /// Judge `unit`, whose own findings start at `before`, from the other
-    /// folders the line may be in.
+    /// Judge `unit` from the other folders the line may be in.
+    ///
+    /// Its own findings start at `before`.
     fn judge_other_folders(&mut self, at: usize, unit: &Unit, before: usize) {
         // A `cd` before it that may not have run, or may have failed, may
         // have left the line in another folder: its paths are judged from
@@ -237,8 +256,7 @@ impl<'a> Judging<'a> {
         }
         self.checker.moved_off(before, own);
         // A loop or a function body may run it again from another folder, one
-        // the walk knows or one only known when it runs. What that finds is
-        // said as it is.
+        // the walk knows or a dynamic one. What that finds is said as it is.
         for dir in quiet.into_iter().chain(unit.again()) {
             let mine = self.checker.found.len();
             self.checker
@@ -295,8 +313,10 @@ impl<'a> Judging<'a> {
         found
     }
 
-    /// Judge a redirect not judged from this folder before. `plain` is what
-    /// the same redirect found from the folders the walk has the line in.
+    /// Judge a redirect not judged from this folder before.
+    ///
+    /// `plain` is what the same redirect found from the folders the walk has the
+    /// line in.
     fn write_afresh(&mut self, write: &Write, plain: &mut Vec<Finding>) -> Vec<Finding> {
         let before = self.checker.found.len();
         self.checker
@@ -319,9 +339,10 @@ impl<'a> Judging<'a> {
         self.checker.found[before..].to_vec()
     }
 
-    /// Inline code the guard did not read whole is `unknown`, but only where
-    /// nothing else was found. A line that already asks, or that the guard is
-    /// certain of (a delete, a write, a key), says so.
+    /// Notes inline code the guard did not read whole as `unknown`.
+    ///
+    /// It does so only where nothing else was found. A line that already asks, or
+    /// that the guard is certain of (a delete, a write, a key), says so.
     fn add_unread(&mut self) {
         if !self.checker.found.is_empty() {
             return;
@@ -392,8 +413,9 @@ impl<'a> Judging<'a> {
     }
 }
 
-/// Where each finding of a line came from, in step with the findings, as
-/// each step of [`judge`] adds them (see [`crate::located`]).
+/// Where each finding of a line came from, in step with the findings.
+///
+/// Each step of [`judge`] adds them (see [`crate::located`]).
 struct Origins {
     /// Whether they are kept: only when the line is read for its ranges.
     on: bool,
@@ -408,9 +430,10 @@ impl Origins {
         }
     }
 
-    /// The findings of `found` past those already marked came from the step
-    /// that just ran: `origin` of each one's place in that step's list. A
-    /// step only ever adds to the end of `found`.
+    /// Marks where the findings past those already marked came from.
+    ///
+    /// They came from the step that just ran. Each gets `origin` of its place in
+    /// that step's list. A step only ever adds to the end of `found`.
     fn mark(&mut self, found: &[Finding], origin: impl Fn(usize) -> Origin) {
         if !self.on {
             return;
@@ -444,10 +467,10 @@ impl Checker<'_> {
                 if !unit.elsewhere.is_empty() {
                     self.written_anywhere(&target, unit.shell);
                 }
-                // A file a write cmdlet names only when it runs may be any
-                // file, and a script the line runs may be it. An example is
-                // `$x` in `Set-Content a.txt,$x y`, which is not told from the
-                // value of `Set-Content a.txt $x`.
+                // A dynamic file a write cmdlet names may be any file, and a
+                // script the line runs may be it. An example is `$x` in
+                // `Set-Content a.txt,$x y`, which is not told from the value of
+                // `Set-Content a.txt $x`.
                 if by_cmdlet && matches!(target, Arg::Unknown(_) | Arg::Template { .. }) {
                     self.anywhere = true;
                 }
@@ -481,8 +504,9 @@ impl Checker<'_> {
         }
     }
 
-    /// Start from what `outer`, the line that runs this one, has written:
-    /// a file it writes is one this line may run.
+    /// Start from what `outer`, the line that runs this one, has written.
+    ///
+    /// A file it writes is one this line may run.
     pub(super) fn inherit_writes_from(&mut self, outer: &Checker<'_>) {
         self.written.clone_from(&outer.written);
         self.unplaced_write = outer.unplaced_write;
@@ -491,8 +515,9 @@ impl Checker<'_> {
         self.anywhere = outer.anywhere;
     }
 
-    /// Note as the line's own the files `other`, the line of a program it
-    /// runs from where it started, writes.
+    /// Note the files that `other` writes as the line's own.
+    ///
+    /// `other` is the line of a program this line runs from where it started.
     pub(super) fn take_writes_from(&mut self, other: Checker<'_>) {
         self.written.extend(other.written);
         self.unplaced_write |= other.unplaced_write;

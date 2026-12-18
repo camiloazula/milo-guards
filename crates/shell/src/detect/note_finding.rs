@@ -5,8 +5,9 @@ use milo_guards_core::reasons::MOVED_OFF;
 use super::{address, hedged, Arg, Checker, Finding, Flagged, Ident, Message, Owned, Rule};
 
 impl Checker<'_> {
-    /// Note a finding of `rule` about the whole line, which the step of a
-    /// unit says (see [`Checker::whole`]).
+    /// Note a finding of `rule` about the whole line.
+    ///
+    /// The step of a unit says it (see [`Checker::whole`]).
     pub(super) fn add_whole(&mut self, rule: Rule, said: impl Into<Message>) {
         let finding = said.into().finding(rule, None);
         self.whole.push(finding.clone());
@@ -49,8 +50,9 @@ impl Checker<'_> {
         self.found.push(finding);
     }
 
-    /// What `arg` is, by where it is in memory, when the line is read for
-    /// its ranges.
+    /// What `arg` is, by where it is in memory.
+    ///
+    /// It is known when the line is read for its ranges.
     pub(super) fn ident_of(&self, arg: &Arg) -> Option<Owned> {
         self.idents.as_ref()?;
         let at = address(arg);
@@ -59,8 +61,10 @@ impl Checker<'_> {
             .or_else(|| self.owners.ident(at))
     }
 
-    /// Run `judge`, which judges `arg` by what it expands to: a finding about
-    /// one of those values is about `arg` (see [`Checker::add`]).
+    /// Run `judge`, which judges `arg` by what it expands to.
+    ///
+    /// A finding about one of those values is about `arg` (see
+    /// [`Checker::add`]).
     pub(super) fn judging<R>(&mut self, arg: &Arg, judge: impl FnOnce(&mut Self) -> R) -> R {
         if self.idents.is_none() {
             return judge(self);
@@ -110,8 +114,10 @@ impl Checker<'_> {
         }
     }
 
-    /// Say of each finding from `before` on that only an option the line
-    /// does not show makes the program do it (see [`hedged`]).
+    /// Hedge each finding from `before` on with an option the line does not show.
+    ///
+    /// Each then says that only such an option makes the program do it (see
+    /// [`hedged`]).
     pub(super) fn hedge_findings_since(&mut self, before: usize) {
         let mut changes = Vec::new();
         for finding in self.found.iter_mut().skip(before) {
@@ -125,9 +131,8 @@ impl Checker<'_> {
     }
 
     /// What `act` finds, when an option that turns it on is given. It is as
-    /// found when the option is written out. When only an argument only known
-    /// when it runs may be it, it is said as what the program may do (see
-    /// [`hedged`]).
+    /// found when the option is written out. When only a dynamic argument may
+    /// be it, it is said as what the program may do (see [`hedged`]).
     pub(super) fn when_flagged(&mut self, flagged: Flagged, act: impl FnOnce(&mut Self)) {
         let before = self.found.len();
         match flagged {
@@ -140,9 +145,11 @@ impl Checker<'_> {
         }
     }
 
-    /// The unit at `at` reads a file the code names without the guard knowing
-    /// the whole path (see [`Output::loose`]). It is `unknown`, unless the unit
-    /// found a key in the part that is known, from `before` on.
+    /// Judges a read of a file whose whole path the guard does not know.
+    ///
+    /// The unit at `at` reads a file the code names (see [`Output::loose`]). The
+    /// read is `unknown`, unless the unit found a key in the part that is known,
+    /// from `before` on.
     pub(super) fn judge_loose_read(&mut self, at: usize, before: usize) {
         let Some(finding) = self.split.loose_read(at) else {
             return;
@@ -158,8 +165,8 @@ impl Checker<'_> {
     /// The findings from `own` on were judged from another folder.
     ///
     /// A `cd` before the unit may have left the line in that folder (see
-    /// [`Unit::others`]). A finding the unit made from where the walk has the
-    /// line (from `before`) is that one. Any other says where it comes from,
+    /// [`Unit::others`]). A finding the unit also made from where the walk has
+    /// the line (from `before`) stays as it was. Any other says where it comes from,
     /// so a caller sees what to change (`&&` after the `cd`, or `|| exit`).
     pub(super) fn moved_off(&mut self, before: usize, own: usize) {
         let mine = self.found[before..own].to_vec();
@@ -177,8 +184,9 @@ impl Checker<'_> {
         }
     }
 
-    /// As [`Self::moved_off`], with what was found from where the walk has
-    /// the line given as `mine`.
+    /// As [`Self::moved_off`], given what was found from the walk's folder.
+    ///
+    /// `mine` holds what was found from where the walk has the line.
     pub(super) fn moved_off_from(&mut self, mine: &[Finding], own: usize) {
         let others = self.found.split_off(own);
         for mut finding in others {

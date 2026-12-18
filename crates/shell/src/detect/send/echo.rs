@@ -1,10 +1,14 @@
-//! What `echo` and `printf` print, as a secret on its way to a file or a program.
+//! What `echo` and `printf` print.
+//!
+//! What they print is read as a secret on its way to a file or a program.
 
 use crate::unit::{Arg, Unit};
 
-/// What `echo` or `printf` prints, when its words are known: `echo`
-/// without its options (`-n`, `-e`), `printf` with its format applied to
-/// its arguments (`printf 'put %s\n' .env`). Escapes such as `\n` are read.
+/// What `echo` or `printf` prints, when its words are known.
+///
+/// For `echo` it is the words without its options (`-n`, `-e`). For
+/// `printf` it is the format applied to its arguments
+/// (`printf 'put %s\n' .env`). Escapes such as `\n` are read.
 pub(super) fn printed(unit: &Unit) -> Option<String> {
     let words: Vec<&str> = unit.args.iter().map(Arg::known).collect::<Option<_>>()?;
     let text = match unit.key()?.as_str() {
@@ -34,9 +38,11 @@ pub(super) fn printed(unit: &Unit) -> Option<String> {
     Some(unescape_c(&text))
 }
 
-/// `printf`'s output for a known format and values: each conversion takes
-/// the next value (`%%` is a `%`), and the format is used again while
-/// values are left. A value is printed as written, whatever the conversion.
+/// `printf`'s output for a known format and values.
+///
+/// Each conversion takes the next value, and `%%` is a `%`. The format is
+/// used again while values are left. A value is printed as written, whatever
+/// the conversion.
 fn printf(format: &str, values: &[&str]) -> String {
     let mut out = String::new();
     let mut values = values.iter();
@@ -70,8 +76,9 @@ fn printf(format: &str, values: &[&str]) -> String {
     out
 }
 
-/// The escapes `echo -e`, `printf` and an ANSI-C string read: `\n`, `\t`,
-/// `\\`, `\'` and `\"`; any other is kept as written.
+/// The escapes `echo -e`, `printf` and an ANSI-C string read.
+///
+/// They are `\n`, `\t`, `\\`, `\'` and `\"`. Any other is kept as written.
 fn unescape_c(text: &str) -> String {
     let mut out = String::new();
     let mut chars = text.chars();
@@ -94,8 +101,9 @@ fn unescape_c(text: &str) -> String {
     out
 }
 
-/// The text of an ANSI-C string written as a whole word (`$'cd x\nput
-/// .env'`), with its escapes read.
+/// The text of an ANSI-C string written as a whole word, its escapes read.
+///
+/// An example is `$'cd x\nput .env'`.
 pub(super) fn ansi_c(text: &str) -> Option<String> {
     let inner = text.strip_prefix("$'")?.strip_suffix('\'')?;
     Some(unescape_c(inner))

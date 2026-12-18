@@ -1,5 +1,7 @@
-//! The files a program writes by an option, or by a variable that names its settings: the AWS
-//! command line, curl, wget and git.
+//! The files a program writes by an option, or by a settings variable.
+//!
+//! The variable names the program's settings. The programs are the AWS command
+//! line, curl, wget and git.
 
 use super::copy_tools::{tool_operands, AWS_VALUED};
 use crate::detect::Checker;
@@ -7,7 +9,9 @@ use crate::path::{self, Access, Place};
 use crate::unit::{option_values, Arg, Unit};
 use crate::Shell;
 
-/// Whether git reads `value` from a place it moved to, which the line does not show.
+/// Whether git reads `value` from a place it moved to.
+///
+/// The line does not show that place.
 ///
 /// git moves to a repository, or the top folder of its work tree (`-C`,
 /// `--git-dir`, a repository an operand names, `GIT_DIR`). It reads a
@@ -19,9 +23,10 @@ fn git_unplaced(value: &Arg) -> bool {
 }
 
 impl Checker<'_> {
-    /// The value of a variable the line sets for `key` that names the options
-    /// file it reads, or the folder it looks for one in (see
-    /// [`settings_variable`]).
+    /// The value of a variable the line sets for `key` that names its settings.
+    ///
+    /// The variable names the options file it reads, or the folder it looks for
+    /// one in (see [`settings_variable`]).
     pub(crate) fn settings_from_variable(
         &self,
         key: &str,
@@ -31,15 +36,14 @@ impl Checker<'_> {
         let windows = shell != Shell::Posix || self.split.on_windows();
         let dir = unit.dir.as_deref();
         // The home directory itself, written out, or as the line's own `~` or
-        // `$HOME`, bare or in double quotes. A value only known when it runs
-        // is read as it was written. A quoted `~` or a single-quoted `$HOME`
-        // is a folder of that name, which is no home.
-        // In PowerShell and cmd the home is `$HOME`, `$env:USERPROFILE` or
-        // `%USERPROFILE%`, in any case. There a value only known when it runs
-        // is the statement that sets it: what follows its last `=`. A literal
-        // `~` there names a folder of that name. So does `%HOME%`, which cmd
-        // leaves as it is written where the machine has no variable of that
-        // name.
+        // `$HOME`, bare or in double quotes. A dynamic value is read as it was
+        // written. A quoted `~` or a single-quoted `$HOME` is a folder of that
+        // name, which is no home. In PowerShell and cmd the home is `$HOME`,
+        // `$env:USERPROFILE` or `%USERPROFILE%`, in any case. There a dynamic
+        // value is the statement that sets it: what follows its last `=`. A
+        // literal `~` there names a folder of that name. So does `%HOME%`,
+        // which cmd leaves as it is written where the machine has no variable
+        // of that name.
         let at_home = |value: &Arg| match value {
             Arg::Known(text) => {
                 !(text.starts_with('~') || key == "git" && git_unplaced(value))
@@ -84,7 +88,7 @@ impl Checker<'_> {
     /// places it runs programs from. What git reads from the workspace is the
     /// project's own, as a script there is. A file that is empty or the null
     /// device holds no config. A descriptor holds what the line opened on it,
-    /// which is only known when it runs.
+    /// which is dynamic.
     pub(crate) fn git_value_ours(
         &self,
         unit: &Unit,
@@ -146,10 +150,11 @@ impl Checker<'_> {
             .any(|default| self.resolver.absolute(default, shell).as_ref() == Some(&path))
     }
 
-    /// Whether `value` is the working folder, as a command's own `$PWD` or
-    /// `$(pwd)` spell it (see [`crate::unit::from_pwd`]). The shell expands it
-    /// to the folder the command runs in before git moves anywhere. It is the
-    /// workspace's own when that folder is.
+    /// Whether `value` is the working folder, spelled `$PWD` or `$(pwd)`.
+    ///
+    /// Those are the command's own spellings (see [`crate::unit::from_pwd`]). The
+    /// shell expands it to the folder the command runs in before git moves
+    /// anywhere. It is the workspace's own when that folder is.
     pub(crate) fn is_working_folder(&self, unit: &Unit, shell: Shell, value: &Arg) -> bool {
         let Arg::Template {
             text,
@@ -238,12 +243,11 @@ pub(super) fn outfiles(key: &str, args: &[Arg]) -> Vec<Arg> {
 /// - git's files of config (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`,
 ///   `GIT_CONFIG`), and the same two folders.
 ///
-/// A home or profile folder set to the home directory itself (`at_home`)
-/// moves nothing. A value `ours` says is the workspace's own, or holds
-/// nothing, is none the guard does not read. Only the values of those
-/// variables are walked, and no more than
-/// [`MOST_SETTINGS_VALUES`](crate::unit::MOST_SETTINGS_VALUES) of them.
-/// Past that, the answer is a value only known when it runs.
+/// A home or profile folder set to the home directory itself (`at_home`) moves
+/// nothing. A value `ours` says is the workspace's own, or holds nothing, is
+/// none the guard does not read. Only the values of those variables are walked,
+/// and no more than [`MOST_SETTINGS_VALUES`](crate::unit::MOST_SETTINGS_VALUES)
+/// of them. Past that, the answer is a dynamic value.
 fn settings_variable(
     key: &str,
     unit: &Unit,
@@ -285,8 +289,8 @@ fn settings_variable(
     let (values, over) = unit
         .argument_variables
         .settings_values(crate::unit::MOST_SETTINGS_VALUES);
-    // More values than are judged one by one: where the config is read from
-    // is only known when it runs.
+    // More values than are judged one by one: where the config is read from is
+    // dynamic.
     if over {
         let last = values.last().map_or("", |(_, value)| value.text());
         return Some(Arg::Unknown(last.to_string()));
@@ -344,7 +348,7 @@ pub(super) fn unread_wget_command(args: &[Arg]) -> Option<Arg> {
         "continue",
         "timestamping",
     ];
-    // A command only known when it runs is one the guard does not read.
+    // A dynamic command is one the guard does not read.
     let written = &crate::programs::downloaders::expanded("wget", args);
     if let Some(unknown) = option_values(
         written,

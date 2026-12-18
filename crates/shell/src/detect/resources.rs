@@ -48,18 +48,23 @@ enum Say<'a> {
     Safe,
     /// A reason a prompt can show, and the thing it acts on.
     Destroys(&'static str, Option<&'a Arg>),
-    /// As `Destroys`, when only an argument only known when it runs that
-    /// may be the option that destroys turns it on (see [`hedged`]).
+    /// As `Destroys`, when only a dynamic argument may turn the option on.
+    ///
+    /// The argument may be the option that destroys (see [`hedged`]).
     May(&'static str, Option<&'a Arg>),
-    /// The command is only known when it runs; `None` is the usual reason
-    /// ("runs a docker command only known when it runs"), `Some` its own.
+    /// The command is dynamic.
+    ///
+    /// `None` is the usual reason ("runs a docker command only known when it
+    /// runs"), and `Some` holds its own.
     Unread(Option<&'static str>),
 }
 
 use Say::{Destroys, May, Safe, Unread};
 
-/// `Destroys` for an option written out, `May` for one an argument only
-/// known when it runs may be, and `Safe` without it.
+/// What an option that destroys says, by how it is given.
+///
+/// It is `Destroys` for an option written out, and `May` for one a dynamic
+/// argument may be. It is `Safe` without it.
 fn destroys<'a>(flagged: Flagged, reason: &'static str, target: Option<&'a Arg>) -> Say<'a> {
     match flagged {
         Flagged::Written => Destroys(reason, target),
@@ -69,9 +74,10 @@ fn destroys<'a>(flagged: Flagged, reason: &'static str, target: Option<&'a Arg>)
 }
 
 impl Say<'_> {
-    /// What `self` says, or what `next` says when that is more: a line
-    /// that destroys outweighs one only known when it runs, and that one a
-    /// safe one.
+    /// What `self` says, or what `next` says when that is more.
+    ///
+    /// A line that destroys outweighs a dynamic one, and a dynamic one outweighs
+    /// a safe one.
     fn or_else(self, next: impl FnOnce() -> Self) -> Self {
         match self {
             Destroys(..) => self,
@@ -309,8 +315,9 @@ impl Checker<'_> {
     }
 }
 
-/// Whether the unit is PowerShell's `sls`, written bare (any case, no
-/// extension, no path): the alias of `Select-String`.
+/// Whether the unit is PowerShell's `sls`, the alias of `Select-String`.
+///
+/// It must be written bare: any case, no extension and no path.
 fn is_select_string_alias(unit: &Unit) -> bool {
     unit.shell == Shell::PowerShell
         && unit
@@ -331,7 +338,9 @@ fn article(program: &str) -> &'static str {
     }
 }
 
-/// The program a front end, a build of another name or a second copy is read as.
+/// The program that a front end, a renamed build or a copy is read as.
+///
+/// A renamed build is a build of another name, and a copy is a second copy.
 ///
 /// Each takes the same commands as the program it stands for:
 /// - `kubecolor` colours kubectl's output;

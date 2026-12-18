@@ -1,4 +1,7 @@
-//! `killall` and `pkill`: their options, the names or patterns they stop and the signals they send.
+//! `killall` and `pkill`.
+//!
+//! This reads their options, the names or patterns they stop and the signals
+//! they send.
 
 use super::names::{
     names_process, process_name, wildcard_needs_literal, PROTECTING_COMMAND_LINES,
@@ -15,8 +18,9 @@ use crate::Rule;
 enum OneDash {
     /// Letters, each a short option (`pkill`, BSD's `killall`).
     Letters,
-    /// A long option when it fits one, and letters otherwise (psmisc's
-    /// `killall`, as `getopt_long_only` reads it).
+    /// A long option when it fits one, and letters otherwise.
+    ///
+    /// That is psmisc's `killall`, as `getopt_long_only` reads it.
     LongFirst,
 }
 
@@ -98,8 +102,9 @@ impl Checker<'_> {
         self.stop_all(&options.operands, kind, picks);
     }
 
-    /// The names a stop is given, or what a selection stops when it is given
-    /// no name (`picks` says what it picks).
+    /// Judges the names a stop is given, or what a nameless selection stops.
+    ///
+    /// `picks` says what the selection picks.
     fn stop_all(&mut self, names: &[&Arg], kind: ProcessNames, picks: Option<&str>) {
         if names.is_empty() {
             if let Some(reason) = picks {
@@ -241,14 +246,17 @@ impl LongOption {
 #[derive(PartialEq)]
 struct KillOptions<'a> {
     operands: Vec<&'a Arg>,
-    /// Every option given, by its short letter or full long name, and the
-    /// value it was given, if any.
+    /// Every option given, by its short letter or full long name.
+    ///
+    /// Each comes with the value it was given, if any.
     given: Vec<(String, Option<Arg>)>,
 }
 
 impl<'a> KillOptions<'a> {
-    /// With [`OneDash::LongFirst`], a word with one dash that fits a long
-    /// option is that option (`killall -user me`), and letters otherwise.
+    /// Reads the options of a `killall` or `pkill` from `args`.
+    ///
+    /// With [`OneDash::LongFirst`], a word with one dash that fits a long option
+    /// is that option (`killall -user me`). Otherwise it is letters.
     pub(super) fn read(
         args: &'a [Arg],
         short_values: &str,
@@ -383,8 +391,10 @@ const SIGNALS: &[&str] = &[
     "LOST", "UNUSED", "RTMIN", "RTMAX",
 ];
 
-/// Whether the text after a `-` is a signal: a number, or a name with or
-/// without `SIG` (`HUP`, `SIGHUP`, `USR1`, `RTMIN+3`).
+/// Whether the text after a `-` is a signal.
+///
+/// It is a number, or a name with or without `SIG` (`HUP`, `SIGHUP`, `USR1`,
+/// `RTMIN+3`).
 fn is_signal(letters: &str) -> bool {
     if letters.chars().all(|c| c.is_ascii_digit()) {
         return true;
@@ -401,13 +411,14 @@ fn is_signal(letters: &str) -> bool {
     SIGNALS.contains(&name)
 }
 
-/// What `$$`, the number of the shell that runs the line, picks for a
-/// selection of `pkill`.
+/// What `$$` picks for a selection of `pkill`.
+///
+/// `$$` is the number of the shell that runs the line.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum OwnNumber {
     /// This shell's children only (`-P $$`), read by its source text.
     Children,
-    /// A number only known when it runs, as any other variable is.
+    /// A dynamic number, as any other variable is.
     Unknown,
 }
 
@@ -420,10 +431,9 @@ enum OwnNumber {
 /// - a terminal's.
 fn picks_without_pattern(options: &KillOptions<'_>) -> bool {
     // A parent, session or process group that is `launchd`'s or `init`'s (1),
-    // the caller's own (0), or only known when it runs. The form
-    // `pkill -s 0` is the terminal's processes and the shell that runs this.
-    // The form `pkill -P $$`, the children of this shell, is read by its
-    // source text.
+    // the caller's own (0), or dynamic. The form `pkill -s 0` is the terminal's
+    // processes and the shell that runs this. The form `pkill -P $$`, the
+    // children of this shell, is read by its source text.
     let picks = |names: [&str; 2], own: OwnNumber| {
         names.iter().any(|name| {
             options

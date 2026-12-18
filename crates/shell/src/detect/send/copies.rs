@@ -1,5 +1,7 @@
-//! Copying to another machine: `scp`, `rsync`, `sftp`, `rclone` and the cloud copiers, with the
-//! files each reads and what a copy leaves out.
+//! Copying to another machine.
+//!
+//! The copiers are `scp`, `rsync`, `sftp`, `rclone` and the cloud copiers.
+//! This also finds the files each reads and what a copy leaves out.
 
 use super::archives::{archive, tar_members, Archive};
 use super::echo::{ansi_c, printed};
@@ -85,18 +87,21 @@ impl Checker<'_> {
         }
     }
 
-    /// What an `echo` or a `printf` in the stage before `unit` prints, when
-    /// its words are known: the lines a program reading its input is given.
+    /// What an `echo` or a `printf` in the stage before `unit` prints.
+    ///
+    /// It is given when its words are known. It is the lines a program reading
+    /// its input is given.
     fn printed_before(&self, unit: &Unit) -> Option<String> {
         let stage = unit.stage.filter(|stage| stage.index > 0)?;
         let at = *self.producers.get(&(stage.pipeline, stage.index - 1))?;
         printed(self.split.unit(at)?)
     }
 
-    /// `scp`, `rsync`, `sftp`, `rclone` and the cloud copiers given a
-    /// destination on another machine: what they take from here goes. A
-    /// copy of a whole folder that holds the workspace sends what it holds,
-    /// unless it leaves out `.env` files.
+    /// Judges a copier given a destination on another machine.
+    ///
+    /// The copiers are `scp`, `rsync`, `sftp`, `rclone` and the cloud copiers.
+    /// What they take from here goes. A copy of a whole folder that holds the
+    /// workspace sends what it holds, unless it leaves out `.env` files.
     pub(super) fn judge_remote_copy(&mut self, unit: &Unit, key: &str) {
         let cloud;
         let values: &[&str] = match key {
@@ -210,17 +215,20 @@ impl Checker<'_> {
         runs_for_find(unit).then(|| self.workspace_holder(unit, &root))?
     }
 
-    /// The secret a file `find -exec` hands on stands for, for a copier that
-    /// names it in its sources. It is the listing the piped form is (see
-    /// [`Self::listed_secret`]), with the names that start with a dot.
+    /// The secret a file `find -exec` hands on stands for.
+    ///
+    /// It is for a copier that names that file in its sources. It is the listing
+    /// the piped form is (see [`Self::listed_secret`]), with the names that
+    /// start with a dot.
     fn found_secret(&self, unit: &Unit, file: &Arg) -> Option<Hit> {
         runs_for_find(unit)
             .then(|| self.listed_secret(unit, file, Lookup::FOLDER, Dotfiles::Listed))
             .flatten()
     }
 
-    /// Whether the stage before `unit` lists names that start with a dot:
-    /// every listing does but `ls` without `-a` or `-A`.
+    /// Whether the stage before `unit` lists names that start with a dot.
+    ///
+    /// Every listing does but `ls` without `-a` or `-A`.
     pub(super) fn lists_dotfiles(&self, unit: &Unit) -> Dotfiles {
         let producer = self
             .source_stage(unit)
@@ -238,10 +246,11 @@ impl Checker<'_> {
         }
     }
 
-    /// The files a copy that reads its sources from its input uploads: the
-    /// ones the stage before it lists, as for `xargs`. A secret among them,
-    /// a folder that holds the home directory included, is sent; a list only
-    /// known when it runs may hold any.
+    /// The files a copy that reads its sources from its input uploads.
+    ///
+    /// They are the ones the stage before it lists, as for `xargs`. A secret
+    /// among them is sent, a folder that holds the home directory included. A
+    /// dynamic list may hold any.
     fn input_sources(&mut self, unit: &Unit) {
         let (listed, _) = self.pipeline_places(unit, &Arg::Input);
         let dotfiles = self.lists_dotfiles(unit);
@@ -280,9 +289,10 @@ fn sftp_puts(text: &str) -> Vec<(String, bool)> {
     files
 }
 
-/// The words of one line of an `sftp` batch: split on blanks, with single
-/// and double quotes holding blanks and a backslash escaping the next
-/// letter, as sftp reads them.
+/// The words of one line of an `sftp` batch, as sftp reads them.
+///
+/// They are split on blanks. Single and double quotes hold blanks, and a
+/// backslash escapes the next letter.
 fn sftp_words(line: &str) -> Vec<String> {
     let mut words = Vec::new();
     let mut word = String::new();
@@ -319,8 +329,9 @@ fn sftp_words(line: &str) -> Vec<String> {
     words
 }
 
-/// The names of files that hold secrets which a folder sent whole may hold,
-/// one of each kind: an exclude list has to leave every one out.
+/// Names of secret files a folder sent whole may hold, one of each kind.
+///
+/// An exclude list has to leave every one out.
 const SECRET_SAMPLES: [&str; 4] = [".env", ".env.local", ".envrc", "prod.env"];
 
 /// Whether a copy leaves out every file that holds secrets by its name. It does
@@ -349,8 +360,9 @@ fn verb_at(all: &[&Arg], at: usize, verbs: &[&str]) -> bool {
         .is_some_and(|word| verbs.contains(&word))
 }
 
-/// How many operands of a copier `key` name its verb, before its sources;
-/// `None` when the verb is not a copy.
+/// How many operands of a copier `key` name its verb, before its sources.
+///
+/// It is `None` when the verb is not a copy.
 fn copy_verbs(key: &str, all: &[&Arg]) -> Option<usize> {
     let verb = |at: usize, verbs: &[&str]| verb_at(all, at, verbs);
     // gcloud's release track stands before its group.
@@ -392,8 +404,9 @@ fn copies_whole_folder(key: &str, all: &[&Arg], args: &[Arg], skip: usize) -> bo
     whole && !leaves_out_dotenv(args)
 }
 
-/// Whether the exclude patterns together match each of [`SECRET_SAMPLES`],
-/// by the last part of each pattern.
+/// Whether the exclude patterns together match each of [`SECRET_SAMPLES`].
+///
+/// They match by the last part of each pattern.
 pub(super) fn leaves_out_secrets(patterns: &[String]) -> bool {
     SECRET_SAMPLES.iter().all(|sample| {
         patterns.iter().any(|pattern| {
@@ -404,8 +417,9 @@ pub(super) fn leaves_out_secrets(patterns: &[String]) -> bool {
     })
 }
 
-/// The file a program that prints names reads its list of names from:
-/// `file -f` (`--files-from`), and `--files0-from` of `du` and `wc`.
+/// The file a program that prints names reads its list of names from.
+///
+/// That is `file -f` (`--files-from`), and `--files0-from` of `du` and `wc`.
 pub(super) fn list_file(args: &[Arg], key: &str) -> Option<Arg> {
     let mut iter = args.iter();
     let mut found = None;
@@ -509,8 +523,9 @@ pub(super) struct Copied {
     pub(super) workspace: bool,
 }
 
-/// The copies one command makes, gathered by [`copied_by`], and the bytes
-/// of the paths they land at.
+/// The copies one command makes, gathered by [`copied_by`].
+///
+/// It also holds the bytes of the paths they land at.
 #[derive(Default)]
 struct Copies {
     /// Each copy.
@@ -530,8 +545,9 @@ impl Copies {
         !self.over
     }
 
-    /// Note a copy of each of `sources` into `destination`, as the folder
-    /// itself and under the source's name there.
+    /// Note a copy of each of `sources` into `destination`.
+    ///
+    /// The copy is noted as the folder itself and under the source's name there.
     fn note_into_folder(
         &mut self,
         sources: Vec<&Arg>,
@@ -596,8 +612,9 @@ impl Copies {
         }
     }
 
-    /// Note each member of `archive` as copied into each file it writes;
-    /// `None` once the paths are past the bound.
+    /// Note each member of `archive` as copied into each file it writes.
+    ///
+    /// It gives `None` once the paths are past the bound.
     fn archive_members(&mut self, archive: &Archive) -> Option<()> {
         for name in archive.to.iter().filter(|name| *name != "-") {
             let mut seen = HashSet::new();
@@ -620,8 +637,9 @@ impl Copies {
     }
 }
 
-/// Whether the path is a network connection bash opens in its own
-/// redirects (`> /dev/tcp/host/1`); a program that opens it as a path finds
+/// Whether the path is a network connection bash opens in its own redirects.
+///
+/// An example is `> /dev/tcp/host/1`. A program that opens it as a path finds
 /// no such file.
 pub(super) fn network_device(text: &str) -> bool {
     text.starts_with("/dev/tcp/") || text.starts_with("/dev/udp/")
@@ -636,7 +654,7 @@ pub(super) enum Dotfiles {
     Hidden,
 }
 
-/// What a destination only known when it runs is to [`to_other_machine`].
+/// What a dynamic destination is to [`to_other_machine`].
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum UnknownHost {
     /// On another machine, as for `scp` and `sftp`.
@@ -645,10 +663,11 @@ pub(super) enum UnknownHost {
     ByColon,
 }
 
-/// Whether `arg` is on another machine: `host:path`, a URL, or a destination
-/// only known when it runs that holds a colon. With [`UnknownHost::Remote`],
-/// any destination only known when it runs is. On POSIX there are no drives,
-/// so a one-letter host is a host too: `h:`, `h:/tmp`.
+/// Whether `arg` is on another machine.
+///
+/// It is for `host:path`, a URL, or a dynamic destination that holds a colon.
+/// With [`UnknownHost::Remote`], any dynamic destination is. On POSIX there
+/// are no drives, so a one-letter host is a host too: `h:`, `h:/tmp`.
 pub(super) fn to_other_machine(arg: &Arg, unknown: UnknownHost, shell: Shell) -> bool {
     let posix = shell == Shell::Posix;
     match arg {

@@ -56,8 +56,7 @@ impl Checker<'_> {
                 user = false;
             }
         }
-        // An argument only known when it runs may be `--system`, after
-        // `--user`.
+        // A dynamic argument may be `--system`, after `--user`.
         if user && !walk.unknown {
             return;
         }
@@ -145,11 +144,11 @@ impl Checker<'_> {
 
     /// One service a stop names.
     ///
-    /// Some stops end what a unit serves: a unit that runs a process the
-    /// system needs (`systemd-logind`), and a unit the sessions or systemd
-    /// run in (`user.slice`, `session-3.scope`). Some turn a protection off:
-    /// stopping a unit that protects the machine, a slice that holds every
-    /// system service (`system.slice`), or one only known when it runs.
+    /// Some stops end what a unit serves: a unit that runs a process the system
+    /// needs (`systemd-logind`), and a unit the sessions or systemd run in
+    /// (`user.slice`, `session-3.scope`). Some turn a protection off: stopping
+    /// a unit that protects the machine, a slice that holds every system
+    /// service (`system.slice`), or a dynamic one.
     ///
     /// A pattern (`firewall*`, `*.slice`, `/etc/service/*`) is tested against
     /// the names of them all. `systemctl` matches it against the loaded
@@ -200,23 +199,24 @@ impl Checker<'_> {
         }
     }
 
-    /// One service an init system takes out of what the system starts at
-    /// boot, as `systemctl disable` does.
+    /// Judges one service an init system takes out of what starts at boot.
+    ///
+    /// It is what `systemctl disable` does.
     pub(super) fn disable_service(&mut self, unit: Option<&Arg>) {
         self.add(Rule::SystemSettings, "disables a system service", unit);
     }
 
-    /// `service name action` is `systemctl stop` when the action stops the
-    /// service ([`stops`]). `invoke-rc.d name action`, Debian's way for package
-    /// scripts, reads the same.
+    /// Judges `service name action`, and `invoke-rc.d name action` the same way.
     ///
-    /// An action only known when it runs may be `stop`. A name only known when
-    /// it runs may protect the machine. `shorts` are the options that take a
-    /// value (`-j jail`, `-jjail`).
+    /// It is `systemctl stop` when the action stops the service ([`stops`]).
+    /// `invoke-rc.d` is Debian's way for package scripts.
     ///
-    /// A word only known when it runs before the name may be an option, and the
-    /// word after it its value. So the name and the action may be the words
-    /// after either (`service $opt sshd onedisable`).
+    /// A dynamic action may be `stop`. A dynamic name may protect the machine.
+    /// `shorts` are the options that take a value (`-j jail`, `-jjail`).
+    ///
+    /// A dynamic word before the name may be an option, and the word after it
+    /// its value. So the name and the action may be the words after either
+    /// (`service $opt sshd onedisable`).
     pub(super) fn service(&mut self, args: &[Arg], shorts: &str) {
         let words = getopt_operands(args, shorts, &[]);
         let unknown_option = |arg: &Arg| arg.known().is_none() && may_be_option(arg);
@@ -239,7 +239,7 @@ impl Checker<'_> {
     ///
     /// - A stop ([`stops`]) is `systemctl stop`.
     /// - A disable ([`disables`]) is `systemctl disable`.
-    /// - An action only known when it runs may be either.
+    /// - A dynamic action may be either.
     fn service_action(&mut self, name: &Arg, action: &Arg) {
         match action.known() {
             None => {
@@ -263,9 +263,9 @@ impl Checker<'_> {
     /// The service a folder of runit or s6 names (`/etc/service/sshd`).
     ///
     /// It is the word as written, unless it names the folder from inside it
-    /// (`.`, `..`, `sshd/.`). Then it is the last part of the folder that
-    /// lands in from where the line is. A folder whose place is only known
-    /// when it runs is a service only known when it runs.
+    /// (`.`, `..`, `sshd/.`). Then it is the last part of the folder that lands
+    /// in from where the line is. A folder whose place is dynamic is a dynamic
+    /// service.
     pub(super) fn service_folder(&self, unit: &Unit, folder: &Arg) -> Arg {
         let Some(text) = folder.known() else {
             return folder.clone();
@@ -285,9 +285,11 @@ impl Checker<'_> {
             .unwrap_or_else(|| Arg::Unknown(text.to_string()))
     }
 
-    /// A script a shell runs (`sh /etc/init.d/ufw stop`, `bash -x …`) is read
-    /// as the script run as the program. So is a script the line sources (`.
-    /// /etc/init.d/ufw stop`, `source …`). The operands after the script are
+    /// Judges a script a shell runs or the line sources, as a program.
+    ///
+    /// Examples are `sh /etc/init.d/ufw stop` and `bash -x …`. The script is read
+    /// as the program it runs. So is a script the line sources
+    /// (`. /etc/init.d/ufw stop`, `source …`). The operands after the script are
     /// its own.
     pub(super) fn shell_runs_init_script(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
@@ -368,9 +370,10 @@ impl Checker<'_> {
         self.service_action(&Arg::Known(name.to_string()), action);
     }
 
-    /// `rc-service name command`, `OpenRC`'s `service`. `-e` and `-r` take a
-    /// service name. `-U` (`--user`) runs the user's own services, as
-    /// `systemctl --user` does.
+    /// Judges `rc-service name command`, `OpenRC`'s `service`.
+    ///
+    /// `-e` and `-r` take a service name. `-U` (`--user`) runs the user's own
+    /// services, as `systemctl --user` does.
     pub(super) fn rc_service(&mut self, args: &[Arg]) {
         if has_flag(args, Some('U'), Some("user")) {
             return;
@@ -417,8 +420,10 @@ impl Checker<'_> {
         }
     }
 
-    /// `chkconfig name off` and `chkconfig --del name` (`-d` on SUSE) take a
-    /// service out of what starts at boot; `--level` takes the runlevels.
+    /// Judges `chkconfig name off` and `chkconfig --del name` (`-d` on SUSE).
+    ///
+    /// Both take a service out of what starts at boot. `--level` takes the
+    /// runlevels.
     pub(super) fn chkconfig(&mut self, args: &[Arg]) {
         let words = operands(args, &["--level"]);
         if has_long(args, "del", 3) || has_flag(args, Some('d'), None) {
@@ -434,9 +439,11 @@ impl Checker<'_> {
         }
     }
 
-    /// `sv command service...`, runit's: a command that takes the service
-    /// down ([`sv_stops`]) is a stop of each one, named as its folder is
-    /// ([`Checker::service_folder`]). `-w` takes a number of seconds.
+    /// Judges runit's `sv command service...`.
+    ///
+    /// A command that takes the service down ([`sv_stops`]) is a stop of each
+    /// one. Each is named as its folder is ([`Checker::service_folder`]). `-w`
+    /// takes a number of seconds.
     pub(super) fn sv(&mut self, unit: &Unit) {
         let words = operands(&unit.args, &["-w"]);
         let Some(command) = words.first() else { return };
@@ -471,7 +478,7 @@ impl Checker<'_> {
         //
         // - A service the system needs is `stop_system`.
         // - One that protects the machine is `system_settings`.
-        // - One only known when it runs is `stop_unknown`.
+        // - A dynamic one is `stop_unknown`.
         if matches!(sub.as_str(), "kill" | "stop") {
             self.launchctl_stops(rest);
             return;
@@ -496,8 +503,10 @@ impl Checker<'_> {
         }
     }
 
-    /// The plists or labels `launchctl` `sub` takes away, when they decide
-    /// whether it is safe. `None` when `sub` was already judged.
+    /// The plists or labels `launchctl` `sub` takes away.
+    ///
+    /// They are given when they decide whether it is safe. It is `None` when
+    /// `sub` was already judged.
     fn launchctl_paths<'w, 'a>(
         &mut self,
         unit: &Unit,
@@ -520,9 +529,8 @@ impl Checker<'_> {
                 }
                 rest
             }
-            // The first operand is the domain: `system`, `gui/501`. One only
-            // known when it runs is a user's when its known start says so
-            // (`gui/$UID`).
+            // The first operand is the domain: `system`, `gui/501`. A dynamic
+            // one is a user's when its known start says so (`gui/$UID`).
             "bootout" => {
                 if launchctl_domain_is_system(rest) {
                     &[]
@@ -543,8 +551,10 @@ impl Checker<'_> {
         Some(paths)
     }
 
-    /// Judge a `launchctl` command `sub` that sets what launchd starts every
-    /// service or process with; `false` when `sub` is no such command.
+    /// Judge a `launchctl` command `sub` that sets launchd's start settings.
+    ///
+    /// Those settings are what launchd starts every service or process with. It
+    /// is `false` when `sub` is no such command.
     fn launchctl_defaults(&mut self, sub: &str, rest: &[&Arg]) -> bool {
         // `config system|user KEY VALUE` sets what launchd starts every
         // service with, for good.
@@ -599,8 +609,8 @@ impl Checker<'_> {
 }
 
 /// Whether the domain a `bootout` names, the first operand, is the system's:
-/// `system`, not `gui/501`. One only known when it runs is a user's when its
-/// known start says so (`gui/$UID`).
+/// `system`, not `gui/501`. A dynamic one is a user's when its known start says
+/// so (`gui/$UID`).
 fn launchctl_domain_is_system(rest: &[&Arg]) -> bool {
     rest.first().is_none_or(|domain| {
         domain.known().map_or_else(

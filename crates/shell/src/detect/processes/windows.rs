@@ -8,8 +8,10 @@ use crate::unit::{Arg, Between, Unit};
 use crate::{Rule, Shell};
 use std::rc::Rc;
 
-/// A `Get-Process` that starts a pipeline: its arguments, and what each
-/// later stage (the first of them at `between[0]`) does to the processes.
+/// A `Get-Process` that starts a pipeline, and what each later stage does.
+///
+/// It holds its arguments, and what each later stage does to the processes.
+/// The first of those stages is at `between[0]`.
 pub(crate) struct Pipeline {
     pub(super) args: Vec<Arg>,
     between: Vec<Between>,
@@ -81,8 +83,10 @@ impl Checker<'_> {
         }
     }
 
-    /// One `/FI` filter of `taskkill`. `named` says the line names the
-    /// processes, which the filter then only narrows.
+    /// Judges one `/FI` filter of `taskkill`.
+    ///
+    /// `named` says the line names the processes, which the filter then only
+    /// narrows.
     fn taskkill_filter(&mut self, filter: &Arg, named: bool) {
         let Some(text) = filter.known() else {
             if !named {
@@ -136,10 +140,11 @@ impl Checker<'_> {
         }
     }
 
-    /// `tskill name`, `tskill 1234 /a`: the Terminal Services program that
-    /// ends a process by its name or its id, judged as `taskkill /IM` and
-    /// `taskkill /PID` are. Its options (`/a`, `/v`, `/server:name`,
-    /// `/id:n`) start with a slash and name no process.
+    /// Judges `tskill name` and `tskill 1234 /a`.
+    ///
+    /// This Terminal Services program ends a process by its name or its id. It
+    /// is judged as `taskkill /IM` and `taskkill /PID` are. Its options (`/a`,
+    /// `/v`, `/server:name`, `/id:n`) start with a slash and name no process.
     pub(crate) fn tskill(&mut self, args: &[Arg], shell: Shell) {
         for arg in args {
             match arg.known() {
@@ -156,8 +161,10 @@ impl Checker<'_> {
         }
     }
 
-    /// `Stop-Process -Name name`, and the processes a `Get-Process` listing
-    /// hands it, which it stops (every process when the listing names none).
+    /// Judges `Stop-Process -Name name`, and the processes a listing hands it.
+    ///
+    /// The listing is a `Get-Process`, and `Stop-Process` stops what it hands
+    /// on. When the listing names none, that is every process.
     pub(crate) fn stop_process(&mut self, unit: &Unit) {
         let params = Params::cmdlet(&unit.args, &STOP_PROCESS);
         let names = params.values(&["name"]);
@@ -192,12 +199,11 @@ impl Checker<'_> {
     /// [`Self::stop_process`]).
     fn stop_picked(&mut self, unit: &Unit, params: &Params<'_>) {
         // Picked by id or by object: judged by what they hold. That is a
-        // listing written in the argument, or `$_` in a block that is a
-        // stage after one. After a `Get-Process`, some values built on
-        // `$_` are another process, only known when it runs. They are the
-        // ones that are not the item or one of the process's own members
-        // (`$_.Parent`, `($_.Parent)`, `$_ + 1`). After anything else,
-        // `$_` is not a process.
+        // listing written in the argument, or `$_` in a block that is a stage
+        // after one. After a `Get-Process`, some values built on `$_` are
+        // another process, which is dynamic. They are the ones that are not the
+        // item or one of the process's own members (`$_.Parent`, `($_.Parent)`,
+        // `$_ + 1`). After anything else, `$_` is not a process.
         let listed = unit.stage.is_some_and(|stage| {
             stage.index > 0 && self.process_pipeline(stage.pipeline).is_some()
         });
@@ -245,8 +251,7 @@ impl Checker<'_> {
     /// where processid=1234 delete`. They stop the processes the `where` clause
     /// picks, judged as `taskkill` judges a name and an id. A clause that is
     /// not one of those two comparisons (a `like`, a second condition), or no
-    /// clause, picks processes only known when it runs. No clause is every
-    /// process.
+    /// clause, picks dynamic processes. No clause is every process.
     pub(crate) fn wmic_process(&mut self, args: &[Arg], shell: Shell) {
         let word = |arg: &Arg| arg.text().to_ascii_lowercase();
         if !args
@@ -335,10 +340,10 @@ impl Checker<'_> {
     ///   and macOS, as `kill 0`;
     /// - 1 is the first process of the system.
     ///
-    /// `$PID` is the shell that runs the line. Any other value is only known
-    /// when it runs and may be any process, those included. That covers a
-    /// variable, a substitution, a file's text, another cmdlet's listing, and
-    /// a word that is not a number.
+    /// `$PID` is the shell that runs the line. Any other value is dynamic and
+    /// may be any process, those included. That covers a variable, a
+    /// substitution, a file's text, another cmdlet's listing, and a word that
+    /// is not a number.
     fn stop_id(&mut self, id: &Arg) {
         let read = match id {
             Arg::Known(text) => {
@@ -376,9 +381,10 @@ impl Checker<'_> {
         }
     }
 
-    /// Judge the `Get-Process` that starts the pipeline a stage is in, with
-    /// what stands between it and the stage. False when the pipeline does
-    /// not start with one.
+    /// Judge the `Get-Process` that starts the pipeline a stage is in.
+    ///
+    /// What stands between it and the stage is judged with it. This is false
+    /// when the pipeline does not start with one.
     fn judge_before(&mut self, stage: crate::unit::Stage) -> bool {
         let Some(pipeline) = self.process_pipeline(stage.pipeline) else {
             return false;
@@ -388,9 +394,10 @@ impl Checker<'_> {
         true
     }
 
-    /// The `Get-Process` that starts a pipeline, when one does, and what
-    /// each later stage does to what it lists. Worked out once for the whole
-    /// pipeline, so a long one is read in linear time.
+    /// The `Get-Process` that starts a pipeline, when one does.
+    ///
+    /// It comes with what each later stage does to what it lists. It is worked
+    /// out once for the whole pipeline, so a long one is read in linear time.
     fn process_pipeline(&mut self, id: usize) -> Option<Rc<Pipeline>> {
         if let Some(known) = self.pipelines.get(&id) {
             return known.clone();
@@ -481,8 +488,8 @@ impl Checker<'_> {
 /// Whether a PowerShell word is text with a variable or an escape in it.
 ///
 /// Examples are `name=$n`, `name=$env:P` and a backtick. Such a bareword is
-/// read by the walker as written, and its value is only known when it runs.
-/// cmd and POSIX shells read a `$` as it is written.
+/// read by the walker as written, and its value is dynamic. cmd and POSIX
+/// shells read a `$` as it is written.
 fn expands(text: &str, shell: Shell) -> bool {
     shell == Shell::PowerShell && text.contains(['$', '`'])
 }

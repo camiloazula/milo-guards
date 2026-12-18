@@ -1,12 +1,17 @@
-//! The names and options the send rule reads by: the programs that send, the files that hold
-//! secrets, and the options of each copier that take a value.
+//! The names and options the send rule reads by.
+//!
+//! They are the programs that send, the files that hold secrets, and the
+//! options of each copier that take a value.
 
-/// The ends of an `.env` file's name that say it is encrypted, made to be
-/// committed or sent: `.env.gpg`, `.env.vault`.
+/// The ends of an `.env` file's name that say it is encrypted.
+///
+/// Such a file is made to be committed or sent: `.env.gpg`, `.env.vault`.
 pub(super) const ENCRYPTED: [&str; 5] = ["gpg", "pgp", "age", "enc", "vault"];
 
-/// The files a shell or a prompt keeps every line typed into it in, a
-/// secret typed on one among them, in lower case.
+/// The history files of shells and prompts, in lower case.
+///
+/// A shell or a prompt keeps every line typed into it in one. A secret typed
+/// on one is among them.
 pub(super) const HISTORIES: [&str; 12] = [
     ".bash_history",
     ".zsh_history",
@@ -22,8 +27,9 @@ pub(super) const HISTORIES: [&str; 12] = [
     ".mysql_history",
 ];
 
-/// Programs that print what they are given as a name, a listing, a count or
-/// a hash, never what a file holds: `echo .env`, `ls ~/.ssh`,
+/// Programs that print a name, a listing, a count or a hash of their input.
+///
+/// They never print what a file holds: `echo .env`, `ls ~/.ssh`,
 /// `sha256sum .env`.
 pub(super) const NAMES_ONLY: &[&str] = &[
     "echo",
@@ -73,9 +79,10 @@ pub(super) const SOCAT_FILES: [&str; 4] = ["file", "open", "gopen", "readfile"];
 /// The programs that read their attachments' names from `-a` and `-A`.
 pub(super) const MAILERS: [&str; 5] = ["mail", "mailx", "s-nail", "mutt", "neomutt"];
 
-/// Programs that send what they are given to another machine, so a secret
-/// in their arguments, in a substitution they run or in a variable they
-/// read has left.
+/// Programs that send what they are given to another machine.
+///
+/// So a secret in their arguments, in a substitution they run or in a
+/// variable they read has left.
 pub(super) const NETWORK: &[&str] = &[
     "curl",
     "wget",
@@ -142,8 +149,9 @@ pub(super) const SINKS: &[&str] = &[
 /// - `gh gist create`, which posts files
 pub(super) const COPIERS: &[&str] = &["aws", "gsutil", "gcloud", "azcopy", "az", "openssl", "gh"];
 
-/// Programs that name a key or a certificate they use to log in, which they
-/// do not send: `ssh -i ~/.ssh/id_ed25519 host`.
+/// Programs that name a key or a certificate they use to log in.
+///
+/// They do not send it: `ssh -i ~/.ssh/id_ed25519 host`.
 pub(super) const KEY_USERS: &[&str] = &[
     "ssh", "scp", "sftp", "rsync", "curl", "wget", "http", "https", "xh", "git", "sshpass", "mosh",
     "rclone",
@@ -164,8 +172,9 @@ pub(super) const LOGIN_OPTIONS: &[&str] = &[
     "--config",
 ];
 
-/// The options that take a value, for each program that copies to another
-/// machine, so a value is not read as a file to send.
+/// The options that take a value, for each program that copies to another machine.
+///
+/// A value is then not read as a file to send.
 pub(super) const SCP_VALUES: [&str; 9] = ["-c", "-D", "-F", "-i", "-J", "-l", "-o", "-P", "-S"];
 
 pub(super) const SFTP_VALUES: [&str; 13] = [
@@ -200,9 +209,10 @@ pub(super) const RSYNC_VALUES: [&str; 25] = [
     "-M",
 ];
 
-/// The global options of gcloud that take a value, with the ones of
-/// [`CLOUD_VALUES`] that it shares: its operands are read past them, as the
-/// write side reads them (`GCLOUD_VALUED`).
+/// The global options of gcloud that take a value.
+///
+/// They include the ones of [`CLOUD_VALUES`] that it shares. Its operands are
+/// read past them, as the write side reads them (`GCLOUD_VALUED`).
 const GCLOUD_GLOBAL_VALUES: [&str; 9] = [
     "--project",
     "--account",
@@ -215,8 +225,9 @@ const GCLOUD_GLOBAL_VALUES: [&str; 9] = [
     "--trace-token",
 ];
 
-/// The options of `key`, a copier of the clouds, that take a value as the
-/// next word.
+/// The options of `key`, a copier of the clouds, that take a value.
+///
+/// The value is the next word.
 pub(super) fn cloud_values(key: &str) -> Vec<&'static str> {
     let own: &[&str] = if key == "gcloud" {
         &GCLOUD_GLOBAL_VALUES

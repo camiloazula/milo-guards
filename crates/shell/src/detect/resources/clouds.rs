@@ -1,5 +1,7 @@
-//! The cloud CLIs and hosted platforms: aws, gcloud, firebase, nomad, `gh` and `glab`, gsutil and
-//! an Azure deployment in complete mode.
+//! The cloud CLIs and hosted platforms.
+//!
+//! They are aws, gcloud, firebase, nomad, `gh` and `glab`, gsutil, and an
+//! Azure deployment in complete mode.
 
 use super::args::{command, flags, turned_on, words, written};
 use super::specs::{FIREBASE, FORGE, GCLOUD, NOMAD};
@@ -63,9 +65,10 @@ pub(super) fn aws(args: &[Arg], shell: Shell) -> Say<'_> {
     }
 }
 
-/// Whether an aws line only rehearses: `--dry-run` (`--dryrun` for `s3`),
-/// unless a later `--no-dry-run` turns it off. The CLI reads the last of the
-/// two.
+/// Whether an aws line only rehearses.
+///
+/// It does with `--dry-run` (`--dryrun` for `s3`), unless a later
+/// `--no-dry-run` turns it off. The CLI reads the last of the two.
 fn rehearses(args: &[Arg]) -> bool {
     let mut on = false;
     for text in flags(args, &[]).into_iter().filter_map(Arg::known) {
@@ -82,9 +85,11 @@ fn rehearses(args: &[Arg]) -> bool {
     on
 }
 
-/// `gcloud`: a delete or destroy verb, `storage rm`, and `storage rsync`
-/// with `--delete-unmatched-destination-objects`, which deletes what the
-/// source does not have like `gsutil rsync -d`.
+/// Judges `gcloud`.
+///
+/// It finds a delete or destroy verb and `storage rm`. It also finds
+/// `storage rsync` with `--delete-unmatched-destination-objects`. That
+/// deletes what the source does not have, like `gsutil rsync -d`.
 pub(super) fn gcloud<'a>(args: &'a [Arg], values: &[&str], shell: Shell) -> Say<'a> {
     // The release track in front of the group (`gcloud beta compute`) is
     // not one of the words read.
@@ -125,9 +130,13 @@ pub(super) fn gcloud<'a>(args: &'a [Arg], values: &[&str], shell: Shell) -> Say<
     said
 }
 
-/// `firebase`: a `…:delete`, `…:remove` or `…:uninstall` command;
-/// `database:set`, which replaces what is at a path (`/` is the whole
-/// database); and `hosting:disable`, which takes a site offline.
+/// Judges `firebase`.
+///
+/// It finds these commands:
+/// - a `…:delete`, `…:remove` or `…:uninstall` command;
+/// - `database:set`, which replaces what is at a path (`/` is the whole
+///   database);
+/// - `hosting:disable`, which takes a site offline.
 pub(super) fn firebase<'a>(args: &'a [Arg], values: &[&str]) -> Say<'a> {
     or_else(FIREBASE.find(args, values), || {
         let words = words(args, values);
@@ -161,9 +170,11 @@ pub(super) fn nomad<'a>(args: &'a [Arg], values: &[&str], shell: Shell) -> Say<'
     })
 }
 
-/// `gh` and `glab`: a `delete` or `delete-*` after a group (`repo delete`,
-/// `release delete-asset`), and an `api` call whose method is `DELETE`. An
-/// alias is the CLI's own setting, so `alias delete` is safe.
+/// Judges `gh` and `glab`.
+///
+/// It finds a `delete` or `delete-*` after a group (`repo delete`,
+/// `release delete-asset`). It also finds an `api` call whose method is
+/// `DELETE`. An alias is the CLI's own setting, so `alias delete` is safe.
 pub(super) fn forge<'a>(
     args: &'a [Arg],
     values: &[&str],
@@ -185,9 +196,11 @@ pub(super) fn forge<'a>(
     }
 }
 
-/// `gh api` and `glab api`: the method is the last `-X` or `--method`
-/// given (`-X DELETE`, `--method=delete`, `-XDELETE`), in any case. One only
-/// known when it runs may be `DELETE`.
+/// Judges `gh api` and `glab api` by their method.
+///
+/// The method is the last `-X` or `--method` given (`-X DELETE`,
+/// `--method=delete`, `-XDELETE`), in any case. A dynamic one may be
+/// `DELETE`.
 fn api<'a>(args: &'a [Arg], deletes: &'static str, unread: &'static str) -> Say<'a> {
     let mut method = None;
     let mut at = 0;

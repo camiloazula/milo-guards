@@ -7,8 +7,10 @@ use super::lexical::{
 };
 use super::{Backslash, Dialect, Dollar};
 
-/// What a quoted string or identifier holds, for the few places where the
-/// text of a string is read as more SQL.
+/// What a quoted string or identifier holds.
+///
+/// It is kept for the few places where the text of a string is read as more
+/// SQL.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Quote {
     /// The text inside the quotes, a doubled quote made one.
@@ -27,8 +29,9 @@ pub(super) enum Token {
     Quoted(Quote),
     /// A `$$` string, with what is inside it.
     Dollar(String),
-    /// An expansion of the shell, in text that came from a double-quoted
-    /// word: its value is only known when it runs.
+    /// An expansion of the shell, in text that came from a double-quoted word.
+    ///
+    /// Its value is dynamic.
     Hole,
     /// A client command, as written: `\c db`, `.dump`, `\gexec`.
     Meta(String),
@@ -52,8 +55,10 @@ pub(super) fn tokenize(
     Some(tokens)
 }
 
-/// [`tokenize`], keeping the tokens before the string, comment or `$$` string
-/// that is never closed: `true` when the text was cut whole.
+/// Runs [`tokenize`], keeping the tokens before a part that is never closed.
+///
+/// That part is a string, a comment or a `$$` string. The flag is `true` when
+/// the text was cut whole.
 pub(super) fn tokenize_prefix(
     text: &str,
     dialect: Dialect,
@@ -65,7 +70,7 @@ pub(super) fn tokenize_prefix(
     (tokens, closed)
 }
 
-/// [`tokenize`], into `tokens`.
+/// Runs [`tokenize`], putting the tokens into `tokens`.
 fn tokenize_into(
     text: &str,
     dialect: Dialect,
@@ -170,8 +175,9 @@ impl Tokenizer<'_> {
         self.at = semicolon_or(&self.chars, self.at, end);
     }
 
-    /// A command of `sqlcmd` at the start of a line, or the symbol `c` when
-    /// the line is no command.
+    /// Reads a command of `sqlcmd` at the start of a line.
+    ///
+    /// When the line is no command, it reads the symbol `c`.
     fn sqlcmd_line(&mut self, c: char) {
         let (text, end) = line(&self.chars, self.at);
         if let Some(meta) = sqlcmd_command(&text) {
@@ -393,8 +399,10 @@ impl Tokenizer<'_> {
         Some(())
     }
 
-    /// A `$`: a shell expansion in text that came from a double-quoted word,
-    /// a `$tag$ … $tag$` string, or a plain `$`.
+    /// Reads a `$`.
+    ///
+    /// It may be a shell expansion in text that came from a double-quoted word.
+    /// It may also be a `$tag$ … $tag$` string, or a plain `$`.
     fn dollar(&mut self) -> Option<()> {
         let at = self.at;
         if self.holes {
@@ -431,8 +439,10 @@ impl Tokenizer<'_> {
         Some(())
     }
 
-    /// A backslash in `psql`: `\\` is skipped, `\!` hands the rest of its
-    /// line to the shell, and anything else is a client command.
+    /// Reads a backslash in `psql`.
+    ///
+    /// A `\\` is skipped, and `\!` hands the rest of its line to the shell.
+    /// Anything else is a client command.
     fn psql_backslash(&mut self, next: Option<char>) {
         if next == Some('\\') {
             self.at += 2;

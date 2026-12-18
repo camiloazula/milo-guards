@@ -1,11 +1,15 @@
-//! The tables the cmdlet rule reads: the AWS cmdlets that destroy, the Azure and Microsoft
-//! Entra nouns that only set something back, and the nouns each cloud's module starts with.
+//! The tables the cmdlet rule reads.
+//!
+//! They hold the AWS cmdlets that destroy, and the Azure and Microsoft Entra
+//! nouns that only set something back. They also hold the nouns each cloud's
+//! module starts with.
 
-/// The nouns of Exchange's cmdlets for mobile devices, in Exchange Server and
-/// Exchange Online (Microsoft 365). They are `ActiveSyncDevice` and its newer
-/// name `MobileDevice`, with the nouns that start with them
-/// (`ActiveSyncDeviceAccessRule`, `ActiveSyncDeviceClass`). The first starts
-/// like the AWS prefix `act`, and is read here before it.
+/// The nouns of Exchange's cmdlets for mobile devices.
+///
+/// They are in Exchange Server and Exchange Online (Microsoft 365). They are
+/// `ActiveSyncDevice` and its newer name `MobileDevice`, with the nouns that
+/// start with them (`ActiveSyncDeviceAccessRule`, `ActiveSyncDeviceClass`).
+/// The first starts like the AWS prefix `act`, and is read here before it.
 pub(super) const EXCHANGE_DEVICES: &[&str] = &["activesyncdevice", "mobiledevice"];
 
 /// The AWS cmdlets that destroy beyond `Remove-` and `Unregister-`, by key.
@@ -816,8 +820,10 @@ pub(super) const NOT_CLOUD_NOUNS: &[&str] = &[
 mod tests {
     use super::{AWS_DESTROYS, AZURE_KEEPS, ENTRA_KEEPS};
 
-    /// [`AWS_DESTROYS`] is searched by halves, so it must be sorted, with one
-    /// row to a key, each a lower-case `verb-noun` key as a cmdlet's is.
+    /// [`AWS_DESTROYS`] is sorted with one row to a key.
+    ///
+    /// It is searched by halves, so it must be sorted. Each key is a lower-case
+    /// `verb-noun` key, as a cmdlet's is.
     #[test]
     fn aws_destroys_is_sorted_by_key() {
         assert!(AWS_DESTROYS.windows(2).all(|pair| pair[0].0 < pair[1].0));
@@ -833,8 +839,9 @@ mod tests {
         }
     }
 
-    /// The lists of nouns that keep their data are lower case, of a `Clear-`
-    /// or `Reset-` verb, one row to a noun.
+    /// The lists of nouns that keep their data are lower case.
+    ///
+    /// They are of a `Clear-` or `Reset-` verb, with one row to a noun.
     #[test]
     fn keeps_lists_are_lower_case_clears_and_resets() {
         for list in [AZURE_KEEPS, ENTRA_KEEPS] {

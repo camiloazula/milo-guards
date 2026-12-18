@@ -57,7 +57,7 @@ impl Checker<'_> {
             );
             return;
         }
-        // An argument only known when it runs may be `-d` and any folder.
+        // A dynamic argument may be `-d` and any folder.
         let folder = if may_be_option(&unit.args, shell, |_| true) {
             Arg::Unknown("the folder patch moves to".to_string())
         } else {
@@ -93,8 +93,9 @@ struct Patch {
 /// argument.
 const SHORT_VALUED: &str = "BDFVYdgioprxz";
 
-/// Long options, and whether each takes a value; GNU patch takes any
-/// prefix that names one alone.
+/// Long options, and whether each takes a value.
+///
+/// GNU patch takes any prefix that names one alone.
 const LONG: [(&str, bool); 42] = [
     ("backup", false),
     ("backup-if-mismatch", false),
@@ -219,8 +220,9 @@ impl Patch {
     }
 }
 
-/// The long option `name` names, written out or as a prefix of one alone,
-/// and whether it takes a value.
+/// The long option `name` names, and whether it takes a value.
+///
+/// `name` may be written out, or be a prefix of one option alone.
 fn long_option(name: &str) -> Option<(&'static str, bool)> {
     if let Some(&(full, valued)) = LONG.iter().find(|(full, _)| *full == name) {
         return Some((full, valued));

@@ -1,5 +1,7 @@
-//! The settings of a Mac: `tmutil`, `defaults`, `pmset`, `networksetup`, `systemsetup` and the
-//! commands that set a name or a time zone.
+//! The settings of a Mac.
+//!
+//! The commands are `tmutil`, `defaults`, `pmset`, `networksetup`,
+//! `systemsetup` and the commands that set a name or a time zone.
 
 use super::options::{first_word, getopt_operands, unknown_option, Word};
 use crate::detect::{hedged, Checker};
@@ -7,9 +9,11 @@ use crate::path::{Access, Place};
 use crate::unit::{has_flag, operands, Arg, Unit};
 use crate::Rule;
 
-/// Preference keys that keep a protection of the machine on, with their domain
-/// and the reason a change of one gives. For example, `LSQuarantine` marks what
-/// is downloaded so that Gatekeeper checks it before it first runs.
+/// Preference keys that keep a protection of the machine on.
+///
+/// Each comes with its domain and the reason a change of one gives. For
+/// example, `LSQuarantine` marks what is downloaded so that Gatekeeper checks
+/// it before it first runs.
 const PROTECTING_DEFAULTS: [(&str, &str, &str); 1] = [(
     "com.apple.LaunchServices",
     "LSQuarantine",
@@ -104,8 +108,9 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether the `defaults` domain `domain` is a path to a file that does
-    /// no harm, such as one in the workspace.
+    /// Whether the `defaults` domain `domain` is a harmless file path.
+    ///
+    /// An example is a file in the workspace.
     fn own_domain_file(&self, unit: &Unit, domain: &Arg) -> bool {
         domain.known().is_some_and(|text| text.contains('/'))
             && self
@@ -113,9 +118,9 @@ impl Checker<'_> {
                 .harmless()
     }
 
-    /// Whether the `defaults` domain `domain` may be a file of the whole
-    /// machine: one only known when it runs, or a path outside the user's
-    /// own folders.
+    /// Whether the `defaults` domain `domain` may be a file of the whole machine.
+    ///
+    /// It may be when it is dynamic, or a path outside the user's own folders.
     fn machine_wide(&self, unit: &Unit, domain: &Arg) -> bool {
         match domain.known() {
             None => true,
@@ -152,11 +157,11 @@ impl Checker<'_> {
         }
     }
 
-    /// `networksetup` and `systemsetup` change a setting with an option that
-    /// starts `-set`, `-add`, `-remove` and the like. The options `-get` and
-    /// `-list` read.
-    /// The flag `valued` says whether an option, as written, takes the next
-    /// argument as its value.
+    /// Judges the options of `networksetup` and `systemsetup` that change a setting.
+    ///
+    /// Those options start `-set`, `-add`, `-remove` and the like. The options
+    /// `-get` and `-list` read. The flag `valued` says whether an option, as
+    /// written, takes the next argument as its value.
     pub(super) fn set_options(&mut self, args: &[Arg], valued: impl Fn(&str) -> bool) {
         let sets = args.iter().filter_map(Arg::known).any(|text| {
             let lower = text.to_ascii_lowercase();
@@ -231,10 +236,12 @@ impl Checker<'_> {
     }
 }
 
-/// The reason for a protecting key `defaults` changes, when `verb` with the
-/// operands after it, `rest`, changes one. The verb is `write`, `delete` or
-/// `rename`. The key is named, only known when it runs, or left out (a `write`
-/// of the domain's whole content). The domain may be a path to its file.
+/// The reason for a protecting key that `defaults` changes.
+///
+/// It is given when `verb`, with the operands after it, `rest`, changes one.
+/// The verb is `write`, `delete` or `rename`. The key is named, dynamic, or
+/// left out (a `write` of the domain's whole content). The domain may be a
+/// path to its file.
 fn protecting_default(verb: &str, rest: &[&Arg]) -> Option<&'static str> {
     let domain = rest.first()?.known()?;
     let name = domain.trim_end_matches('/');

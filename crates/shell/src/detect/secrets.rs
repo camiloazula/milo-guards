@@ -6,10 +6,9 @@
 //! guard gives a read of the same path.
 //!
 //! What a program opens is the operand table `effect` keeps (see
-//! [`crate::effect::operands`]). It adds the programs that show or pass on
-//! what they open but are not reads-only (`base64`, `cp`, `tar`, `awk`).
-//! A file known only when the line runs is not judged: the answer for it is
-//! `effect`'s `Unknown`.
+//! [`crate::effect::operands`]). It adds the programs that show or pass on what
+//! they open but are not reads-only (`base64`, `cp`, `tar`, `awk`). A dynamic
+//! file is not judged: the answer for it is `effect`'s `Unknown`.
 
 use std::borrow::Cow;
 
@@ -127,9 +126,10 @@ impl Checker<'_> {
         }
     }
 
-    /// The files a unit's program opens to show or pass on, when one is a key
-    /// or a credential. The index `at` is the unit's place in the split, used
-    /// to find the `for` loops around it.
+    /// Judges the files a unit's program opens to show or pass on.
+    ///
+    /// It reports one that is a key or a credential. The index `at` is the unit's
+    /// place in the split, used to find the `for` loops around it.
     pub(super) fn secrets(&mut self, at: usize, unit: &Unit, key: &str) {
         // A bare `curl` or `wget` in PowerShell is `Invoke-WebRequest` in
         // Windows PowerShell, and the program itself in pwsh. So it is read as
@@ -141,11 +141,11 @@ impl Checker<'_> {
         if !opens(unit.shell, key) {
             return;
         }
-        // A key below a folder only known when it runs is a key in the home
-        // directory, which that folder may be. It is read besides the words
-        // as they are, as a POSIX word is read by the name it ends in.
-        // The words as they are say no more of a word read so, and would
-        // name its key again by another spelling.
+        // A key below a dynamic folder is a key in the home directory, which
+        // that folder may be. It is read besides the words as they are, as a
+        // POSIX word is read by the name it ends in. The words as they are say
+        // no more of a word read so, and would name its key again by another
+        // spelling.
         let before = self.found.len();
         if unit.shell == Shell::Posix {
             if let Cow::Owned(homed) = self.homed_unit(unit) {
@@ -157,11 +157,12 @@ impl Checker<'_> {
         }
     }
 
-    /// The files `unit` opens, with each word that names a file under a
-    /// folder only known when it runs read by its name.
+    /// Judges the files `unit` opens.
+    ///
+    /// Each word that names a file under a dynamic folder is read by its name.
     fn read_named(&mut self, at: usize, unit: &Unit, key: &str) {
-        // A file named under a folder only known when it runs is read by
-        // its name (`cat "$x/.env"`).
+        // A file named under a dynamic folder is read by its name (`cat
+        // "$x/.env"`).
         let named = super::named(unit);
         let unit: &Unit = &named;
         let split = self.split;
@@ -229,8 +230,10 @@ impl Checker<'_> {
         }
     }
 
-    /// Judge one place a read lands on, and add the finding. `written` is
-    /// the argument it came from (what a pipeline handed on is not one).
+    /// Judge one place a read lands on, and add the finding.
+    ///
+    /// `written` is the argument it came from. What a pipeline handed on is not
+    /// one.
     fn secret_in(&mut self, scope: &ReadOrigin<'_>, arg: &Arg, written: &Arg, reach: WalkReach) {
         // A value inside the word may be empty when it runs, as a variable the
         // shell has not set is. So the word is also the path without it
@@ -242,14 +245,14 @@ impl Checker<'_> {
                 return;
             }
         }
-        // A key below a folder only known when it runs is a key in the home
-        // directory, which that folder may be.
-        // A word that starts as an option is read as the program reads its
-        // options, as in `Self::home_path_of` (`cat -$X/.ssh/id_rsa`).
+        // A key below a dynamic folder is a key in the home directory, which
+        // that folder may be. A word that starts as an option is read as the
+        // program reads its options, as in `Self::home_path_of` (`cat
+        // -$X/.ssh/id_rsa`).
         let windows = scope.shell != Shell::Posix || self.split.on_windows();
-        // A share of a server only known when it runs may be this machine's
-        // disk. A folder only known when it runs below it is then that drive's
-        // (`\\%X%\C$\%Y%\.ssh\id_rsa` is `C:\%Y%\.ssh\id_rsa`).
+        // A dynamic server's share may be this machine's disk. A dynamic folder
+        // below it is then that drive's (`\\%X%\C$\%Y%\.ssh\id_rsa` is
+        // `C:\%Y%\.ssh\id_rsa`).
         if windows {
             if let Some(drive @ Arg::Unknown(_)) =
                 crate::path::share_on_unknown_server(arg, scope.shell)
@@ -281,8 +284,10 @@ impl Checker<'_> {
         }
     }
 
-    /// Reports a secret the word names below a folder only known when it runs,
-    /// which may be the home directory or the root of the disk. Whether it did.
+    /// Reports a secret the word names below a dynamic folder.
+    ///
+    /// The folder may be the home directory or the root of the disk. This
+    /// returns whether it reported one.
     fn secret_in_homes(
         &mut self,
         scope: &ReadOrigin<'_>,
@@ -315,8 +320,10 @@ impl Checker<'_> {
         false
     }
 
-    /// Reports a secret one of the paths the word may be reads, or a folder it
-    /// reads all the way down that holds one. Whether it did.
+    /// Reports a secret one of the word's possible paths reads.
+    ///
+    /// A folder it reads all the way down that holds one also counts. This
+    /// returns whether it reported one.
     fn secret_in_candidates(
         &mut self,
         scope: &ReadOrigin<'_>,
@@ -371,8 +378,10 @@ impl Checker<'_> {
         spelled
     }
 
-    /// Reports a secret in the folder `candidate`, read all the way down, or
-    /// in its parent when the read found it. Whether it did.
+    /// Reports a secret in the folder `candidate`, read all the way down.
+    ///
+    /// It also reports one in its parent when the read found it. This returns
+    /// whether it reported one.
     fn secret_held_below(
         &mut self,
         scope: &ReadOrigin<'_>,

@@ -1,5 +1,7 @@
-//! The rules about the system: disks, permissions, stopping it, and its
-//! settings (Windows, services, scheduled jobs, accounts, the firewall).
+//! The rules about the system.
+//!
+//! They cover disks, permissions, stopping it, and its settings: Windows,
+//! services, scheduled jobs, accounts and the firewall.
 
 mod handlers;
 
@@ -69,8 +71,7 @@ impl Checker<'_> {
                 }
             }
 
-            // System settings.
-            // A command word only known when it runs may be any of them.
+            // System settings. A dynamic command word may be any of them.
             "reg" => self.registry(unit),
             "bcdedit" => self.bcdedit(unit),
             "vssadmin" | "wbadmin" | "wmic" => self.recovery_tools(unit, key),
@@ -181,8 +182,8 @@ impl Checker<'_> {
     ///
     /// A signal to process 0 goes to every process in the caller's own group,
     /// the program that ran the line included. One to a negative id goes to a
-    /// whole group (`-1`: every process). An id only known when it runs may be
-    /// any of them, so it is judged the same way.
+    /// whole group (`-1`: every process). A dynamic id may be any of them, so
+    /// it is judged the same way.
     ///
     /// These are everyday work:
     ///
@@ -270,8 +271,9 @@ impl Checker<'_> {
     }
 }
 
-/// What a program that overwrites the free space of a disk (`cipher /w`,
-/// `sdelete -z`) does.
+/// What a program that overwrites a disk's free space does.
+///
+/// Such programs are `cipher /w` and `sdelete -z`.
 pub(super) const FREE_SPACE: &str = "wipes the free space of a disk";
 
 /// Programs that format, repartition or wipe a disk whenever they change
@@ -368,13 +370,15 @@ enum Id {
     All,
     /// Another negative id: a whole group.
     Group,
-    /// A number `kill` may take as 0 or a negative id (past what a process
-    /// id holds, it wraps).
+    /// A number `kill` may take as 0 or a negative id.
+    ///
+    /// Past what a process id holds, it wraps.
     Unreadable,
 }
 
-/// The process id `text` is, when it is a number as `kill` reads one: blanks
-/// around it and a sign are allowed, and leading zeros are not octal.
+/// The process id `text` is, when it is a number as `kill` reads one.
+///
+/// Blanks around it and a sign are allowed, and leading zeros are not octal.
 fn process_id(text: &str) -> Option<Id> {
     let text = text.trim();
     let (negative, digits) = match text.strip_prefix('-') {
@@ -407,9 +411,10 @@ fn process_id(text: &str) -> Option<Id> {
     })
 }
 
-/// Whether an id only known when it runs is always a process: `$!` (the last
-/// background job) and `$$`, quoted or not. The id `$PPID` is not: it is the
-/// program that ran the line, usually the caller itself.
+/// Whether a dynamic id is always a process.
+///
+/// `$!` (the last background job) and `$$` are, quoted or not. The id `$PPID`
+/// is not: it is the program that ran the line, usually the caller itself.
 fn is_positive_expansion(text: &str) -> bool {
     let text = text.trim_matches(['"', '\'']);
     matches!(text, "$!" | "$$" | "${!}" | "${$}")
@@ -458,15 +463,19 @@ fn lower_words(args: &[Arg]) -> Vec<String> {
         .collect()
 }
 
-/// Whether `arg` is `-m`, in any case: `setx` reads a dash for a slash, and
-/// `-m` is its `/M`, for every user (`has_switch` reads slashes only).
+/// Whether `arg` is `-m`, in any case.
+///
+/// `setx` reads a dash for a slash, and `-m` is its `/M`, for every user.
+/// `has_switch` reads slashes only.
 fn is_dash_m(arg: &Arg) -> bool {
     arg.known()
         .is_some_and(|text| text.eq_ignore_ascii_case("-m"))
 }
 
-/// Whether `arg` asks `setx` for its help: `/?` or `-?`, and in a POSIX shell
-/// `//?`, which Git Bash passes on as `/?`.
+/// Whether `arg` asks `setx` for its help.
+///
+/// That is `/?` or `-?`. In a POSIX shell it is also `//?`, which Git Bash
+/// passes on as `/?`.
 fn is_setx_help(arg: &Arg, shell: Shell) -> bool {
     match arg.known() {
         Some("/?" | "-?") => true,

@@ -1,5 +1,7 @@
-//! The rules: each reads a unit's program, flags, operands and redirects,
-//! and judges every path by where it resolves.
+//! The rules that judge each unit.
+//!
+//! Each rule reads a unit's program, flags, operands and redirects. It judges
+//! every path by where it resolves.
 //!
 //! `Checker` holds the state of one judging. This file holds it, the list
 //! of rule files, and `judge_unit`, which calls one method per kind of rule.
@@ -68,12 +70,15 @@ use wording::{named, named_in_unknown_folder};
 use writes::CONTENTS;
 use written_patterns::WrittenPattern;
 
-/// What an option list loads, or `None` for one the guard cannot read, shared
-/// by the commands that see it ([`Checker::option_loads`]).
+/// What an option list loads, or `None` when the guard cannot read it.
+///
+/// The commands that see the list share it ([`Checker::option_loads`]).
 type Loads = Rc<Option<Vec<(Load, String)>>>;
 
-/// How many values of the options of Ruby's tools a line keeps what they
-/// load for ([`Checker::option_loads`]): more than a line notes at once.
+/// How many option values of Ruby's tools a line keeps the loads of.
+///
+/// The count is of [`Checker::option_loads`], and it is more than a line notes
+/// at once.
 const MOST_OPTION_VALUES: usize = 32;
 
 struct Checker<'a> {
@@ -83,12 +88,13 @@ struct Checker<'a> {
     /// Every file the line writes, by [`ShellResolver::file_key`]: redirects,
     /// downloads, copies, `tee`, `dd`.
     written: HashSet<String>,
-    /// Whether the line writes a file it cannot place. Its target is known only
-    /// when it runs, or comes after a `cd` to such a place. Such a file has no
-    /// key, but may be a script the line runs.
+    /// Whether the line writes a file it cannot place. Its target is dynamic,
+    /// or comes after a `cd` to a dynamic place. Such a file has no key, but
+    /// may be a script the line runs.
     unplaced_write: bool,
-    /// The file name part of each pattern the line writes by (`*.ps1`), with
-    /// the shell that wrote it: every file it matches is written.
+    /// The file name part of each pattern the line writes by (`*.ps1`).
+    ///
+    /// Each comes with the shell that wrote it. Every file it matches is written.
     patterns: Vec<WrittenPattern>,
     /// The lower-case names of files the line writes that may be in several folders.
     ///
@@ -96,15 +102,17 @@ struct Checker<'a> {
     /// run, the file is in a folder the walk may no longer have. So a script
     /// of that name, in any folder, may be it.
     unsure_names: HashSet<String>,
-    /// Whether the line writes a file that is any file: a name a write
-    /// cmdlet takes only when it runs, or more patterns, or longer ones,
-    /// than are read ([`written_patterns::MAX_PATTERNS`]). Any script the
-    /// line runs may be it.
+    /// Whether the line writes a file that may be any file.
+    ///
+    /// It does when a write cmdlet takes a dynamic name. It also does when there
+    /// are more patterns, or longer ones, than are read
+    /// ([`written_patterns::MAX_PATTERNS`]). Any script the line runs may be it.
     anywhere: bool,
-    /// Whether a unit of the line runs a template task of rails or rake (`rails
-    /// app:template`). The template is the `LOCATION` in the environment of any
-    /// command that may run the task. Such a command is a function's call or an
-    /// action that runs later.
+    /// Whether a unit of the line runs a rails or rake template task.
+    ///
+    /// An example is `rails app:template`. The template is the `LOCATION` in the
+    /// environment of any command that may run the task. Such a command is a
+    /// function's call or an action that runs later.
     templates: std::cell::Cell<Option<bool>>,
     /// What the options a line sets for rspec, rubocop and rake's test task load.
     ///
@@ -118,12 +126,14 @@ struct Checker<'a> {
     downloaders: HashMap<usize, usize>,
     /// The first unit at each pipeline stage, by its index in the split.
     producers: HashMap<(usize, usize), usize>,
-    /// Every unit at each pipeline stage, by its index in the split: a stage
-    /// can be a group of several.
+    /// Every unit at each pipeline stage, by its index in the split.
+    ///
+    /// A stage can be a group of several units.
     stages: HashMap<(usize, usize), Vec<usize>>,
-    /// For each pipeline stage after the first, the index of the stage whose
-    /// output it is handed (see [`Checker::source_stage`]), worked out once
-    /// for the line.
+    /// For each pipeline stage after the first, the stage whose output it is given.
+    ///
+    /// The stage is held by its index (see [`Checker::source_stage`]). It is
+    /// worked out once for the line.
     sources: HashMap<(usize, usize), usize>,
     /// Whether the unit a copy reads its sources of follows the links it meets.
     ///
@@ -131,8 +141,10 @@ struct Checker<'a> {
     /// of every word of the unit, so many sources would be read in quadratic
     /// time.
     follows: std::cell::Cell<Option<bool>>,
-    /// Whether the line lists keys in Redis, once worked out: every
-    /// `redis-cli del` that is given keys asks, and the answer is the line's.
+    /// Whether the line lists keys in Redis, once worked out.
+    ///
+    /// Every `redis-cli del` that is given keys asks, and the answer holds for the
+    /// whole line.
     scans_keys: Option<bool>,
     /// What the line says to its database clients, read once for each stage.
     data: data::Cache,
@@ -148,8 +160,9 @@ struct Checker<'a> {
     /// The `Get-Process` that starts a pipeline, read when a `Stop-Process`
     /// first asks for it.
     pipelines: HashMap<usize, Option<Rc<processes::Pipeline>>>,
-    /// Where secrets are read and where they go, for the rule that finds
-    /// them sent away.
+    /// Where secrets are read and where they go.
+    ///
+    /// The rule that finds secrets sent away uses it.
     flow: send::Flow,
     /// Whether the line may change which program a bare name runs, or what it loads.
     ///
@@ -160,8 +173,10 @@ struct Checker<'a> {
     /// - declares a name it does not show;
     /// - runs `hash`, which ties a name to a file (see [`respells`]).
     respelled: bool,
-    /// The findings a unit's step says of the whole line (what its flow of
-    /// secrets comes to), for their ranges: no unit of it.
+    /// The findings a unit's step says of the whole line.
+    ///
+    /// An example is what its flow of secrets comes to. They are kept for their
+    /// ranges, which cover no single unit.
     whole: Vec<Finding>,
     /// What is kept when the line is read for its ranges:
     ///
@@ -172,16 +187,18 @@ struct Checker<'a> {
     owners: Owners,
     current: Option<Current>,
     idents: Option<HashMap<Finding, Option<Ident>>>,
-    /// The arguments rules are judging by what they expand to (`{a,b}`, a
-    /// pattern, a variable's values), innermost last, each with what it is
-    /// (see [`Checker::judging`]).
+    /// The arguments rules are judging by what they expand to, innermost last.
+    ///
+    /// Examples are `{a,b}`, a pattern and a variable's values. Each comes with
+    /// what it is (see [`Checker::judging`]).
     standing: Vec<(Option<Owned>, String)>,
 }
 
 impl<'a> Checker<'a> {
-    /// A checker of `split` that has found nothing yet, with the stages of
-    /// its pipelines indexed once, so each unit's pipeline questions are
-    /// lookups, not scans of every unit.
+    /// A checker of `split` that has found nothing yet.
+    ///
+    /// The stages of its pipelines are indexed once. Each unit's pipeline
+    /// questions are then lookups, not scans of every unit.
     fn new(split: &'a Split, resolver: &'a ShellResolver) -> Self {
         let mut checker = Checker {
             split,
@@ -223,9 +240,10 @@ impl<'a> Checker<'a> {
         checker
     }
 
-    /// Index each unit by the stage of its pipeline: the first downloader
-    /// of each pipeline, the first unit and every unit of each stage, and
-    /// the length of each pipeline.
+    /// Index each unit by the stage of its pipeline.
+    ///
+    /// The index holds the first downloader of each pipeline, and the first unit
+    /// and every unit of each stage. It also holds the length of each pipeline.
     fn index_stages(&mut self) {
         for (at, unit) in self.split.units().iter().enumerate() {
             let Some(stage) = unit.stage else {
@@ -282,8 +300,10 @@ impl<'a> Checker<'a> {
 enum Runs {
     /// They are: this is the unit itself.
     Judged,
-    /// They are not: this is a copy of the unit in another folder, and the
-    /// unit itself judges them.
+    /// The rules do not judge them.
+    ///
+    /// This is a copy of the unit in another folder, and the unit itself judges
+    /// them.
     LeftToUnit,
 }
 
@@ -348,7 +368,7 @@ impl Checker<'_> {
     fn judge_unit(&mut self, at: usize, unit: &Unit, runs: Runs) {
         self.powershell_program_secret(unit);
         let Some(key) = unit.key() else {
-            // A program only known when it runs may be a shell, or start one.
+            // A dynamic program may be a shell, or start one.
             if runs == Runs::Judged {
                 self.startup_then_run(at, unit, None);
             }
