@@ -8,7 +8,7 @@ use super::assignments::{
 use super::Walker;
 use crate::posix::node_kinds;
 use crate::programs::zip_env_options::Names;
-use crate::unit::{Arg, Stage};
+use crate::unit::{Arg, Certainty, Stage};
 use crate::words::brace_expansion::BraceSpelling;
 use crate::words::dotglob::Flag;
 use crate::{shell_startup, unit, words::brace_expansion, words::dotglob};
@@ -160,7 +160,7 @@ impl Walker<'_> {
 
     /// `unset` and `export -n` take the variable out (see `ProgramEnv::forget`).
     pub(super) fn forget(&mut self, name: Option<&str>) {
-        self.split.program_env.forget(name, false);
+        self.split.program_env.forget(name, Certainty::Unsure);
     }
 
     /// Whether the declaration `node` may fail (see [`declaration_fails`]).

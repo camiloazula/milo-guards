@@ -9,7 +9,7 @@ use crate::finding_message::Message;
 use crate::powershell::node_kinds;
 use crate::programs::zip_env_options::Names;
 use crate::shell_startup;
-use crate::unit::{self, Arg, Stage, Unit};
+use crate::unit::{self, Arg, Certainty, Stage, Unit};
 use crate::{Rule, Shell};
 
 /// The .NET methods that read a file they are given by name: `[IO.File]`'s
@@ -683,9 +683,12 @@ impl Walker<'_> {
             }
             shell_startup::environment(self.split, Some(name), value.clone(), self.depth);
             let sure = self.split.depth.sure();
-            self.split
-                .program_env
-                .set_zip_variable(name, &value, Names::Folded, sure);
+            self.split.program_env.set_zip_variable(
+                name,
+                &value,
+                Names::Folded,
+                Certainty::of(sure),
+            );
         } else {
             // A name only known when it runs may be `BASH_ENV`.
             shell_startup::environment(

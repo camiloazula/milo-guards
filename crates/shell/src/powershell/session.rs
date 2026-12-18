@@ -15,7 +15,7 @@ use crate::launch;
 use crate::powershell::node_kinds;
 use crate::programs::zip_env_options::Names;
 use crate::shell_startup;
-use crate::unit::{self, Arg, Split, Unit, Variables};
+use crate::unit::{self, Arg, Certainty, Split, Unit, Variables};
 use crate::{Rule, Shell};
 use milo_guards_core::spelling::glob;
 use milo_guards_core::Flavour;
@@ -285,9 +285,12 @@ impl Walker<'_> {
             None if node_options => self.split.program_env.add_node_option(value),
             None => {
                 let sure = self.split.depth.sure();
-                self.split
-                    .program_env
-                    .set_zip_variable(&name, &value, Names::Folded, sure);
+                self.split.program_env.set_zip_variable(
+                    &name,
+                    &value,
+                    Names::Folded,
+                    Certainty::of(sure),
+                );
             }
         }
     }
@@ -416,9 +419,12 @@ impl Walker<'_> {
         for zip in ["ZIPOPT", "ZIP"] {
             if is(zip) {
                 let sure = self.split.depth.sure();
-                self.split
-                    .program_env
-                    .set_zip_variable(zip, value, Names::Folded, sure);
+                self.split.program_env.set_zip_variable(
+                    zip,
+                    value,
+                    Names::Folded,
+                    Certainty::of(sure),
+                );
             }
         }
     }

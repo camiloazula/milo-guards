@@ -23,7 +23,7 @@ use crate::launch::read::wrappers;
 use crate::launch::{Launch, MAX_FORKS};
 use crate::programs::builtins::STARTS_NOTHING;
 use crate::programs::zip_env_options::Names;
-use crate::unit::{Arg, InputReader, RepeatBody, RunsIn, Split, Unit};
+use crate::unit::{Arg, Certainty, InputReader, RepeatBody, RunsIn, Split, Unit};
 use crate::{inline_code, shell_startup, unit, Rule, Shell};
 
 /// Add `unit`, which reads two ways (`first` and `second`), once for each
@@ -313,17 +313,17 @@ pub(super) fn runs_after(
     for (name, value) in wrappers::zip_env(&unit.args, start) {
         split
             .program_env
-            .set_zip_variable(name, &value, Names::Exact, true);
+            .set_zip_variable(name, &value, Names::Exact, Certainty::Sure);
     }
     // `env -u ZIPOPT zip`: the variable is out of the program's environment.
     if key == "env" {
         for name in wrappers::env_unset(&unit.args, start) {
-            split.program_env.forget(name.as_deref(), true);
+            split.program_env.forget(name.as_deref(), Certainty::Sure);
         }
     }
     for (name, value) in wrappers::tf_cli_args(&unit.args, start) {
         // The wrapper's own, which the program has and the line does not.
-        split.note_argument_variable_as(name, value, false);
+        split.note_argument_variable_as(name, value, Certainty::Unsure);
     }
     // `env BASH_ENV=f bash`: the shell it starts runs `f`.
     let files = if key == "env" && unit.shell == Shell::Posix {
@@ -383,11 +383,11 @@ pub(super) fn runs_from_input(
     for (name, value) in wrappers::zip_env(&unit.args, start) {
         split
             .program_env
-            .set_zip_variable(name, &value, Names::Exact, true);
+            .set_zip_variable(name, &value, Names::Exact, Certainty::Sure);
     }
     for (name, value) in wrappers::tf_cli_args(&unit.args, start) {
         // The wrapper's own, which the program has and the line does not.
-        split.note_argument_variable_as(name, value, false);
+        split.note_argument_variable_as(name, value, Certainty::Unsure);
     }
     let hands = replace.map_or(Hands::After, Hands::Where);
     unit = inner(unit, key, start, &hands);

@@ -7,7 +7,7 @@ use super::{
 };
 use crate::cmd::node_kinds;
 use crate::programs::zip_env_options::Names;
-use crate::unit::Arg;
+use crate::unit::{Arg, Certainty};
 use crate::{shell_startup, unit};
 
 impl Walker<'_> {
@@ -239,9 +239,12 @@ impl Walker<'_> {
             None if target.node_options => self.split.program_env.add_node_option(value),
             None => {
                 let sure = self.split.depth.sure();
-                self.split
-                    .program_env
-                    .set_zip_variable(written_name, &value, Names::Folded, sure);
+                self.split.program_env.set_zip_variable(
+                    written_name,
+                    &value,
+                    Names::Folded,
+                    Certainty::of(sure),
+                );
             }
         }
     }

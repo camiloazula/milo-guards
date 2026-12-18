@@ -11,7 +11,7 @@ use crate::unit::variables::{
     MOST_RUBY_BYTES, MOST_RUBY_PARTS, MOST_RUBY_PARTS_IN_ALL, MOST_RUBY_PROJECTS, MOST_RUBY_VALUES,
     OVERFLOW_MAIN, OVERFLOW_OTHER,
 };
-use crate::unit::Arg;
+use crate::unit::{Arg, Certainty};
 
 /// What the programs the line starts are given in their environment, which the
 /// code they run does not show.
@@ -131,8 +131,14 @@ impl ProgramEnv {
     }
 
     /// Note that the line sets `name`, one of `ZIPOPT` and `ZIP`, to `value`.
-    pub(crate) fn set_zip_variable(&mut self, name: &str, value: &Arg, names: Names, sure: bool) {
-        self.zip_env.set(name, value, names, sure);
+    pub(crate) fn set_zip_variable(
+        &mut self,
+        name: &str,
+        value: &Arg,
+        names: Names,
+        certainty: Certainty,
+    ) {
+        self.zip_env.set(name, value, names, certainty.is_sure());
     }
 
     /// Note that the line appends `value` to `name`, one of `ZIPOPT` and `ZIP`.
@@ -141,9 +147,9 @@ impl ProgramEnv {
         name: &str,
         value: &Arg,
         names: Names,
-        sure: bool,
+        certainty: Certainty,
     ) {
-        self.zip_env.append(name, value, names, sure);
+        self.zip_env.append(name, value, names, certainty.is_sure());
     }
 
     /// Note that the line exports `name`, written as `source`.
@@ -383,9 +389,10 @@ impl ProgramEnv {
     /// Or it is no longer given to programs (`unset`, `export -n`,
     /// `env -u`). An example is `zip`, which reads `ZIP` instead of an unset
     /// `ZIPOPT`. So what either holds is only known when it runs. A name
-    /// only known when it runs (`None`) may be one. The flag `sure` is set
-    /// when the line surely does it, for the program only.
-    pub(crate) fn forget(&mut self, name: Option<&str>, sure: bool) {
+    /// only known when it runs (`None`) may be one. `certainty` is
+    /// [`Certainty::Sure`] when the line surely does it, for the program only.
+    pub(crate) fn forget(&mut self, name: Option<&str>, certainty: Certainty) {
+        let sure = certainty.is_sure();
         for zip in ["ZIPOPT", "ZIP"] {
             if name.is_none_or(|name| name == zip) {
                 let value = Arg::Unknown(format!("unset {zip}"));

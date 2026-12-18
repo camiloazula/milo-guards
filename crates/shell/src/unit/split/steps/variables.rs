@@ -14,6 +14,7 @@ use crate::unit::variables::{
     SCANNED_PER_VALUE,
 };
 use crate::unit::Arg;
+use crate::unit::Certainty;
 use crate::{shell_startup, Rule};
 
 impl Split {
@@ -26,16 +27,22 @@ impl Split {
     /// of the name was too (`Set-Item Env:$n x` repeated). The readers count
     /// every value, so another adds nothing.
     pub(crate) fn note_argument_variable(&mut self, name: String, value: Arg) {
-        let sure = self.depth.sure();
-        self.note_argument_variable_as(name, value, sure);
+        let certainty = Certainty::of(self.depth.sure());
+        self.note_argument_variable_as(name, value, certainty);
     }
 
-    /// [`Self::note_argument_variable`], with whether the line `sure`ly gives
-    /// the value (see `Depth::sure`).
+    /// [`Self::note_argument_variable`], with `certainty` saying whether the
+    /// line surely gives the value (see `Depth::sure`).
     ///
     /// A value a command is handed for itself is not sure. It is not what the
     /// variable holds after the command.
-    pub(crate) fn note_argument_variable_as(&mut self, name: String, value: Arg, sure: bool) {
+    pub(crate) fn note_argument_variable_as(
+        &mut self,
+        name: String,
+        value: Arg,
+        certainty: Certainty,
+    ) {
+        let sure = certainty.is_sure();
         // The variables Ruby loads code through, and the project's file, are
         // read for every unit that follows. Past a count of them set on one
         // line, the next ones are a value only known when it runs. That is
@@ -111,7 +118,7 @@ impl Split {
                 }
                 if let Some(name) = &argument {
                     self.program_env.note_ruby_pwd(name, value.text());
-                    self.note_argument_variable_as(name.clone(), value, sure);
+                    self.note_argument_variable_as(name.clone(), value, Certainty::of(sure));
                 }
             }
         }
@@ -133,7 +140,7 @@ impl Split {
             return;
         };
         for (name, value, sure) in carried.variables {
-            self.note_argument_variable_as(name, value, sure);
+            self.note_argument_variable_as(name, value, Certainty::of(sure));
         }
         let (main, other) = carried.overflow;
         if main || other {
@@ -179,7 +186,7 @@ impl Split {
             self.note_argument_variable_as(
                 name.to_string(),
                 Arg::Unknown(source.to_string()),
-                sure,
+                Certainty::of(sure),
             );
             return;
         }
@@ -250,7 +257,8 @@ impl Split {
         // others are one more the variable may hold. The next append looks
         // back to the first and no further.
         for (at, value) in values.into_iter().enumerate() {
-            self.note_argument_variable_as(name.to_string(), value, sure && at == 0);
+            let certainty = Certainty::of(sure && at == 0);
+            self.note_argument_variable_as(name.to_string(), value, certainty);
         }
     }
 

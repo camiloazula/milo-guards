@@ -60,7 +60,8 @@ pub(crate) use variables::{
 };
 use walk_types::referenced_in;
 pub(crate) use walk_types::{
-    referenced, AliasCommands, Defining, Hidden, Nested, OpensFrom, RedirectForm, WordSpan,
+    referenced, AliasCommands, Certainty, Defining, Hidden, Nested, OpensFrom, RedirectForm,
+    WordSpan,
 };
 
 /// Where a unit sits in a pipeline.

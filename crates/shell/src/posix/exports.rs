@@ -15,7 +15,7 @@ use crate::launch::{self, ShellFamily};
 use crate::posix::node_kinds;
 use crate::programs::zip_env_options::Names;
 use crate::shell_startup;
-use crate::unit::{self, Added, Arg, RunsIn, WordSpan};
+use crate::unit::{self, Added, Arg, Certainty, RunsIn, WordSpan};
 use crate::variable_values::AssignOp;
 use crate::words::dotglob;
 use crate::words::extended_glob;
@@ -97,7 +97,7 @@ impl Walker<'_> {
                 self.split.note_append(name, value, source, added, sure);
             } else {
                 self.split
-                    .note_argument_variable_as(name.to_string(), value, sure);
+                    .note_argument_variable_as(name.to_string(), value, Certainty::of(sure));
             }
             return true;
         }
@@ -127,13 +127,19 @@ impl Walker<'_> {
         }
         let sure = self.split.sure_named(name);
         if appends {
-            self.split
-                .program_env
-                .append_zip_variable(name, &value, Names::Exact, sure);
+            self.split.program_env.append_zip_variable(
+                name,
+                &value,
+                Names::Exact,
+                Certainty::of(sure),
+            );
         } else {
-            self.split
-                .program_env
-                .set_zip_variable(name, &value, Names::Exact, sure);
+            self.split.program_env.set_zip_variable(
+                name,
+                &value,
+                Names::Exact,
+                Certainty::of(sure),
+            );
         }
         false
     }
@@ -263,7 +269,7 @@ impl Walker<'_> {
                         name,
                         &Arg::Unknown(source.to_string()),
                         Names::Exact,
-                        sure,
+                        Certainty::of(sure),
                     );
                 }
                 None => {
@@ -568,8 +574,11 @@ impl Walker<'_> {
                     } else {
                         value
                     };
-                    self.split
-                        .note_argument_variable_as(name.to_string(), value, sure);
+                    self.split.note_argument_variable_as(
+                        name.to_string(),
+                        value,
+                        Certainty::of(sure),
+                    );
                 }
             } else if name == "PYTHONPATH" {
                 self.split.program_env.add_python_path(value);
@@ -615,13 +624,16 @@ impl Walker<'_> {
     /// the line gave it with `+=`.
     fn note_zip_env(&mut self, name: &str, value: &Arg, appends: bool, sure: bool) {
         if appends {
-            self.split
-                .program_env
-                .append_zip_variable(name, value, Names::Exact, sure);
+            self.split.program_env.append_zip_variable(
+                name,
+                value,
+                Names::Exact,
+                Certainty::of(sure),
+            );
         } else {
             self.split
                 .program_env
-                .set_zip_variable(name, value, Names::Exact, sure);
+                .set_zip_variable(name, value, Names::Exact, Certainty::of(sure));
         }
     }
 

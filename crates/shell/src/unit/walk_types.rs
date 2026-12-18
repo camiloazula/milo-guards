@@ -7,6 +7,32 @@ use super::cd_target::Dir;
 use super::Arg;
 use crate::Shell;
 
+/// Whether the line surely does what it is noted for, or may not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Certainty {
+    /// It surely does: what it gives takes the place of what came before.
+    Sure,
+    /// It may not: a branch that may not run, or a value a command is
+    /// handed for itself only.
+    Unsure,
+}
+
+impl Certainty {
+    /// [`Self::Sure`] when `sure`, otherwise [`Self::Unsure`].
+    pub(crate) fn of(sure: bool) -> Self {
+        if sure {
+            Self::Sure
+        } else {
+            Self::Unsure
+        }
+    }
+
+    /// Whether it is [`Self::Sure`].
+    pub(crate) fn is_sure(self) -> bool {
+        self == Self::Sure
+    }
+}
+
 /// How much of a word a spot kept for the ranges of the line's findings
 /// covers (see [`crate::located`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
