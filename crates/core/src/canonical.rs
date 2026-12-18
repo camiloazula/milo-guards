@@ -56,7 +56,7 @@ const S_COUNT: u32 = L_COUNT * N_COUNT;
 /// The canonical combining class of `c`.
 ///
 /// It is 0 for a character that is not a combining mark.
-fn class(c: char) -> u8 {
+fn combining_class(c: char) -> u8 {
     CLASSES
         .binary_search_by(|&(from, to, _)| {
             if to < c {
@@ -96,15 +96,15 @@ pub(crate) fn decomposed(name: &str) -> Vec<char> {
     }
     let mut start = 0;
     while start < out.len() {
-        if class(out[start]) == 0 {
+        if combining_class(out[start]) == 0 {
             start += 1;
             continue;
         }
         let end = out[start..]
             .iter()
-            .position(|&c| class(c) == 0)
+            .position(|&c| combining_class(c) == 0)
             .map_or(out.len(), |len| start + len);
-        out[start..end].sort_by_key(|&c| class(c));
+        out[start..end].sort_by_key(|&c| combining_class(c));
         start = end;
     }
     out
@@ -119,7 +119,7 @@ pub(crate) fn decomposed(name: &str) -> Vec<char> {
 pub(crate) fn without_marks(name: &str) -> String {
     decomposed(name)
         .into_iter()
-        .filter(|&c| class(c) == 0)
+        .filter(|&c| combining_class(c) == 0)
         .collect()
 }
 
@@ -190,11 +190,11 @@ mod tests {
     #[test]
     fn a_range_of_marks_holds_its_first_and_its_last_character() {
         for (from, to, class_of) in CLASSES {
-            assert_eq!(class(from), class_of, "{from:?}");
-            assert_eq!(class(to), class_of, "{to:?}");
+            assert_eq!(combining_class(from), class_of, "{from:?}");
+            assert_eq!(combining_class(to), class_of, "{to:?}");
         }
-        assert_eq!(class('a'), 0);
-        assert_eq!(class('\u{1e94b}'), 0);
+        assert_eq!(combining_class('a'), 0);
+        assert_eq!(combining_class('\u{1e94b}'), 0);
     }
 
     #[test]

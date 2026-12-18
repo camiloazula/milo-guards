@@ -43,11 +43,11 @@ pub(crate) fn scan(original: &str) -> Scan<'_> {
     // Only ASCII is folded, so a byte offset in `lower` is one in `text`.
     let lower = text.to_ascii_lowercase();
     let mut found = Vec::new();
-    pem::scan(text, &lower, &mut found);
+    pem::add_hits(text, &lower, &mut found);
     let table = rows::table();
-    rows::scan(&table.secrets, &reading, &lower, &mut found);
-    generic::scan(&reading, &lower, &mut found);
-    rows::scan(&table.personal, &reading, &lower, &mut found);
+    rows::add_hits(&table.secrets, &reading, &lower, &mut found);
+    generic::add_hits(&reading, &lower, &mut found);
+    rows::add_hits(&table.personal, &reading, &lower, &mut found);
     let hits = settle(found);
     Scan { reading, hits }
 }

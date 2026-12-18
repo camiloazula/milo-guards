@@ -59,7 +59,7 @@ fn putty() -> Option<&'static Regex> {
 }
 
 /// Adds a hit for each block of private key in `text`.
-pub(crate) fn scan(text: &str, lower: &str, out: &mut Vec<Hit>) {
+pub(crate) fn add_hits(text: &str, lower: &str, out: &mut Vec<Hit>) {
     if lower.contains("private key") {
         blocks(text, out);
     }

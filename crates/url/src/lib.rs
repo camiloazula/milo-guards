@@ -241,7 +241,7 @@ pub fn judge(url: &str, paths: &Paths) -> Assessment {
         findings.push(masked);
     }
     if scheme == "file" {
-        let read = file::judge(&parsed, paths);
+        let read = file::judge_file_url(&parsed, paths);
         findings.push(finding(Rule::LocalFile, read.reason, Some(read.path)));
     }
     let host_kind = judge_host(&parsed, &mut findings);

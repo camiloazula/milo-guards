@@ -65,7 +65,7 @@ pub(crate) struct FileRead {
 /// meant to be read; where the path lands only sharpens the words. A `file:`
 /// URL with a host names a file on another machine, which a Windows client
 /// reaches over the network.
-pub(crate) fn judge(url: &Url, paths: &Paths) -> FileRead {
+pub(crate) fn judge_file_url(url: &Url, paths: &Paths) -> FileRead {
     let flavour = flavour(paths);
     let path = path_of(url, flavour);
     if url.host().is_some() {
