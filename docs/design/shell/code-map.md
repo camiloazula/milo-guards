@@ -149,6 +149,7 @@ shell does. None walks a line or judges a command.
 | `words/expansions.rs` | the expansions in a word as written (`$x`, `${x:-y}`), and a part of a word as it was written |
 | `words/extended_glob.rs` | zsh's `extendedglob` and how a word reads under it |
 | `words/fish_words.rs` | fish's words, spelled as the POSIX grammar reads them |
+| `words/fish_words/blocks.rs` | fish's `begin` and `end` blocks, spelled as the groups the grammar reads |
 | `words/host_char_classes.rs` | the characters a grammar reads by the host's C library |
 | `words/parameter_trimming.rs` | what `${x%p}`, `${x#p}` and `${x/p/w}` make of a value |
 | `words/source_text.rs` | small helpers over the text of the line |

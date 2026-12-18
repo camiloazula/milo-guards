@@ -189,7 +189,8 @@ fn zero_length(part: &str) -> bool {
 /// starts the next where the `%` that closed it is. The text is read with
 /// each pair taken for a variable. The flag `uncertain` is true when another
 /// way would read a quote, a caret or an operator that this one does not.
-/// `variables` says whether the variables cmd defines itself are defined.
+/// The value `variables` says whether the variables cmd defines itself are
+/// defined.
 pub(super) fn read(text: &str, found: &[char], variables: CmdVariables) -> Phase {
     let dynamic = variables == CmdVariables::Defined;
     let marks: Vec<usize> = text.match_indices('%').map(|(at, _)| at).collect();

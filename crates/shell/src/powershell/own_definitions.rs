@@ -339,8 +339,10 @@ fn assigned_targets(left: Node<'_>) -> Vec<Option<Node<'_>>> {
 }
 
 /// The value each of `count` targets takes from `value`, when it is written
-/// out: the value for one target, the elements of a list as long as the
-/// targets for more. Empty otherwise.
+/// out.
+///
+/// One target takes the value. More take the elements of a list as long as
+/// they are. Otherwise there are none.
 fn paired_values(value: Node<'_>, count: usize) -> Vec<Node<'_>> {
     if count == 1 {
         vec![value]

@@ -159,9 +159,11 @@ pub(super) fn alias_readings(split: &mut Split, unit: &Unit) -> Option<Vec<Unit>
     Some(readings)
 }
 
-/// The alias `current` uses, by name, with the commands of its value: `None`
-/// for a value the guard does not read. `None` when it uses no alias, or one
-/// the expansion has already gone through (`seen`).
+/// The alias `current` uses, by name, with the commands of its value.
+///
+/// The commands are `None` for a value the guard does not read. The answer
+/// is `None` when it uses no alias, or one the expansion has already gone
+/// through (`seen`).
 fn alias_of(
     split: &Split,
     current: &Unit,

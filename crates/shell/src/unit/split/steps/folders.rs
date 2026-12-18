@@ -57,9 +57,10 @@ impl Split {
         }
     }
 
-    /// Move the line by a `cd` to `target`, read as a `shell` path. `ran`
-    /// says whether the `cd` may not have run, so the line may still be where
-    /// it was.
+    /// Move the line by a `cd` to `target`, read as a `shell` path.
+    ///
+    /// The value `ran` says whether the `cd` may not have run. Then the line
+    /// may still be where it was.
     pub(super) fn move_line(&mut self, target: &Arg, shell: Shell, ran: CdRan) {
         self.cds.count();
         self.note_moved();

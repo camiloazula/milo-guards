@@ -195,7 +195,8 @@ fn groups_fit(text: &str) -> bool {
 
 /// Where the group that opens at `open` in `path` is cut into its
 /// alternatives: at each of its own commas, and where it closes, last.
-/// `None` when it does not close.
+///
+/// The answer is `None` when it does not close.
 fn group_cuts(path: &str, open: usize) -> Option<Vec<usize>> {
     let mut depth = 0usize;
     let mut close = None;

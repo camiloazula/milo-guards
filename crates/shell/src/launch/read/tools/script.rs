@@ -206,8 +206,9 @@ pub(crate) fn outputs(key: &str, args: &[Arg]) -> Vec<ScriptOutput> {
 ///
 /// The options come before what the program runs. `read` is given each word
 /// that starts with a dash and the word after it. It says what the word is
-/// (see [`Word`]) and the file it names. `places` says whether its options
-/// are read among its operands too, up to a `--`, as GNU `getopt` reads them.
+/// (see [`Word`]) and the file it names. The value `places` says whether its
+/// options are read among its operands too. Then they are read up to a `--`,
+/// as GNU `getopt` reads them.
 pub(super) fn written(
     args: &[Arg],
     places: OptionPlaces,

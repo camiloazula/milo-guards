@@ -349,9 +349,11 @@ fn join_with_colon(reader: &mut ElementReader<'_>, before: usize) {
     }
 }
 
-/// Read a word with a redirect glued to it (`x>f`, `1>`), written `source`,
-/// into `reader`: the word before the operator is an argument, and the file
-/// is the next word when none is glued to it. Whether `element` is one.
+/// Whether `element`, written `source`, is a word with a redirect glued to
+/// it (`x>f`, `1>`). Such a word is read into `reader`.
+///
+/// The word before the operator is an argument. The file is the next word
+/// when none is glued to it.
 fn glued_redirect(element: Node<'_>, source: &str, reader: &mut ElementReader<'_>) -> bool {
     if !matches!(
         element.kind(),

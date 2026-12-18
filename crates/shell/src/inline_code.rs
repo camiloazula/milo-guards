@@ -299,10 +299,11 @@ fn ruby_long(long: &str, iter: &mut std::slice::Iter<'_, Arg>) -> Option<()> {
     Some(())
 }
 
-/// Read a `bundle` of ruby's switches, the word `arg` without its dash. The
-/// code of `-e` goes in `pieces`, and the folder of `-C` in `dir`, each
-/// from `iter` when it is not in the word. `None` for a switch the guard
-/// does not read.
+/// Read a `bundle` of ruby's switches, the word `arg` without its dash.
+///
+/// The code of `-e` goes in `pieces`, and the folder of `-C` in `dir`. Each
+/// is the rest of the word, or else the next word of `iter`. The answer is
+/// `None` for a switch the guard does not read.
 fn ruby_bundle(
     arg: &Arg,
     bundle: &str,

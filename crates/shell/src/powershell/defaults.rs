@@ -497,9 +497,10 @@ impl Walker<'_> {
     }
 
     /// Whether the command `node`, run as the cmdlet `key`, may reach the
-    /// table of defaults (see [`Self::reaches_table`]). `words` says whether
-    /// a word of it may name a variable, and `printed` whether what it gets
-    /// is only printed.
+    /// table of defaults (see [`Self::reaches_table`]).
+    ///
+    /// The flag `words` says whether a word of it may name a variable. The
+    /// flag `printed` says whether what it gets is only printed.
     fn key_reaches_table(&self, node: Node<'_>, key: &str, words: bool, printed: bool) -> bool {
         let by_name = by_name(key);
         let gets = key.starts_with("get-") || key == "gv";

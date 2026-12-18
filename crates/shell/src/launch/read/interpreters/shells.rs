@@ -283,8 +283,9 @@ enum CshStep {
 }
 
 /// Read a word of csh's that is not an option, `text` (the word `arg`): an
-/// operand, a script, or the `-` that reads the input. `ended` says that a
-/// `--` came just before it.
+/// operand, a script, or the `-` that reads the input.
+///
+/// The flag `ended` says that a `--` came just before it.
 fn csh_operand(
     arg: &Arg,
     text: &str,

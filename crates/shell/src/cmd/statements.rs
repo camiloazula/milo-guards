@@ -244,9 +244,11 @@ impl Walker<'_> {
     }
 }
 
-/// The name a command's word `whole` starts with, and the rest of it. cmd
-/// skips the `,`, `;` and `=` before the name and ends it at the first one
-/// after, as at a space (see `Walker::word`): `ca^ll,,rd` is `call rd`.
+/// The name a command's word `whole` starts with, and the rest of it.
+///
+/// The shell skips the `,`, `;` and `=` before the name. It ends the name at
+/// the first one after, as at a space (see `Walker::word`). So `ca^ll,,rd`
+/// is `call rd`.
 fn name_and_rest(whole: &str) -> (&str, &str) {
     let raw = whole.trim_start_matches(DELIMITERS);
     match find_unquoted(raw, |c| DELIMITERS.contains(&c)) {
