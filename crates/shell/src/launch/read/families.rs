@@ -221,14 +221,13 @@ const FAMILIES: &[fn(&ProgramCall<'_>) -> Option<Launch>] = &[
 ///
 /// It also gives the template `LOCATION` of the environment names.
 fn rails_or_rake(call: &ProgramCall<'_>) -> Option<Launch> {
-    let (rails, rest) = match interpreters::rails_or_rake(call.key, call.args)? {
+    let (task, rest) = match interpreters::rails_or_rake(call.key, call.args)? {
         Err(word) => return Some(Launch::Unread(word.clone())),
         Ok(found) => found,
     };
-    let launch = if rails {
-        interpreters::rails(rest)
-    } else {
-        interpreters::rake(rest)
+    let launch = match task {
+        interpreters::RubyTask::Rails => interpreters::rails(rest),
+        interpreters::RubyTask::Rake => interpreters::rake(rest),
     };
     // What the arguments run first, or else the environment's.
     Some(match (&launch, template_of_environment(call.unit, rest)) {

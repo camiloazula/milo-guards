@@ -43,7 +43,7 @@ pub(crate) use options::{code_options, options, ruby_tail, valued_options, Inter
 pub(crate) use perl::perl_edits;
 pub(crate) use rake::{
     loads_rake_project, rails_or_rake, rails_rc, rake_arguments, rake_options, runs_rake,
-    runs_template, template_from,
+    runs_template, template_from, RubyTask,
 };
 pub(super) use rake::{rails, rake};
 use ruby_tools::ruby_script;
