@@ -263,10 +263,6 @@ fn scan(items: &[Item], found: &[char]) -> Phase {
     };
     let mut quoted = false;
     let mut at = 0;
-    let special = |item: Option<&Item>| match item {
-        Some(Item::Char(c, ..)) => SPECIAL.contains(c) || matches!(c, '\r' | '\n'),
-        _ => false,
-    };
     while let Some(item) = items.get(at) {
         at += 1;
         let Item::Char(c, offset, _) = *item else {
@@ -278,54 +274,7 @@ fn scan(items: &[Item], found: &[char]) -> Phase {
         match c {
             '"' => quoted = !quoted,
             _ if quoted => {}
-            '^' => {
-                // A caret before a line break, `\r\n` or `\n`, joins the next
-                // line, and escapes the first character of it.
-                let first = at;
-                let before = phase.joined.len();
-                for line_break in ['\r', '\n'] {
-                    if let Some(Item::Char(c, offset, _)) = items.get(at) {
-                        if *c == line_break {
-                            phase.joined.push(*offset);
-                            at += 1;
-                        }
-                    }
-                }
-                phase.escaped_break |= phase.joined.len() > before
-                    && matches!(items.get(at), Some(Item::Char('\r' | '\n', ..)));
-                // A part that is nothing right after the caret, or after the
-                // line break it joins, and then a quote, a caret, an operator
-                // or a line break. Such text is read as written only where the
-                // variable is defined. Command extensions off make that not
-                // so. The registry sets them, and no line shows it.
-                for place in [first, at] {
-                    if matches!(items.get(place), Some(Item::Char(_, _, true)))
-                        && special(items.get(place))
-                    {
-                        phase.uncertain = true;
-                        phase.extensions = true;
-                    }
-                }
-                match items.get(at) {
-                    Some(Item::Char('"', quote, _)) => phase.escaped.push(*quote),
-                    Some(Item::Char(escaped, offset, _)) if found.contains(escaped) => {
-                        phase.first.get_or_insert(*offset);
-                    }
-                    // The caret escapes a value that may be nothing, or, if
-                    // that is, the next one, and so on to the character
-                    // after them.
-                    Some(Item::Maybe) => {
-                        let rest = &items[at..];
-                        let run = rest
-                            .iter()
-                            .take_while(|item| matches!(item, Item::Maybe))
-                            .count();
-                        phase.uncertain |= special(rest.get(run));
-                    }
-                    _ => {}
-                }
-                at += 1;
-            }
+            '^' => at = caret(&mut phase, items, at, found),
             _ if found.contains(&c) => {
                 phase.unquoted.get_or_insert(offset);
             }
@@ -333,6 +282,66 @@ fn scan(items: &[Item], found: &[char]) -> Phase {
         }
     }
     phase
+}
+
+/// Read the caret just before `at` in `items` into `phase`: the line break
+/// it joins and the character it escapes. The answer is where reading goes
+/// on.
+fn caret(phase: &mut Phase, items: &[Item], at: usize, found: &[char]) -> usize {
+    let mut at = at;
+    // A caret before a line break, `\r\n` or `\n`, joins the next
+    // line, and escapes the first character of it.
+    let first = at;
+    let before = phase.joined.len();
+    for line_break in ['\r', '\n'] {
+        if let Some(Item::Char(c, offset, _)) = items.get(at) {
+            if *c == line_break {
+                phase.joined.push(*offset);
+                at += 1;
+            }
+        }
+    }
+    phase.escaped_break |=
+        phase.joined.len() > before && matches!(items.get(at), Some(Item::Char('\r' | '\n', ..)));
+    // A part that is nothing right after the caret, or after the
+    // line break it joins, and then a quote, a caret, an operator
+    // or a line break. Such text is read as written only where the
+    // variable is defined. Command extensions off make that not
+    // so. The registry sets them, and no line shows it.
+    for place in [first, at] {
+        if matches!(items.get(place), Some(Item::Char(_, _, true))) && special(items.get(place)) {
+            phase.uncertain = true;
+            phase.extensions = true;
+        }
+    }
+    match items.get(at) {
+        Some(Item::Char('"', quote, _)) => phase.escaped.push(*quote),
+        Some(Item::Char(escaped, offset, _)) if found.contains(escaped) => {
+            phase.first.get_or_insert(*offset);
+        }
+        // The caret escapes a value that may be nothing, or, if
+        // that is, the next one, and so on to the character
+        // after them.
+        Some(Item::Maybe) => {
+            let rest = &items[at..];
+            let run = rest
+                .iter()
+                .take_while(|item| matches!(item, Item::Maybe))
+                .count();
+            phase.uncertain |= special(rest.get(run));
+        }
+        _ => {}
+    }
+    at + 1
+}
+
+/// Whether `item` is a character cmd reads as special: an operator, a quote,
+/// a caret or a line break.
+fn special(item: Option<&Item>) -> bool {
+    match item {
+        Some(Item::Char(c, ..)) => SPECIAL.contains(c) || matches!(c, '\r' | '\n'),
+        _ => false,
+    }
 }
 
 #[cfg(test)]
