@@ -5,7 +5,9 @@ use std::borrow::Cow;
 use super::matching::{picks, same_name, Reach};
 use super::places::NameRules;
 use super::windows::known_when_run;
-use super::{above, below, Cut, Depth, Flavour, Holding, Loc, Resolver, Root, Spelling};
+use super::{
+    above, below, Cut, Depth, Flavour, Holding, Loc, NamedPlace, Resolver, Root, Spelling,
+};
 use crate::spelling::glob::Dotglob;
 use crate::{Place, Sensitivity};
 
@@ -119,34 +121,34 @@ impl Resolver {
     ) -> bool {
         let stripped = loc.stripped();
         let folder = stripped.as_ref().unwrap_or(loc);
-        // Each secret, the folder it is looked up from, and whether it is a
-        // folder: core's own are read as folders, the caller's as it says.
+        // Each secret, and whether it is a folder: core's own are read as
+        // folders, the caller's as it says.
         let secrets = || {
             self.secrets
                 .iter()
-                .map(|(entry, _, is_folder)| (entry, folder, *is_folder))
+                .map(|secret| (&secret.loc, secret.is_folder))
                 .chain(
                     self.sensitive
                         .iter()
-                        .filter(|(_, _, kind)| *kind == Sensitivity::Secret)
-                        .map(|(entry, ..)| (entry, folder, true)),
+                        .filter(|place| place.kind == Sensitivity::Secret)
+                        .map(|place| (&place.loc, true)),
                 )
         };
-        if secrets().any(|(entry, from, _)| below(from, entry)) {
+        if secrets().any(|(entry, _)| below(folder, entry)) {
             return true;
         }
         let holds_homes = deep.is_deep() && self.holds_homes(folder);
         if tail.is_empty() {
             return holds_homes
-                || (deep.is_deep() && secrets().any(|(entry, from, _)| above(from, entry)));
+                || (deep.is_deep() && secrets().any(|(entry, _)| above(folder, entry)));
         }
         let windows = folder.windows();
         let hidden = hidden.on(flavour);
         let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
         holds_homes
-            || secrets().any(|(entry, from, is_folder)| {
-                above(from, entry) && {
-                    let names = &entry.parts[from.parts.len()..];
+            || secrets().any(|(entry, is_folder)| {
+                above(folder, entry) && {
+                    let names = &entry.parts[folder.parts.len()..];
                     let matches = self.matcher();
                     let reach = if deep.is_deep() {
                         Reach::OrAFolderAbove
@@ -221,7 +223,12 @@ impl Resolver {
         }
         let hidden = hidden.on(flavour);
         let folders = holding.is_judged() && place.harmless();
-        self.protected.iter().find_map(|(path, words, is_folder)| {
+        self.protected.iter().find_map(|protected| {
+            let NamedPlace {
+                loc: path,
+                words,
+                is_folder,
+            } = protected;
             if !above(folder, path) {
                 return None;
             }

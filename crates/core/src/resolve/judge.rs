@@ -89,8 +89,8 @@ impl Resolver {
     pub(super) fn named_at(&self, loc: &Loc) -> Option<Cow<'static, str>> {
         self.secrets
             .iter()
-            .find(|(secret, ..)| below(loc, secret))
-            .map(|(_, words, _)| words.clone())
+            .find(|secret| below(loc, &secret.loc))
+            .map(|secret| secret.words.clone())
     }
 
     /// Where a path lands.
@@ -125,8 +125,8 @@ impl Resolver {
                 exact: strip.parts.len() == home.parts.len(),
             };
         }
-        if let Some((_, words, _)) = self.protected.iter().find(|(file, ..)| below(strip, file)) {
-            return Place::Protected(words.clone());
+        if let Some(protected) = self.protected.iter().find(|file| below(strip, &file.loc)) {
+            return Place::Protected(protected.words.clone());
         }
         // A secret the caller named wins over the workspace, a temporary
         // folder and the places core knows, as a protected path does.
@@ -135,9 +135,8 @@ impl Resolver {
         }
         let place = self.judge_plain(loc, strip, flavour);
         if holding.is_judged() && place.harmless() {
-            if let Some((_, words, _)) = self.protected.iter().find(|(file, ..)| above(strip, file))
-            {
-                return Place::Protected(words.clone());
+            if let Some(protected) = self.protected.iter().find(|file| above(strip, &file.loc)) {
+                return Place::Protected(protected.words.clone());
             }
         }
         // A folder that is, or holds, a mount's folder holds each drive in

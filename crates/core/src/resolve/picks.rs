@@ -7,7 +7,7 @@ use super::matching::{
 };
 use super::tables::SENSITIVE;
 use super::windows::known_when_run;
-use super::{above, respell, Flavour, Loc, Resolver, Spelling};
+use super::{above, respell, Flavour, Loc, NamedPlace, Resolver, SensitivePlace, Spelling};
 use crate::spelling::glob::Dotglob;
 use crate::spelling::glob::{self, Shape};
 use crate::{Place, Sensitivity};
@@ -151,7 +151,12 @@ impl Resolver {
         first: &str,
         named: &dyn Fn(&str, &str) -> bool,
     ) -> Option<Cow<'static, str>> {
-        for (entry, words, is_folder) in &self.secrets {
+        for NamedPlace {
+            loc: entry,
+            words,
+            is_folder,
+        } in &self.secrets
+        {
             if !above(folder, entry) {
                 continue;
             }
@@ -179,7 +184,12 @@ impl Resolver {
         starts: &dyn Fn(&str) -> bool,
         reaches: &dyn Fn(&[String]) -> bool,
     ) -> Option<Cow<'static, str>> {
-        for (entry, words, kind) in &self.sensitive {
+        for SensitivePlace {
+            loc: entry,
+            words,
+            kind,
+        } in &self.sensitive
+        {
             if *kind != Sensitivity::Secret || !above(folder, entry) {
                 continue;
             }

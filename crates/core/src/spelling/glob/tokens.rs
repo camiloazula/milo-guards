@@ -139,22 +139,51 @@ impl Token {
     }
 }
 
-/// The tokens of `pattern`. `zsh` says a POSIX bracket is read as zsh reads
-/// it, where `[.` and `[=` are plain members; otherwise as bash reads it.
-pub(super) fn tokens(pattern: &str, flavour: Flavour, zsh: bool) -> Vec<Token> {
-    tokens_in(pattern, flavour, zsh, false)
+/// How a POSIX bracket is read: a pattern on POSIX may be read by bash or by
+/// zsh, which differ only there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Brackets {
+    /// As bash reads it: `[=a=]` and `[.a.]` are elements.
+    Bash,
+    /// As zsh reads it: `[.` and `[=` are plain members.
+    Zsh,
+}
+
+impl Brackets {
+    /// Both readings, bash's first.
+    pub(super) const BOTH: [Self; 2] = [Self::Bash, Self::Zsh];
+}
+
+/// Whether cmd's own wildcards `<`, `>` and `"` are read as wildcards.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum DosWildcards {
+    /// They are, as the file system's own matching reads them.
+    Read,
+    /// They are plain characters, as PowerShell's own matching reads them.
+    Plain,
+}
+
+/// The tokens of `pattern`, with a POSIX bracket read as `brackets` says.
+pub(super) fn tokens(pattern: &str, flavour: Flavour, brackets: Brackets) -> Vec<Token> {
+    tokens_in(pattern, flavour, brackets, DosWildcards::Plain)
 }
 
 /// The tokens of `pattern`, read as [`tokens`] does.
 ///
-/// With `dos`, it also reads cmd's own wildcards, which the file system's
-/// matching reads and PowerShell's own does not:
+/// With [`DosWildcards::Read`], it also reads cmd's own wildcards, which the
+/// file system's matching reads and PowerShell's own does not:
 ///
 /// - `<` is a `*` that stops at the last dot, taken here as a `*`;
 /// - `>` is a `?` that can match nothing;
 /// - `"` is a `.` that can match nothing.
-pub(super) fn tokens_in(pattern: &str, flavour: Flavour, zsh: bool, dos: bool) -> Vec<Token> {
+pub(super) fn tokens_in(
+    pattern: &str,
+    flavour: Flavour,
+    brackets: Brackets,
+    dos_wildcards: DosWildcards,
+) -> Vec<Token> {
     let windows = flavour == Flavour::Windows;
+    let dos = dos_wildcards == DosWildcards::Read;
     let chars: Vec<char> = pattern.chars().collect();
     // A `[` after the last `]` has nothing to close it: it is a plain `[`.
     // Finding that once keeps a long run of `[` linear.
@@ -184,7 +213,7 @@ pub(super) fn tokens_in(pattern: &str, flavour: Flavour, zsh: bool, dos: bool) -
             '>' if dos => out.push(Token::DosAny),
             '"' if dos => out.push(Token::DosDot),
             '[' if last_close.is_some_and(|close| at <= close) => {
-                match class(&chars[at..], windows, zsh, &mut dead[at..]) {
+                match class(&chars[at..], windows, brackets, &mut dead[at..]) {
                     Some((token, used)) => {
                         out.push(token);
                         at += used;
@@ -206,9 +235,9 @@ pub(super) fn tokens_in(pattern: &str, flavour: Flavour, zsh: bool, dos: bool) -
 /// `[=a=]` and `[.a.]` are an equivalence class and a collating symbol. The
 /// first is read. The others are not read exactly, and neither is an unknown
 /// class name or a range that starts or ends on one. Then the bracket takes
-/// any character. zsh has no `[=a=]` or `[.a.]`. With `zsh` set they are not
-/// elements: `[` and `.` or `=` are plain members, and the first `]` closes
-/// the bracket.
+/// any character. zsh has no `[=a=]` or `[.a.]`. Read as zsh reads them
+/// ([`Brackets::Zsh`]) they are not elements: `[` and `.` or `=` are plain
+/// members, and the first `]` closes the bracket.
 ///
 /// `dead` is as long as `chars`. A place past the first that a scan stepped
 /// on is marked in it. What follows such a place does not depend on where
@@ -218,7 +247,7 @@ pub(super) fn tokens_in(pattern: &str, flavour: Flavour, zsh: bool, dos: bool) -
 pub(super) fn class(
     chars: &[char],
     windows: bool,
-    zsh: bool,
+    brackets: Brackets,
     dead: &mut [bool],
 ) -> Option<(Token, usize)> {
     let negated = !windows && matches!(chars.first(), Some('!' | '^'));
@@ -257,7 +286,7 @@ pub(super) fn class(
         }
         first = false;
         if !windows {
-            if let Some((kind, inner, end)) = element(chars, here, zsh) {
+            if let Some((kind, inner, end)) = element(chars, here, brackets) {
                 let name: String = inner.iter().collect();
                 match (kind, Named::from_name(&name)) {
                     (':', Some(class)) => named.push(class),
@@ -274,7 +303,7 @@ pub(super) fn class(
         if chars.get(at) == Some(&'-') && chars.get(at + 1).is_some_and(|next| *next != ']') {
             // A range that ends on one is not read either.
             if !windows {
-                if let Some((_, _, end)) = element(chars, at + 1, zsh) {
+                if let Some((_, _, end)) = element(chars, at + 1, brackets) {
                     any = true;
                     at = end;
                     continue;
@@ -291,15 +320,19 @@ pub(super) fn class(
 /// The POSIX bracket element that starts at `at`, if one does: `[:alpha:]`,
 /// `[=a=]` or `[.a.]`. Its kind (`:`, `=` or `.`), what it holds, and where
 /// it ends, just after its `]`. What it holds has no bracket in it, so `[:[:]`
-/// is no element and its `]` stays the class's own. With `zsh` only `[:a:]`
-/// is one.
-pub(super) fn element(chars: &[char], at: usize, zsh: bool) -> Option<(char, &[char], usize)> {
+/// is no element and its `]` stays the class's own. Read as zsh reads it,
+/// only `[:a:]` is one.
+pub(super) fn element(
+    chars: &[char],
+    at: usize,
+    brackets: Brackets,
+) -> Option<(char, &[char], usize)> {
     if chars.get(at) != Some(&'[') {
         return None;
     }
     let kind = *chars
         .get(at + 1)
-        .filter(|c| **c == ':' || (!zsh && matches!(c, '=' | '.')))?;
+        .filter(|c| **c == ':' || (brackets == Brackets::Bash && matches!(c, '=' | '.')))?;
     let start = at + 2;
     // A name is short; looking only that far keeps a long run of `[:` linear.
     let limit = (start + 16).min(chars.len().saturating_sub(1));

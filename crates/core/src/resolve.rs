@@ -483,6 +483,28 @@ enum CwdClear {
     No,
 }
 
+/// A sensitive place as the resolver keeps it.
+#[derive(Debug, Clone)]
+struct SensitivePlace {
+    /// Where it is.
+    loc: Loc,
+    /// What it is, in a few words.
+    words: Cow<'static, str>,
+    /// How sensitive it is.
+    kind: Sensitivity,
+}
+
+/// A path the caller named, protected or a secret, as the resolver keeps it.
+#[derive(Debug, Clone)]
+struct NamedPlace {
+    /// Where it is.
+    loc: Loc,
+    /// What it is, in a few words.
+    words: Cow<'static, str>,
+    /// Whether it is a folder.
+    is_folder: bool,
+}
+
 /// Judges paths against the caller's directories.
 #[derive(Debug, Clone)]
 pub struct Resolver {
@@ -521,18 +543,17 @@ pub struct Resolver {
     temps: Vec<Loc>,
     /// What is sensitive under this home directory, and the system's own
     /// secrets by their full place.
-    sensitive: Vec<(Loc, Cow<'static, str>, Sensitivity)>,
+    sensitive: Vec<SensitivePlace>,
     /// The folders whose entries are users' home directories: the one holding
     /// this home directory, and the places systems keep them (`/home`,
     /// `/Users`, `C:\Users`), whatever this user's own home is.
     neighbours: Vec<Loc>,
     /// The root user's home directory.
     root_homes: Vec<Loc>,
-    /// Each protected path, its words, and whether it is a folder.
-    protected: Vec<(Loc, Cow<'static, str>, bool)>,
-    /// Each path the caller named a secret (`Paths::secrets`), its words, and
-    /// whether it is a folder.
-    secrets: Vec<(Loc, Cow<'static, str>, bool)>,
+    /// Each protected path.
+    protected: Vec<NamedPlace>,
+    /// Each path the caller named a secret (`Paths::secrets`).
+    secrets: Vec<NamedPlace>,
     system: Vec<Loc>,
     /// Whether the working directory is in a workspace folder that holds no
     /// sensitive place, and is not the kernel's: see [`Resolver::cwd_is_clear`]

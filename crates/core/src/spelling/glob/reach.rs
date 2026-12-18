@@ -1,11 +1,11 @@
 //! Whether a pattern over a whole path can reach what `.git` holds.
 
 use super::git::{
-    git_names, hex_shapes, matches_short_git, NameShape, GIT_ENTRIES, GIT_FOLDER_NAME, HEX,
-    PROTECTED,
+    git_names, hex_shapes, matches_short_git, NameShape, ShortNames, GIT_ENTRIES, GIT_FOLDER_NAME,
+    HEX, PROTECTED,
 };
 use super::matching::{matches, run_at};
-use super::tokens::{tokens, Token};
+use super::tokens::{tokens, Brackets, Token};
 use super::{catch_all, Case};
 use crate::resolve::windows_name;
 use crate::Flavour;
@@ -44,9 +44,9 @@ pub(super) const TABLE_SIZE: usize = 128;
 pub fn path_can_reach_git_entry(pattern: &str, git: &str, fold: bool) -> bool {
     let git = GitFolder::of(git);
     let names = GitPaths::new();
-    readings(pattern)
-        .iter()
-        .any(|&zsh| PatternReading::of(pattern, zsh, fold.into()).reaches_git_entry(&git, &names))
+    readings(pattern).iter().any(|&brackets| {
+        PatternReading::of(pattern, brackets, fold.into()).reaches_git_entry(&git, &names)
+    })
 }
 
 /// The path of a repository's `.git` as a search spells it.
@@ -79,7 +79,7 @@ impl GitPaths {
     fn new() -> Self {
         Self {
             names: git_names().map(|name| name.chars().collect()).collect(),
-            shapes: hex_shapes(false),
+            shapes: hex_shapes(ShortNames::Without),
         }
     }
 }
@@ -97,8 +97,8 @@ struct PatternReading {
 }
 
 impl PatternReading {
-    fn of(pattern: &str, zsh: bool, case: Case) -> Self {
-        let tokens = tokens(pattern, Flavour::Posix, zsh);
+    fn of(pattern: &str, brackets: Brackets, case: Case) -> Self {
+        let tokens = tokens(pattern, Flavour::Posix, brackets);
         let table = tokens
             .iter()
             .map(|token| {
@@ -266,7 +266,10 @@ pub(super) fn spells_git_and_goes_on(
 #[must_use]
 pub fn path_reach_work(pattern: &str, git: &str) -> usize {
     let names: usize = git_names().map(|name| name.len() + 1).sum();
-    let shapes: usize = hex_shapes(false).iter().map(|shape| shape.len() + 1).sum();
+    let shapes: usize = hex_shapes(ShortNames::Without)
+        .iter()
+        .map(|shape| shape.len() + 1)
+        .sum();
     let tokens = pattern.chars().count() + 1;
     let per_token =
         TABLE_SIZE + git.len() + 2 * (GIT_FOLDER_NAME.len() + 1) + GIT_DEPTH * (names + shapes + 1);
@@ -278,11 +281,11 @@ pub fn path_reach_work(pattern: &str, git: &str) -> usize {
 
 /// The readings of a POSIX pattern: bash's and, when it holds a bracket,
 /// zsh's, which differ only there (see [`matches()`]).
-pub(super) fn readings(pattern: &str) -> &'static [bool] {
+pub(super) fn readings(pattern: &str) -> &'static [Brackets] {
     if pattern.contains('[') {
-        &[false, true]
+        &Brackets::BOTH
     } else {
-        &[false]
+        &[Brackets::Bash]
     }
 }
 
@@ -328,10 +331,10 @@ pub fn reaches_git(parts: &[&str], flavour: Flavour, hidden: bool) -> bool {
         };
         [part, named]
     };
-    // `short` is set for the first part only: it is read against `.git`
+    // Short names count for the first part only: it is read against `.git`
     // itself, so its short name counts. The part after is read against
     // `.git`'s own entries, which have no short name here.
-    let reaches = |at: usize, names: &[&str], short: bool| {
+    let reaches = |at: usize, names: &[&str], short: ShortNames| {
         let [written, named] = read(at);
         // The trimmed form only when trimming changed something.
         let forms = [Some(written), (named != written).then_some(named)];
@@ -339,7 +342,7 @@ pub fn reaches_git(parts: &[&str], flavour: Flavour, hidden: bool) -> bool {
             names
                 .iter()
                 .any(|name| matches(pattern, name, flavour, hidden))
-                || (short && windows && matches_short_git(pattern, flavour))
+                || (short == ShortNames::With && windows && matches_short_git(pattern, flavour))
         })
     };
     // On POSIX `**/` and `***/` (bash with `globstar`, zsh) match no folder
@@ -352,7 +355,7 @@ pub fn reaches_git(parts: &[&str], flavour: Flavour, hidden: bool) -> bool {
     {
         return true;
     }
-    if parts.is_empty() || !reaches(0, &PROTECTED, true) {
+    if parts.is_empty() || !reaches(0, &PROTECTED, ShortNames::With) {
         return false;
     }
     match parts.get(1) {
@@ -361,6 +364,6 @@ pub fn reaches_git(parts: &[&str], flavour: Flavour, hidden: bool) -> bool {
         // resolver read the pattern as written.
         None => !catch_all(read(0)[0], flavour),
         Some(&"..") => true,
-        Some(_) => reaches(1, &GIT_ENTRIES, false),
+        Some(_) => reaches(1, &GIT_ENTRIES, ShortNames::Without),
     }
 }

@@ -1,5 +1,6 @@
 //! Walking a path through the link tree and the mount tree, part by part.
 
+use super::held::Lending;
 use super::{Landed, Picked, Start, Target, Tree, MOST_HOPS, NONE};
 use crate::canonical;
 use crate::resolve::matching::{fold, is_globstar};
@@ -149,7 +150,7 @@ impl Tree {
         // a folder above itself lends every name below it again, without end.
         let mut next = 0;
         while next < lent.len() && lent.len() <= MOST_HOPS {
-            let more = self.names_lent(&lent[next], budget, true);
+            let more = self.names_lent(&lent[next], budget, Lending::Again);
             next += 1;
             for name in more {
                 if lent.len() > MOST_HOPS {

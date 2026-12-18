@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use super::device::device;
 use super::matching::{climbing, picks, Reach};
 use super::windows::known_when_run;
-use super::{above, below, respell, Flavour, Loc, Resolver, Spelling};
+use super::{above, below, respell, Flavour, Loc, NamedPlace, Resolver, Spelling};
 use crate::spelling::glob::Dotglob;
 use crate::spelling::glob::{self};
 use std::path::PathBuf;
@@ -146,40 +146,43 @@ impl Resolver {
         let stripped = loc.stripped();
         let folder = stripped.as_ref().unwrap_or(loc);
         let tail: Option<Vec<&str>> = tail.map(|tail| tail.iter().map(String::as_str).collect());
-        self.protected
-            .iter()
-            .find_map(|(protected, words, is_folder)| {
-                if below(folder, protected) {
-                    return Some(words.clone());
-                }
-                if !above(folder, protected) {
-                    return None;
-                }
-                // A search that never acts on the file's name does not
-                // reach it.
-                let unpicked = acts_on.is_some_and(|acts_on| {
-                    !*is_folder
-                        && !protected.windows()
-                        && protected.parts.len() > folder.parts.len()
-                        && protected.parts.last().is_some_and(|name| !acts_on(name))
-                });
-                if unpicked {
-                    return None;
-                }
-                let Some(tail) = tail.as_deref() else {
-                    return Some(words.clone());
-                };
-                let names = &protected.parts[folder.parts.len()..];
-                let windows = protected.windows();
-                let matches = self.matcher();
-                picks(
-                    tail,
-                    names,
-                    Reach::OrAFolderAbove,
-                    *is_folder,
-                    &|part, name| matches(part, name, flavour, hidden, windows),
-                )
-                .then_some(words.clone())
-            })
+        self.protected.iter().find_map(|named| {
+            let NamedPlace {
+                loc: protected,
+                words,
+                is_folder,
+            } = named;
+            if below(folder, protected) {
+                return Some(words.clone());
+            }
+            if !above(folder, protected) {
+                return None;
+            }
+            // A search that never acts on the file's name does not
+            // reach it.
+            let unpicked = acts_on.is_some_and(|acts_on| {
+                !*is_folder
+                    && !protected.windows()
+                    && protected.parts.len() > folder.parts.len()
+                    && protected.parts.last().is_some_and(|name| !acts_on(name))
+            });
+            if unpicked {
+                return None;
+            }
+            let Some(tail) = tail.as_deref() else {
+                return Some(words.clone());
+            };
+            let names = &protected.parts[folder.parts.len()..];
+            let windows = protected.windows();
+            let matches = self.matcher();
+            picks(
+                tail,
+                names,
+                Reach::OrAFolderAbove,
+                *is_folder,
+                &|part, name| matches(part, name, flavour, hidden, windows),
+            )
+            .then_some(words.clone())
+        })
     }
 }
