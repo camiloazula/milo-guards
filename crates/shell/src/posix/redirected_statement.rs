@@ -320,35 +320,61 @@ impl Walker<'_> {
         // held on the whole list. So a redirect on an earlier command of it is
         // not one they are narrower than.
         let opened_on = (body == Body::LastOfChain).then_some(placed);
-        for PartUnits {
-            node: child,
-            inside,
-        } in after
-        {
-            if let Some((target, input)) = self.file_redirect(child) {
-                let file = self.file_word(child);
-                let written = RedirectForm {
-                    placed: opened_on.clone(),
-                    ..self.written(child, on)
-                };
-                self.split
-                    .redirect_on(redirected.clone(), target, input, file, written);
-            } else if let Some(text) = self.fed_text(child) {
-                self.split.feed(own.clone(), text);
-            }
-            if self.opens_no_file(child) {
-                let written = RedirectForm {
-                    placed: opened_on.clone(),
-                    ..self.written(child, on)
-                };
-                self.split.opens_text(redirected.clone(), written);
-            }
-            if let Some(text) = self.fed_literal(child) {
-                self.split.redirections.text_fed(own.clone(), text);
-            }
-            for inside in inside {
-                self.split.output.nest(own.clone(), inside);
-            }
+        let held = HeldOn {
+            on,
+            opened_on,
+            redirected,
+            own,
+        };
+        for part in after {
+            self.hold_redirect(part, &held);
         }
     }
+
+    /// Give the body of the statement what the redirect `part` opens, feeds
+    /// and holds, `held` on it.
+    fn hold_redirect(&mut self, part: PartUnits<'_>, held: &HeldOn<'_>) {
+        let PartUnits {
+            node: child,
+            inside,
+        } = part;
+        if let Some((target, input)) = self.file_redirect(child) {
+            let file = self.file_word(child);
+            let written = RedirectForm {
+                placed: held.opened_on.clone(),
+                ..self.written(child, held.on)
+            };
+            self.split
+                .redirect_on(held.redirected.clone(), target, input, file, written);
+        } else if let Some(text) = self.fed_text(child) {
+            self.split.feed(held.own.clone(), text);
+        }
+        if self.opens_no_file(child) {
+            let written = RedirectForm {
+                placed: held.opened_on.clone(),
+                ..self.written(child, held.on)
+            };
+            self.split.opens_text(held.redirected.clone(), written);
+        }
+        if let Some(text) = self.fed_literal(child) {
+            self.split.redirections.text_fed(held.own.clone(), text);
+        }
+        for inside in inside {
+            self.split.output.nest(held.own.clone(), inside);
+        }
+    }
+}
+
+/// What the redirects of a statement are held on, by
+/// [`Walker::hold_redirects`].
+struct HeldOn<'n> {
+    /// The command the redirects are on.
+    on: Node<'n>,
+    /// The units the shell opens them before, for the last command of a
+    /// chain alone.
+    opened_on: Option<Range<usize>>,
+    /// The units a file redirected onto the body is on.
+    redirected: Range<usize>,
+    /// The units the body made.
+    own: Range<usize>,
 }

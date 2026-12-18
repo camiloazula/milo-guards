@@ -191,15 +191,7 @@ impl Walker<'_> {
             return vec![Setting::new(None, Stands::Unknown, text)];
         }
         let bound = self.bound_args(node);
-        let splat = node
-            .child_by_field_name("command_elements")
-            .is_some_and(|elements| {
-                let mut cursor = elements.walk();
-                let any = elements
-                    .named_children(&mut cursor)
-                    .any(|element| is_splat(element, self.source));
-                any
-            });
+        let splat = self.has_splat(node);
         let target = |value: Option<&Arg>| match value {
             Some(Arg::Known(command)) => Stands::Command(command.clone()),
             _ => Stands::Unknown,
@@ -235,6 +227,18 @@ impl Walker<'_> {
             )],
             None => unknown(),
         }
+    }
+
+    /// Whether the command `node` is given a splat (`@p`).
+    fn has_splat(&self, node: Node<'_>) -> bool {
+        node.child_by_field_name("command_elements")
+            .is_some_and(|elements| {
+                let mut cursor = elements.walk();
+                let any = elements
+                    .named_children(&mut cursor)
+                    .any(|element| is_splat(element, self.source));
+                any
+            })
     }
 
     /// The names an assignment sets.
