@@ -242,7 +242,7 @@ mod tests {
                 Endpoint::Name(name) => self::name(name),
             };
             assert_eq!(verdict, Verdict::Metadata(provider), "{endpoint:?}");
-            // Whatever the way to write it, the name is read whole.
+            // Whatever the way to write it, the name is read as one whole name.
             if let Endpoint::Name(name) = endpoint {
                 assert_eq!(self::name(&format!("{name}.")), Verdict::Metadata(provider));
                 assert_eq!(name, name.to_ascii_lowercase());

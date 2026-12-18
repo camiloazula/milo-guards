@@ -72,7 +72,7 @@ fn spelled_device(text: &str, flavour: Flavour) -> Option<Place> {
 ///
 /// The parts from `at` on stay as they are.
 fn dots_applied_before(kept: &Loc, at: usize) -> Loc {
-    let mut raw = Loc::at(kept.root.clone());
+    let mut raw = Loc::of_root(kept.root.clone());
     for part in &kept.parts[..at] {
         if part == ".." {
             raw.parts.pop();
@@ -447,10 +447,11 @@ impl Resolver {
         self.place_cut(&link, None, text, rules, touch)
     }
 
-    /// Places each reading a pattern's parts `picked`.
+    /// Adds a place to `places` for each reading in `picked`.
     ///
-    /// Each is the place it lands with the rest of the pattern, or unknown for
-    /// one not known.
+    /// Each reading is a folder that the pattern's parts picked, with the rest
+    /// of the pattern below it. Its place is where that lands. A reading that
+    /// is not known is an unknown place.
     fn place_picked(
         &self,
         picked: Vec<MountPicked>,

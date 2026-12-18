@@ -259,7 +259,7 @@ pub(super) fn find_starts(args: &[Arg]) -> Vec<&Arg> {
 /// The places a `git` command names.
 ///
 /// They are the folder of `-C`, and what its reading subcommand names (see
-/// [`git::read`]). The other operands are revisions and pathspecs inside the
+/// [`git::read_only_args`]). The other operands are revisions and pathspecs inside the
 /// work tree. Git does not take them outside it, and they are not read as
 /// places.
 pub(super) fn git_paths(args: &[Arg]) -> Opened<'_> {
@@ -277,7 +277,7 @@ pub(super) fn git_paths(args: &[Arg]) -> Opened<'_> {
     }
     if let Some(subcommand) = args.get(at).and_then(Arg::known) {
         let rest = args.get(at + 1..).unwrap_or_default();
-        if let Some(reading) = git::read(subcommand, rest) {
+        if let Some(reading) = git::read_only_args(subcommand, rest) {
             opened.places.extend(reading.paths);
             opened.pathspecs = reading.operands;
         }

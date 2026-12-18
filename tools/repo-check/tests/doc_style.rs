@@ -19,7 +19,7 @@
 //!   [`COMPRESSED_CEILINGS`]. A compressed sentence is a link followed by at
 //!   most five words, or a sentence that holds "is that one".
 //!
-//! Sentences are cut as `comment_style.rs` cuts comment sentences:
+//! Sentences are cut as `comment_style/main.rs` cuts comment sentences:
 //!
 //! - A run of lines ends at a blank line.
 //! - Each list item starts a run of its own, since it is a case, not part

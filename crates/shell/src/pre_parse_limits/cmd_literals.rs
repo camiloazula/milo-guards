@@ -1,10 +1,13 @@
-//! The walk over a cmd script that finds its literal text: a string quoted on
-//! one line.
+//! Walks a cmd script to find its literal text.
+//!
+//! Its literal text is a string quoted on one line.
 
 use super::{Counted, Kind};
 
-/// What a cmd script's counts read: a string closed on its line is a
-/// literal; `^` escapes the byte after it, a `"` too.
+/// Returns what a cmd script's counts read.
+///
+/// A string closed on its line is a literal. A `^` escapes the byte after it,
+/// a `"` too.
 pub(super) fn cmd(bytes: &[u8]) -> Counted {
     let mut counted = Counted::with_capacity(bytes.len());
     let mut at = 0;

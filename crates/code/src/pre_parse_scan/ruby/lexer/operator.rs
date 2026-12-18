@@ -1,7 +1,9 @@
-//! The walk over what is not a name: operators, brackets, and the starts of
-//! literals, symbols and heredocs.
+//! The walk over what is not a name.
+//!
+//! That is operators, brackets, and the starts of literals, symbols and
+//! heredocs.
 
-use super::{Before, Flow, LastToken, Range, RubyLexer};
+use super::{Before, LastToken, Range, RubyFlow, RubyLexer};
 use crate::pre_parse_scan::ruby::heredoc::{restart_heredoc, ruby_heredoc};
 use crate::pre_parse_scan::ruby::names::{
     last_name_ends_past_ascii, name_ends_past_ascii, ruby_name_end, utf8_len, RUBY_OPERATOR_NAME,
@@ -19,14 +21,14 @@ const RUBY_OPERATOR_SYMBOLS: [&str; 30] = [
 /// The kinds a `%` may be followed by that make a literal (`%q(…)`).
 const PERCENT_KINDS: &[u8] = b"qQwWiIsrx";
 
-/// What the scan knows of the token it is at, from what came before and
-/// after it.
+/// What the scan knows of the token it is at, from the text around it.
 struct Context {
     before: Before,
     /// The byte after the token.
     after: Option<u8>,
-    /// What may start a literal after a name and a space, with no space after
-    /// it, may be its argument or an operator.
+    /// Whether what may start a literal may be an argument or an operator.
+    ///
+    /// That holds after a name and a space, with no space after the token.
     either: bool,
     /// Whether a space, a line end, an `=` or the end of the code follows.
     spaced_after: bool,
@@ -35,20 +37,23 @@ struct Context {
 }
 
 impl Context {
-    /// Whether the token before was `last`: `.`, `&.` or `::` for a member,
-    /// `class`, or a symbol.
+    /// Whether the token before was `last`.
+    ///
+    /// `last` is `.`, `&.` or `::` for a member, `class`, or a symbol.
     fn was(&self, last: LastToken) -> bool {
         self.before.last == last
     }
 
-    /// Whether the token may start a literal as a call's argument, after a
-    /// name and a space with no space after it.
+    /// Whether the token may start a literal as a call's argument.
+    ///
+    /// That holds after a name and a space, with no space after the token.
     fn argument_start(&self) -> bool {
         self.either && !self.spaced_after
     }
 
-    /// Whether `after` is a byte that makes a colon one of a conditional or
-    /// of a symbol: not a second colon and no space.
+    /// Whether `after` is a byte that makes a colon a conditional's or a symbol's.
+    ///
+    /// Such a byte is not a second colon, and not a space.
     fn colon_follows(&self) -> bool {
         self.after
             .is_some_and(|b| b != b':' && !b.is_ascii_whitespace())
@@ -57,7 +62,7 @@ impl Context {
 
 impl RubyLexer<'_> {
     /// The step of a token that is no name, at the byte `byte`.
-    pub(super) fn operator(&mut self, byte: u8, before: Before) -> Flow {
+    pub(super) fn operator(&mut self, byte: u8, before: Before) -> RubyFlow {
         let after = self.text.get(self.at + 1).copied();
         let cx = Context {
             before,
@@ -76,39 +81,39 @@ impl RubyLexer<'_> {
             b'"' | b'\'' => {
                 self.scan
                     .push(Rb::Text(Quote::new(byte, byte == b'"', Lit::Plain)));
-                Flow::Onward
+                RubyFlow::Onward
             }
             b'?' => self.question(&cx),
             b':' => self.colon(&cx),
             b'(' | b'[' | b'{' => {
                 self.scan.push(Rb::Bracket(byte));
                 self.scan.next = Next::Operand;
-                Flow::Onward
+                RubyFlow::Onward
             }
             b')' | b']' => {
                 if self.scan.top() == Some(Rb::Bracket(opening(byte))) {
                     self.scan.pop();
                 }
                 self.scan.next = Next::Operator;
-                Flow::Onward
+                RubyFlow::Onward
             }
             b'}' => self.close_brace(),
             b';' => {
                 self.end_head();
                 self.scan.conditionals = Conditionals::default();
                 self.scan.next = Next::Operand;
-                Flow::Onward
+                RubyFlow::Onward
             }
             b'.' => self.dot(&cx),
             b'&' if after == Some(b'.') => {
                 self.last = LastToken::Member;
                 self.at += 2;
                 self.scan.next = Next::Operator;
-                Flow::Next
+                RubyFlow::Next
             }
             _ => {
                 self.scan.next = Next::Operand;
-                Flow::Onward
+                RubyFlow::Onward
             }
         }
     }
@@ -121,27 +126,28 @@ impl RubyLexer<'_> {
     }
 
     /// A backtick: a command string, or a call to the backtick method.
-    fn backtick(&mut self, cx: &Context) -> Flow {
+    fn backtick(&mut self, cx: &Context) -> RubyFlow {
         // Where an `alias` or an `undef` waits for a name, the grammar reads
         // a backtick as the operator's name, where the scan reads the start
         // of a string.
         if cx.before.naming {
             self.doubt();
-            return Flow::Next;
+            return RubyFlow::Next;
         }
         // A method's name after a `.`, `&.` or `::`: a call to the backtick
         // method, which takes an argument as any other.
         if cx.was(LastToken::Member) {
             self.scan.next = Next::Operator;
             self.scan.command = true;
-            return Flow::Onward;
+            return RubyFlow::Onward;
         }
-        self.scan.push(Rb::Text(Quote::new(b'`', true, Lit::Plain)));
-        Flow::Onward
+        self.scan
+            .push(Rb::Text(Quote::interpolating(b'`', Lit::Plain)));
+        RubyFlow::Onward
     }
 
     /// A `<`: a shift, a comparison, or the start of a heredoc.
-    fn less(&mut self, cx: &Context) -> Flow {
+    fn less(&mut self, cx: &Context) -> RubyFlow {
         let shifts = cx.after == Some(b'<');
         // Where an `alias` or an `undef` waits for a name, the grammar reads
         // a `<` as the operator's name, where the scan reads the start of a
@@ -152,7 +158,7 @@ impl RubyLexer<'_> {
             || (self.scan.conditionals.colon && shifts && !cx.was(LastToken::Class) && cx.before.command);
         if doubted {
             self.doubt();
-            return Flow::Next;
+            return RubyFlow::Next;
         }
         // After a name, spaced or not, the grammar reads `<<WORD` as a
         // heredoc (`x<<A`), after a value as a shift (`1<<A`).
@@ -163,27 +169,27 @@ impl RubyLexer<'_> {
             return self.heredoc_start();
         }
         self.scan.next = Next::Operand;
-        Flow::Onward
+        RubyFlow::Onward
     }
 
     /// A `<<` that starts a heredoc, or does not.
-    fn heredoc_start(&mut self) -> Flow {
+    fn heredoc_start(&mut self) -> RubyFlow {
         match ruby_heredoc(self.text, self.at) {
             Some(Err(())) => {
                 self.scan.marks += 1;
-                Flow::Next
+                RubyFlow::Next
             }
             Some(Ok((heredoc, end))) => {
                 let open = self
                     .scan
                     .frames
                     .iter()
-                    .filter(|frame| matches!(frame, Rb::Heredoc(..)))
+                    .filter(|frame| matches!(frame, Rb::Heredoc { .. }))
                     .count();
                 if open > 0 {
                     // A heredoc started in another's body.
                     self.doubt_to_end();
-                    return Flow::Next;
+                    return RubyFlow::Next;
                 }
                 self.scan.heredocs.push(heredoc);
                 self.scan.pending.push(self.scan.heredocs.len() - 1);
@@ -192,22 +198,26 @@ impl RubyLexer<'_> {
                 }
                 self.at = end;
                 self.scan.next = Next::Operator;
-                Flow::Next
+                RubyFlow::Next
             }
             None => {
                 self.at += 2;
                 self.scan.next = Next::Operand;
-                Flow::Next
+                RubyFlow::Next
             }
         }
     }
 
-    /// Whether a `/` or a `%` after a name and a space, with no space after
-    /// it, is read as the start of a literal where it may divide or take a
-    /// modulo, and then a name past ASCII that a `!` or a `:` ends, in what
-    /// the scan reads as the literal's text, is code the scanner asks of the
-    /// host about (`p %x(é!)`): unsure when the rest of the code holds one,
-    /// to its end, as a literal may go on to there.
+    /// Whether a literal the scan reads may hold a late name past ASCII.
+    ///
+    /// A `/` or a `%` after a name and a space, with no space after it, may divide
+    /// or take a modulo. The scan reads it as the start of a literal. A name past
+    /// ASCII that a `!` or a `:` ends may follow in what the scan reads as the
+    /// literal's text. That name is code the scanner asks the host about
+    /// (`p %x(é!)`).
+    ///
+    /// The scan is unsure to the end of the code when the rest of the code holds
+    /// such a name. A literal may go on to there.
     fn literal_may_hold_late_name(&self) -> bool {
         let text = self.text;
         let at = self.at;
@@ -215,43 +225,48 @@ impl RubyLexer<'_> {
     }
 
     /// A `/`: a division, or the start of a regular expression.
-    fn slash(&mut self, cx: &Context) -> Flow {
+    fn slash(&mut self, cx: &Context) -> RubyFlow {
         if let Some(flow) = self.doubted_slash_or_percent(cx) {
             return flow;
         }
         if self.doubted_after_colon(cx) {
-            return Flow::Next;
+            return RubyFlow::Next;
         }
         if self.scan.next == Next::Operand || cx.argument_start() {
-            self.scan.push(Rb::Text(Quote::new(b'/', true, Lit::Regex)));
+            self.scan
+                .push(Rb::Text(Quote::interpolating(b'/', Lit::Regex)));
         } else {
             self.scan.next = Next::Operand;
         }
-        Flow::Onward
+        RubyFlow::Onward
     }
 
-    /// The cases where the scan cannot tell a `/` or a `%` that starts a
-    /// literal from an operator, in the order they are asked.
-    fn doubted_slash_or_percent(&mut self, cx: &Context) -> Option<Flow> {
+    /// Returns the flow of a `/` or `%` the scan cannot tell from an operator.
+    ///
+    /// It asks the cases in order, and returns `None` when none holds.
+    fn doubted_slash_or_percent(&mut self, cx: &Context) -> Option<RubyFlow> {
         // After `.. x` the grammar reads the `/` or the `%` as an operator,
         // where it reads a name and a space and a `/` as a literal elsewhere.
         if cx.range_named && cx.argument_start() {
             self.doubt();
-            return Some(Flow::Next);
+            return Some(RubyFlow::Next);
         }
         if cx.argument_start() && self.literal_may_hold_late_name() {
             self.doubt_to_end();
-            return Some(Flow::Next);
+            return Some(RubyFlow::Next);
         }
         None
     }
 
-    /// The case after the ones of [`Self::doubted_slash_or_percent`] shared
-    /// by the `/` and the `%`: after a name and a space, the grammar reads a
-    /// `/` or a `%` with no space after it as a literal's start, as Ruby
-    /// reads a call's argument (`p /a/`): where Ruby reads a division of a
-    /// local (`x = 1; x /2`) the grammar reads more as literal than Ruby
-    /// does, and this scan reads it as the grammar does.
+    /// Whether the case shared by the `/` and the `%` holds.
+    ///
+    /// It is asked after the cases of [`Self::doubted_slash_or_percent`]. After a
+    /// name and a space, the grammar reads a `/` or a `%` with no space after it as
+    /// a literal's start. Ruby reads it that way too, as a call's argument
+    /// (`p /a/`).
+    ///
+    /// Where Ruby reads a division of a local (`x = 1; x /2`), the grammar still
+    /// reads a literal. This scan reads it as the grammar does.
     fn doubted_after_colon(&mut self, cx: &Context) -> bool {
         let doubted = self.scan.conditionals.colon && cx.argument_start();
         if doubted {
@@ -261,7 +276,7 @@ impl RubyLexer<'_> {
     }
 
     /// A `%`: a modulo, or the start of a `%` literal.
-    fn percent(&mut self, cx: &Context) -> Flow {
+    fn percent(&mut self, cx: &Context) -> RubyFlow {
         if let Some(flow) = self.doubted_slash_or_percent(cx) {
             return flow;
         }
@@ -277,21 +292,21 @@ impl RubyLexer<'_> {
                 .is_some_and(|b| b.is_ascii_punctuation() && *b != b'=')
         {
             self.doubt();
-            return Flow::Next;
+            return RubyFlow::Next;
         }
         if self.doubted_after_colon(cx) {
-            return Flow::Next;
+            return RubyFlow::Next;
         }
         if self.scan.next == Next::Operand || cx.argument_start() {
             return self.percent_literal(cx.after);
         }
         self.scan.next = Next::Operand;
-        Flow::Onward
+        RubyFlow::Onward
     }
 
     /// A `%` that starts a literal: `after` is its kind (`%q(…)`) or its
     /// delimiter (`%(…)`).
-    fn percent_literal(&mut self, after: Option<u8>) -> Flow {
+    fn percent_literal(&mut self, after: Option<u8>) -> RubyFlow {
         let text = self.text;
         let mut kind = after;
         let mut delimiter_at = self.at + 1;
@@ -301,16 +316,16 @@ impl RubyLexer<'_> {
             kind = None;
         }
         let Some(delimiter) = text.get(delimiter_at).copied() else {
-            return Flow::Onward;
+            return RubyFlow::Onward;
         };
         if delimiter.is_ascii_whitespace() || delimiter == b'=' {
             self.doubt_to_end();
-            return Flow::Next;
+            return RubyFlow::Next;
         }
         if delimiter.is_ascii_alphanumeric() || delimiter >= 0x80 {
             // No literal: an operator (or an error).
             self.scan.next = Next::Operand;
-            return Flow::Onward;
+            return RubyFlow::Onward;
         }
         let (open, close) = match delimiter {
             b'(' => (b'(', b')'),
@@ -330,25 +345,27 @@ impl RubyLexer<'_> {
             ..Quote::new(close, interp, kind)
         }));
         self.at = delimiter_at + 1;
-        Flow::Next
+        RubyFlow::Next
     }
 
-    /// A `?`: a character literal, the `?` of a conditional, or the end of a
+    /// Reads a `?`.
+    ///
+    /// It is a character literal, the `?` of a conditional, or the end of a
     /// method's name the scan could not tell.
-    fn question(&mut self, cx: &Context) -> Flow {
+    fn question(&mut self, cx: &Context) -> RubyFlow {
         if !(self.scan.next == Next::Operand || cx.argument_start()) {
             self.scan.conditionals.open += 1;
             self.scan.next = Next::Operand;
-            return Flow::Onward;
+            return RubyFlow::Onward;
         }
         let after = cx.after;
         if cx.either || after.is_none_or(|b| b.is_ascii_whitespace()) {
             if cx.either {
                 self.doubt();
-                return Flow::Next;
+                return RubyFlow::Next;
             }
             self.scan.next = Next::Operand;
-            return Flow::Onward;
+            return RubyFlow::Onward;
         }
         // A character literal: `?a`, `?(`, `?\n`.
         let text = self.text;
@@ -357,23 +374,25 @@ impl RubyLexer<'_> {
             let escaped = text.get(end + 1).copied();
             if escaped.is_none_or(|b| b"uxCMc".contains(&b) || b.is_ascii_digit()) {
                 self.doubt();
-                return Flow::Next;
+                return RubyFlow::Next;
             }
             end += 1;
         }
         end += text.get(end).map_or(0, |&b| utf8_len(b));
         if text.get(end).is_some_and(|&b| name_byte(b)) {
             self.doubt();
-            return Flow::Next;
+            return RubyFlow::Next;
         }
         self.at = end;
         self.scan.next = Next::Operator;
-        Flow::Next
+        RubyFlow::Next
     }
 
-    /// A `:`: the colon of a conditional or of a key, a `::`, a symbol, or
-    /// the start of a string symbol.
-    fn colon(&mut self, cx: &Context) -> Flow {
+    /// Reads a `:`.
+    ///
+    /// It is the colon of a conditional or of a key, a `::`, a symbol, or the
+    /// start of a string symbol.
+    fn colon(&mut self, cx: &Context) -> RubyFlow {
         let after = cx.after;
         // After a value, as a string or a number or a `)`, no symbol starts:
         // the grammar reads the colon of a conditional (`a ? (b) :c`) or of
@@ -381,7 +400,7 @@ impl RubyLexer<'_> {
         if self.scan.next == Next::Operator && !cx.was(LastToken::Symbol) && cx.colon_follows() {
             self.close_conditional();
             self.scan.next = Next::Operand;
-            return Flow::Onward;
+            return RubyFlow::Onward;
         }
         // After a name and a space (`a ? b :c`), or a symbol with a
         // conditional open (`a ? :b :c`), the colon may be a conditional's
@@ -391,13 +410,13 @@ impl RubyLexer<'_> {
         {
             self.scan.conditionals.open = self.scan.conditionals.open.saturating_sub(1);
             self.doubt();
-            return Flow::Next;
+            return RubyFlow::Next;
         }
         if after == Some(b':') {
             self.at += 2;
             self.last = LastToken::Member;
             self.scan.next = Next::Operator;
-            return Flow::Next;
+            return RubyFlow::Next;
         }
         if matches!(after, Some(b'"' | b'\'')) {
             self.scan.push(Rb::Text(Quote::new(
@@ -406,7 +425,7 @@ impl RubyLexer<'_> {
                 Lit::Plain,
             )));
             self.at += 2;
-            return Flow::Next;
+            return RubyFlow::Next;
         }
         if after.is_some_and(name_byte) {
             return self.name_symbol(cx);
@@ -416,7 +435,7 @@ impl RubyLexer<'_> {
         }
         self.close_conditional();
         self.scan.next = Next::Operand;
-        Flow::Onward
+        RubyFlow::Onward
     }
 
     /// A colon closes a conditional, if one is open.
@@ -427,7 +446,7 @@ impl RubyLexer<'_> {
     }
 
     /// A symbol named by a name (`:name`, `:name?`).
-    fn name_symbol(&mut self, cx: &Context) -> Flow {
+    fn name_symbol(&mut self, cx: &Context) -> RubyFlow {
         let text = self.text;
         let at = self.at;
         // A symbol right after a symbol (`:s:é!`), or after a name in a
@@ -439,7 +458,7 @@ impl RubyLexer<'_> {
                 && name_ends_past_ascii(text, at + 1))
         {
             self.doubt();
-            return Flow::Next;
+            return RubyFlow::Next;
         }
         self.at = ruby_name_end(text, at + 1);
         if matches!(text.get(self.at), Some(b'?' | b'!' | b'=')) {
@@ -447,13 +466,14 @@ impl RubyLexer<'_> {
         }
         self.scan.next = Next::Operator;
         self.last = LastToken::Symbol;
-        Flow::Next
+        RubyFlow::Next
     }
 
-    /// A symbol named by an operator (`:/`, `:<=>`, `:[]=`). After a symbol
-    /// (`alias :a :<<`) it is another, and after a name and a space
-    /// (`wont_be :<, 1`) the grammar reads it as a call's argument.
-    fn operator_symbol(&mut self, cx: &Context) -> Flow {
+    /// Reads a symbol named by an operator (`:/`, `:<=>`, `:[]=`).
+    ///
+    /// After a symbol (`alias :a :<<`) it is another symbol. After a name and a
+    /// space (`wont_be :<, 1`) the grammar reads it as a call's argument.
+    fn operator_symbol(&mut self, cx: &Context) -> RubyFlow {
         let text = self.text;
         let at = self.at;
         let run = text[at + 1..]
@@ -487,7 +507,7 @@ impl RubyLexer<'_> {
                 || (self.scan.next != Next::Operand && !cx.was(LastToken::Symbol)))
         {
             self.doubt();
-            return Flow::Next;
+            return RubyFlow::Next;
         }
         // The symbol of an operator: `:/`, `:<=>`, `:[]=`.
         self.at += 1;
@@ -497,32 +517,32 @@ impl RubyLexer<'_> {
         }
         self.scan.next = Next::Operator;
         self.last = LastToken::Symbol;
-        Flow::Next
+        RubyFlow::Next
     }
 
     /// A `}`: the end of a `#{…}` field, or of a block or a hash.
-    fn close_brace(&mut self) -> Flow {
+    fn close_brace(&mut self) -> RubyFlow {
         match self.scan.top() {
             Some(Rb::Field) => {
                 self.scan.pop();
                 self.at += 1;
-                if let Some(Rb::Heredoc(..)) = self.scan.top() {
+                if let Some(Rb::Heredoc { .. }) = self.scan.top() {
                     // The grammar reads the heredoc's end again where the
                     // field ends.
                     restart_heredoc(&mut self.scan, self.text, &mut self.at);
                 }
-                return Flow::Next;
+                return RubyFlow::Next;
             }
             Some(Rb::Bracket(b'{')) => self.scan.pop(),
             _ => {}
         }
         self.scan.next = Next::Operator;
         self.scan.command = true;
-        Flow::Onward
+        RubyFlow::Onward
     }
 
     /// A `.`: a member call, or a range (`..`, `...`).
-    fn dot(&mut self, cx: &Context) -> Flow {
+    fn dot(&mut self, cx: &Context) -> RubyFlow {
         if cx.after == Some(b'.') {
             self.range = Range::Dots;
             self.at += 2;
@@ -530,10 +550,10 @@ impl RubyLexer<'_> {
                 self.at += 1;
             }
             self.scan.next = Next::Operand;
-            return Flow::Next;
+            return RubyFlow::Next;
         }
         self.last = LastToken::Member;
         self.scan.next = Next::Operator;
-        Flow::Onward
+        RubyFlow::Onward
     }
 }

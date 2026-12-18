@@ -470,7 +470,7 @@ pub(crate) fn fd(unit: &Unit, key: &str) -> Launch {
     Launch::Itself
 }
 
-/// Mark each placeholder among the `words` of fd's command as a dynamic path.
+/// Marks each placeholder among the `words` of fd's command as a dynamic path.
 ///
 /// It puts one after them when none is written.
 fn place_paths(words: &mut Vec<Arg>) {

@@ -33,6 +33,7 @@ One line for each `mod` in `lib.rs`.
 | Module | What it holds |
 | --- | --- |
 | `act_sink` | Where the Python and JavaScript readers put the acts they find. |
+| `arg` | `Arg`, one value the code hands to a call, as far as the reader knows it. |
 | `argument_words` | The argument lists a call that starts a program may run with, one for each choice of a word's values, and their bounds. |
 | `constants` | The strings each name is set to in the code, found before the walk. |
 | `file_ops` | The calls that act on one or two paths the same way in Python and JavaScript: remove, move, link and the rest. |

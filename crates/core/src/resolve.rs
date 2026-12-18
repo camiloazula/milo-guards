@@ -151,7 +151,8 @@ impl Root {
 }
 
 impl Loc {
-    fn at(root: Root) -> Self {
+    /// Returns the location of `root` itself, with no parts below it.
+    fn of_root(root: Root) -> Self {
         Self {
             root,
             parts: Vec::new(),
@@ -263,9 +264,9 @@ impl Loc {
     /// An absolute directory as the caller passed it.
     fn absolute(text: &str) -> Self {
         if let Some((root, rest)) = windows_root(text) {
-            return Self::at(root).walk(rest, Flavour::Windows);
+            return Self::of_root(root).walk(rest, Flavour::Windows);
         }
-        Self::at(Root::Unix).walk(text, Flavour::Posix)
+        Self::of_root(Root::Unix).walk(text, Flavour::Posix)
     }
 
     /// What macOS names the root and the data volume by.
@@ -490,7 +491,7 @@ enum CwdClear {
     Clear,
     /// Only one the caller named: it holds no secret of core's own.
     ButForNamed,
-    /// It may be any.
+    /// It may hold any secret, core's own or one the caller named.
     No,
 }
 

@@ -251,7 +251,7 @@ pub(super) fn ruby(code: &str, budget: &Budget) -> bool {
 /// runs on in Ruby. The code in between is part of the string to the grammar,
 /// and is run by Ruby. Any other escape (`\z`, `\8`, `\u{…}`) is left to Ruby.
 #[cfg(feature = "ruby")]
-pub(super) fn ruby_escape(escape: &str) -> bool {
+pub(super) fn escape_reads_alike(escape: &str) -> bool {
     let Some(rest) = escape.strip_prefix('\\') else {
         return false;
     };
@@ -316,7 +316,7 @@ pub(super) fn ruby_node(
     let parent = above.last().map(|ancestor| ancestor.node.kind());
     match node.kind() {
         node_kinds::COMMENT => ruby_comment(text(node, code)),
-        node_kinds::ESCAPE_SEQUENCE => ruby_escape(text(node, code)),
+        node_kinds::ESCAPE_SEQUENCE => escape_reads_alike(text(node, code)),
         node_kinds::PROGRAM
         | node_kinds::INTEGER
         | node_kinds::FLOAT

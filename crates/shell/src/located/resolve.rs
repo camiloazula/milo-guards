@@ -158,9 +158,8 @@ pub(super) fn resolve(
     let Some(here) = here else {
         return (0..line.len(), Covers::Line);
     };
-    if let (Some((range, whole)), Some(_)) = (&here.target_range, target) {
-        let covers = if *whole { Covers::Target } else { Covers::Part };
-        return (range.clone(), covers);
+    if let (Some((range, covers)), Some(_)) = (&here.target_range, target) {
+        return (range.clone(), *covers);
     }
     match here.kind {
         WordKind::Line => (0..line.len(), Covers::Line),
@@ -204,8 +203,8 @@ pub(crate) fn locate(line: &str, judged_line: &JudgedLine) -> Vec<crate::Located
 
 /// Locates as [`locate`] does, and returns the steps it and the walk took.
 ///
-/// The steps are counted as [`Placing::work`] says. The test `tests/robust.rs`
-/// holds them to a bound through the `__testing` feature.
+/// The steps are counted as [`Placing::work`] says. The test
+/// `tests/robust/locate_work.rs` holds them to a bound through the `__testing` feature.
 pub(crate) fn counted(line: &str, judged_line: &JudgedLine) -> (Vec<crate::Located>, usize) {
     let found = &judged_line.judged.found;
     let Some(placing) = judged_line.split.placing() else {

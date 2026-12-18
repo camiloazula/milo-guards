@@ -1,9 +1,10 @@
-//! The lexer of the Ruby scan: it walks the code once, byte by byte, and
-//! keeps what the tokens before the byte say about what it may start.
+//! The lexer of the Ruby scan, which walks the code once, byte by byte.
 //!
-//! A step of the walk reads one byte in the region the scan is in (unsure of
-//! the text, in a literal, in a heredoc's body, or in code), and answers with
-//! the [`Flow`] the walk goes on in.
+//! It keeps what the tokens before a byte say about what the byte may start.
+//!
+//! A step of the walk reads one byte in the region the scan is in. The region
+//! is text the scan is unsure of, a literal, a heredoc's body, or code. The
+//! step answers with the [`RubyFlow`] the walk goes on in.
 
 use std::cell::OnceCell;
 
@@ -19,7 +20,7 @@ mod word;
 
 /// Where the walk goes on after a step of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Flow {
+pub(super) enum RubyFlow {
     /// The step read what it found: go on with the byte the cursor is at.
     Next,
     /// The scan is done.
@@ -33,13 +34,13 @@ pub(super) enum Flow {
 pub(super) enum LastToken {
     /// Any other.
     Other,
-    /// `def`: a method's name follows, which may be an operator.
+    /// After `def`, a method's name follows, which may be an operator.
     Def,
-    /// `class`: `class << self` may follow.
+    /// After `class`, `class << self` may follow.
     Class,
     /// A `.`, `&.` or `::`: a member's name follows, which is no keyword.
     Member,
-    /// `return`: an `if` after it ends the statement (`return if x`).
+    /// After `return`, an `if` ends the statement (`return if x`).
     Return,
     /// A symbol: an operator's symbol after it is one too (`alias :a :<<`).
     Symbol,
@@ -48,18 +49,21 @@ pub(super) enum LastToken {
 /// What was true before the token the walk is at.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Before {
-    /// The token before was a name that may be a call given an argument
-    /// after a space (`p /a/`, `puts <<A`).
+    /// Whether the token before was a name that may be a call.
+    ///
+    /// Such a call may take an argument after a space (`p /a/`, `puts <<A`).
     pub(super) command: bool,
     /// The token before.
     pub(super) last: LastToken,
-    /// An `alias` or an `undef` still waits for this token as a name: the
-    /// grammar may read a backtick or a `<` as the operator's name
+    /// Whether an `alias` or an `undef` still waits for this token as a name.
+    ///
+    /// The grammar may then read a backtick or a `<` as the operator's name
     /// (`` alias `a ``, `alias <<A`).
     pub(super) naming: bool,
-    /// The token before was a `..`: after `.. x` the grammar reads a `/`, a
-    /// `%` or a `<<` as an operator where the scan reads the start of a
-    /// literal.
+    /// Whether the token before was a `..`.
+    ///
+    /// After `.. x` the grammar reads a `/`, a `%` or a `<<` as an operator. The
+    /// scan reads each as the start of a literal.
     pub(super) range: bool,
 }
 
@@ -68,17 +72,19 @@ pub(super) struct Before {
 struct Line {
     /// The walk is at the start of a line.
     start: bool,
-    /// The last line that held a token left a statement open (a `.` or an
-    /// operator ends it, `x = 1 +`): `__END__` ends the code only after a
-    /// statement is done.
+    /// Whether the last line that held a token left a statement open.
+    ///
+    /// A `.` or an operator at its end leaves it open, as in `x = 1 +`. `__END__`
+    /// ends the code only after a statement is done.
     continues: bool,
     /// This line holds a token.
     tokens: bool,
 }
 
-/// What a `..` before the token tells: after `.. x` the grammar reads a `/`,
-/// a `%` or a `<<` as an operator where the scan reads the start of a
-/// literal.
+/// What a `..` before the token tells.
+///
+/// After `.. x` the grammar reads a `/`, a `%` or a `<<` as an operator. The
+/// scan reads each as the start of a literal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Range {
     /// No `..` before.
@@ -98,7 +104,7 @@ struct Doubtful {
     heredocs: usize,
 }
 
-/// The scan of Ruby code: where it is in the code, and what it has met.
+/// The scan of Ruby code: where it is in the code, and what it met.
 pub(super) struct RubyLexer<'t> {
     code: &'t str,
     text: &'t [u8],
@@ -113,11 +119,11 @@ pub(super) struct RubyLexer<'t> {
     /// there goes on.
     defined_wait: bool,
     range: Range,
-    /// Where the last name past ASCII that a `!` or a `:` ends starts, read
-    /// when first needed.
+    /// Where the last name past ASCII that a `!` or a `:` ends starts.
+    ///
+    /// It is read when first needed.
     late: OnceCell<Option<usize>>,
-    /// Where the next literal's opener or line feed is after the last symbol
-    /// of an operator.
+    /// Where the next literal's opener or line feed is, after an operator's last symbol.
     next_mark: usize,
     doubtful: Doubtful,
 }
@@ -145,21 +151,21 @@ impl<'t> RubyLexer<'t> {
         }
     }
 
-    /// Walk the whole code, and what the scan found in it.
+    /// Walks the whole code, and returns what the scan found in it.
     pub(super) fn run(mut self) -> Scanned {
         while self.at < self.text.len() && !self.scan.refused() {
             let byte = self.text[self.at];
             let mut flow = self.region(byte);
-            if flow == Flow::Onward {
+            if flow == RubyFlow::Onward {
                 flow = self.layout(byte);
             }
-            if flow == Flow::Onward {
+            if flow == RubyFlow::Onward {
                 flow = self.token(byte);
             }
             match flow {
-                Flow::End => break,
-                Flow::Next => {}
-                Flow::Onward => self.at += 1,
+                RubyFlow::End => break,
+                RubyFlow::Next => {}
+                RubyFlow::Onward => self.at += 1,
             }
         }
         Scanned {
@@ -171,42 +177,47 @@ impl<'t> RubyLexer<'t> {
         }
     }
 
-    /// Mark the text from here as one the scan is unsure of.
+    /// Marks the text from here as one the scan is unsure of.
     fn doubt(&mut self) {
         self.scan.doubt(self.text, self.at);
     }
 
-    /// Mark the text from here as one the scan is unsure of to the end of
-    /// the code.
+    /// Marks the text from here to the end of the code as unsure.
     fn doubt_to_end(&mut self) {
         self.doubt();
         self.scan.unsure_to_end = true;
     }
 
-    /// The step of the region the byte is in: text the scan is unsure of, a
-    /// literal, or a heredoc's body. Code is [`Flow::Onward`].
-    fn region(&mut self, byte: u8) -> Flow {
+    /// Runs the step of the region the byte is in.
+    ///
+    /// The region is text the scan is unsure of, a literal, or a heredoc's body. In
+    /// code the step is [`RubyFlow::Onward`].
+    fn region(&mut self, byte: u8) -> RubyFlow {
         if self.scan.unsure {
             self.in_unsure(byte);
-            return Flow::Next;
+            return RubyFlow::Next;
         }
         match self.scan.top() {
             Some(Rb::Text(quote)) => {
                 self.in_literal(byte, quote);
-                Flow::Next
+                RubyFlow::Next
             }
-            Some(Rb::Heredoc(index, start)) => self.in_heredoc(byte, index, start),
-            _ => Flow::Onward,
+            Some(Rb::Heredoc {
+                index,
+                at_line_start: start,
+            }) => self.in_heredoc(byte, index, start),
+            _ => RubyFlow::Onward,
         }
     }
 
-    /// The step of what the code lays out: where a line starts, a line ends,
-    /// a blank or a comment.
-    fn layout(&mut self, byte: u8) -> Flow {
+    /// Runs the step of what the code lays out.
+    ///
+    /// That is where a line starts, where a line ends, a blank or a comment.
+    fn layout(&mut self, byte: u8) -> RubyFlow {
         if self.line.start {
             self.line.start = false;
             let flow = self.at_line_start();
-            if flow != Flow::Onward {
+            if flow != RubyFlow::Onward {
                 return flow;
             }
         }
@@ -214,39 +225,39 @@ impl<'t> RubyLexer<'t> {
         match byte {
             b'\n' => {
                 self.newline();
-                Flow::Next
+                RubyFlow::Next
             }
             b'\r'
                 if !self.scan.pending.is_empty() && self.text.get(self.at + 1) != Some(&b'\n') =>
             {
                 // The grammar starts a heredoc's body after a carriage return.
                 self.doubt_to_end();
-                Flow::Next
+                RubyFlow::Next
             }
             b' ' | b'\t' | b'\r' | 0x0b | 0x0c => {
                 if self.scan.command {
                     self.scan.next = Next::Either;
                 }
                 self.at += 1;
-                Flow::Next
+                RubyFlow::Next
             }
             b'\\' if matches!(self.text.get(self.at + 1), Some(b'\n')) => {
                 self.at += 2;
-                Flow::Next
+                RubyFlow::Next
             }
             b'#' => {
                 while self.at < self.text.len() && self.text[self.at] != b'\n' {
                     self.at += 1;
                 }
-                Flow::Next
+                RubyFlow::Next
             }
-            _ => Flow::Onward,
+            _ => RubyFlow::Onward,
         }
     }
 
     /// A line starts: a `=begin` comment to its `=end`, and `__END__`, which
     /// ends the code.
-    fn at_line_start(&mut self) -> Flow {
+    fn at_line_start(&mut self) -> RubyFlow {
         let text = self.text;
         let at = self.at;
         if text[at..].starts_with(b"=begin") && text.get(at + 6).is_none_or(|&b| ruby_space(b)) {
@@ -268,7 +279,7 @@ impl<'t> RubyLexer<'t> {
                     break;
                 }
             }
-            return Flow::Next;
+            return RubyFlow::Next;
         }
         // `__END__` alone on its line, as Ruby ends the code there, and the
         // grammar only at the top level (not inside a bracket, a block or a
@@ -279,13 +290,15 @@ impl<'t> RubyLexer<'t> {
             && text[at..].starts_with(b"__END__")
             && (rest.is_empty() || rest.starts_with(b"\n") || rest.starts_with(b"\r\n"))
         {
-            return Flow::End;
+            return RubyFlow::End;
         }
-        Flow::Onward
+        RubyFlow::Onward
     }
 
-    /// A line feed in code ends the line, and the statement unless it goes
-    /// on; the bodies of the heredocs the line started follow.
+    /// Ends the line at a line feed in code.
+    ///
+    /// It ends the statement too, unless the statement goes on. The bodies of the
+    /// heredocs the line started follow.
     fn newline(&mut self) {
         self.end_head();
         self.at += 1;
@@ -311,14 +324,15 @@ impl<'t> RubyLexer<'t> {
         }
     }
 
-    /// The bodies of the heredocs the line started, one after the other, the
-    /// first on top.
+    /// Starts the bodies of the heredocs the line started, one after the other.
+    ///
+    /// The first is on top.
     fn start_heredoc_bodies(&mut self) {
         if self
             .scan
             .frames
             .iter()
-            .any(|frame| matches!(frame, Rb::Heredoc(..)))
+            .any(|frame| matches!(frame, Rb::Heredoc { .. }))
         {
             self.doubt_to_end();
             return;
@@ -326,12 +340,17 @@ impl<'t> RubyLexer<'t> {
         let mut pending = std::mem::take(&mut self.scan.pending);
         let first = pending.remove(0);
         self.scan.queue = pending;
-        self.scan.push(Rb::Heredoc(first, true));
+        self.scan.push(Rb::Heredoc {
+            index: first,
+            at_line_start: true,
+        });
     }
 
-    /// The step of a token of code: a name, a number, or an operator, a
-    /// bracket or the start of a literal.
-    fn token(&mut self, byte: u8) -> Flow {
+    /// Runs the step of a token of code.
+    ///
+    /// The token is a name, a number, an operator, a bracket or the start of a
+    /// literal.
+    fn token(&mut self, byte: u8) -> RubyFlow {
         self.line.tokens = true;
         let before = self.begin_token();
         // A method's name, which may be an operator (`def <=>`, `` def ` ``).
@@ -341,20 +360,19 @@ impl<'t> RubyLexer<'t> {
         {
             self.last = LastToken::Other;
             self.def_operator();
-            return Flow::Next;
+            return RubyFlow::Next;
         }
         if crate::pre_parse_scan::name_byte(byte)
             || byte == b'@'
             || (byte == b'$' && self.text.get(self.at + 1).is_some())
         {
             self.name(byte, before);
-            return Flow::Next;
+            return RubyFlow::Next;
         }
         self.operator(byte, before)
     }
 
-    /// What was true before this token, and the state that is for one token
-    /// only reset.
+    /// Returns what was true before this token, and resets the one-token state.
     fn begin_token(&mut self) -> Before {
         let before = Before {
             command: self.scan.command,

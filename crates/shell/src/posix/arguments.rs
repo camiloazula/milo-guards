@@ -70,7 +70,7 @@ impl Arguments {
         }
     }
 
-    /// Add `arg`, written at `word`.
+    /// Adds `arg`, written at `word`.
     fn push(&mut self, arg: Arg, word: Option<usize>) {
         if self.placing {
             self.words.push(word);
@@ -166,7 +166,7 @@ impl PosixWalker<'_> {
         read.push(word, at);
     }
 
-    /// Read a `{` that is a word of its own (`coproc { {rm,-rf,~}; }`).
+    /// Reads a `{` that is a word of its own (`coproc { {rm,-rf,~}; }`).
     ///
     /// The `{` is that of `arg`. The `next` word is the first word of the list
     /// its last `{` opens.
@@ -226,7 +226,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Read a word that is no special case, as the shell reads it.
+    /// Reads a word that is no special case, as the shell reads it.
     ///
     /// The nodes the grammar cut off it are taken in.
     fn plain_word(&mut self, arg: Node<'_>, nodes: &mut Cursor<'_>, read: &mut Arguments) {
@@ -266,7 +266,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Add the words the grammar took for more files of a redirect to `read`.
+    /// Adds the words the grammar took for more files of a redirect to `read`.
     ///
     /// After the command they are its arguments (`rm 2>/dev/null -rf ~`). The
     /// words the shell makes of a brace list in them are added too.

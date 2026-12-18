@@ -50,7 +50,7 @@ struct PickStep {
     /// How many parts of the pattern it has read.
     depth: usize,
     /// The folder it is in.
-    at: Loc,
+    folder: Loc,
 }
 
 /// What makes two [`PickStep`]s the same, so each is walked once.
@@ -158,10 +158,10 @@ impl Tree {
     pub(super) fn nodes_of(&self, loc: &Loc, budget: &Budget) -> LocNodes {
         let base = self.root(&loc.root);
         let mut nodes = Vec::with_capacity(loc.parts.len());
-        let mut at = base;
+        let mut node_here = base;
         for part in &loc.parts {
-            at = at.and_then(|node| self.child(node, part, &loc.root, budget));
-            nodes.push(at);
+            node_here = node_here.and_then(|node| self.child(node, part, &loc.root, budget));
+            nodes.push(node_here);
         }
         LocNodes {
             root: base,
@@ -325,7 +325,7 @@ impl Tree {
                 // The stars may take no name at all.
                 stack.push(PickStep {
                     depth: step.depth + 1,
-                    at: step.at.clone(),
+                    folder: step.folder.clone(),
                     ..step
                 });
             }
@@ -370,7 +370,7 @@ impl Tree {
             link,
             mount: mount.filter(|_| on_mapping),
             depth: 0,
-            at: folder.clone(),
+            folder: folder.clone(),
         })
     }
 
@@ -390,7 +390,7 @@ impl Tree {
             mapping,
             part,
         } = *walk;
-        for below in self.names_below(step.link, step.mount, resources.mounts, &step.at.root) {
+        for below in self.names_below(step.link, step.mount, resources.mounts, &step.folder.root) {
             let Below { name, link, mount } = below;
             if self.is_harmless_link(link, mount) {
                 continue;
@@ -403,16 +403,16 @@ impl Tree {
                 continue;
             }
             if let Some(target) = self.link_target(link) {
-                readings.push(self.follow(resources, &step.at, target, part.rest, mapping));
+                readings.push(self.follow(resources, &step.folder, target, part.rest, mapping));
                 continue;
             }
-            let mut at = step.at.clone();
-            at.parts.push(name.to_string());
+            let mut folder = step.folder.clone();
+            folder.parts.push(name.to_string());
             stack.push(PickStep {
                 link,
                 mount,
                 depth: part.from,
-                at,
+                folder,
             });
         }
         true
@@ -453,7 +453,7 @@ impl Tree {
                             mounts: resources.mounts,
                             budget: resources.budget,
                         },
-                        Loc::at(Root::Drive(letter)),
+                        Loc::of_root(Root::Drive(letter)),
                         part.rest,
                         None,
                     ),
@@ -464,14 +464,14 @@ impl Tree {
         true
     }
 
-    /// Where the link `target` in the folder `at` lands, with `rest` after it.
+    /// Where the link `target` lands, with `rest` after it.
     ///
     /// It also gives where a POSIX path is read from there. That is from
-    /// `mapping`, unless the link's target starts at a root of its own.
+    /// `mapping`, unless the link's target starts folder a root of its own.
     fn follow(
         &self,
         resources: WalkResources<'_>,
-        at: &Loc,
+        folder: &Loc,
         target: &Target,
         rest: &[String],
         mapping: Option<&Root>,
@@ -481,7 +481,7 @@ impl Tree {
             _ => mapping.cloned(),
         };
         (
-            self.through(resources, at, target, rest, mapping.clone()),
+            self.through(resources, folder, target, rest, mapping.clone()),
             mapping,
         )
     }
@@ -539,21 +539,24 @@ impl Tree {
             })
     }
 
-    /// Where the link with the target `target` in the folder `at` lands.
+    /// Where the link with the target `target` lands.
     ///
     /// The rest of the path, `rest`, comes after it.
     pub(super) fn through(
         &self,
         resources: WalkResources<'_>,
-        at: &Loc,
+        folder: &Loc,
         target: &Target,
         rest: &[String],
         mapping: Option<Root>,
     ) -> LinkPicked {
         let (from, mapping) = match &target.start {
             Start::Lost => return None,
-            Start::Parent => (at.clone(), mapping),
-            Start::Root(root) => (Loc::at(root.clone()), target.posix.then(|| root.clone())),
+            Start::Parent => (folder.clone(), mapping),
+            Start::Root(root) => (
+                Loc::of_root(root.clone()),
+                target.posix.then(|| root.clone()),
+            ),
         };
         let mut raw = from;
         raw.parts.extend(target.parts.iter().cloned());
@@ -634,7 +637,7 @@ impl<'t> Following<'t> {
         budget: &'t Budget,
     ) -> Self {
         let raw_len = raw.parts.len();
-        let out = Loc::at(raw.root);
+        let out = Loc::of_root(raw.root);
         Self {
             tree,
             mounts,
@@ -722,7 +725,7 @@ impl<'t> Following<'t> {
         let Some(root) = self.mapping.take() else {
             return false;
         };
-        let from = std::mem::replace(&mut self.out, Loc::at(Root::Drive(letter)));
+        let from = std::mem::replace(&mut self.out, Loc::of_root(Root::Drive(letter)));
         self.entered = Some((from, root));
         self.walk = LinkWalk::of(self.tree, self.mounts, &self.out, self.budget);
         self.hopped = true;
@@ -771,7 +774,7 @@ impl<'t> Following<'t> {
                 self.walk.pop();
             }
             Start::Root(root) => {
-                self.out = Loc::at(root.clone());
+                self.out = Loc::of_root(root.clone());
                 self.walk = LinkWalk::of(tree, self.mounts, &self.out, self.budget);
                 self.mapping = target.posix.then(|| root.clone());
                 self.entered = None;
@@ -803,11 +806,11 @@ impl LinkWalk {
             parts: links,
         } = tree.nodes_of(loc, budget);
         let mount_base = mounts.root_node(&loc.root);
-        let mut at = mount_base;
+        let mut node_here = mount_base;
         let mut nodes = Vec::with_capacity(loc.parts.len());
         for part in &loc.parts {
-            at = at.and_then(|node| mounts.child_node(node, part, &loc.root, budget));
-            nodes.push(at);
+            node_here = node_here.and_then(|node| mounts.child_node(node, part, &loc.root, budget));
+            nodes.push(node_here);
         }
         Self {
             link_base,

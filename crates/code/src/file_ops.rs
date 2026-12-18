@@ -3,7 +3,7 @@
 //! Each acts on one path or two.
 
 use crate::act_sink::ActSink;
-use crate::parse_budget::Arg;
+use crate::arg::Arg;
 use crate::Act;
 
 /// A call that deletes, moves, links or changes one or two paths.

@@ -766,7 +766,7 @@ fn callers_of(
     callers
 }
 
-/// Pass what each body reads and sends on to every body that calls it.
+/// Passes what each body reads and sends on to every body that calls it.
 ///
 /// Each body is settled once, so a cycle of calls ends.
 fn spread_to_callers(callers: &[Vec<usize>], read: &mut [Option<Hit>], sends: &mut [bool]) {
@@ -795,7 +795,7 @@ fn spread_to_callers(callers: &[Vec<usize>], read: &mut [Option<Hit>], sends: &m
 
 /// Gives each call what its bodies read, in its own place in the line.
 ///
-/// Note the call as sending when one of its bodies sends.
+/// A call is marked as sending when one of its bodies sends.
 fn apply_to_calls(
     flow: &mut Flow,
     calls: &[(usize, &[Range<usize>])],

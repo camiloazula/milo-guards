@@ -50,7 +50,7 @@ impl Resolver {
                 if !rest.starts_with(separators) {
                     return self.cwd.clone().walk_dots(rest, flavour, dots);
                 }
-                return Loc::at(Root::Drive(letter)).walk_dots(rest, flavour, dots);
+                return Loc::of_root(Root::Drive(letter)).walk_dots(rest, flavour, dots);
             }
             if let Some((share, rest)) = unc(text) {
                 // The caller's own share is the share it is spelled from; any
@@ -60,7 +60,7 @@ impl Resolver {
                 } else {
                     share_root(share)
                 };
-                return Loc::at(root).walk_dots(rest, flavour, dots);
+                return Loc::of_root(root).walk_dots(rest, flavour, dots);
             }
         }
         if text.starts_with(separators) {
@@ -69,7 +69,7 @@ impl Resolver {
             } else {
                 Root::Unix
             };
-            return Loc::at(root).walk_dots(text, flavour, dots);
+            return Loc::of_root(root).walk_dots(text, flavour, dots);
         }
         self.cwd.clone().walk_dots(text, flavour, dots)
     }

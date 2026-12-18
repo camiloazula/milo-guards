@@ -97,7 +97,7 @@ impl Depth {
             && self.failing == 0
     }
 
-    /// Go `count` levels deeper into places that may not run.
+    /// Goes `count` levels deeper into places that may not run.
     ///
     /// Such a place is a side of `&&` or `||`, a branch, a loop, a function
     /// body or a background command.
@@ -105,56 +105,56 @@ impl Depth {
         self.branches += count;
     }
 
-    /// Come back out of `count` levels of what [`Self::enter_branches`] went into.
+    /// Comes back out of `count` levels of what [`Self::enter_branches`] went into.
     pub(in crate::unit) fn leave_branches(&mut self, count: usize) {
         self.branches -= count;
     }
 
-    /// Go `count` levels deeper into branches that are an `if true; then …; fi`.
+    /// Goes `count` levels deeper into branches that are an `if true; then …; fi`.
     pub(in crate::unit) fn enter_always_taken(&mut self, count: usize) {
         self.always_taken += count;
     }
 
-    /// Come back out of `count` levels of what [`Self::enter_always_taken`] went into.
+    /// Comes back out of `count` levels of what [`Self::enter_always_taken`] went into.
     pub(in crate::unit) fn leave_always_taken(&mut self, count: usize) {
         self.always_taken -= count;
     }
 
-    /// Go `count` levels deeper into function bodies or loops.
+    /// Goes `count` levels deeper into function bodies or loops.
     ///
     /// Their commands may run after the line turned an option on.
     pub(in crate::unit) fn enter_bodies(&mut self, count: usize) {
         self.bodies += count;
     }
 
-    /// Come back out of `count` levels of what [`Self::enter_bodies`] went into.
+    /// Comes back out of `count` levels of what [`Self::enter_bodies`] went into.
     pub(in crate::unit) fn leave_bodies(&mut self, count: usize) {
         self.bodies -= count;
     }
 
-    /// Go `count` levels deeper into loops or function bodies.
+    /// Goes `count` levels deeper into loops or function bodies.
     ///
     /// Their commands run again with other values.
     pub(in crate::unit) fn enter_repeats(&mut self, count: usize) {
         self.repeats += count;
     }
 
-    /// Come back out of `count` levels of what [`Self::enter_repeats`] went into.
+    /// Comes back out of `count` levels of what [`Self::enter_repeats`] went into.
     pub(in crate::unit) fn leave_repeats(&mut self, count: usize) {
         self.repeats -= count;
     }
 
-    /// Go `count` levels deeper into scripts handed to a shell with piped input.
+    /// Goes `count` levels deeper into scripts handed to a shell with piped input.
     pub(in crate::unit) fn enter_piped_input(&mut self, count: usize) {
         self.inherits_input += count;
     }
 
-    /// Come back out of `count` levels of what [`Self::enter_piped_input`] went into.
+    /// Comes back out of `count` levels of what [`Self::enter_piped_input`] went into.
     pub(in crate::unit) fn leave_piped_input(&mut self, count: usize) {
         self.inherits_input -= count;
     }
 
-    /// Go `count` levels deeper into places whose functions stay there.
+    /// Goes `count` levels deeper into places whose functions stay there.
     ///
     /// The function definitions of such a place do not reach the rest of the
     /// line.
@@ -162,27 +162,27 @@ impl Depth {
         self.subshell += count;
     }
 
-    /// Come back out of `count` levels of what [`Self::enter_subshells`] went into.
+    /// Comes back out of `count` levels of what [`Self::enter_subshells`] went into.
     pub(in crate::unit) fn leave_subshells(&mut self, count: usize) {
         self.subshell -= count;
     }
 
-    /// Go `count` levels deeper into statements or declarations that may fail.
+    /// Goes `count` levels deeper into statements or declarations that may fail.
     pub(in crate::unit) fn enter_failing(&mut self, count: usize) {
         self.failing += count;
     }
 
-    /// Come back out of `count` levels of what [`Self::enter_failing`] went into.
+    /// Comes back out of `count` levels of what [`Self::enter_failing`] went into.
     pub(in crate::unit) fn leave_failing(&mut self, count: usize) {
         self.failing -= count;
     }
 
-    /// Go `count` levels deeper into levels of `find … -exec find …`.
+    /// Goes `count` levels deeper into levels of `find … -exec find …`.
     pub(in crate::unit) fn enter_find_execs(&mut self, count: usize) {
         self.find_exec += count;
     }
 
-    /// Come back out of `count` levels of what [`Self::enter_find_execs`] went into.
+    /// Comes back out of `count` levels of what [`Self::enter_find_execs`] went into.
     pub(in crate::unit) fn leave_find_execs(&mut self, count: usize) {
         self.find_exec -= count;
     }
@@ -223,14 +223,14 @@ impl Depth {
         self.tree_base + self.tree_level
     }
 
-    /// Note that the node being read is at `level` of its own script.
+    /// Notes that the node being read is at `level` of its own script.
     ///
     /// It gives back the level it replaces, for [`Self::back_to_tree_level`].
     pub(in crate::unit) fn enter_tree_level(&mut self, level: usize) -> usize {
         std::mem::replace(&mut self.tree_level, level)
     }
 
-    /// Go back to `level`, the level [`Self::enter_tree_level`] gave back.
+    /// Goes back to `level`, the level [`Self::enter_tree_level`] gave back.
     pub(in crate::unit) fn back_to_tree_level(&mut self, level: usize) {
         self.tree_level = level;
     }
@@ -238,52 +238,52 @@ impl Depth {
 
 /// What the rest of the crate may read and change of the group `depth`.
 impl Split {
-    /// Go back to `level`, the level [`Split::enter_tree_level`] gave back.
+    /// Goes back to `level`, the level [`Split::enter_tree_level`] gave back.
     pub(crate) fn back_to_tree_level(&mut self, level: usize) {
         self.depth.back_to_tree_level(level);
     }
 
-    /// Go `count` levels deeper into branches that are an `if true; then …; fi`.
+    /// Goes `count` levels deeper into branches that are an `if true; then …; fi`.
     pub(crate) fn enter_always_taken(&mut self, count: usize) {
         self.depth.enter_always_taken(count);
     }
 
-    /// Go `count` levels deeper into function bodies or loops, which may run later.
+    /// Goes `count` levels deeper into function bodies or loops, which may run later.
     pub(crate) fn enter_bodies(&mut self, count: usize) {
         self.depth.enter_bodies(count);
     }
 
-    /// Go `count` levels deeper into places that may not run, such as a branch.
+    /// Goes `count` levels deeper into places that may not run, such as a branch.
     pub(crate) fn enter_branches(&mut self, count: usize) {
         self.depth.enter_branches(count);
     }
 
-    /// Go `count` levels deeper into statements or declarations that may fail.
+    /// Goes `count` levels deeper into statements or declarations that may fail.
     pub(crate) fn enter_failing(&mut self, count: usize) {
         self.depth.enter_failing(count);
     }
 
-    /// Go `count` levels deeper into levels of `find … -exec find …`.
+    /// Goes `count` levels deeper into levels of `find … -exec find …`.
     pub(crate) fn enter_find_execs(&mut self, count: usize) {
         self.depth.enter_find_execs(count);
     }
 
-    /// Go `count` levels deeper into scripts handed to a shell with piped input.
+    /// Goes `count` levels deeper into scripts handed to a shell with piped input.
     pub(crate) fn enter_piped_input(&mut self, count: usize) {
         self.depth.enter_piped_input(count);
     }
 
-    /// Go `count` levels deeper into loops or function bodies, which run again.
+    /// Goes `count` levels deeper into loops or function bodies, which run again.
     pub(crate) fn enter_repeats(&mut self, count: usize) {
         self.depth.enter_repeats(count);
     }
 
-    /// Go `count` levels deeper into places whose functions stay inside them.
+    /// Goes `count` levels deeper into places whose functions stay inside them.
     pub(crate) fn enter_subshells(&mut self, count: usize) {
         self.depth.enter_subshells(count);
     }
 
-    /// Note the tree level of the node being read, giving back the one it replaces.
+    /// Notes the tree level of the node being read, giving back the one it replaces.
     pub(crate) fn enter_tree_level(&mut self, level: usize) -> usize {
         self.depth.enter_tree_level(level)
     }
@@ -298,42 +298,42 @@ impl Split {
         self.depth.inherits_input()
     }
 
-    /// Come back out of `count` levels of what [`Split::enter_always_taken`] went into.
+    /// Comes back out of `count` levels of what [`Split::enter_always_taken`] went into.
     pub(crate) fn leave_always_taken(&mut self, count: usize) {
         self.depth.leave_always_taken(count);
     }
 
-    /// Come back out of `count` levels of what [`Split::enter_bodies`] went into.
+    /// Comes back out of `count` levels of what [`Split::enter_bodies`] went into.
     pub(crate) fn leave_bodies(&mut self, count: usize) {
         self.depth.leave_bodies(count);
     }
 
-    /// Come back out of `count` levels of what [`Split::enter_branches`] went into.
+    /// Comes back out of `count` levels of what [`Split::enter_branches`] went into.
     pub(crate) fn leave_branches(&mut self, count: usize) {
         self.depth.leave_branches(count);
     }
 
-    /// Come back out of `count` levels of what [`Split::enter_failing`] went into.
+    /// Comes back out of `count` levels of what [`Split::enter_failing`] went into.
     pub(crate) fn leave_failing(&mut self, count: usize) {
         self.depth.leave_failing(count);
     }
 
-    /// Come back out of `count` levels of what [`Split::enter_find_execs`] went into.
+    /// Comes back out of `count` levels of what [`Split::enter_find_execs`] went into.
     pub(crate) fn leave_find_execs(&mut self, count: usize) {
         self.depth.leave_find_execs(count);
     }
 
-    /// Come back out of `count` levels of what [`Split::enter_piped_input`] went into.
+    /// Comes back out of `count` levels of what [`Split::enter_piped_input`] went into.
     pub(crate) fn leave_piped_input(&mut self, count: usize) {
         self.depth.leave_piped_input(count);
     }
 
-    /// Come back out of `count` levels of what [`Split::enter_repeats`] went into.
+    /// Comes back out of `count` levels of what [`Split::enter_repeats`] went into.
     pub(crate) fn leave_repeats(&mut self, count: usize) {
         self.depth.leave_repeats(count);
     }
 
-    /// Come back out of `count` levels of what [`Split::enter_subshells`] went into.
+    /// Comes back out of `count` levels of what [`Split::enter_subshells`] went into.
     pub(crate) fn leave_subshells(&mut self, count: usize) {
         self.depth.leave_subshells(count);
     }

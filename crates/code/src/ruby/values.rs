@@ -2,7 +2,8 @@
 
 use tree_sitter::Node;
 
-use crate::parse_budget::{Arg, Budget};
+use crate::arg::Arg;
+use crate::parse_budget::Budget;
 use crate::ruby_perl_shared::{ScriptReader, TakenBy};
 use crate::{environment, Parts, Reading};
 

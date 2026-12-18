@@ -76,7 +76,7 @@ enum AnsiEscape {
     AsWritten(char),
 }
 
-/// Read the escape whose backslash and `e` have been read, taking its digits
+/// Reads the escape whose backslash and `e` have been read, taking its digits
 /// from `iter`.
 fn escape(iter: &mut std::iter::Peekable<std::str::Chars<'_>>, e: char) -> AnsiEscape {
     let decoded = match e {

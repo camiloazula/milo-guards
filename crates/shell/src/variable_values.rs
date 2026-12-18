@@ -218,7 +218,7 @@ pub(crate) struct Values {
 }
 
 impl Values {
-    /// Note that the line sets `name` to `value`.
+    /// Notes that the line sets `name` to `value`.
     pub(crate) fn add(&mut self, name: &str, value: VariableValue) {
         self.followed.clear();
         let entry = self.set.entry(name.to_string()).or_default();
@@ -263,7 +263,7 @@ impl Values {
         entry.texts.push(text);
     }
 
-    /// Note that the shell is given `value` for `IFS`.
+    /// Notes that the shell is given `value` for `IFS`.
     ///
     /// An unquoted expansion is then split at it.
     pub(crate) fn set_ifs(&mut self, value: &VariableValue) {
@@ -288,7 +288,7 @@ impl Values {
         Rc::new(self.ifs.clone())
     }
 
-    /// Note that the line sets `name` to `arg`, a word that expands other
+    /// Notes that the line sets `name` to `arg`, a word that expands other
     /// variables.
     ///
     /// Examples are `y=$x`, `z="$y/id_rsa"` and `w=${x:-~/.ssh}`. This is kept
@@ -484,7 +484,7 @@ impl Values {
         Some(KeptValues { texts, dropped })
     }
 
-    /// Add to `texts` each text `made` comes to with its variables' values.
+    /// Adds to `texts` each text `made` comes to with its variables' values.
     ///
     /// Those are the variables `made` names. Nothing is added when one of them
     /// has no value the line gives. It returns `true` when `made` comes to more
@@ -547,7 +547,7 @@ impl Values {
         }
     }
 
-    /// Note that the line gives `name` the integer attribute.
+    /// Notes that the line gives `name` the integer attribute.
     pub(crate) fn integer(&mut self, name: &str) {
         self.integers.insert(name.to_string());
     }
@@ -557,7 +557,7 @@ impl Values {
         self.integers.contains(name)
     }
 
-    /// Note that the line declares `name` an associative array.
+    /// Notes that the line declares `name` an associative array.
     pub(crate) fn associative(&mut self, name: &str) {
         self.associative.insert(name.to_string());
     }
@@ -567,7 +567,7 @@ impl Values {
         self.associative.contains(name)
     }
 
-    /// Note that the line declares `name` a reference to another variable.
+    /// Notes that the line declares `name` a reference to another variable.
     pub(crate) fn reference(&mut self, name: &str) {
         self.references.insert(name.to_string());
     }
@@ -577,7 +577,7 @@ impl Values {
         self.references.contains(name)
     }
 
-    /// Settle the positional parameters, after the whole line is read.
+    /// Settles the positional parameters, after the whole line is read.
     ///
     /// A shift moves every positional parameter's value to another, so each is
     /// dynamic.
@@ -768,7 +768,7 @@ fn index_names(text: &str) -> Vec<String> {
     names(&inside)
 }
 
-/// Read `text`, a value bash expands again, as a script where the read runs.
+/// Reads `text`, a value bash expands again, as a script where the read runs.
 ///
 /// The script is its `$(…)`, backticks and `${…}`.
 fn run(split: &mut Split, text: &str, depth: usize) {
@@ -852,7 +852,7 @@ pub(crate) fn prompt(split: &mut Split, name: &str, site: &str, depth: usize) {
     }
 }
 
-/// Read `text`, an expression the line writes out where arithmetic reads it.
+/// Reads `text`, an expression the line writes out where arithmetic reads it.
 ///
 /// An example is the value of a variable with the integer attribute. The code
 /// in it runs, and the variables it names are read.

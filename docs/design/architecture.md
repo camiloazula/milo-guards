@@ -54,7 +54,7 @@ the file by its path.
 
 The front door has no logic of its own. It re-exports the types every guard
 shares:
-- `Paths`, with its `Protected`, `Secret`, `Links` and `Link`;
+- `Paths`, with its `Protected`, `ProtectedKind`, `Secret`, `Links` and `Link`;
 - `Assessment` and `Finding`;
 - the trait `RuleName`.
 
@@ -315,7 +315,7 @@ There are four kinds of test, and each has its place:
 | `tools/repo-check/tests/ci_jobs/` | CI's jobs run the recipes of `just verify`, `just test` on Windows and macOS, `just oldest-rust` on Linux, and `just grammars` outside the gate; `just advisories` and `just semver`, which need the network, each run in a job of its own; the semver job keeps no credentials and installs the cargo-semver-checks CONTRIBUTING.md names; the justfile's `next_bump` agrees with the changelog |
 | `tools/repo-check/tests/toolchain/` | the places that name each Rust version agree: the pinned one the gate builds with, `rust-version` (the oldest the crates support, which only the `oldest-rust` job installs), and the fuzz tool's nightly |
 | `tools/repo-check/tests/code_map.rs` | the code maps of the shell guard, the code reader and core (`docs/design/*/code-map.md`) have a row for each module of their crate; the code reader's and core's name only source paths that exist; the launch readers never name the walk's state, and the split stage never names the rules |
-| `tools/repo-check/tests/comment_style.rs` | no crate holds more comment sentences over 30 words (the guideline) or over 40 words than its ceiling for each |
+| `tools/repo-check/tests/comment_style/` | no crate holds more comment sentences over 30 words (the guideline) or over 40 words than its ceiling for each, nor more doc comments whose summary is long, runs on, has no verb or is an imperative |
 | `tools/repo-check/tests/doc_links.rs` | every relative link and fragment in a Markdown file resolves, and every repository path in backticks exists |
 | `tools/repo-check/tests/recipe_summaries.rs` | every recipe `just --list` shows has a one-line summary that starts with a capital and ends with a full stop |
 | `tools/repo-check/tests/doc_style.rs` | no page of `docs/design/`, and no top-level page (`README.md`, `CONTRIBUTING.md`, `GUIDELINES.md`, `SECURITY.md`, `docs/maintainers.md`), holds more sentences over 30 words than its ceiling |

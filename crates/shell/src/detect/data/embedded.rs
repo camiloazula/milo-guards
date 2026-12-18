@@ -208,7 +208,7 @@ impl Checker<'_> {
     /// memory, or as a file the workspace or a temporary folder holds.
     fn is_own_database(&self, unit: &Unit, name: &str) -> bool {
         // A file in a container or on another machine is not the agent's.
-        if self.data.behind > 0 {
+        if self.database_cache.behind > 0 {
             return false;
         }
         match database(name) {
@@ -226,8 +226,8 @@ impl Checker<'_> {
     /// client behind another command runs elsewhere.
     fn opens_own_file(&self, unit: &Unit, found: &Embedded<'_>) -> bool {
         match found.file {
-            None => self.data.behind == 0,
-            Some(_) if self.data.behind > 0 => false,
+            None => self.database_cache.behind == 0,
+            Some(_) if self.database_cache.behind > 0 => false,
             Some(file) => match file.known() {
                 Some(name) => self.is_own_database(unit, name),
                 None => self
@@ -263,7 +263,12 @@ impl Checker<'_> {
         let stages: Vec<StageReading> = up
             .stages
             .iter()
-            .map(|&key| (self.stage_output(key), self.stage_readings(key, language)))
+            .map(|&key| {
+                (
+                    self.stage_output(key),
+                    self.stage_output_findings(key, language),
+                )
+            })
             .collect();
         // `ATTACH` and `.open` reach another file than the one given, and
         // `-readonly` does not hold for it.
@@ -277,7 +282,11 @@ impl Checker<'_> {
             DatabaseOwner::Other
         };
         // Statements from a file, or from what the line does not show.
-        let unseen = up.unseen || up.stages.iter().any(|&key| self.stage_hands_on_unseen(key));
+        let unseen = up.unseen
+            || up
+                .stages
+                .iter()
+                .any(|&key| self.stage_prints_unseen_text(key));
         let target = found.file.unwrap_or(&unit.program);
         for file in found
             .files
@@ -295,7 +304,7 @@ impl Checker<'_> {
         let all = statements.iter().zip(readings.iter()).chain(
             stages
                 .iter()
-                .flat_map(|(said, readings)| said.iter().zip(readings.iter())),
+                .flat_map(|(printed, readings)| printed.iter().zip(readings.iter())),
         );
         for (statement, reading) in all {
             self.judge_statements(reading, found.file.or(Some(statement)), owner);

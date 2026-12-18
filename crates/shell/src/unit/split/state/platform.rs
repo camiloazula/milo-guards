@@ -46,7 +46,7 @@ impl Platform {
         self.mounted
     }
 
-    /// Note that the line has a `start` read as cmd's only because of the
+    /// Notes that the line has a `start` read as cmd's only because of the
     /// mount.
     ///
     /// See [`Platform::mounted_start`].
@@ -66,7 +66,7 @@ impl Platform {
         &self.slashed
     }
 
-    /// Note `words`, written with one `/`.
+    /// Notes `words`, written with one `/`.
     pub(in crate::unit) fn note_slashed(&mut self, words: impl IntoIterator<Item = String>) {
         self.slashed.extend(words);
     }
@@ -74,7 +74,7 @@ impl Platform {
 
 /// What the rest of the crate may read and change of the group `platform`.
 impl Split {
-    /// Note that the line has a `start` read as cmd's only because of the mount.
+    /// Notes that the line has a `start` read as cmd's only because of the mount.
     pub(crate) fn note_mounted_start(&mut self) {
         self.platform.note_mounted_start();
     }
@@ -89,7 +89,7 @@ impl Split {
         self.platform.has_mounted_start()
     }
 
-    /// Note `words`, written with one `/`.
+    /// Notes `words`, written with one `/`.
     pub(crate) fn note_slashed(&mut self, words: impl IntoIterator<Item = String>) {
         self.platform.note_slashed(words);
     }

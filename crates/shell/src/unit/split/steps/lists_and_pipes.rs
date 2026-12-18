@@ -6,7 +6,7 @@
 use crate::unit::split::{Exit, Link, List, Split};
 
 impl Split {
-    /// Begin a list of commands joined by `&&` or `||`; [`Self::list_end`] ends
+    /// Begins a list of commands joined by `&&` or `||`; [`Self::list_end`] ends
     /// it.
     ///
     /// When `Lists::list_head` said it is the left side of the list being read,
@@ -24,7 +24,7 @@ impl Split {
         }
     }
 
-    /// End `list`.
+    /// Ends `list`.
     ///
     /// The line may now be in any folder the list may have stopped in (see
     /// [`Chain::stops`]). That is not so when the list is the left side of
@@ -36,7 +36,7 @@ impl Split {
         }
     }
 
-    /// Note an `||` in `list`.
+    /// Notes an `||` in `list`.
     ///
     /// Its right side runs only when the left failed. So a `cd` on the left
     /// may not have moved the line. The line may be where the list began, or
@@ -53,7 +53,7 @@ impl Split {
         self.add_stops();
     }
 
-    /// Note where the line is when the right side of the `||` ends the shell.
+    /// Notes where the line is when the right side of the `||` ends the shell.
     ///
     /// An example is `cd s || exit`. The rest of the line runs only when the
     /// left side did not fail. So these ran:
@@ -79,7 +79,7 @@ impl Split {
         }
     }
 
-    /// Put the line back after the right side of `||` ended the shell.
+    /// Puts the line back after the right side of `||` ended the shell.
     ///
     /// That right side has been read. The line goes back where
     /// [`Self::exits_after`] noted it, for what comes after. The `cd`s read
@@ -98,7 +98,7 @@ impl Split {
         self.lists.chain.stayed.clear();
     }
 
-    /// Begin a right side of `&&` or `||` in a list.
+    /// Begins a right side of `&&` or `||` in a list.
     ///
     /// The method [`Self::link_end`] ends it. It may not run, so it is a
     /// branch. After `&&` it runs only when the left side did. A plain `cd`
@@ -122,7 +122,7 @@ impl Split {
         }
     }
 
-    /// End `link`, a right side of `list`.
+    /// Ends `link`, a right side of `list`.
     ///
     /// When it moved the line, it may not have run. So the list may have
     /// stopped where the line was before it. It may also have stopped where
@@ -151,7 +151,7 @@ impl Split {
         }
     }
 
-    /// Say the line may be in any folder the current list may have stopped in.
+    /// Says the line may be in any folder the current list may have stopped in.
     ///
     /// See [`Chain::stops`].
     fn add_stops(&mut self) {

@@ -5,7 +5,8 @@
 
 use tree_sitter::Node;
 
-use crate::parse_budget::{Arg, Budget};
+use crate::arg::Arg;
+use crate::parse_budget::Budget;
 
 /// A node above the one a [`walk`] is at, and the field it fills.
 ///

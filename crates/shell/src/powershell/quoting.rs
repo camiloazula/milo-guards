@@ -113,7 +113,7 @@ fn skip_end(chars: &[char], at: usize, previous: Option<&char>) -> Skip {
     }
 }
 
-/// Push `word` to `out` in double quotes, noting where each quote goes in
+/// Pushes `word` to `out` in double quotes, noting where each quote goes in
 /// `quoted`.
 fn push_quoted(out: &mut String, word: &[char], mut quoted: Option<&mut Vec<usize>>) {
     if let Some(quoted) = quoted.as_mut() {

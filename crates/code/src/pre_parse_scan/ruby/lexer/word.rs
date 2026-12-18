@@ -7,8 +7,9 @@ use crate::pre_parse_scan::ruby::{RUBY_BLOCKS, RUBY_HEADED, RUBY_OPERAND_KEYWORD
 use crate::pre_parse_scan::{host_chars_ruby as host_ruby, name_byte, Next};
 
 impl RubyLexer<'_> {
-    /// The name of a method after `def`, which is an operator (`def <=>`,
-    /// `` def ` ``).
+    /// Reads the name of a method after `def` that is an operator.
+    ///
+    /// Examples are `def <=>` and `` def ` ``.
     pub(super) fn def_operator(&mut self) {
         let first = self.at;
         while self.at < self.text.len() && RUBY_OPERATOR_NAME.contains(&self.text[self.at]) {
@@ -103,17 +104,19 @@ impl RubyLexer<'_> {
         self.after_value();
     }
 
-    /// A value is read where a member's name or a method's name could be: it
-    /// ends them, but not what a `class` waits for.
+    /// Notes a value read where a member's name or a method's name could be.
+    ///
+    /// The value ends them, but not what a `class` waits for.
     fn after_value(&mut self) {
         if self.last != LastToken::Class {
             self.last = LastToken::Other;
         }
     }
 
-    /// The `!` or `?` that ends a method's name (`empty?`, `save!`), but not
-    /// in `x != y`; a `?` before what may start a literal is a name's or a
-    /// conditional's. Whether the scan is sure of the name.
+    /// Reads the `!` or `?` that ends a method's name.
+    ///
+    /// It returns whether the scan is sure of the name. Such names are `empty?` and `save!`, but not `x != y`. A `?` before what
+    /// may start a literal is a name's or a conditional's.
     fn name_suffix(&mut self) -> bool {
         let text = self.text;
         match text.get(self.at) {
@@ -135,8 +138,9 @@ impl RubyLexer<'_> {
         true
     }
 
-    /// The keyword `word`, which opens or closes a block, waits for names,
-    /// and tells what comes next.
+    /// Reads the keyword `word`.
+    ///
+    /// It opens or closes a block, waits for names, and tells what comes next.
     fn keyword(&mut self, word: &[u8], was_return: bool) {
         if word == b"end" {
             if let Some(Rb::Block { .. }) = self.scan.top() {

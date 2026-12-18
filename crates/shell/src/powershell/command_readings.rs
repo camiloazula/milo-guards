@@ -150,7 +150,7 @@ impl PowerShellWalker<'_> {
         )
     }
 
-    /// Say how the command at `node` is run.
+    /// Says how the command at `node` is run.
     ///
     /// It is a unit with `shapes` for its arguments and the program `key`. It
     /// says whether it is run by an operator, or by a dynamic name. It also
@@ -184,7 +184,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// Add `unit`, the command at `node` with the program `key`.
+    /// Adds `unit`, the command at `node` with the program `key`.
     ///
     /// It also adds what a `Start-Process` or an event action it holds does.
     /// The values a `Start-Process` has in its table are the started program's
@@ -229,7 +229,7 @@ impl PowerShellWalker<'_> {
         scope
     }
 
-    /// Add the `Stop-Process` a method that stops a process stands for.
+    /// Adds the `Stop-Process` a method that stops a process stands for.
     ///
     /// Such a method is `(Get-Process node).Kill()`, `$_.Terminate()` or
     /// `% Kill`. It is judged as a `Stop-Process` given the same processes.
@@ -253,7 +253,7 @@ impl PowerShellWalker<'_> {
         launch::add(self.split, unit, self.depth);
     }
 
-    /// Read a call of a method that stops a process.
+    /// Reads a call of a method that stops a process.
     ///
     /// The object is the first of `children` (see [`blocks::stops_process`]).
     ///
@@ -292,7 +292,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// Add what an element stands for to `args`, and its shapes to `shapes`.
+    /// Adds what an element stands for to `args`, and its shapes to `shapes`.
     ///
     /// Each argument gets one shape, so the two stay in step. The element's
     /// own shape goes with the first argument. Any more arguments it stands

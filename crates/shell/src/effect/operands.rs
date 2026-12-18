@@ -565,7 +565,7 @@ pub(crate) fn git_reads(args: &[Arg]) -> Vec<Cow<'_, Arg>> {
         return Vec::new();
     };
     let rest = args.get(at + 1..).unwrap_or_default();
-    git::read(subcommand, rest)
+    git::read_only_args(subcommand, rest)
         .into_iter()
         .flat_map(|reading| reading.paths)
         .collect()
@@ -629,7 +629,7 @@ fn known_place<'a>(text: &str) -> Cow<'a, Arg> {
     Cow::Owned(Arg::Known(text.to_string()))
 }
 
-/// Add the places the long option `arg` names.
+/// Adds the places the long option `arg` names.
 ///
 /// `head` is the option's name, which starts `--`. Its value is taken from
 /// `iter` when it is not attached.
@@ -675,7 +675,7 @@ fn long_option_paths<'a>(
     Some(given)
 }
 
-/// Add the places a bundle of short options `arg` names.
+/// Adds the places a bundle of short options `arg` names.
 ///
 /// `head` is the bundle. A value is taken from `iter` when it is not attached.
 /// It gives whether one of them gives the pattern.

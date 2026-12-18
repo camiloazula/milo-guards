@@ -301,7 +301,7 @@ Its options start with `-`, and take no value.
 A dynamic word is an operand, unless it starts with `-`.
 So `compress -r src\a.txt %OUT%` writes to a dynamic file.
 
-### Folders, lists and words only known when they run
+### Dynamic folders, lists and words
 
 `-r` (`--recursive`) compresses every file in each folder it is given.
 That holds but in `pixz`, which has none, and `bzip3`, where it recovers.
@@ -352,25 +352,25 @@ So `tar -cf x.tar ~` is `read_secret`: it reads your home directory, and the key
 
 | Program | Option | Members |
 | --- | --- | --- |
-| `tar`, `gtar`, `bsdtar` | `--remove-files` (a prefix of three letters or more), when the mode makes or adds to an archive: `-c`, `-r`, `-u` or their long forms | the operands, and `--add-file` (`--add-file=f`); an operand after `-C dir` (`-Cdir`, `--directory`) is under `dir`, and a later `-C` is under the one before, up to 512 bytes, past which it is a path known only when it runs; a long option that is a prefix of `--incremental` (`--inc`) or is `--mod` (bsdtar's `--modification-time`) takes no value, though bsdtar's `--include` and GNU's `--mode` do; every operand after `--`; `-T`/`--files-from` name members in a file the line does not show, which is a path known only when it runs |
+| `tar`, `gtar`, `bsdtar` | `--remove-files` (a prefix of three letters or more), when the mode makes or adds to an archive: `-c`, `-r`, `-u` or their long forms | the operands, and `--add-file` (`--add-file=f`); an operand after `-C dir` (`-Cdir`, `--directory`) is under `dir`, and a later `-C` is under the one before, up to 512 bytes, past which it is a dynamic path; a long option that is a prefix of `--incremental` (`--inc`) or is `--mod` (bsdtar's `--modification-time`) takes no value, though bsdtar's `--include` and GNU's `--mode` do; every operand after `--`; `-T`/`--files-from` name members in a file the line does not show, which is a dynamic path |
 | `zip` | `-m` anywhere in a bundle (`-mr`, `-rm`), `--move`, also from `ZIPOPT` | the operands after the archive's name, except those that follow a bare `-x`/`--exclude` up to a lone `@` or the end of the line (`-xpat`, `-x=pat` and `--exclude=pat` are one value and open no list); the patterns that follow a bare `-i`/`--include` choose among the files under each operand, so each is judged under each (`zip -mr logs.zip . -i '*.log'` deletes `./*.log`), and with no operand they are the members; with neither, `-u`, `-f` and `-FS` (`--update`, `--freshen`, `--filesync`) take the files the archive lists, which are under the working directory (`*`: `cd ~ && zip -um x.zip` deletes in your home directory); `-@`/`--names-stdin` names members the line does not show; `-db`, `-sb`, `-ws` and `-li` are flags that take no value; `-UN` (`-UN=v`, `-UNv`, `-UN v`) and `--unicode` take a value, which is not an option |
 | `7z`, `7za`, `7zr`, `7zz` | `-sdel` (any case), with command `a` or `u` | the operands after the archive's name, `-i!pattern` (also `-ir!`, `-ir0!`), and `@list` files, whose members the line does not show; with no operand and no `-i`, `a` and `u` pack everything in the working directory, so the member is `*`, unless `-si` (`-si{name}`, any case) packs the input instead of files |
 | `rar` | command `m` or `mf` (any case); `a`, `u` or `f` with `-df`, `-dr` (to the recycle bin) or `-dw` (wiped), any case, anywhere before `--` | the operands after the archive's name, and `@list` files, whose members the line does not show; with none, everything in the working directory (`*`). A dynamic command may be `m`, and a dynamic switch that may start with `-d` may be `-df` |
 | `rsync` | `--remove-source-files`, `--remove-sent-files` | every source, the operands but the last: one on this machine is judged as `rm` judges it, and one on another (`host:path`) is a `delete` ("deletes files on another machine") |
 
-### Options and operands only known when they run
+### Dynamic options and operands
 
 A `tar` mode that is dynamic is judged as if it packed (`tar "$mode" -f x.tar ~ --remove-files`).
 
 A `tar` option that takes a value in the next argument (`--exclude ~`, `--file x.tar`) does not make that value a member.
 The exception is a value that may split into words when it runs (`-f $A`, `--file=$A`, `-cf$A`).
-See [Values only known when they run](unknown-values.md#values-only-known-when-they-run).
+See [Dynamic values](unknown-values.md#dynamic-values).
 
 Nor does an option whose value is dynamic (`--file="$OUT"`, `--exclude="$SKIP"`).
 It is that option, read by its name, not a member and not the mode.
 `--directory="$DIR"` moves the members after it to a dynamic folder.
 
-A dynamic operand is a member known only when it runs.
+A dynamic operand names a dynamic member.
 The exception is one that starts as an option (`"--$X"`).
 With `zip`, a dynamic first operand is one too, since it may be the archive and the members together.
 

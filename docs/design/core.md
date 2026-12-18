@@ -643,8 +643,8 @@ and as a literal.
   workspace stays the workspace's.
 - `picks_secret` gives its words for a pattern that can pick it, the
   caller's before core's.
-- `reaches_secret` reaches it from a pattern, or from a folder read whole
-  (the workspace that holds it).
+- `reaches_secret` reaches it from a pattern, or from a folder read with
+  everything below it (the workspace that holds it).
 - As for a protected path, only a folder has something below its name for a
   pattern to go into.
 
@@ -703,7 +703,7 @@ in the `Windows` flavour only: a POSIX name keeps every character. `.` and
   there. A pattern that can match such a name is read the same way (see
   `glob::reaches_git` below).
 
-#### Windows spellings known only when they run
+#### Dynamic Windows spellings
 
 The path is `Unknown` when a part is one of these, since the spelling does
 not say which name it is.
@@ -1434,8 +1434,8 @@ them changes `place`, so the shell guard's verdicts stay what they were.
   `named_secret` reads it. So protecting `~/.ssh` hides no key from a pattern
   that climbs to it.
 
-  It is `None` for a path with no wildcard, which is `place`'s, and for one
-  known only when it runs.
+  It is `None` for a path with no wildcard, which is `place`'s, and for a
+  dynamic one.
 - `holds_protected(path, flavour, hidden)` is `Some(words)`, the caller's
   words, for a protected path that a program can reach below `path`. That is
   a program that changes files there that the input does not name:
@@ -1450,7 +1450,7 @@ them changes `place`, so the shell guard's verdicts stay what they were.
   pattern holds a protected path when it can pick it or a folder that holds
   it, or go below a protected folder, as for `place`.
 
-  It is `None` for a device and a path known only when it runs. A guard asks
+  It is `None` for a device and a dynamic path. A guard asks
   it of a folder whose files it cannot name. What to say where the folder is
   already risky is the guard's.
 - `holds_protected_picked(path, flavour, hidden, acts_on)` is
@@ -1484,7 +1484,7 @@ them changes `place`, so the shell guard's verdicts stay what they were.
     key.
 
   It is `None` for a path no secret was named at and that is no such key, a
-  device, and a path known only when it runs.
+  device, and a dynamic path.
 - `named_secret_in_unknown_folder(rest, flavour, hidden)` is `Some(words)`
   for a secret the caller named that `rest` can name. Here `rest` is a
   relative path written from a dynamic folder, as after `cd "$x"`. It
@@ -1517,7 +1517,7 @@ them changes `place`, so the shell guard's verdicts stay what they were.
     below it, reaches it.
   - A pattern is read as the shell reads it. `hidden` is a shell whose
     wildcards match a leading dot; Windows ones always do.
-  - A path known only when it runs may reach any secret, so it does.
+  - A dynamic path may reach any secret, so it does.
 
 #### The working directory
 

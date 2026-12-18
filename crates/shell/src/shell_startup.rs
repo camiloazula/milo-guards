@@ -82,7 +82,7 @@ pub(crate) struct Startup {
     pub(crate) assigned: Dir,
 }
 
-/// Add `entry` to `list` unless it is there already.
+/// Adds `entry` to `list` unless it is there already.
 ///
 /// It returns `false` when the list is full, so the line has more files than
 /// are read.
@@ -331,7 +331,7 @@ pub(crate) fn named_file(name: &str) -> bool {
     name.eq_ignore_ascii_case("BASH_ENV") || name.eq_ignore_ascii_case(SH_ENV)
 }
 
-/// Note `value`, given to the variable `name`, when it names a startup file.
+/// Notes `value`, given to the variable `name`, when it names a startup file.
 ///
 /// That is a file that a shell the line starts runs (see [`entry`]).
 ///
@@ -374,11 +374,11 @@ pub(crate) fn entry(split: &Split, name: Option<&str>, value: Arg) -> Option<Sta
     })
 }
 
-/// Read the assignment `name=value`.
+/// Reads the assignment `name=value`.
 ///
 /// It gives the findings the assignment carries, and the file `BASH_ENV` or
 /// `ENV` names when it names one.
-pub(crate) fn read(
+pub(crate) fn read_assignment(
     split: &mut Split,
     name: &str,
     value: &Arg,
@@ -409,7 +409,7 @@ pub(crate) fn read(
     read_runs_later(split, name, value, depth, written)
 }
 
-/// Read the assignment of `name`, one of the [`VARIABLES`].
+/// Reads the assignment of `name`, one of the [`VARIABLES`].
 ///
 /// A shell runs the value of such a variable later, or reads it as a startup
 /// file.
@@ -430,7 +430,10 @@ fn read_runs_later(
     } else {
         ValueForm::Prompt
     };
-    let (Prompt { text, undecoded }, code) = run_text(split, value, read_as, depth);
+    let ValueText {
+        prompt: Prompt { text, undecoded },
+        runs_code: code,
+    } = run_text(split, value, read_as, depth);
     // A `PS4` of text and the shell's own numbers is a prompt; any other
     // expansion can hold code, which the shell runs each time. A script
     // given an expansion is one the line does not show whole.
@@ -476,6 +479,14 @@ enum ValueForm {
     Prompt,
 }
 
+/// The text of a variable's value as the shell reads it, from [`run_text`].
+struct ValueText<'v> {
+    /// The text, with a prompt's escapes decoded.
+    prompt: Prompt<'v>,
+    /// Whether the value runs code, which is read as a script the line runs later.
+    runs_code: bool,
+}
+
 /// Returns the text of a variable's `value` as the shell reads it.
 ///
 /// It comes with whether the value runs code. That code is read as a script the
@@ -485,7 +496,7 @@ fn run_text<'v>(
     value: &'v Arg,
     read_as: ValueForm,
     depth: usize,
-) -> (Prompt<'v>, bool) {
+) -> ValueText<'v> {
     let bash_env = read_as == ValueForm::StartupFile;
     let command = read_as == ValueForm::Script;
     let text = match value {
@@ -510,10 +521,13 @@ fn run_text<'v>(
     } else if code {
         later(split, &text, depth);
     }
-    (Prompt { text, undecoded }, code)
+    ValueText {
+        prompt: Prompt { text, undecoded },
+        runs_code: code,
+    }
 }
 
-/// Read the function the variable `name` (`BASH_FUNC_f%%`) hands a bash.
+/// Reads the function the variable `name` (`BASH_FUNC_f%%`) hands a bash.
 ///
 /// The body is `value` (`() { … }`). It is read as the definition
 /// `f() { … }` is. What follows its closing brace is read with it, since an
@@ -561,7 +575,7 @@ pub(crate) fn env(split: &mut Split, words: &[Arg], depth: usize) -> Vec<Startup
         // The words are values already, so the line can no longer say
         // whether `$PWD` was one of them: it is taken as if it was.
         .filter_map(|(name, value)| {
-            read(
+            read_assignment(
                 split,
                 &name,
                 &value,
@@ -717,7 +731,7 @@ fn subscripted(name: &str) -> &str {
     }
 }
 
-/// Read `text`, the value of a variable the shell expands later.
+/// Reads `text`, the value of a variable the shell expands later.
 ///
 /// It is read as the script its `$(…)` and backticks are: in double quotes,
 /// as the shell expands it, with the text around them harmless. It runs when
@@ -738,7 +752,7 @@ fn later(split: &mut Split, text: &str, depth: usize) {
     later_script(split, &quoted, depth);
 }
 
-/// Read `script`, the value of a variable the shell runs as it is.
+/// Reads `script`, the value of a variable the shell runs as it is.
 ///
 /// An example is `PROMPT_COMMAND`. It is read as the action of a `trap` is: a
 /// body, run when something happens, in this shell.

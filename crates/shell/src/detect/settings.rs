@@ -30,7 +30,7 @@ use valued::{networksetup_valued, scutil_valued};
 
 /// The reason for a firewall program given a dynamic option.
 ///
-/// It is said as what may happen (see [`hedged`]), since only that option
+/// It is worded as what may happen (see [`hedged`]), since only that option
 /// turns it on.
 const FIREWALL_UNKNOWN: &str = "may change the firewall with an option only known when it runs";
 

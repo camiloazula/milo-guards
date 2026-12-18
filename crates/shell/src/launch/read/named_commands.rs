@@ -83,11 +83,19 @@ fn shell_of(through: Through, unit: &Unit) -> Shell {
 pub(in crate::launch) struct NamedCommands {
     pub(in crate::launch) shell: Shell,
     /// Each command, with whether a variable named it.
-    pub(in crate::launch) commands: Vec<(Arg, bool)>,
+    pub(in crate::launch) commands: Vec<NamedCommand>,
     /// Whether the variables gave it more values than the guard reads.
     pub(in crate::launch) too_many: bool,
     /// The libraries its options tell it to load (`ssh -I lib.so`).
     pub(in crate::launch) libraries: Vec<Arg>,
+}
+
+/// One command a program runs that the line names.
+pub(in crate::launch) struct NamedCommand {
+    /// The command line.
+    pub(in crate::launch) line: Arg,
+    /// Whether a variable named it, rather than one of the program's options.
+    pub(in crate::launch) from_variable: bool,
 }
 
 /// The most values the line may give the variables one program reads.
@@ -181,18 +189,21 @@ pub(in crate::launch) fn commands(key: &str, unit: &Unit) -> NamedCommands {
                 continue;
             }
             let line = read_value(value, kind);
-            found.push((
-                if key == "cargo" {
+            found.push(NamedCommand {
+                line: if key == "cargo" {
                     with_cargo_arguments(line)
                 } else {
                     line
                 },
-                true,
-            ));
+                from_variable: true,
+            });
         }
     }
     let options = option_commands(key, unit, &mut through, &mut libraries);
-    found.extend(options.into_iter().map(|line| (line, false)));
+    found.extend(options.into_iter().map(|line| NamedCommand {
+        line,
+        from_variable: false,
+    }));
     NamedCommands {
         shell: shell_of(through, unit),
         commands: found,

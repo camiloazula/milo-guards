@@ -1,8 +1,9 @@
 //! The lists of words a call's arguments make, and the bounds on them.
 
+use crate::arg::Arg;
 use crate::constants::MAX_CHOICES;
 use crate::parse_budget;
-use crate::parse_budget::{Arg, Budget};
+use crate::parse_budget::Budget;
 use crate::source::shorten;
 
 #[cfg(test)]

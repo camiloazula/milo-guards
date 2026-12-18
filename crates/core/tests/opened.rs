@@ -32,7 +32,7 @@ fn applied(paths: &Paths, flavour: Flavour, text: &str) -> Option<String> {
         .map(|path| path.to_string_lossy().into_owned())
 }
 
-/// Apply the `..` of an absolute path by spelling, as `absolute` does.
+/// Applies the `..` of an absolute path by spelling, as `absolute` does.
 fn fold(path: &str, separator: char) -> String {
     let (root, rest) = if let Some(rest) = path.strip_prefix(separator) {
         (separator.to_string(), rest)

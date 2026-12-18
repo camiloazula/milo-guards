@@ -6,11 +6,14 @@ use super::names::{ruby_name_end, ruby_space};
 use super::state::{Heredoc, Rb, RubyScan};
 use super::MAX_HEREDOC_WORD;
 
-/// The heredoc `<<` at `at` starts in Ruby `text`, if it is one: its word,
-/// whether its end may be indented, whether it reads `#{…}`, and where the
-/// start ends. `Err` for one the grammar's scanner cannot hold (a word not
-/// in ASCII, too long, empty and quoted, or a quoted word a line's end
-/// cuts).
+/// Reads the heredoc start `<<` at `at` in Ruby `text`, if it is one.
+///
+/// It returns the heredoc and where its start ends. The heredoc holds its word,
+/// whether its end may be indented, and whether it reads `#{…}`. It is `Err`
+/// for a start the grammar's scanner cannot hold:
+/// - a word not in ASCII, or too long;
+/// - an empty quoted word;
+/// - a quoted word that a line's end cuts.
 pub(super) fn ruby_heredoc(text: &[u8], at: usize) -> Option<Result<(Heredoc, usize), ()>> {
     let mut end = at + 2;
     let indent = matches!(text.get(end), Some(b'-' | b'~'));
@@ -48,15 +51,20 @@ pub(super) fn ruby_heredoc(text: &[u8], at: usize) -> Option<Result<(Heredoc, us
     Some(Ok((heredoc, end)))
 }
 
-/// Where the embedded document `=begin` starts at `at` (a line's start)
-/// ends, or `None` when it ends at another place for tree-sitter-ruby than
-/// for Ruby, or starts one Ruby does not. The grammar's comment is `=begin`, the rest of the line,
-/// and then anything up to the first `=end` there is, wherever it stands (in
-/// a line, after spaces and stars: `x=end`, `  =end`, `*=end`, `=endx`) and
-/// the rest of that line. Ruby ends a document only at a line that starts
-/// with `=end` and then has white space or ends, and starts one only at
-/// `=begin` and white space or the end. Where the two ends differ, what is
-/// between them is a string or a comment to the grammar and code to Ruby.
+/// Returns where the embedded document `=begin` at `at`, a line's start, ends.
+///
+/// It is `None` when tree-sitter-ruby ends it at another place than Ruby does,
+/// or when it starts one that Ruby does not.
+///
+/// The grammar's comment is `=begin`, the rest of its line, then anything up to
+/// the first `=end` there is. That `=end` may stand anywhere in a line, after
+/// spaces and stars: `x=end`, `  =end`, `*=end`, `=endx`. The comment then
+/// takes the rest of that line.
+///
+/// Ruby ends a document only at a line that starts with `=end` and then has
+/// white space or ends. It starts one only at `=begin` and white space or the
+/// end. Where the two ends differ, the text between them is a string or a
+/// comment to the grammar, and code to Ruby.
 pub(super) fn ruby_doc_end(text: &[u8], at: usize) -> Option<usize> {
     if !text.get(at + 6).is_none_or(|&b| ruby_space(b)) {
         return None;
@@ -97,9 +105,10 @@ pub(super) fn ruby_doc_end(text: &[u8], at: usize) -> Option<usize> {
     (grammar == ruby).then_some(ruby.map_or(text.len(), |end| end + 4))
 }
 
-/// Whether the line that holds the `#` at `at` in a heredoc's body ends with
-/// the heredoc's `word` (see [`host_chars_ruby::line_ends_with`]), read once
-/// for each line: where the line ends is kept, and the answer with it.
+/// Whether the line that holds the `#` at `at` ends with the heredoc's `word`.
+///
+/// The `#` is in a heredoc's body (see [`host_chars_ruby::line_ends_with`]).
+/// Each line is read once: where the line ends is kept, and the answer with it.
 pub(super) fn heredoc_word_line(scan: &mut RubyScan, text: &[u8], at: usize, word: &[u8]) -> bool {
     match scan.word_line {
         Some((line_end, ends)) if at < line_end => ends,
@@ -113,11 +122,13 @@ pub(super) fn heredoc_word_line(scan: &mut RubyScan, text: &[u8], at: usize, wor
 
 /// Whether a heredoc ends at `at`, as tree-sitter-ruby's scanner ends one.
 pub(super) enum End {
-    /// Its word, then spaces or tabs, then a line's end or the code's: the
-    /// body ends where the word does.
+    /// Its word, then spaces or tabs, then a line's end or the code's end.
+    ///
+    /// The body ends where the word does.
     Ends(usize),
-    /// Its word and then something else, which the grammar's scanner may
-    /// read as its end too (its word again, a carriage return).
+    /// Its word and then something else, which the scanner may read as its end too.
+    ///
+    /// That something else is its word again, or a carriage return.
     Unsure,
     /// Not its word.
     Not,
@@ -141,23 +152,28 @@ pub(super) fn heredoc_end(text: &[u8], at: usize, word: &[u8]) -> End {
     }
 }
 
-/// The heredoc on top of `scan` has ended: the next one's body starts on
-/// the next line.
+/// Notes that the heredoc on top of `scan` has ended.
+///
+/// The next heredoc's body starts on the next line.
 pub(super) fn heredoc_ended(scan: &mut RubyScan) {
     if scan.queue.is_empty() {
         scan.next = Next::Operator;
     } else {
         let next = scan.queue.remove(0);
-        scan.push(Rb::Heredoc(next, false));
+        scan.push(Rb::Heredoc {
+            index: next,
+            at_line_start: false,
+        });
     }
 }
 
-/// tree-sitter-ruby's scanner reads a heredoc's end again where it reads
-/// its text again: after a `#{…}` field and after an escape. Where its word
-/// stands there, the heredoc ends as the grammar ends it, or the scan is
-/// unsure.
+/// Reads a heredoc's end again where tree-sitter-ruby's scanner does.
+///
+/// The scanner reads it again where it reads its text again: after a `#{…}`
+/// field and after an escape. Where the heredoc's word stands there, the
+/// heredoc ends as the grammar ends it, or the scan is unsure.
 pub(super) fn restart_heredoc(scan: &mut RubyScan, text: &[u8], at: &mut usize) {
-    let Some(Rb::Heredoc(index, _)) = scan.top() else {
+    let Some(Rb::Heredoc { index, .. }) = scan.top() else {
         return;
     };
     let Some(heredoc) = scan.heredocs.get(index) else {

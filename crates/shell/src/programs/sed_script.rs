@@ -106,7 +106,7 @@ pub(crate) fn read(args: &[Arg]) -> SedActs<'_> {
     acts
 }
 
-/// Read the long option `arg` of `sed`, and say whether it gives a script.
+/// Reads the long option `arg` of `sed`, and says whether it gives a script.
 ///
 /// `long` is what follows its `--`. Its value is taken from `iter` when it is
 /// not attached.
@@ -144,7 +144,7 @@ fn read_long<'a>(
     given
 }
 
-/// Read a bundle of one-letter `sed` options, and say whether it gives a
+/// Reads a bundle of one-letter `sed` options, and says whether it gives a
 /// script.
 ///
 /// The bundle is `arg`, whose text is `text`. A value is taken from `iter` when
@@ -199,7 +199,7 @@ fn read_short<'a>(
     given
 }
 
-/// Read the scripts, joined in the order they were given, one to a line.
+/// Reads the scripts, joined in the order they were given, one to a line.
 fn read_scripts<'a>(scripts: &[(&'a Arg, usize)], acts: &mut SedActs<'a>) {
     let mut pieces = Vec::with_capacity(scripts.len());
     for &(arg, skip) in scripts {
@@ -428,7 +428,7 @@ impl SedPass<'_> {
         }
     }
 
-    /// Read what ends a command.
+    /// Reads what ends a command.
     ///
     /// That is a blank, then the end of the script or of the line, a `;`, a `}`
     /// or a comment.
@@ -542,7 +542,7 @@ impl SedPass<'_> {
         }
     }
 
-    /// Step past one part that a `delimiter` ends.
+    /// Steps past one part that a `delimiter` ends.
     ///
     /// A backslash escapes the next character. A bracket expression of a
     /// [`Part::Regex`] holds the delimiter, if this reading says so. An escaped
@@ -565,10 +565,12 @@ impl SedPass<'_> {
         None
     }
 
-    /// Past a bracket expression, its `[` read.
+    /// Moves past a bracket expression whose `[` has been read.
+    ///
+    /// It gives `None` when the expression does not close on its line.
     ///
     /// - A `^` and a `]` first belong to it.
-    /// - `[:class:]`, `[.symbol.]` and `[=class=]` are read whole.
+    /// - `[:class:]`, `[.symbol.]` and `[=class=]` are each one item.
     /// - A backslash is a character like any other.
     fn bracket(&mut self) -> Option<()> {
         if self.peek() == Some('^') {

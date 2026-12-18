@@ -9,7 +9,7 @@ use crate::powershell::node_kinds;
 use crate::unit::{self, Between, Listing};
 
 impl PowerShellWalker<'_> {
-    /// Mark every node that has a `Get-Process` below it.
+    /// Marks every node that has a `Get-Process` below it.
     ///
     /// Each climb stops at a node already marked, so the marking is linear in
     /// the tree. The walk keeps the path, because asking a node for its
@@ -91,7 +91,7 @@ impl PowerShellWalker<'_> {
         found
     }
 
-    /// Push the children of `node` that can lead to a listing, each with
+    /// Pushes the children of `node` that can lead to a listing, each with
     /// `node`.
     ///
     /// The last is pushed first, so that they are read in order.

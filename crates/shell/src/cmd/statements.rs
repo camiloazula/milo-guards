@@ -27,7 +27,7 @@ pub(super) struct Reread<'a> {
 }
 
 impl CmdWalker<'_> {
-    /// Split again a statement the grammar misreads as a plain command.
+    /// Splits again a statement the grammar misreads as a plain command.
     ///
     /// cmd reads each of these as the statement it is:
     /// - an `if` or a `for` after `&&`, `||` or `|`
@@ -96,7 +96,7 @@ impl CmdWalker<'_> {
             let command = source_text::slice(self.source, from..node.end_byte());
             format!("{command}\n")
         };
-        let phase = percent_expansion::read(&text, &[], self.itself.defined());
+        let phase = percent_expansion::read_pairs(&text, &[], self.itself.defined());
         let reread = Reread {
             text: &text,
             written,
@@ -106,7 +106,7 @@ impl CmdWalker<'_> {
         true
     }
 
-    /// Split `text`, the text of `node` as cmd reads it, again on its own.
+    /// Splits `text`, the text of `node` as cmd reads it, again on its own.
     ///
     /// It is split as the rest of the statement `node` ends. The text split
     /// again counts against the line's budget of nested text. The `written`
@@ -144,7 +144,7 @@ impl CmdWalker<'_> {
         self.split.leave_located_command();
     }
 
-    /// Read `text` once more where cmd may read it another way.
+    /// Reads `text` once more where cmd may read it another way.
     ///
     /// `text` is the text of `node`, which `phase` read. The grammar was
     /// handed it with the lines a caret joins as one. Reading it again means
@@ -183,7 +183,7 @@ impl CmdWalker<'_> {
         // nothing another way, as it has no part of a variable that is
         // nothing.
         if phase.extensions && (level == 0 || self.itself != Itself::BothWays) {
-            let off = percent_expansion::read(text, &[], CmdVariables::Undefined);
+            let off = percent_expansion::read_pairs(text, &[], CmdVariables::Undefined);
             let on = std::mem::replace(&mut self.itself, Itself::Undefined);
             let reread = Reread {
                 text,

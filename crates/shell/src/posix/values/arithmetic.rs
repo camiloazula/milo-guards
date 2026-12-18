@@ -130,7 +130,7 @@ impl PosixWalker<'_> {
         plain
     }
 
-    /// Read the variables arithmetic at `node` names: the code their values
+    /// Reads the variables arithmetic at `node` names: the code their values
     /// hold runs here.
     pub(crate) fn arithmetic(&mut self, node: Node<'_>) {
         let ArithmeticNames {
@@ -170,7 +170,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Read an array's subscript, outside arithmetic or in it.
+    /// Reads an array's subscript, outside arithmetic or in it.
     ///
     /// The index is an expression (`${a[i]}`, `a[i]=1`), unless it is `@` or
     /// `*`.
@@ -183,7 +183,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Read `[[ a -eq b ]]` and the other arithmetic tests.
+    /// Reads `[[ a -eq b ]]` and the other arithmetic tests.
     ///
     /// They read both sides as expressions. The forms `[ … ]` and `test` read
     /// numbers only.

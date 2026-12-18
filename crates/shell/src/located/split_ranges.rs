@@ -10,9 +10,10 @@ use std::rc::Rc;
 
 use super::{Cut, Fit, From, Here, KeptRanges, Launcher, Placing, Source, WordKind};
 use crate::unit::Unit;
+use crate::Covers;
 
 impl KeptRanges {
-    /// Say that the code about to be read is what `source` says of `unit`'s arguments.
+    /// Says that the code about to be read is what `source` says of `unit`'s arguments.
     ///
     /// It lasts until [`KeptRanges::launch_done`] (see [`Placing::launched`]).
     #[inline(never)]
@@ -48,7 +49,7 @@ impl KeptRanges {
         });
     }
 
-    /// Say that the script about to be read is part of an argument of `unit`.
+    /// Says that the script about to be read is part of an argument of `unit`.
     ///
     /// The part is the argument at index `arg`, from its byte `byte` on (see
     /// [`Placing::launched`]).
@@ -69,7 +70,7 @@ impl KeptRanges {
         });
     }
 
-    /// Note where the finding about to be added to the walk's findings was found.
+    /// Notes where the finding about to be added to the walk's findings was found.
     ///
     /// `len` is how many findings the walk holds now. It also notes where
     /// the finding's target is, when the target is a part of the text being
@@ -91,7 +92,12 @@ impl KeptRanges {
                 let (range, fit) = text
                     .map
                     .locate_counted((from, from + target.len()), &mut placing.work);
-                here.target_range = Some((range, fit == Fit::Exact && !text.broken));
+                let covers = if fit == Fit::Exact && !text.broken {
+                    Covers::Target
+                } else {
+                    Covers::Part
+                };
+                here.target_range = Some((range, covers));
             }
         }
         // A finding added another way is placed at the whole line.
@@ -107,7 +113,7 @@ impl KeptRanges {
         placing.findings.push(Rc::new(here));
     }
 
-    /// Note where the next finding about code not read whole was found.
+    /// Notes where the next finding about code not read whole was found.
     ///
     /// It is at the word that holds the code. `len` is how many such
     /// findings the walk holds now.

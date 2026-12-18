@@ -37,14 +37,14 @@ use crate::room::{Failure, Limits, Room, Start};
 
 /// A real shell this tool compares against.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Kind {
+pub enum RealShell {
     /// GNU bash, for the POSIX grammar.
     Bash,
     /// PowerShell 7 (`pwsh`), for the PowerShell grammar.
     Pwsh,
 }
 
-impl Kind {
+impl RealShell {
     /// Every shell, in the order the report lists them.
     pub const ALL: [Self; 2] = [Self::Bash, Self::Pwsh];
 
@@ -101,7 +101,7 @@ pub fn on_path(name: &str, path_var: Option<&std::ffi::OsStr>) -> Option<PathBuf
         .find(|candidate| candidate.is_file() && candidate.is_absolute())
 }
 
-/// Ask bash at `path` its version, in `room`, with the same layers as a
+/// Asks bash at `path` its version, in `room`, with the same layers as a
 /// parse; bash reads long options only before the others, and stops at
 /// `--version`.
 pub fn bash_version(path: &Path, room: &Room) -> Result<String, Failure> {
@@ -118,19 +118,19 @@ pub fn bash_version(path: &Path, room: &Room) -> Result<String, Failure> {
         silent: false,
         limits: Limits::LINE,
     })?;
-    version_in(Kind::Bash, &String::from_utf8_lossy(&finished.stdout))
+    version_in(RealShell::Bash, &String::from_utf8_lossy(&finished.stdout))
         .ok_or_else(|| Failure::Start(format!("{} gave no version", path.display())))
 }
 
 /// The version in what a shell printed of itself.
 #[must_use]
-pub fn version_in(kind: Kind, printed: &str) -> Option<String> {
+pub fn version_in(kind: RealShell, printed: &str) -> Option<String> {
     let first = printed.lines().next()?;
     let word = match kind {
         // `GNU bash, version 3.2.57(1)-release (arm64-apple-darwin26)`
-        Kind::Bash => first.split("version ").nth(1)?,
+        RealShell::Bash => first.split("version ").nth(1)?,
         // `PowerShell 7.4.6`
-        Kind::Pwsh => first.strip_prefix("PowerShell ")?,
+        RealShell::Pwsh => first.strip_prefix("PowerShell ")?,
     };
     let version: String = word
         .chars()
@@ -164,7 +164,7 @@ pub fn bash_parse<'a>(path: &'a Path, line: &'a str) -> Start<'a> {
     }
 }
 
-/// Ask bash at `path` whether it accepts `line`, in no-exec mode, in `room`.
+/// Asks bash at `path` whether it accepts `line`, in no-exec mode, in `room`.
 pub fn parse_bash(path: &Path, room: &Room, line: &str) -> Result<Verdict, Failure> {
     let finished = room.start(&bash_parse(path, line))?;
     verdict_of(finished.code, &String::from_utf8_lossy(&finished.stderr))
@@ -215,15 +215,18 @@ mod tests {
     #[test]
     fn a_version_is_read_from_what_each_shell_prints() {
         let bash = "GNU bash, version 3.2.57(1)-release (arm64-apple-darwin26)\nCopyright";
-        assert_eq!(version_in(Kind::Bash, bash).as_deref(), Some("3.2.57"));
+        assert_eq!(version_in(RealShell::Bash, bash).as_deref(), Some("3.2.57"));
         let bash5 = "GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu)";
-        assert_eq!(version_in(Kind::Bash, bash5).as_deref(), Some("5.2.21"));
         assert_eq!(
-            version_in(Kind::Pwsh, "PowerShell 7.4.6").as_deref(),
+            version_in(RealShell::Bash, bash5).as_deref(),
+            Some("5.2.21")
+        );
+        assert_eq!(
+            version_in(RealShell::Pwsh, "PowerShell 7.4.6").as_deref(),
             Some("7.4.6")
         );
-        assert_eq!(version_in(Kind::Pwsh, "something else"), None);
-        assert_eq!(version_in(Kind::Bash, ""), None);
+        assert_eq!(version_in(RealShell::Pwsh, "something else"), None);
+        assert_eq!(version_in(RealShell::Bash, ""), None);
     }
 
     #[test]
@@ -271,11 +274,11 @@ mod tests {
 
     #[test]
     fn every_shell_is_named_once() {
-        for kind in Kind::ALL {
-            assert_eq!(Kind::named(kind.name()), Some(kind));
+        for kind in RealShell::ALL {
+            assert_eq!(RealShell::named(kind.name()), Some(kind));
         }
-        assert_eq!(Kind::named("zsh"), None);
-        assert_eq!(Kind::named("cmd"), None);
-        assert!(Kind::Bash.posix() && !Kind::Pwsh.posix());
+        assert_eq!(RealShell::named("zsh"), None);
+        assert_eq!(RealShell::named("cmd"), None);
+        assert!(RealShell::Bash.posix() && !RealShell::Pwsh.posix());
     }
 }

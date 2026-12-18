@@ -90,7 +90,7 @@ Its options are read as follows:
 - `-w`, `-W` and `-r` (`--wd`, `--wdns`, `--root`) start the program in a
   folder of that process's. So does entering its mount namespace (`-m`,
   `--mount`, `-a`, `--all`), since the kernel then moves the program to
-  that namespace's root. Where it runs is then only known when it does:
+  that namespace's root. Where it runs is then dynamic:
   `nsenter -t 1 -m rm -rf etc` deletes a dynamic path.
 
 `Start-Process` joins its argument list into one command line, with spaces.
@@ -573,7 +573,7 @@ letters, digits and `_` directly followed by `=`. So `NAME+=v` and
 spelled with a backslash (`\X=v`), which is no assignment to the grammar
 either.
 
-### Assignments only known when they run
+### Dynamic assignments
 
 A word whose value is dynamic (`X=$(f)`, `X="$y"`, `X=$y`)
 is stepped over as well. The line is `unknown` for the variable, since the
@@ -1416,8 +1416,7 @@ And `start` hands the program it starts the text after its title.
 A word that holds a dynamic variable keeps its quotes. But
 cmd puts the value in before the program splits the text. So a value that
 holds a `"` ends them. `docker rm -f "%IDS%"` may name several containers,
-and `git push "%F%" origin main` may hand git `--force`. See [Values only
-known when they run](unknown-values.md#values-only-known-when-they-run).
+and `git push "%F%" origin main` may hand git `--force`. See [Dynamic values](unknown-values.md#dynamic-values).
 
 A shell built on Cygwin or MSYS2 also reads single quotes. A script that
 opens one and does not close it in the C runtime's word is unreadable as
@@ -1534,8 +1533,7 @@ An empty value names no command. These variables name no command:
   and its `EDITOR`.
 
 The files of config git reads are judged by where they are, not as a
-command. See [Values only known when they
-run](unknown-values.md#values-only-known-when-they-run).
+command. See [Dynamic values](unknown-values.md#dynamic-values).
 
 ### Options
 
@@ -1656,7 +1654,7 @@ OpenSSH has the flags `-1`, `-2`, `-4`, `-6`, and scp has `-3`.
 
 PowerShell's `$env:NAME = $null` removes the variable, and names no command.
 
-### Values only known when they run
+### Dynamic values
 
 A dynamic value is `unknown`, "runs a command only known
 when it runs":

@@ -1,15 +1,17 @@
-//! The scan of JavaScript code, in one pass over its bytes before a grammar
-//! reads it. It counts how deep its brackets, templates and JSX nest, told
-//! apart from regular expressions and divisions. It also counts how many times
-//! an `await` stands before a `/`.
+//! The scan of JavaScript code, one pass over its bytes before a grammar reads it.
+//!
+//! It counts how deep its brackets, templates and JSX nest, told apart from
+//! regular expressions and divisions. It also counts how many times an `await`
+//! stands before a `/`.
 
 use super::{
-    host_chars_javascript as host, name_byte, odd_at, opening, raw_awaits, raw_depth, Frame, Next,
-    Scanned, Stack, MAX_ODD_SPACES,
+    host_chars_javascript as host, name_byte, odd_at, opening, raw_awaits, raw_depth, CommentStyle,
+    Frame, Next, Scanned, Stack, MAX_ODD_SPACES,
 };
 
-/// The keywords after which JavaScript reads an operand: a `/` after one
-/// starts a regular expression.
+/// The keywords after which JavaScript reads an operand.
+///
+/// A `/` after one starts a regular expression.
 const OPERAND_KEYWORDS: [&[u8]; 14] = [
     b"return",
     b"typeof",
@@ -27,16 +29,19 @@ const OPERAND_KEYWORDS: [&[u8]; 14] = [
     b"default",
 ];
 
-/// The names that are keywords in some places and names in others: a `/`
-/// after one may be either.
+/// The names that are keywords in some places and names in others.
+///
+/// A `/` after one may be either a division or a regular expression.
 const EITHER_KEYWORDS: [&[u8]; 4] = [b"await", b"yield", b"of", b"let"];
 
-/// The keywords whose `(` opens the head of a statement: a `/` after its
-/// `)` starts a regular expression.
+/// The keywords whose `(` opens the head of a statement.
+///
+/// A `/` after its `)` starts a regular expression.
 const HEAD_KEYWORDS: [&[u8]; 4] = [b"if", b"while", b"for", b"with"];
 
-/// Whether `text` at `at` ends a line, as JavaScript ends one: `\n`, `\r`,
-/// U+2028 or U+2029.
+/// Whether `text` at `at` ends a line, as JavaScript ends one.
+///
+/// A line ends at `\n`, `\r`, U+2028 or U+2029.
 fn line_end(text: &[u8], at: usize) -> bool {
     matches!(text[at], b'\n' | b'\r') || line_end_unicode(text, at)
 }
@@ -46,8 +51,10 @@ fn line_end_unicode(text: &[u8], at: usize) -> bool {
     text[at..].starts_with("\u{2028}".as_bytes()) || text[at..].starts_with("\u{2029}".as_bytes())
 }
 
-/// Where the white space and comments at `at` in JavaScript `code` end, and
-/// how many spaces of [`odd_space`] were among them, outside the comments.
+/// Returns where the white space and comments at `at` in JavaScript `code` end.
+///
+/// It also returns how many spaces of [`odd_space`] were among them, outside
+/// the comments.
 fn blank(code: &str, at: usize) -> (usize, usize) {
     let text = code.as_bytes();
     let mut odd = 0;
@@ -82,16 +89,22 @@ fn blank(code: &str, at: usize) -> (usize, usize) {
 /// [`raw_awaits`]), counted on the bytes alone.
 ///
 /// Its depth counts the brackets of code left open, and each template and
-/// `${…}` field. Strings, comments, templates' text, regular expressions
-/// and the text of JSX are passed over, and each JSX element and `{…}` in
-/// one counts. Where it cannot tell a regular expression from a division (a
-/// `/` after a `}`, or after `await`, `yield`, `of` or `let`), or JSX from a
-/// `<` (at the start of a line after a value), it only counts more: to the
-/// end of the line every opener counts, no closer closes and nothing is
-/// passed over; and to the end of the code if that line holds a template, a
-/// block comment, a backslash or a `<`, which a line's end may not end. The
-/// depth counted on the bytes alone ([`raw_depth`]) holds where this reads
-/// the text otherwise than the grammar does.
+/// `${…}` field. Strings, comments, templates' text, regular expressions and
+/// the text of JSX are passed over. Each JSX element, and each `{…}` in one,
+/// counts.
+///
+/// The scan cannot always tell what the text is:
+/// - a regular expression from a division, for a `/` after a `}`, or after
+///   `await`, `yield`, `of` or `let`;
+/// - JSX from a `<`, at the start of a line after a value.
+///
+/// There it only counts more. To the end of the line, every opener counts, no
+/// closer closes and nothing is passed over. That goes on to the end of the
+/// code when the line holds a template, a block comment, a backslash or a `<`,
+/// which a line's end may not end.
+///
+/// The depth counted on the bytes alone ([`raw_depth`]) holds where this scan
+/// reads the text otherwise than the grammar does.
 pub(crate) fn javascript(code: &str) -> Scanned {
     JavaScriptLexer::new(code).run()
 }
@@ -109,7 +122,7 @@ enum Doubt {
 
 /// What the last token that came before a name or an operator tells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Last {
+enum BeforeName {
     /// Any other.
     Other,
     /// A keyword whose `(` heads a statement.
@@ -120,14 +133,14 @@ enum Last {
 
 /// Where the walk goes on after a step of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Flow {
+enum JavaScriptFlow {
     /// The step moved on: read the byte the cursor is at.
     Next,
-    /// The step read a byte or less of the text: go on one byte past it.
+    /// The step read a byte or less: go on one byte past it.
     Onward,
 }
 
-/// The scan of JavaScript code: where it is in the code, and what it has met.
+/// The scan of JavaScript code: where it is in the code, and what it met.
 struct JavaScriptLexer<'t> {
     code: &'t str,
     text: &'t [u8],
@@ -136,7 +149,7 @@ struct JavaScriptLexer<'t> {
     stack: Stack,
     next: Next,
     doubt: Doubt,
-    last: Last,
+    last: BeforeName,
     odd: usize,
     /// The bytes the scan reads as code.
     code_at: Vec<bool>,
@@ -152,13 +165,13 @@ impl<'t> JavaScriptLexer<'t> {
             stack: Stack::default(),
             next: Next::Operand,
             doubt: Doubt::No,
-            last: Last::Other,
+            last: BeforeName::Other,
             odd: 0,
             code_at: vec![false; code.len()],
         }
     }
 
-    /// Walk the whole code, and what the scan found in it.
+    /// Walks the whole code, and returns what the scan found in it.
     fn run(mut self) -> Scanned {
         self.skip_hashbang();
         while self.at < self.text.len() && !self.stack.too_deep() && self.odd <= MAX_ODD_SPACES {
@@ -179,14 +192,16 @@ impl<'t> JavaScriptLexer<'t> {
             marks: self.marks,
             odd: self.odd,
             backticks: 0,
-            raw_depth: raw_depth(self.text, &self.code_at, false),
+            raw_depth: raw_depth(self.text, &self.code_at, CommentStyle::Slashes),
             raw_marks: self.marks,
             classed: host::javascript(self.code),
         }
     }
 
-    /// The grammar reads a hashbang after the white space and the comments
-    /// that start the code too (a byte-order mark, a line, a space).
+    /// Passes over a hashbang where the grammar reads one.
+    ///
+    /// The grammar reads a hashbang after the white space and the comments that
+    /// start the code too: a byte-order mark, a line, a space.
     fn skip_hashbang(&mut self) {
         let (lead, spaces) = blank(self.code, 0);
         if self.text[lead..].starts_with(b"#!") {
@@ -198,7 +213,7 @@ impl<'t> JavaScriptLexer<'t> {
         }
     }
 
-    /// Read `byte` where the scan is unsure what the text is.
+    /// Reads `byte` where the scan is unsure what the text is.
     fn in_unsure(&mut self, byte: u8) {
         let (text, at) = (self.text, self.at);
         if let Some(len) = odd_at(self.code, at) {
@@ -211,7 +226,10 @@ impl<'t> JavaScriptLexer<'t> {
             self.next = Next::Either;
         } else {
             match byte {
-                b'(' | b'[' | b'{' => self.stack.push(Frame::Bracket(byte, false)),
+                b'(' | b'[' | b'{' => self.stack.push(Frame::Bracket {
+                    open: byte,
+                    heads: false,
+                }),
                 b'`' | b'\\' | b'<' => self.doubt = Doubt::ToEnd,
                 b'/' if text.get(at + 1) == Some(&b'*') => self.doubt = Doubt::ToEnd,
                 _ => {}
@@ -220,7 +238,7 @@ impl<'t> JavaScriptLexer<'t> {
         self.at += 1;
     }
 
-    /// Read `byte` inside a JSX tag.
+    /// Reads `byte` inside a JSX tag.
     fn in_tag(&mut self, byte: u8) {
         let (text, at) = (self.text, self.at);
         let (blank_end, spaces) = blank(self.code, at);
@@ -258,7 +276,7 @@ impl<'t> JavaScriptLexer<'t> {
         self.at += 1;
     }
 
-    /// Read `byte` among the children of a JSX element.
+    /// Reads `byte` among the children of a JSX element.
     fn in_children(&mut self, byte: u8) {
         let text = self.text;
         match byte {
@@ -281,7 +299,7 @@ impl<'t> JavaScriptLexer<'t> {
         self.at += 1;
     }
 
-    /// Read `byte` in the text of a template.
+    /// Reads `byte` in the text of a template.
     fn in_template(&mut self, byte: u8) {
         match byte {
             b'\\' => self.at += 1,
@@ -299,7 +317,7 @@ impl<'t> JavaScriptLexer<'t> {
         self.at += 1;
     }
 
-    /// Read `byte` in code.
+    /// Reads `byte` in code.
     fn in_code(&mut self, byte: u8) {
         let (text, at) = (self.text, self.at);
         self.code_at[at] = true;
@@ -320,13 +338,13 @@ impl<'t> JavaScriptLexer<'t> {
             return;
         }
         if (text[at..].starts_with(b"<!--") || text[at..].starts_with(b"-->"))
-            && self.html_comment() == Flow::Next
+            && self.html_comment() == JavaScriptFlow::Next
         {
             return;
         }
-        let was_head = self.last == Last::Head;
-        self.last = Last::Other;
-        if self.operator(byte, was_head) == Flow::Onward {
+        let was_head = self.last == BeforeName::Head;
+        self.last = BeforeName::Other;
+        if self.operator(byte, was_head) == JavaScriptFlow::Onward {
             self.at += 1;
         }
     }
@@ -345,15 +363,20 @@ impl<'t> JavaScriptLexer<'t> {
             // An escape in a name (`aw\u0061it`): a name, never a keyword.
             self.at = (self.at + 1).min(text.len());
             self.next = Next::Operator;
-            self.last = Last::Other;
+            self.last = BeforeName::Other;
             return;
         }
         let word = &text[start..self.at];
-        let member = self.last == Last::Member;
+        let member = self.last == BeforeName::Member;
         // `for await (…)` heads a statement too.
         let head = !member
-            && (HEAD_KEYWORDS.contains(&word) || (self.last == Last::Head && word == b"await"));
-        self.last = if head { Last::Head } else { Last::Other };
+            && (HEAD_KEYWORDS.contains(&word)
+                || (self.last == BeforeName::Head && word == b"await"));
+        self.last = if head {
+            BeforeName::Head
+        } else {
+            BeforeName::Other
+        };
         self.next = if member || byte.is_ascii_digit() {
             Next::Operator
         } else if OPERAND_KEYWORDS.contains(&word) {
@@ -372,9 +395,11 @@ impl<'t> JavaScriptLexer<'t> {
         }
     }
 
-    /// An HTML-like comment (`<!--`, `-->`) where one may stand. [`Flow::Next`]
-    /// when the scan read it, [`Flow::Onward`] when it is operators.
-    fn html_comment(&mut self) -> Flow {
+    /// Reads an HTML-like comment (`<!--`, `-->`) where one may stand.
+    ///
+    /// It returns [`JavaScriptFlow::Next`] when the scan read it, and
+    /// [`JavaScriptFlow::Onward`] when it is operators.
+    fn html_comment(&mut self) -> JavaScriptFlow {
         match self.next {
             // Where an operand goes, an HTML-like comment, to the end of the
             // line, as tree-sitter-javascript reads one.
@@ -386,20 +411,22 @@ impl<'t> JavaScriptLexer<'t> {
                 {
                     self.at += 1;
                 }
-                Flow::Next
+                JavaScriptFlow::Next
             }
             // After a value, `<`, `!`, `--` or `--`, `>`.
-            Next::Operator => Flow::Onward,
+            Next::Operator => JavaScriptFlow::Onward,
             Next::Either => {
                 self.doubt = Doubt::ToEnd;
-                Flow::Next
+                JavaScriptFlow::Next
             }
         }
     }
 
-    /// A token that is no name, at the byte `byte`; `was_head` says the
-    /// word before was a keyword whose `(` heads a statement.
-    fn operator(&mut self, byte: u8, was_head: bool) -> Flow {
+    /// Reads a token that is no name, at the byte `byte`.
+    ///
+    /// `was_head` says whether the word before was a keyword whose `(` heads a
+    /// statement.
+    fn operator(&mut self, byte: u8, was_head: bool) -> JavaScriptFlow {
         let text = self.text;
         let at = self.at;
         match byte {
@@ -410,11 +437,17 @@ impl<'t> JavaScriptLexer<'t> {
             }
             b'/' => return self.slash(),
             b'(' => {
-                self.stack.push(Frame::Bracket(b'(', was_head));
+                self.stack.push(Frame::Bracket {
+                    open: b'(',
+                    heads: was_head,
+                });
                 self.next = Next::Operand;
             }
             b'[' | b'{' => {
-                self.stack.push(Frame::Bracket(byte, false));
+                self.stack.push(Frame::Bracket {
+                    open: byte,
+                    heads: false,
+                });
                 self.next = Next::Operand;
             }
             b')' | b']' | b'}' => self.close(byte),
@@ -426,7 +459,7 @@ impl<'t> JavaScriptLexer<'t> {
                 && !text.get(at + 2).is_some_and(u8::is_ascii_digit) =>
             {
                 self.at += 1;
-                self.last = Last::Member;
+                self.last = BeforeName::Member;
                 self.next = Next::Operator;
             }
             b'?' | b':' | b',' | b';' => self.next = Next::Operand,
@@ -441,11 +474,12 @@ impl<'t> JavaScriptLexer<'t> {
             b'<' => return self.less(),
             _ => self.next = Next::Operand,
         }
-        Flow::Onward
+        JavaScriptFlow::Onward
     }
 
-    /// A string, whose quote `byte` the cursor is at: it ends at its quote or
-    /// at a line break that no escape holds.
+    /// Reads a string whose quote `byte` the cursor is at.
+    ///
+    /// It ends at its quote, or at a line break that no escape holds.
     fn string(&mut self, byte: u8) {
         let text = self.text;
         self.at += 1;
@@ -470,7 +504,7 @@ impl<'t> JavaScriptLexer<'t> {
     }
 
     /// A `/`: a division, or the start of a regular expression.
-    fn slash(&mut self) -> Flow {
+    fn slash(&mut self) -> JavaScriptFlow {
         match self.next {
             Next::Operand => {
                 let text = self.text;
@@ -493,16 +527,16 @@ impl<'t> JavaScriptLexer<'t> {
             Next::Operator => self.next = Next::Operand,
             Next::Either => {
                 self.doubt = Doubt::ToLineEnd;
-                return Flow::Next;
+                return JavaScriptFlow::Next;
             }
         }
-        Flow::Onward
+        JavaScriptFlow::Onward
     }
 
     /// A `)`, `]` or `}`, which `byte` is, closes what it can.
     fn close(&mut self, byte: u8) {
         self.next = match self.stack.top() {
-            Some(Frame::Bracket(open, heads)) if open == opening(byte) => {
+            Some(Frame::Bracket { open, heads }) if open == opening(byte) => {
                 self.stack.pop();
                 if heads {
                     Next::Operand
@@ -523,7 +557,7 @@ impl<'t> JavaScriptLexer<'t> {
     }
 
     /// A `.`: a spread, the fraction of a number, or a member.
-    fn dot(&mut self) -> Flow {
+    fn dot(&mut self) -> JavaScriptFlow {
         let (text, at) = (self.text, self.at);
         if text[at..].starts_with(b"...") {
             self.at += 2;
@@ -534,16 +568,16 @@ impl<'t> JavaScriptLexer<'t> {
                 self.at += 1;
             }
             self.next = Next::Operator;
-            return Flow::Next;
+            return JavaScriptFlow::Next;
         } else {
-            self.last = Last::Member;
+            self.last = BeforeName::Member;
             self.next = Next::Operator;
         }
-        Flow::Onward
+        JavaScriptFlow::Onward
     }
 
     /// A `<`: a shift, a JSX element, or a comparison.
-    fn less(&mut self) -> Flow {
+    fn less(&mut self) -> JavaScriptFlow {
         let (text, at) = (self.text, self.at);
         if text.get(at + 1) == Some(&b'<') {
             self.at += 1;
@@ -559,18 +593,19 @@ impl<'t> JavaScriptLexer<'t> {
             } else {
                 // JSX, or a `<` that goes on from the line before.
                 self.doubt = Doubt::ToEnd;
-                return Flow::Next;
+                return JavaScriptFlow::Next;
             }
         } else {
             self.next = Next::Operand;
         }
-        Flow::Onward
+        JavaScriptFlow::Onward
     }
 }
 
-/// Why the reader does not read JavaScript `code` that holds a character a
-/// grammar's scanner reads by the host's C library, in words, or `None` when
-/// it holds none.
+/// Returns why the reader does not read JavaScript `code`, in words.
+///
+/// It refuses code that holds a character a grammar's scanner reads by the
+/// host's C library. It is `None` when the code holds none.
 pub(crate) fn javascript_refusal(code: &str) -> Option<&'static str> {
     (host::javascript(code) > 0)
         .then_some("holds a character that some systems read as a space or a letter")

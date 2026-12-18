@@ -58,7 +58,7 @@ struct SaveTo {
 }
 
 impl SaveTo {
-    /// Read one argument `text` of the program `key`.
+    /// Reads one argument `text` of the program `key`.
     ///
     /// One that takes a value takes the next argument from `iter`.
     fn option(&mut self, key: &str, text: &str, iter: &mut std::slice::Iter<'_, Arg>) {

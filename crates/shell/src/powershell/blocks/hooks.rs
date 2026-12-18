@@ -63,7 +63,7 @@ pub(super) fn member(node: Node<'_>, source: &str) -> Option<String> {
     Some(bare(unit::text(&name, source)))
 }
 
-/// Read a hook that runs for every command.
+/// Reads a hook that runs for every command.
 ///
 /// An example is `$ExecutionContext.InvokeCommand.CommandNotFoundAction = $b`.
 /// The guard reads the block only when it is written out.
@@ -116,7 +116,7 @@ pub(crate) fn sets_hook(node: Node<'_>, source: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// Read the same hook set by its method.
+/// Reads the same hook set by its method.
 ///
 /// An example is
 /// `$ExecutionContext.InvokeCommand.set_CommandNotFoundAction($b)`. The

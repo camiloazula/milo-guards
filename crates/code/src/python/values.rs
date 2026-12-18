@@ -3,7 +3,8 @@
 use tree_sitter::Node;
 
 use crate::act_sink::ActSink;
-use crate::parse_budget::{Arg, MAX_TREE_DEPTH};
+use crate::arg::Arg;
+use crate::parse_budget::MAX_TREE_DEPTH;
 use crate::{environment, join, path, read_path, Expansion, Holds, Parts};
 
 use super::args::PythonArgs;

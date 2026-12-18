@@ -43,7 +43,7 @@ pub(crate) struct Unread<'a> {
     pub(crate) prefix: &'static str,
 }
 
-/// Read git's own options, up to its subcommand.
+/// Reads git's own options, up to its subcommand.
 ///
 /// They take no abbreviation. A long option may have a dynamic value joined to
 /// it (`--git-dir="$D"`, `--work-tree=$W`). It is one of them all the same, and
@@ -80,7 +80,7 @@ pub(crate) fn global(args: &[Arg]) -> Global<'_> {
 }
 
 impl<'a> Global<'a> {
-    /// Read the option `arg`, written out as `text`, at `self.at` in `args`.
+    /// Reads the option `arg`, written out as `text`, at `self.at` in `args`.
     ///
     /// It is false when it is no option, and so git's subcommand.
     fn option(&mut self, args: &'a [Arg], arg: &'a Arg, text: &'a str) -> bool {
@@ -138,7 +138,7 @@ impl<'a> Global<'a> {
     }
 }
 
-/// Read a git option `arg` whose joined value is dynamic.
+/// Reads a git option `arg` whose joined value is dynamic.
 ///
 /// It is an `--exec-path`, a `--git-dir` or `--work-tree`, or a config.
 fn read_unknown_joined<'a>(

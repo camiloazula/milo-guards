@@ -66,7 +66,7 @@ fn every_case_file_of_the_repository_is_read_whole() {
         for record in &records {
             if let Some(text) = &record.text {
                 assert_eq!(
-                    cases::decode(&cases::encode(text), false).as_deref(),
+                    cases::decode(&cases::encode(text), cases::Quoting::Unquoted).as_deref(),
                     Ok(text.as_str()),
                     "{}",
                     record.origin

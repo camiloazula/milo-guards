@@ -164,7 +164,7 @@ pub(crate) fn editor_line<'a>(unit: &'a Unit, key: &str) -> Line<'a> {
     line
 }
 
-/// Read the letters of a bundle, up to the first that takes a value.
+/// Reads the letters of a bundle, up to the first that takes a value.
 ///
 /// `bundle` is the option word `arg` with its `-` taken off. It breaks off the
 /// whole line when `nvim -l` runs a script, which the guard does not read.

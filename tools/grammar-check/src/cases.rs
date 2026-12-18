@@ -57,14 +57,14 @@ pub fn parse(file: &str, source: &str) -> Result<Vec<Record>, Vec<String>> {
     }
 }
 
-type Parsed = (Vec<Word>, Option<String>);
+type LineParts = (Vec<Word>, Option<String>);
 
 /// The words and text of one line; `None` when it is blank or a comment.
 ///
 /// The words are read one by one. The text starts at the first `| ` that stands
 /// where a word would, or at a last `|`, for an empty text. So a quoted value
 /// may hold a ` | `.
-fn record(line: &str) -> Result<Option<Parsed>, String> {
+fn record(line: &str) -> Result<Option<LineParts>, String> {
     if line.chars().any(char::is_control) {
         return Err("a raw control character".to_string());
     }
@@ -91,7 +91,7 @@ fn record(line: &str) -> Result<Option<Parsed>, String> {
             if text.starts_with(' ') {
                 return Err("a space at the start of the text".to_string());
             }
-            return Ok(Some((words, Some(decode(text, false)?))));
+            return Ok(Some((words, Some(decode(text, Quoting::Unquoted)?))));
         }
         let (word, after) = take_word(rest)?;
         words.push(word);
@@ -132,7 +132,7 @@ fn take_word(text: &str) -> Result<(Word, &str), String> {
         if !(after.is_empty() || after.starts_with(' ')) {
             return Err(format!("a space must follow the quoted value of `{name}`"));
         }
-        let value = decode(&quoted[..close], true)?;
+        let value = decode(&quoted[..close], Quoting::Quoted)?;
         return Ok((Word::Field(name.to_string(), value), after));
     }
     let end = value.find(' ').unwrap_or(value.len());
@@ -141,14 +141,23 @@ fn take_word(text: &str) -> Result<(Word, &str), String> {
         return Err(format!("a malformed value of `{name}`"));
     }
     Ok((
-        Word::Field(name.to_string(), decode(raw, false)?),
+        Word::Field(name.to_string(), decode(raw, Quoting::Unquoted)?),
         &value[end..],
     ))
 }
 
-/// `text` with its escapes read: `\\`, `\n`, `\t`, `\r`, `\s`, `\u{HEX}`,
-/// and in a quoted value `\"`. Any other is refused.
-pub fn decode(text: &str, quoted: bool) -> Result<String, String> {
+/// Where a text that [`decode`] reads stands: inside a quoted value or not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Quoting {
+    /// A bare word, a bare field value or the line's text: `\"` is refused.
+    Unquoted,
+    /// The text between a field value's quotes: `\"` is a quote.
+    Quoted,
+}
+
+/// Returns `text` with its escapes read: `\\`, `\n`, `\t`, `\r`, `\s`, `\u{HEX}`,
+/// and `\"` when `quoting` is [`Quoting::Quoted`]. Any other is refused.
+pub fn decode(text: &str, quoting: Quoting) -> Result<String, String> {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars();
     while let Some(c) = chars.next() {
@@ -162,7 +171,7 @@ pub fn decode(text: &str, quoted: bool) -> Result<String, String> {
             Some('t') => out.push('\t'),
             Some('r') => out.push('\r'),
             Some('s') => out.push(' '),
-            Some('"') if quoted => out.push('"'),
+            Some('"') if quoting == Quoting::Quoted => out.push('"'),
             Some('u') => {
                 let rest: String = chars.by_ref().take_while(|c| *c != '}').collect();
                 let hex = rest
@@ -285,7 +294,10 @@ mod tests {
     #[test]
     fn a_line_is_written_as_it_is_read() {
         for text in [" a b ", "x\n\ty\\z", "\u{0}\u{200b}\u{a0}", "plain"] {
-            assert_eq!(decode(&encode(text), false).as_deref(), Ok(text));
+            assert_eq!(
+                decode(&encode(text), Quoting::Unquoted).as_deref(),
+                Ok(text)
+            );
         }
         assert_eq!(encode(" a "), "\\sa\\s");
         assert_eq!(

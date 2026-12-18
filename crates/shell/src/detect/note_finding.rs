@@ -2,15 +2,17 @@
 
 use milo_guards_core::reasons::MOVED_OFF;
 
-use super::{address, hedged, Arg, Checker, Finding, Flagged, Ident, Message, Owned, Rule};
+use super::{
+    address, hedged, Arg, Checker, ExpandingArg, Finding, Flagged, Ident, Message, Owned, Rule,
+};
 
 impl Checker<'_> {
     /// Notes a finding of `rule` about the whole line, not about one word.
     ///
-    /// The step that judges a unit calls it (see [`Checker::whole`]).
-    pub(super) fn add_line_finding(&mut self, rule: Rule, said: impl Into<Message>) {
-        let finding = said.into().finding(rule, None);
-        self.whole.push(finding.clone());
+    /// The step that judges a unit calls it (see [`Checker::line_findings`]).
+    pub(super) fn add_line_finding(&mut self, rule: Rule, message: impl Into<Message>) {
+        let finding = message.into().finding(rule, None);
+        self.line_findings.push(finding.clone());
         self.found.push(finding);
     }
 
@@ -26,25 +28,25 @@ impl Checker<'_> {
     pub(super) fn add_finding(
         &mut self,
         rule: Rule,
-        said: impl Into<Message>,
+        message: impl Into<Message>,
         target: Option<&Arg>,
     ) {
-        let finding = said
+        let finding = message
             .into()
             .finding(rule, target.map(|arg| arg.text().to_string()));
-        if let Some(idents) = self.idents.as_mut() {
+        if let Some(idents) = self.finding_words.as_mut() {
             let ident = target.and_then(|arg| {
                 let arg_address = address(arg);
-                self.current
+                self.current_unit
                     .and_then(|current| current.ident(arg_address))
-                    .or_else(|| self.owners.ident(arg_address))
+                    .or_else(|| self.word_owners.ident(arg_address))
                     .map(Ident::Is)
                     .or_else(|| {
                         // A value the argument being judged expands to: that
                         // argument, which holds it, or is it.
-                        let (ident, text) = self.standing.last()?;
-                        let ident = (*ident)?;
-                        Some(if text == arg.text() {
+                        let expanding = self.expanding_args.last()?;
+                        let ident = expanding.word?;
+                        Some(if expanding.text == arg.text() {
                             Ident::Is(ident)
                         } else {
                             Ident::Holds(ident)
@@ -60,11 +62,11 @@ impl Checker<'_> {
     ///
     /// It is `None` unless the line is read for its ranges.
     pub(super) fn ident_of(&self, arg: &Arg) -> Option<Owned> {
-        self.idents.as_ref()?;
+        self.finding_words.as_ref()?;
         let arg_address = address(arg);
-        self.current
+        self.current_unit
             .and_then(|current| current.ident(arg_address))
-            .or_else(|| self.owners.ident(arg_address))
+            .or_else(|| self.word_owners.ident(arg_address))
     }
 
     /// Runs `judge` on the values `arg` expands to, as findings about `arg`.
@@ -77,13 +79,16 @@ impl Checker<'_> {
         arg: &Arg,
         judge: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        if self.idents.is_none() {
+        if self.finding_words.is_none() {
             return judge(self);
         }
         let ident = self.ident_of(arg);
-        self.standing.push((ident, arg.text().to_string()));
+        self.expanding_args.push(ExpandingArg {
+            word: ident,
+            text: arg.text().to_string(),
+        });
         let result = judge(self);
-        self.standing.pop();
+        self.expanding_args.pop();
         result
     }
 
@@ -94,13 +99,15 @@ impl Checker<'_> {
     pub(super) fn add_finding_read_from(
         &mut self,
         rule: Rule,
-        said: impl Into<Message>,
+        message: impl Into<Message>,
         target: &Arg,
         owned: Option<Owned>,
     ) {
-        let finding = said.into().finding(rule, Some(target.text().to_string()));
-        if let Some(idents) = self.idents.as_mut() {
-            let at = self.current.map(|current| current.at);
+        let finding = message
+            .into()
+            .finding(rule, Some(target.text().to_string()));
+        if let Some(idents) = self.finding_words.as_mut() {
+            let at = self.current_unit.map(|current| current.at);
             // The flow says which word it read the secret from. It does not
             // say that the command it belongs to reads it, since it takes a
             // program's operands for what it reads. A word of the sending
@@ -120,8 +127,8 @@ impl Checker<'_> {
     /// Points `changed` at the same word as `was`.
     ///
     /// `changed` is the finding `was` became, such as when it is hedged.
-    pub(super) fn point_at_same_word(&mut self, was: &Finding, changed: &Finding) {
-        if let Some(idents) = self.idents.as_mut() {
+    pub(super) fn copy_finding_word(&mut self, was: &Finding, changed: &Finding) {
+        if let Some(idents) = self.finding_words.as_mut() {
             let ident = idents.get(was).copied().flatten();
             idents.entry(changed.clone()).or_insert(ident);
         }
@@ -134,12 +141,12 @@ impl Checker<'_> {
     pub(super) fn hedge_as_unseen_option_since(&mut self, before: usize) {
         let mut changes = Vec::new();
         for finding in self.found.iter_mut().skip(before) {
-            let was = self.idents.is_some().then(|| finding.clone());
+            let was = self.finding_words.is_some().then(|| finding.clone());
             finding.reason = hedged(&finding.reason);
             changes.extend(was.map(|was| (was, finding.clone())));
         }
         for (was, changed) in changes {
-            self.point_at_same_word(&was, &changed);
+            self.copy_finding_word(&was, &changed);
         }
     }
 
@@ -199,19 +206,20 @@ impl Checker<'_> {
         }
     }
 
-    /// Runs [`Self::mark_moved_off`], except for the findings in `mine`.
+    /// Marks findings from index `own` on as from another folder, except those in `mine`.
     ///
-    /// `mine` holds what was found from the walk's own folder.
+    /// `mine` holds what was found from the walk's own folder. A finding is
+    /// kept once. It is the body of [`Self::mark_moved_off`].
     pub(super) fn mark_moved_off_except(&mut self, mine: &[Finding], own: usize) {
         let others = self.found.split_off(own);
         for mut finding in others {
             if mine.contains(&finding) {
                 continue;
             }
-            let was = self.idents.is_some().then(|| finding.clone());
+            let was = self.finding_words.is_some().then(|| finding.clone());
             finding.reason.push_str(MOVED_OFF);
             if let Some(was) = was {
-                self.point_at_same_word(&was, &finding);
+                self.copy_finding_word(&was, &finding);
             }
             if !self.found[own..].contains(&finding) {
                 self.found.push(finding);

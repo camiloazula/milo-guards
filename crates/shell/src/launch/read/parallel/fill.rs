@@ -127,8 +127,8 @@ impl Filling<'_> {
         job_words(&every, transform)
     }
 
-    /// Add `text`, a word's text between its values, quoted when `quote`,
-    /// and clear it.
+    /// Adds `text`, a word's text between its values, quoted when `quote`,
+    /// and clears it.
     fn flush(&mut self, text: &mut String, quote: bool) {
         if quote && !text.is_empty() {
             self.line.push_str(&shell_word(text));
@@ -138,7 +138,7 @@ impl Filling<'_> {
         text.clear();
     }
 
-    /// Fill in `word`, its text quoted around its values when `quote`.
+    /// Fills in `word`, its text quoted around its values when `quote`.
     fn word(&mut self, word: &str, quote: bool) -> Result<(), &'static str> {
         let mut text = String::new();
         let mut rest = word;
@@ -175,7 +175,7 @@ impl Filling<'_> {
         Ok(())
     }
 
-    /// Fill in the replacement string of source `number` (`None`: every
+    /// Fills in the replacement string of source `number` (`None`: every
     /// source) and `transform`.
     fn replacement(&mut self, number: Option<usize>, transform: &str) -> Result<(), &'static str> {
         match number {

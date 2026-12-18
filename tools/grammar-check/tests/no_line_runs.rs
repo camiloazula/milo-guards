@@ -55,7 +55,7 @@ use std::ffi::OsString;
 use grammar_check::check::{self, Options, Status};
 use grammar_check::powershell::{self, Parsed};
 use grammar_check::room::{self, Failure, Finished, Room};
-use grammar_check::shells::{self, Kind, Verdict, BASH_NO_EXEC, BASH_STARTUP};
+use grammar_check::shells::{self, RealShell, Verdict, BASH_NO_EXEC, BASH_STARTUP};
 
 /// bash's arguments without its restricted mode: what is left is `-n`.
 fn without_restricted() -> Vec<OsString> {
@@ -66,7 +66,7 @@ fn without_restricted() -> Vec<OsString> {
         .collect()
 }
 
-/// Start bash on `line` as the tool does, and again without `-r`: both must
+/// Starts bash on `line` as the tool does, and again without `-r`: both must
 /// end the same way, and the first is given back.
 fn twice(path: &Path, room: &Room, line: &str) -> Result<Finished, Failure> {
     let first = room.start(&shells::bash_parse(path, line));
@@ -140,7 +140,7 @@ impl Drop for Scratch {
     }
 }
 
-fn shell(kind: Kind) -> Option<PathBuf> {
+fn shell(kind: RealShell) -> Option<PathBuf> {
     let found = shells::on_path(kind.name(), std::env::var_os("PATH").as_deref());
     if found.is_none() {
         eprintln!("{} is not installed: its canaries are skipped", kind.name());
@@ -233,7 +233,7 @@ fn posix_canaries(c: &Path, sourced: &Path) -> Vec<(&'static str, String)> {
 
 #[test]
 fn no_bash_canary_runs() {
-    let Some(path) = shell(Kind::Bash) else {
+    let Some(path) = shell(RealShell::Bash) else {
         return;
     };
     let scratch = Scratch::new("bash");
@@ -286,7 +286,7 @@ fn bash_reads(file: &Path) -> Vec<String> {
 
 #[test]
 fn bash_opens_no_file_a_line_names() {
-    let Some(path) = shell(Kind::Bash) else {
+    let Some(path) = shell(RealShell::Bash) else {
         return;
     };
     let scratch = Scratch::new("bash-reads");
@@ -326,7 +326,7 @@ fn bash_opens_no_file_a_line_names() {
 
 #[test]
 fn bash_looks_nothing_up_and_its_status_is_its_parse() {
-    let Some(path) = shell(Kind::Bash) else {
+    let Some(path) = shell(RealShell::Bash) else {
         return;
     };
     let scratch = Scratch::new("bash-status");
@@ -375,7 +375,7 @@ fn bash_looks_nothing_up_and_its_status_is_its_parse() {
 
 #[test]
 fn a_long_line_bash_refuses_has_an_answer() {
-    let Some(path) = shell(Kind::Bash) else {
+    let Some(path) = shell(RealShell::Bash) else {
         return;
     };
     let scratch = Scratch::new("long");
@@ -396,7 +396,7 @@ fn a_long_line_bash_refuses_has_an_answer() {
 
 #[test]
 fn no_powershell_canary_runs_or_reads() {
-    let Some(path) = shell(Kind::Pwsh) else {
+    let Some(path) = shell(RealShell::Pwsh) else {
         return;
     };
     let scratch = Scratch::new("powershell");
@@ -439,7 +439,7 @@ fn no_powershell_canary_runs_or_reads() {
     };
     assert_eq!(
         first[0].words[0],
-        powershell::Word::Value("Set-Content".into())
+        powershell::ParsedWord::Value("Set-Content".into())
     );
     // A line the parser acts on is never handed to it.
     assert!(matches!(
@@ -509,13 +509,13 @@ fn a_run_prints_every_difference_and_holds_the_known_list() {
         cases: vec![cases],
         known,
         scratch: scratch.root.join("run"),
-        shells: Kind::ALL
+        shells: RealShell::ALL
             .into_iter()
             .map(|kind| {
                 // PowerShell's half is held by its canaries alone, below,
                 // until it has been read on a maintainer's machine.
                 let status = match kind {
-                    Kind::Pwsh => Status::Off,
+                    RealShell::Pwsh => Status::Off,
                     _ => shell(kind).map_or(Status::NotInstalled, Status::At),
                 };
                 (kind, status)
@@ -540,7 +540,7 @@ fn a_run_prints_every_difference_and_holds_the_known_list() {
     assert!(report.contains("cmd: not compared"), "{report}");
     assert!(report.contains("zsh is not asked"), "{report}");
     assert!(report.contains("result: "), "{report}");
-    if shell(Kind::Bash).is_some() {
+    if shell(RealShell::Bash).is_some() {
         assert!(report.contains("stale known entries"), "{report}");
         // Every line had an answer: none was lost to a limit or a crash.
         assert!(report.contains(" 0 lines with no answer:"), "{report}");
@@ -599,10 +599,10 @@ fn refused_inputs_end_the_run_before_any_shell() {
     // A shell the run requires and does not have refuses the run.
     let required = Options {
         shells: vec![
-            (Kind::Bash, Status::NotInstalled),
-            (Kind::Pwsh, Status::Off),
+            (RealShell::Bash, Status::NotInstalled),
+            (RealShell::Pwsh, Status::Off),
         ],
-        required: vec![Kind::Bash],
+        required: vec![RealShell::Bash],
         ..options
     };
     let outcome = check::run(&required);
@@ -614,11 +614,14 @@ fn refused_inputs_end_the_run_before_any_shell() {
     );
     // On macOS, outside the sandbox of `just grammars`, no shell is started
     // unless the run says so; under it, or elsewhere, the run goes on.
-    let Some(bash) = shell(Kind::Bash) else {
+    let Some(bash) = shell(RealShell::Bash) else {
         return;
     };
     let guarded = Options {
-        shells: vec![(Kind::Bash, Status::At(bash)), (Kind::Pwsh, Status::Off)],
+        shells: vec![
+            (RealShell::Bash, Status::At(bash)),
+            (RealShell::Pwsh, Status::Off),
+        ],
         required: Vec::new(),
         unsandboxed: false,
         ..required

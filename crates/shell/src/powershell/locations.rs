@@ -161,7 +161,7 @@ impl PowerShellWalker<'_> {
         name.is_some_and(|name| names_location(unit::text(&name, self.source)))
     }
 
-    /// Read a move of the session to a place the guard cannot read.
+    /// Reads a move of the session to a place the guard cannot read.
     ///
     /// The move may be of its process too. Where the line is then is dynamic.
     /// It is added as a `Set-Location` there, which the walk follows as it does
@@ -171,7 +171,7 @@ impl PowerShellWalker<'_> {
         self.location_unit("Set-Location", vec![target]);
     }
 
-    /// Add a location cmdlet a .NET call stands for, with `args`.
+    /// Adds a location cmdlet a .NET call stands for, with `args`.
     fn location_unit(&mut self, cmdlet: &str, args: Vec<Arg>) {
         let unit = Unit::new(
             Shell::PowerShell,
@@ -182,7 +182,7 @@ impl PowerShellWalker<'_> {
         launch::add(self.split, unit, self.depth);
     }
 
-    /// Judge a method call that moves the line or keeps its location stacks.
+    /// Judges a method call that moves the line or keeps its location stacks.
     ///
     /// The method is one of the session's paths
     /// (`$ExecutionContext.SessionState.Path`), or of the process's folder

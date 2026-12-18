@@ -23,7 +23,7 @@ Each row says whether a newcomer reads the section in the first hour, or keeps i
 | [Cloud](#cloud) | The cloud CLIs, hosted repositories and sites, and object stores | Reference |
 | [The clouds' PowerShell modules](#the-clouds-powershell-modules) | The cmdlets of the clouds that remove, clear, reset or disable | Reference |
 | [Verbs that destroy under another name](#verbs-that-destroy-under-another-name) | Scaling to nothing, complete deployments and rehearsal flags | Reference |
-| [Words only known when they run, and what is not read](#words-only-known-when-they-run-and-what-is-not-read) | Dynamic command words, and what the rule does not read | Reference |
+| [Dynamic words, and what is not read](#dynamic-words-and-what-is-not-read) | Dynamic command words, and what the rule does not read | Reference |
 
 ## What the rule covers
 
@@ -207,7 +207,7 @@ A volume told to bind a device mounts it.
 In PowerShell an unquoted comma list is one word for a program.
 So is a variable, a colon and more with no space between them.
 
-### A `--mount` value only known when it runs
+### A dynamic `--mount` value
 
 A dynamic `--mount` value is the workspace only in one case.
 Its one source must be the folder the line is in, and no other field may hold an expansion.
@@ -605,7 +605,7 @@ Those three set such a variable themselves, also behind `builtin` and `command`:
 - What `read` and `mapfile` put in it is dynamic.
 - What `printf -v` puts in it is what it prints, when its format is plain text, `%s` and `%%`, and every word it is given is known.
 - Otherwise what `printf -v` puts in it is dynamic.
-- It is always only known when the format, repeated for the words it has no place for, would be longer than the longest line.
+- It is always dynamic when the format, repeated for the words it has no place for, would be longer than the longest line.
 
 A dynamic name may be any variable.
 
@@ -1021,9 +1021,9 @@ The flag counts only with a value known to say yes.
 A dynamic value may be `false`.
 So `helm uninstall api --dry-run=$DRY` is risky, and so is PowerShell's `--dry-run=$false`.
 
-## Words only known when they run, and what is not read
+## Dynamic words, and what is not read
 
-### Command words only known when they run
+### Dynamic command words
 
 A dynamic command word is `unknown`, since the line may be any of the above.
 Examples are `docker $cmd`, `kubectl "$@"`, `aws s3 $verb`, `gcloud projects $verb prod`, `kind delete $what` and `terragrunt run-all $cmd`.

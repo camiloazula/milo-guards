@@ -84,7 +84,7 @@ fn key() -> Option<&'static Regex> {
 }
 
 /// Adds a hit for each secret written as a name's value in the text.
-pub(crate) fn scan(reading: &Reading<'_>, lower: &str, out: &mut Vec<Hit>) {
+pub(crate) fn add_hits(reading: &Reading<'_>, lower: &str, out: &mut Vec<Hit>) {
     if !NEEDLES.iter().any(|needle| lower.contains(needle)) {
         return;
     }

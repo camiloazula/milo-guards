@@ -190,7 +190,7 @@ fn compile(specs: Vec<Spec>) -> Vec<Row> {
 }
 
 /// Adds a hit for each match of each row of `rows` in `reading`'s text.
-pub(crate) fn scan(rows: &[Row], reading: &Reading<'_>, lower: &str, out: &mut Vec<Hit>) {
+pub(crate) fn add_hits(rows: &[Row], reading: &Reading<'_>, lower: &str, out: &mut Vec<Hit>) {
     let written_lower = reading
         .changed()
         .then(|| reading.written().to_ascii_lowercase());

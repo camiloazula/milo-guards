@@ -38,7 +38,7 @@ fn target(name: Option<&String>) -> Result<Target, String> {
     })
 }
 
-/// Do what `args` ask, and say with what code to end.
+/// Does what `args` ask, and says with what code to end.
 fn command(args: Vec<String>) -> Result<ExitCode, String> {
     match args.first().map(String::as_str) {
         Some("targets") => {

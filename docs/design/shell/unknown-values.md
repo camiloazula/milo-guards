@@ -1,4 +1,4 @@
-# Values only known when they run
+# Dynamic values
 
 Part of [the shell guard's design](../shell.md).
 
@@ -9,7 +9,7 @@ which comes back risky.
 
 ## Read this first
 
-This page is long: it is the reference for values only known when a line runs.
+This page is long: it is the reference for dynamic values.
 Each row says whether a newcomer reads the section in the first hour, or keeps it as reference for a change that touches its subject.
 
 | Section | What it holds | Read |
@@ -652,9 +652,9 @@ Only the caller's line is read so.
 A script the line hands a shell is not typed.
 PowerShell and cmd lines are read as they are; a lone `\r` there is already unreadable.
 
-### Programs and scripts only known when they run
+### Dynamic programs and scripts
 
-- A program or script known only when it runs: `$CMD`, `eval "$x"`, `trap "$x" EXIT`, `iex $s`, `-EncodedCommand`.
+- A dynamic program or script: `$CMD`, `eval "$x"`, `trap "$x" EXIT`, `iex $s`, `-EncodedCommand`.
 - Code handed to an interpreter that is not read:
   - PHP and Lua. Ruby and Perl are read, but not after an option that loads other code (see [Inline code](inline-code.md#inline-code)).
   - The templates of `erb`.
@@ -702,9 +702,9 @@ A PowerShell command is risky when the line sets its name to something dynamic:
 - an alias whose name is not written out (`Set-Alias $n Remove-Item`);
 - a name that a script the line runs sets after a command of that name was judged (see [Aliases and functions a PowerShell line sets](run-later.md#aliases-and-functions-a-powershell-line-sets)).
 
-#### Code known only when it runs
+#### Dynamic code
 
-PowerShell code known only when it runs is risky.
+Dynamic PowerShell code is risky.
 The first case is a script block not written out where a cmdlet takes it:
 
 - `Invoke-Command $b` and `-ScriptBlock $b`;
@@ -1038,7 +1038,7 @@ A list or a table is held only when nothing on the line may change it in place w
 
 So `$sb = { Get-ChildItem }; Invoke-Command $sb` and `$p = 'Name', 'Length'; Select-Object $p` are read as written out.
 The block is read where it is written, as an action that runs later.
-So a `cd` after it makes its relative paths known only when it runs.
+So a `cd` after it makes its relative paths dynamic.
 For example, `$sb = { Remove-Item -Recurse -Force .\build }; cd ~; Invoke-Command $sb` is a `delete`.
 
 #### Variables the guard does not read
@@ -1115,8 +1115,8 @@ In cmd, `<` is the program's input (`sort < x.txt`, `python 0<&3`).
 
 ### Other values and lines that cannot be read
 
-- A database statement known only when it runs: `psql -c "$Q"`.
-- A dynamic value that may hide one of these (see [Values only known when they run](#values-only-known-when-they-run)):
+- A dynamic database statement: `psql -c "$Q"`.
+- A dynamic value that may hide one of these (see [Dynamic values](#dynamic-values)):
   - an output of `dd`;
   - an operand of a delete;
   - an option that destroys or changes a machine setting.

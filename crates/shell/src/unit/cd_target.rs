@@ -85,7 +85,7 @@ pub(super) fn others(
     folders
 }
 
-/// Add `folder` to `folders`, while they are fewer than [`MAX_ELSEWHERE`].
+/// Adds `folder` to `folders`, while they are fewer than [`MAX_ELSEWHERE`].
 ///
 /// It is not added when it is there already, or is dynamic. A loop's or a
 /// body's dynamic folder stands for every one.

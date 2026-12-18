@@ -27,12 +27,12 @@ pub(crate) struct Host {
     pub(crate) drives_mounted: bool,
 }
 
-/// Split `command` as [`split_on`] does, on a host with no drives.
+/// Splits `command` as [`split_on`] does, on a host with no drives.
 pub(crate) fn split(command: &str, shell: Shell, purpose: Purpose) -> Split {
     split_on(command, shell, Host::default(), purpose)
 }
 
-/// Split `command` into units, as it runs on `host`.
+/// Splits `command` into units, as it runs on `host`.
 ///
 /// The purpose says whether the line is also read for the effect stage, or
 /// keeps where each part of it is, for [`crate::locate`].
@@ -70,7 +70,7 @@ pub(crate) fn split_on(command: &str, shell: Shell, host: Host, purpose: Purpose
     split
 }
 
-/// Read `command` once, as it runs on `host`, for `purpose`.
+/// Reads `command` once, as it runs on `host`, for `purpose`.
 fn first_pass(command: &str, shell: Shell, host: Host, purpose: Purpose) -> Split {
     let mut split = Split::default();
     if purpose == Purpose::Locate {
@@ -84,7 +84,7 @@ fn first_pass(command: &str, shell: Shell, host: Host, purpose: Purpose) -> Spli
     split
 }
 
-/// Read `command` again, because it makes a PowerShell drive.
+/// Reads `command` again, because it makes a PowerShell drive.
 ///
 /// A drive the line makes may be entered before the text that makes it (a
 /// function body, a loop). So the line is read again knowing it.
@@ -104,7 +104,7 @@ fn bodies_need_extended_options(split: &Split) -> bool {
             && split.bodies.read_in_body.is_empty())
 }
 
-/// Read `command` again, because a body may run with `extendedglob` or
+/// Reads `command` again, because a body may run with `extendedglob` or
 /// `autocd` on.
 ///
 /// A function body or a loop may run after the line turns either on,
@@ -117,7 +117,7 @@ fn again_for_extended_options(split: &mut Split, command: &str, shell: Shell) {
 }
 
 impl Split {
-    /// Keep whether `tree` has an error, when it is the line's first reading.
+    /// Keeps whether `tree` has an error, when it is the line's first reading.
     ///
     /// The `tree` is the grammar's first reading of a script `depth` levels
     /// deep. It is kept only when it is the line itself (depth 0) and the first
@@ -140,7 +140,7 @@ impl Split {
         false
     }
 
-    /// Keep that the line was read in full once its variable paths were quoted.
+    /// Keeps that the line was read in full once its variable paths were quoted.
     ///
     /// The first reading of the line, which [`Self::note_grammar`] kept, had
     /// an error. It was read again with its variable paths quoted, and that
@@ -209,7 +209,7 @@ pub(super) enum LineDrives {
     Known,
 }
 
-/// Start `split` afresh for a read of the line on `host`.
+/// Starts `split` afresh for a read of the line on `host`.
 ///
 /// `drives` says whether the read knows the drives the line makes. This is
 /// a function of its own, as [`start_again_extended`] is. So the `Split` it
@@ -241,7 +241,7 @@ pub(super) fn start(split: &mut Split, drives: LineDrives, host: Host) {
     };
 }
 
-/// Clear `split` for a second read of the line, keeping what it was started with.
+/// Clears `split` for a second read of the line, keeping what it was started with.
 ///
 /// The second read turns on whichever of these the line turns on:
 /// - `extendedglob`, for the words of its function bodies and loops;
@@ -414,7 +414,7 @@ pub(crate) enum RunsIn {
     OwnProcess,
 }
 
-/// Split `text`, run by `shell`, `depth` shells deep, into `split`.
+/// Splits `text`, run by `shell`, `depth` shells deep, into `split`.
 pub(crate) fn script(split: &mut Split, text: &str, shell: Shell, depth: usize) {
     script_in(split, text, shell, depth, RunsIn::OwnProcess);
 }
@@ -528,7 +528,7 @@ pub(super) fn without_nul(text: &str) -> String {
         .collect()
 }
 
-/// Visit every node under `root`, without recursion, so a deep tree cannot
+/// Visits every node under `root`, without recursion, so a deep tree cannot
 /// overflow the stack.
 pub(crate) fn for_each_node<'tree>(
     root: tree_sitter::Node<'tree>,
@@ -551,7 +551,7 @@ pub(crate) fn for_each_node<'tree>(
     }
 }
 
-/// Visit the nodes under `root`, without recursion.
+/// Visits the nodes under `root`, without recursion.
 ///
 /// It goes into the children of a node only when `visit` says so.
 pub(crate) fn for_each_node_until<'tree>(

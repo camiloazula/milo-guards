@@ -408,7 +408,7 @@ pub(super) struct GitArgsEffect<'a> {
 /// so it is `Unknown`. An operand that is known is a revision or a pathspec,
 /// which git does not take outside the work tree. The exceptions are the
 /// operands of `--no-index` and what follows `--`, which are places.
-pub(super) fn read<'a>(subcommand: &str, args: &'a [Arg]) -> Option<GitArgsEffect<'a>> {
+pub(super) fn read_only_args<'a>(subcommand: &str, args: &'a [Arg]) -> Option<GitArgsEffect<'a>> {
     let mut scan = GitScan {
         opts: opts(subcommand)?,
         changes: false,
@@ -459,7 +459,7 @@ struct GitScan<'a> {
 }
 
 impl<'a> GitScan<'a> {
-    /// Take the file the next argument gives.
+    /// Takes the file the next argument gives.
     ///
     /// The file is unknown when the argument could be an option.
     fn file_next(&mut self, iter: &mut std::slice::Iter<'a, Arg>) {

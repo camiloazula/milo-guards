@@ -1,7 +1,6 @@
-//! The walk over a POSIX script that finds its literal text, so the counts skip
-//! it.
+//! Walks a POSIX script to find its literal text, so the counts skip it.
 //!
-//! [`posix`] is the entry point. What is skipped, and where the walk gives up,
+//! The entry point is [`posix`]. What is skipped, and where the walk gives up,
 //! is in the comment of [`super`].
 
 use std::ops::ControlFlow;
@@ -11,7 +10,7 @@ use super::{Counted, Kind};
 /// A bracket the POSIX walk is in.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Bracket {
-    /// `(`: a subshell, a function's `()`, a pattern.
+    /// A plain `(`: a subshell, a function's `()`, a pattern.
     Plain,
     /// `$(`; `string` says it is in a double-quoted string, which goes on
     /// after the `)`.
@@ -38,8 +37,7 @@ impl Brackets {
         self.open.push(bracket);
     }
 
-    /// Close the innermost bracket on `byte` (`)` or `]`), if it is one
-    /// that byte closes.
+    /// Closes the innermost bracket when `byte` (`)` or `]`) closes it.
     fn close(&mut self, byte: u8) -> Option<Bracket> {
         let last = *self.open.last()?;
         if (byte == b']') != (last == Bracket::Square) {
@@ -52,8 +50,10 @@ impl Brackets {
         Some(last)
     }
 
-    /// Open `$(` at `at` (just past the `$`), or `$((`; `string` says it is
-    /// in a double-quoted string. Where the walk goes on.
+    /// Opens `$(` at `at` (just past the `$`), or `$((`.
+    ///
+    /// `string` says it is in a double-quoted string. Returns where the walk
+    /// goes on.
     fn substitution(
         &mut self,
         counted: &mut Counted,
@@ -92,8 +92,9 @@ pub(super) fn posix(bytes: &[u8]) -> Counted {
     walk.counted
 }
 
-/// The state of the walk over a POSIX script that [`posix`] makes. A method
-/// that returns `Break(from)` ends the walk: everything from `from` on is
+/// The state of the walk over a POSIX script that [`posix`] makes.
+///
+/// A method that returns `Break(from)` ends the walk: everything from `from` on is
 /// counted as code.
 struct Walk<'b> {
     bytes: &'b [u8],
@@ -112,13 +113,13 @@ struct Walk<'b> {
 }
 
 impl Walk<'_> {
-    /// Count `byte`, at the position, as `kind` and move past it.
+    /// Counts `byte`, at the position, as `kind` and moves past it.
     fn take(&mut self, byte: u8, kind: Kind) {
         self.counted.push(byte, kind);
         self.at += 1;
     }
 
-    /// Count the two bytes at the position (an escape) as `kind`.
+    /// Counts the two bytes at the position (an escape) as `kind`.
     fn escape(&mut self, kind: Kind) {
         let at = self.at;
         self.counted.extend(
@@ -242,8 +243,9 @@ impl Walk<'_> {
         ControlFlow::Continue(())
     }
 
-    /// A line break, and the bodies of the here-documents the line started,
-    /// which follow it in order.
+    /// Reads a line break and the bodies of the here-documents the line started.
+    ///
+    /// The bodies follow the line break in order.
     fn heredoc_bodies(&mut self) -> ControlFlow<usize> {
         self.take(b'\n', Kind::Code);
         let bytes = self.bytes;
@@ -312,8 +314,10 @@ pub(super) fn code_lines(body: &[u8]) -> usize {
     body.len()
 }
 
-/// Where the single-quoted string whose text starts at `from` closes; `ansi`
-/// says it is a `$'…'` string, in which a backslash escapes the next byte.
+/// Finds where the single-quoted string whose text starts at `from` closes.
+///
+/// `ansi` says it is a `$'…'` string, in which a backslash escapes the next
+/// byte.
 fn single_closed(bytes: &[u8], from: usize, ansi: bool) -> Option<usize> {
     let mut at = from;
     while let Some(&byte) = bytes.get(at) {
@@ -340,7 +344,8 @@ struct Heredoc {
     word: Vec<u8>,
     /// Whether the delimiter was quoted, which makes the body a literal.
     quoted: bool,
-    /// `<<-`: tabs before the closing delimiter are taken off.
+    /// Whether it is `<<-`, which takes off the tabs before the closing
+    /// delimiter.
     tabs: bool,
 }
 
@@ -433,9 +438,10 @@ impl Heredoc {
     }
 }
 
-/// The here-document whose delimiter follows `<<` at `at`, and where the
-/// delimiter ends; `None` for one the walk cannot follow (no delimiter, or
-/// one with an expansion in it).
+/// Reads the here-document whose delimiter follows `<<` at `at`.
+///
+/// Returns it with where the delimiter ends. Returns `None` for one the walk
+/// cannot follow: no delimiter, or one with an expansion in it.
 fn heredoc(bytes: &[u8], mut at: usize) -> Option<(Heredoc, usize)> {
     let tabs = bytes.get(at) == Some(&b'-');
     at += usize::from(tabs);

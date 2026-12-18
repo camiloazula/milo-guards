@@ -12,7 +12,7 @@ use crate::{unit, words::fish_words, Rule, Shell};
 /// The last part also says where in that argument the value starts.
 type Definition = (String, String, Option<(usize, usize)>);
 
-/// Read each `NAME=VALUE` of the `alias` at `shell_at` as a body of its own.
+/// Reads each `NAME=VALUE` of the `alias` at `shell_at` as a body of its own.
 ///
 /// A use of the name runs the value in this shell, where the line is then, as a
 /// call runs a function's body. So it is read as one (see [`Split::end_body`]),

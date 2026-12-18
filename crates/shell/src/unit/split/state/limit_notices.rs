@@ -27,7 +27,7 @@ pub(crate) struct Notices {
 }
 
 impl Notices {
-    /// Note that `notice` is said, and tell whether this is the first time.
+    /// Notes that `notice` is said, and tells whether this is the first time.
     ///
     /// Only the first time is there something to say.
     pub(in crate::unit) fn first(&mut self, notice: Notice) -> bool {

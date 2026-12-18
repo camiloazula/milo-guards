@@ -5,6 +5,7 @@
 //! the walk.
 
 use super::{Room, MAX_BRACES, MAX_LISTS};
+use crate::words::QuotedChar;
 
 /// The words the brace lists in `chars` stand for; `None` when there is no list.
 ///
@@ -13,8 +14,11 @@ use super::{Room, MAX_BRACES, MAX_LISTS};
 /// many words as the product of the lists' sizes, and be read once for each.
 /// Such a word stands for the folder before its first list, where it ends in
 /// one (`~/.ssh/{a,b}{a,b}…` lands in `~/.ssh/`).
-pub(crate) fn spelled_out(chars: &[(char, bool)]) -> Option<Vec<String>> {
-    let lists = chars.iter().filter(|(c, bare)| *bare && *c == '{').count();
+pub(crate) fn spelled_out(chars: &[QuotedChar]) -> Option<Vec<String>> {
+    let lists = chars
+        .iter()
+        .filter(|ch| ch.bare && ch.character == '{')
+        .count();
     if lists == 0 {
         return None;
     }
@@ -25,8 +29,8 @@ pub(crate) fn spelled_out(chars: &[(char, bool)]) -> Option<Vec<String>> {
     }
     let before: String = chars
         .iter()
-        .take_while(|(c, bare)| !(*bare && *c == '{'))
-        .map(|(c, _)| c)
+        .take_while(|ch| !(ch.bare && ch.character == '{'))
+        .map(|ch| ch.character)
         .collect();
     Some(if before.ends_with('/') {
         vec![before]
@@ -35,10 +39,10 @@ pub(crate) fn spelled_out(chars: &[(char, bool)]) -> Option<Vec<String>> {
     })
 }
 
-/// Expand the first bare brace list in `chars`, then each word it makes.
+/// Expands the first bare brace list in `chars`, then each word it makes.
 ///
 /// It is `None` once there are more than [`MAX_BRACES`] words.
-fn expand_lists(chars: &[(char, bool)], found: &mut Vec<String>, listed: &mut bool) -> Option<()> {
+fn expand_lists(chars: &[QuotedChar], found: &mut Vec<String>, listed: &mut bool) -> Option<()> {
     if let Some((open, close, commas)) = first_list(chars) {
         *listed = true;
         let mut start = open + 1;
@@ -54,21 +58,21 @@ fn expand_lists(chars: &[(char, bool)], found: &mut Vec<String>, listed: &mut bo
     if found.len() >= MAX_BRACES {
         return None;
     }
-    found.push(chars.iter().map(|(c, _)| c).collect());
+    found.push(chars.iter().map(|ch| ch.character).collect());
     Some(())
 }
 
 /// The first bare `{` that closes with a bare comma between.
 ///
 /// It gives where it opens, where it closes, and the commas at its top level.
-fn first_list(chars: &[(char, bool)]) -> Option<(usize, usize, Vec<usize>)> {
+fn first_list(chars: &[QuotedChar]) -> Option<(usize, usize, Vec<usize>)> {
     for (open, _) in chars
         .iter()
         .enumerate()
-        .filter(|(_, &(c, bare))| bare && c == '{')
+        .filter(|(_, ch)| ch.bare && ch.character == '{')
     {
         let (mut depth, mut commas) = (0_usize, Vec::new());
-        for (at, &(c, bare)) in chars.iter().enumerate().skip(open) {
+        for (at, &QuotedChar { character: c, bare }) in chars.iter().enumerate().skip(open) {
             if !bare {
                 continue;
             }
@@ -91,12 +95,12 @@ fn first_list(chars: &[(char, bool)]) -> Option<(usize, usize, Vec<usize>)> {
     None
 }
 
-/// Expand the first bare brace list or sequence, then each word it makes.
+/// Expands the first bare brace list or sequence, then each word it makes.
 ///
 /// The list is in `chars`. It is `None` once there are more than [`MAX_BRACES`]
 /// words, or more than `room` has.
 pub(super) fn expand(
-    chars: &[(char, bool)],
+    chars: &[QuotedChar],
     found: &mut Vec<String>,
     listed: &mut bool,
     room: &mut Room,
@@ -104,7 +108,7 @@ pub(super) fn expand(
     if let Some((open, close, group)) = first_group(chars) {
         *listed = true;
         let most = room.words.min(MAX_BRACES);
-        let mut each = |piece: &[(char, bool)], found: &mut Vec<String>| {
+        let mut each = |piece: &[QuotedChar], found: &mut Vec<String>| {
             let mut word = chars.get(..open).unwrap_or_default().to_vec();
             word.extend_from_slice(piece);
             word.extend_from_slice(chars.get(close + 1..).unwrap_or_default());
@@ -120,7 +124,7 @@ pub(super) fn expand(
             }
             BraceGroup::Sequence(text) => {
                 for made in Sequence::of(&text)?.words(most)? {
-                    let piece: Vec<(char, bool)> = made.chars().map(|c| (c, false)).collect();
+                    let piece: Vec<QuotedChar> = made.chars().map(QuotedChar::quoted).collect();
                     each(&piece, found)?;
                 }
             }
@@ -130,7 +134,7 @@ pub(super) fn expand(
     if found.len() >= MAX_BRACES {
         return None;
     }
-    let word: String = chars.iter().map(|(c, _)| c).collect();
+    let word: String = chars.iter().map(|ch| ch.character).collect();
     room.take(&word)?;
     found.push(word);
     Some(())
@@ -141,14 +145,14 @@ pub(super) fn expand(
 /// It goes as far as an option or a path in one can be told. Each element of
 /// each list or sequence is alone, with every other list a `*`. A sequence of
 /// over [`MAX_BRACES`] numbers is a `*` itself. `None` past `most` words.
-pub(super) fn approximate(chars: &[(char, bool)], most: usize) -> Option<Vec<String>> {
+pub(super) fn approximate(chars: &[QuotedChar], most: usize) -> Option<Vec<String>> {
     let groups = outer_groups(chars);
     let plain = |from: usize, to: usize| -> String {
         chars
             .get(from..to)
             .unwrap_or_default()
             .iter()
-            .map(|(c, _)| c)
+            .map(|ch| ch.character)
             .collect()
     };
     if groups.is_empty() {
@@ -203,7 +207,7 @@ pub(super) fn approximate(chars: &[(char, bool)], most: usize) -> Option<Vec<Str
 /// The lists and sequences of `chars` that are not in another.
 ///
 /// It gives where each opens and closes, and its commas, as places in `chars`.
-fn outer_groups(chars: &[(char, bool)]) -> Vec<(usize, usize, BraceGroup)> {
+fn outer_groups(chars: &[QuotedChar]) -> Vec<(usize, usize, BraceGroup)> {
     let mut groups = Vec::new();
     let mut at = 0;
     while let Some((open, close, group)) = chars.get(at..).and_then(first_group) {
@@ -242,11 +246,11 @@ fn may_make_nothing(groups: &[(usize, usize, BraceGroup)]) -> Vec<bool> {
 ///
 /// Each is given as its characters. It is `None` past `most` words.
 fn group_elements(
-    chars: &[(char, bool)],
+    chars: &[QuotedChar],
     (open, close): (usize, usize),
     group: &BraceGroup,
     most: usize,
-) -> Option<Vec<Vec<(char, bool)>>> {
+) -> Option<Vec<Vec<QuotedChar>>> {
     Some(match group {
         BraceGroup::List(commas) => {
             let mut start = open + 1;
@@ -266,10 +270,10 @@ fn group_elements(
                 sequence
                     .words(most)?
                     .iter()
-                    .map(|word| word.chars().map(|c| (c, false)).collect())
+                    .map(|word| word.chars().map(QuotedChar::quoted).collect())
                     .collect()
             }
-            _ => vec![vec![('*', false)]],
+            _ => vec![vec![QuotedChar::quoted('*')]],
         },
     })
 }
@@ -287,14 +291,14 @@ pub(super) enum BraceGroup {
 /// A list is a bare `{` that closes with a bare comma between. A sequence
 /// expression is `{1..3}`, `{a..c}` or `{1..9..2}`. It gives where it opens,
 /// where it closes, and what it is.
-pub(super) fn first_group(chars: &[(char, bool)]) -> Option<(usize, usize, BraceGroup)> {
+pub(super) fn first_group(chars: &[QuotedChar]) -> Option<(usize, usize, BraceGroup)> {
     for (open, _) in chars
         .iter()
         .enumerate()
-        .filter(|(_, &(c, bare))| bare && c == '{')
+        .filter(|(_, ch)| ch.bare && ch.character == '{')
     {
         let (mut depth, mut commas) = (0_usize, Vec::new());
-        for (at, &(c, bare)) in chars.iter().enumerate().skip(open) {
+        for (at, &QuotedChar { character: c, bare }) in chars.iter().enumerate().skip(open) {
             if !bare {
                 continue;
             }
@@ -324,14 +328,14 @@ pub(super) fn first_group(chars: &[(char, bool)]) -> Option<(usize, usize, Brace
 ///
 /// It must all be bare, with no brace or comma. It holds two integers or two
 /// single characters, and an integer step ([`crate::path::sequence`]).
-fn sequence_text(inner: &[(char, bool)]) -> Option<String> {
+fn sequence_text(inner: &[QuotedChar]) -> Option<String> {
     if inner
         .iter()
-        .any(|&(c, bare)| !bare || matches!(c, '{' | '}' | ','))
+        .any(|ch| !ch.bare || matches!(ch.character, '{' | '}' | ','))
     {
         return None;
     }
-    let text: String = inner.iter().map(|(c, _)| c).collect();
+    let text: String = inner.iter().map(|ch| ch.character).collect();
     crate::path::sequence(&text).then_some(text)
 }
 

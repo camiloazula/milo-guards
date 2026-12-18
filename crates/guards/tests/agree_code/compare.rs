@@ -203,8 +203,8 @@ pub(crate) fn compare(case: &Code) -> Compared {
     ))
 }
 
-/// Take out of `combined` each finding that differs from what the shell
-/// guard `said` by design, and give why each differs.
+/// Takes out of `combined` each finding that differs from what the shell
+/// guard `said` by design, and gives why each differs.
 fn take_by_design(
     combined: &mut BTreeSet<Said>,
     shell_said: &BTreeSet<Said>,

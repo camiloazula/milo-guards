@@ -43,7 +43,7 @@ impl Split {
         self.cds.all > 0 && (self.options.cdable || self.variables.reassigned("CDPATH"))
     }
 
-    /// Judge each value with `$PWD` in it against every `cd` of the line.
+    /// Judges each value with `$PWD` in it against every `cd` of the line.
     ///
     /// This runs after the whole line is read. Such a value is expanded
     /// where it runs. So every `cd` counts, not only the ones before it:
@@ -60,7 +60,7 @@ impl Split {
         }
     }
 
-    /// Move the line by a `cd` to `target`, read as a `shell` path.
+    /// Moves the line by a `cd` to `target`, read as a `shell` path.
     ///
     /// The value `ran` says whether the `cd` may not have run. Then the line
     /// may still be where it was.
@@ -125,7 +125,7 @@ impl Split {
         self.locations.last_cd_stayed = added;
     }
 
-    /// Keep PowerShell's location stacks for `unit`, which is about to be added.
+    /// Keeps PowerShell's location stacks for `unit`, which is about to be added.
     ///
     /// See [`LocationStacks`](crate::unit::split::LocationStacks):
     /// - `Push-Location` saves where the line is;
@@ -218,7 +218,7 @@ impl Split {
         }
     }
 
-    /// Save where the line is on the stack `name` (`Push-Location`).
+    /// Saves where the line is on the stack `name` (`Push-Location`).
     ///
     /// An unknown name leaves every stack unknown.
     fn push_location(&mut self, name: Option<String>) {
@@ -244,7 +244,7 @@ impl Split {
         }
     }
 
-    /// Take the last folder saved on the stack `name` (`Pop-Location`).
+    /// Takes the last folder saved on the stack `name` (`Pop-Location`).
     ///
     /// It is `None` when no stack can be read.
     fn pop_location(&mut self, name: Option<String>) -> Option<Saved> {
@@ -302,7 +302,7 @@ impl Split {
         }
     }
 
-    /// Say a plain `cd` that failed may have left the line in each of `folders`.
+    /// Says a plain `cd` that failed may have left the line in each of `folders`.
     ///
     /// See [`Locations::stayed`]. Each folder is kept once, and not where the
     /// walk has the line. Past [`MAX_ELSEWHERE`], the files written so far
@@ -320,7 +320,7 @@ impl Split {
         self.locations.stayed = kept;
     }
 
-    /// Count each file written so far as written in every folder, by its name.
+    /// Counts each file written so far as written in every folder, by its name.
     ///
     /// This is for when a plain `cd` that failed may have left the line in
     /// more folders than are kept. The line may then be in any of them. Each
@@ -367,7 +367,7 @@ impl Split {
         self.output.unsure_writes.extend(named);
     }
 
-    /// Start what is read next in `target`, as a process started there does.
+    /// Starts what is read next in `target`, as a process started there does.
     ///
     /// An example is a PowerShell job's `-WorkingDirectory`. It is no `cd` of
     /// this shell, so the caller puts the line back where it was afterwards.
@@ -398,7 +398,7 @@ impl Split {
         self.set_stayed(stayed);
     }
 
-    /// Start what a wrapper runs in `target`, the folder its own option names.
+    /// Starts what a wrapper runs in `target`, the folder its own option names.
     ///
     /// Examples are `env -C DIR`, `pnpm --dir DIR`,
     /// `Start-Process -WorkingDirectory DIR` and `start /d DIR`. The folder is
@@ -453,7 +453,7 @@ impl Split {
         self.set_stayed(stayed);
     }
 
-    /// Put the line back where it was before wrappers' folders since `mark`.
+    /// Puts the line back where it was before wrappers' folders since `mark`.
     ///
     /// Those are the folders wrappers started their programs in (see
     /// [`Self::start_in`]).
@@ -465,7 +465,7 @@ impl Split {
         }
     }
 
-    /// Run what comes next from a dynamic folder, `why`, as a `cd` there would.
+    /// Runs what comes next from a dynamic folder, `why`, as a `cd` there would.
     ///
     /// It is for the script a program runs in a folder of its own choosing
     /// (`git submodule foreach`). Put the line back with [`Self::restore_dir`]
@@ -500,7 +500,7 @@ impl Split {
         }
     }
 
-    /// Put the line back where it was.
+    /// Puts the line back where it was.
     ///
     /// An action that runs later, set inside what ended, is settled by the
     /// `cd`s inside it. The rest of the line counts against it as it would

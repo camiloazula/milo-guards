@@ -116,7 +116,7 @@ impl Checker<'_> {
                     .find_map(|arg| {
                         self.secret_named_by_given_writes(emptied, arg, Lookup::FILE, written)
                     })
-                    .map(|hit| self.hit_as_written(unit, hit))
+                    .map(|hit| self.hit_named_as_written(unit, hit))
             })
             .or_else(|| self.archived_secret(unit, &key, written))
             .or_else(|| stdin.cloned())
@@ -228,7 +228,7 @@ impl Checker<'_> {
     ///
     /// `hit` was found in a word of `unit`, read as [`Self::unit_with_empty_values_dropped`] reads it.
     /// The target is named as written (`~/.ssh$Y/id_rsa`, not `~/.ssh/id_rsa`).
-    pub(super) fn hit_as_written(&self, unit: &Unit, hit: Hit) -> Hit {
+    pub(super) fn hit_named_as_written(&self, unit: &Unit, hit: Hit) -> Hit {
         for arg in &unit.args {
             let Some(Arg::Known(emptied)) = crate::path::emptied(arg, unit.shell) else {
                 continue;
@@ -352,7 +352,7 @@ impl Checker<'_> {
     ///
     /// The files the line wrote from a secret count too.
     pub(super) fn secret_named_by(&self, unit: &Unit, arg: &Arg, lookup: Lookup) -> Option<Hit> {
-        self.secret_named_by_given_writes(unit, arg, lookup, &self.flow.written)
+        self.secret_named_by_given_writes(unit, arg, lookup, &self.secret_flow.written)
     }
 
     /// Returns the secret `arg` names, when it names one, looked up as `lookup` says.
@@ -597,7 +597,7 @@ impl Checker<'_> {
     /// then holds what the links below it land on.
     fn words_by_links(&self, unit: &Unit, arg: &Arg, home: bool) -> Option<Cow<'static, str>> {
         let follows = home
-            && self.follows.get().unwrap_or_else(|| {
+            && self.copy_follows_links.get().unwrap_or_else(|| {
                 unit.key()
                     .is_some_and(|key| crate::effect::follows_links(unit, &key))
             });

@@ -478,7 +478,7 @@ fn setting_values(words: &[Arg], reader: NpmReader, wanted: &str) -> Vec<Arg> {
     values
 }
 
-/// Read one word `text` that starts with a dash, as npm does.
+/// Reads one word `text` that starts with a dash, as npm does.
 ///
 /// The word `next` after it is given too. When `reader` says, it is read as
 /// `npx` hands it. It keeps the value of the setting `wanted` when the word
@@ -563,7 +563,7 @@ impl NpmRead<'_> {
         }
     }
 
-    /// Read the option `name`, which may take the next word as its value.
+    /// Reads the option `name`, which may take the next word as its value.
     ///
     /// It takes it when it takes one. `attached` says that its value was
     /// written after `=`.

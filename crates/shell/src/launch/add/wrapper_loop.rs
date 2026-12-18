@@ -76,7 +76,7 @@ pub(in crate::launch) fn add_launched(
     );
 }
 
-/// Add `unit`, whose program `key` launches `launched`, which is no wrapper.
+/// Adds `unit`, whose program `key` launches `launched`, which is no wrapper.
 ///
 /// What it runs is read in its own way. At most `left` wrappers may still come
 /// off what it runs.
@@ -193,7 +193,7 @@ fn read_program(
     Some((unit, key, launched))
 }
 
-/// Add `unit` with a finding about its program, which cannot be read as it is.
+/// Adds `unit` with a finding about its program, which cannot be read as it is.
 ///
 /// Nothing more of it is added.
 pub(super) fn add_flagged(split: &mut Split, unit: Unit, rule: Rule, said: impl Into<Message>) {
@@ -201,19 +201,19 @@ pub(super) fn add_flagged(split: &mut Split, unit: Unit, rule: Rule, said: impl 
     split.push(unit);
 }
 
-/// Add `unit`, whose program runs `script`, which the guard cannot read.
+/// Adds `unit`, whose program runs `script`, which the guard cannot read.
 fn add_unread(split: &mut Split, unit: Unit, script: &Arg) {
     unread_script(split, script);
     split.push(unit);
 }
 
-/// Add `unit` with a finding about the line as a whole, not about its program.
+/// Adds `unit` with a finding about the line as a whole, not about its program.
 pub(super) fn add_unjudged(split: &mut Split, unit: Unit, rule: Rule, said: impl Into<Message>) {
     split.problem(rule, said, None);
     split.push(unit);
 }
 
-/// Read `unit`, a use of an alias the line defines, as what the alias runs.
+/// Reads `unit`, a use of an alias the line defines, as what the alias runs.
 ///
 /// An example is `alias g=git; g clean -fdx`, which runs `git clean -fdx`.
 /// The answer is whether that added the unit. It did when the alias has more
@@ -286,7 +286,7 @@ fn skips_spelled_reading(split: &mut Split, unit: &Unit, key: &str) -> bool {
     true
 }
 
-/// Settle what the line says about the program `key` of `unit`:
+/// Settles what the line says about the program `key` of `unit`:
 ///
 /// - the options of `zip` its environment gives
 /// - the variables a runner reads
@@ -314,7 +314,7 @@ fn settle_program(split: &mut Split, unit: &mut Unit, key: &str) {
     }
 }
 
-/// Note what the program `key` of `unit` does besides what it runs.
+/// Notes what the program `key` of `unit` does besides what it runs.
 ///
 /// It may load a library, write files, or pipe its output to a command. The
 /// note is made once for the unit, however many ways it reads.
@@ -422,7 +422,7 @@ fn git_bash_start(split: &mut Split, unit: &Unit) -> Launch {
     start(&args)
 }
 
-/// Note what the program `key` of `unit` has besides what it runs:
+/// Notes what the program `key` of `unit` has besides what it runs:
 ///
 /// - the assignments a word that starts a command steps over
 /// - the project files a runner sets up from
@@ -463,7 +463,7 @@ fn reads_unread_variable(split: &mut Split, unit: &Unit, key: &str, launched: &L
     runs_variable(key, unit, script) && !unit::read_from_variable(split, script.text())
 }
 
-/// Note the assignments a wrapper hands the program's environment.
+/// Notes the assignments a wrapper hands the program's environment.
 ///
 /// `env X=1 cmd` and `env -u X cmd` change the program's environment, as
 /// `coproc X=1 cmd` and `time X=1 cmd` do.

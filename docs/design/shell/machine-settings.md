@@ -118,7 +118,7 @@ Each of these is `changes how the computer starts`:
 
 `grub-editenv list`, `bootctl status` and `bootctl list` read.
 
-### An option only known when it runs
+### A dynamic option
 
 Every program these rules read may take a dynamic argument, which may be an
 option. That is read as a change, since it may be the
@@ -799,8 +799,7 @@ whatever the verb: `defaults delete ./Info.plist`,
 ### Arguments that may be options
 
 An argument of any of these programs may be dynamic, and may
-be an option (see [Values only known when they
-run](unknown-values.md#values-only-known-when-they-run)). Then it may be the
+be an option (see [Dynamic values](unknown-values.md#dynamic-values)). Then it may be the
 option that changes a setting. So a line in which the program's own reading
 finds nothing is `system_settings` all the same: "may change a machine
 setting with an option only known when it runs". Examples are

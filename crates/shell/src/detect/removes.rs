@@ -40,15 +40,21 @@ enum LinkTarget {
 }
 
 impl Checker<'_> {
+    /// Judges a delete of each of `targets`, through any link it meets.
+    ///
+    /// It is the plain delete. The program's own wildcards match no name that
+    /// starts with a dot, and it acts on every name it is given. The word
+    /// `verb` is how a finding names the deletion, such as "deletes".
     pub(super) fn judge_delete(&mut self, unit: &Unit, targets: &[&Arg], verb: &str) {
         self.judge_delete_picked(unit, targets, verb, &DeleteMatch::default());
     }
 
-    /// Runs [`Checker::judge_delete`] for a program that deletes a link, not what it points to.
+    /// Judges a delete by a program that deletes a link, not what it points to.
     ///
-    /// Such programs are `rm`, `unlink` and `rd /s`. A path that ends at a
-    /// link the caller named is the link, unless a trailing separator says to
-    /// go through it. Every other delete is judged through the link:
+    /// It judges each target with [`Checker::judge_delete_one`]. Such programs
+    /// are `rm`, `unlink` and `rd /s`. A path that ends at a link the caller
+    /// named is the link, unless a trailing separator says to go through it.
+    /// Every other delete is judged through the link:
     /// - one that overwrites first (`shred`);
     /// - one that empties a folder it is given (`del`);
     /// - one that may follow a junction (`Remove-Item` in Windows PowerShell
@@ -66,10 +72,10 @@ impl Checker<'_> {
         }
     }
 
-    /// Runs [`Checker::judge_delete`] for a program that matches wildcards itself.
+    /// Judges a delete by a program that matches wildcards itself.
     ///
-    /// `dot_names` says whether the names it matches include those that start
-    /// with a dot.
+    /// It judges the targets with [`Checker::judge_delete_picked`]. `dot_names`
+    /// says whether the names it matches include those that start with a dot.
     pub(super) fn judge_delete_matching(
         &mut self,
         unit: &Unit,
@@ -88,9 +94,10 @@ impl Checker<'_> {
         );
     }
 
-    /// Runs [`Checker::judge_delete`] on what a search finds.
+    /// Judges a delete of what a search finds.
     ///
-    /// `picks` says which names of file it may act on (see
+    /// It judges the targets with [`Checker::judge_delete_picked`]. `picks`
+    /// says which names of file it may act on (see
     /// [`ShellResolver::place_picked`]).
     pub(super) fn judge_delete_found(
         &mut self,
@@ -110,6 +117,10 @@ impl Checker<'_> {
         );
     }
 
+    /// Judges a delete of each of `targets`, as `matching` says its wildcards match.
+    ///
+    /// Each target is judged through any link it meets, by
+    /// [`Checker::judge_delete_one`].
     fn judge_delete_picked(
         &mut self,
         unit: &Unit,
@@ -124,7 +135,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Runs [`Checker::judge_delete_picked`] on one target.
+    /// Judges a delete of one target, by where each path it stands for lands.
     ///
     /// `link` says whether the program deletes a link it is given (see
     /// [`Checker::judge_delete_link`]).
@@ -180,12 +191,12 @@ impl Checker<'_> {
                     | Place::Outside
                     | Place::Unknown) => {
                         let reason = format!("{verb} {}", place.words());
-                        let said = if beyond_workspace(place) {
+                        let message = if beyond_workspace(place) {
                             Message::instead(reason, DELETE_INSIDE)
                         } else {
                             Message::from(reason)
                         };
-                        self.add_finding(Rule::Delete, said, Some(&arg));
+                        self.add_finding(Rule::Delete, message, Some(&arg));
                     }
                 }
             }
@@ -201,11 +212,12 @@ impl Checker<'_> {
         self.judge_move_from(unit, sources, verb, LinkTarget::Followed);
     }
 
-    /// Runs [`Checker::judge_move_away`] for POSIX `mv`, which moves a link itself.
+    /// Judges the sources POSIX `mv` takes away, where a link is moved itself.
     ///
-    /// `mv` moves a link it is given, not what it points to. A source that ends
-    /// at a link the caller named is the link, unless a trailing separator says
-    /// to go through it. Every other move is judged through the link.
+    /// It judges them with [`Checker::judge_move_from`]. `mv` moves a link it
+    /// is given, not what it points to. A source that ends at a link the caller
+    /// named is the link, unless a trailing separator says to go through it.
+    /// Every other move is judged through the link.
     pub(super) fn judge_move_link(&mut self, unit: &Unit, sources: &[&Arg], verb: &str) {
         let link = if unit.acts.followed {
             LinkTarget::Followed
@@ -215,9 +227,10 @@ impl Checker<'_> {
         self.judge_move_from(unit, sources, verb, link);
     }
 
-    /// Runs [`Checker::judge_move_away`] for a program that moves links as `link` says.
+    /// Judges the sources a move takes away, each link moved as `link` says.
     ///
-    /// See [`Checker::judge_move_link`].
+    /// It is the body of both [`Checker::judge_move_away`] and
+    /// [`Checker::judge_move_link`].
     fn judge_move_from(&mut self, unit: &Unit, sources: &[&Arg], verb: &str, link: LinkTarget) {
         for source in sources {
             let scope = unit.scope();

@@ -1,6 +1,6 @@
 //! The walk inside a literal and inside a heredoc's body.
 
-use super::{Flow, RubyLexer};
+use super::{RubyFlow, RubyLexer};
 use crate::pre_parse_scan::ruby::heredoc::{
     heredoc_end, heredoc_ended, heredoc_word_line, restart_heredoc, End,
 };
@@ -10,9 +10,11 @@ use crate::pre_parse_scan::ruby::MAX_RUBY_NESTING;
 use crate::pre_parse_scan::{host_chars_ruby as host_ruby, Next};
 
 impl RubyLexer<'_> {
-    /// Read `byte` inside the literal `quote`. The scanner looks for the
-    /// delimiters first, so a literal whose delimiter is a backslash or a `#`
-    /// ends at it (`%q\a\`, `%#a#{`), and no escape or field starts there.
+    /// Reads `byte` inside the literal `quote`.
+    ///
+    /// The scanner looks for the delimiters first. So a literal whose delimiter is
+    /// a backslash or a `#` ends at it (`%q\a\`, `%#a#{`), and no escape or field
+    /// starts there.
     pub(super) fn in_literal(&mut self, byte: u8, quote: Quote) {
         let Quote {
             close,
@@ -85,22 +87,26 @@ impl RubyLexer<'_> {
         self.scan.command = false;
     }
 
-    /// Read `byte` in the body of the heredoc at `index`, at the start of a
-    /// line of it or not.
-    pub(super) fn in_heredoc(&mut self, byte: u8, index: usize, start: bool) -> Flow {
+    /// Reads `byte` in the body of the heredoc at `index`.
+    ///
+    /// `start` says whether the byte is at the start of one of its lines.
+    pub(super) fn in_heredoc(&mut self, byte: u8, index: usize, start: bool) -> RubyFlow {
         let Some(heredoc) = self.scan.heredocs.get(index) else {
-            return Flow::End;
+            return RubyFlow::End;
         };
         if start {
             self.heredoc_line_start(index);
-            return Flow::Next;
+            return RubyFlow::Next;
         }
         let interp = heredoc.interp;
         let word = heredoc.word.clone();
         let text = self.text;
         match byte {
             b'\n' => {
-                self.scan.set_top(Rb::Heredoc(index, true));
+                self.scan.set_top(Rb::Heredoc {
+                    index,
+                    at_line_start: true,
+                });
                 self.at += 1;
             }
             // The grammar reads the heredoc's end after a carriage return
@@ -135,11 +141,12 @@ impl RubyLexer<'_> {
             }
             _ => self.at += 1,
         }
-        Flow::Next
+        RubyFlow::Next
     }
 
-    /// A line of a heredoc's body starts: its end is read here, past spaces
-    /// and tabs for `<<-` and `<<~`.
+    /// Starts a line of a heredoc's body, and reads the heredoc's end there.
+    ///
+    /// For `<<-` and `<<~` the end is read past spaces and tabs.
     fn heredoc_line_start(&mut self, index: usize) {
         let text = self.text;
         let at = self.at;
@@ -162,7 +169,10 @@ impl RubyLexer<'_> {
                 heredoc_ended(&mut self.scan);
             }
             End::Unsure => self.doubt_to_end(),
-            End::Not => self.scan.set_top(Rb::Heredoc(index, false)),
+            End::Not => self.scan.set_top(Rb::Heredoc {
+                index,
+                at_line_start: false,
+            }),
         }
     }
 }

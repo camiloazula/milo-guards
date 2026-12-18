@@ -61,7 +61,7 @@ mod varies;
 
 pub(crate) use self::varies::{posix_varies, Varies};
 
-/// Why a text holding a host-read character is not read whole.
+/// Why a text holding a host-read character is not read.
 ///
 /// The character is one a scanner may read by the host's library.
 pub(crate) const VARIES: &str = "holds a character that some systems read as a space or a letter";

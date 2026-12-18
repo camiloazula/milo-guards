@@ -35,8 +35,9 @@ pub(crate) struct Judged {
     pub(crate) origins: Vec<Origin>,
     /// For each finding, the word of the line its rule judged, if any.
     ///
-    /// The word is as the rule first said it (see [`Checker::idents`]). It is
-    /// empty when the line is not read for its ranges.
+    /// The word is the one the rule first pointed at (see
+    /// [`Checker::finding_words`]). It is empty when the line is not read for
+    /// its ranges.
     pub(crate) idents: HashMap<Finding, Option<Ident>>,
 }
 
@@ -114,13 +115,13 @@ fn judge(
     outer: Option<&Checker<'_>>,
 ) -> Judged {
     let mut checker = Checker::new(split, resolver);
-    checker.data.nest = nest;
+    checker.database_cache.nest = nest;
     if let Some(outer) = outer {
         checker.inherit_writes_from(outer);
     }
     checker.found = split.findings().to_vec();
     checker.note_writes();
-    checker.flow = checker.trace_secrets();
+    checker.secret_flow = checker.trace_secrets();
     let mut judging = Judging::new(split, checker);
     judging.judge_units();
     judging.judge_reads();
@@ -155,12 +156,13 @@ impl<'s> WriteKey<'s> {
     }
 }
 
-/// What the redirects judged so far remember.
+/// What the redirects judged so far found, so none is judged twice.
 ///
-/// Each is judged once from each folder. It also keeps what the redirect
-/// being read found from the folders the walk has the line in. The writes of
-/// one redirect come together, those first. A finding from another folder the
-/// line may be in that equals one of those is the same finding.
+/// Each redirect is judged once from each folder. The memo also keeps what the
+/// current redirect found from the folders the walk placed the line in. A
+/// redirect's writes come together, and those folders come first. A later
+/// write of it, from a folder a failed `cd` may have left, can find the same
+/// thing. That finding is then not marked as found from another folder.
 #[derive(Default)]
 struct WriteMemo<'s> {
     judged: HashMap<WriteKey<'s>, Vec<Finding>>,
@@ -210,25 +212,26 @@ impl<'a> Judging<'a> {
     /// That is the folder the walk has it in, and every other folder.
     fn judge_units(&mut self) {
         let split = self.split;
-        let mut said: HashSet<Finding> = self.checker.found.iter().cloned().collect();
+        let mut found_so_far: HashSet<Finding> = self.checker.found.iter().cloned().collect();
         for (at, unit) in split.units().iter().enumerate() {
             let before = self.checker.found.len();
             self.checker
                 .judge_unit_with_views(at, unit, WrittenRuns::Judged);
             self.judge_other_folders(at, unit, before);
             self.checker.judge_loose_read(at, before);
-            // What a reading with the words a brace list makes finds that the
-            // command as written found too is said once.
+            // A unit may be a second reading of a command, with the words its
+            // brace list expands to. A finding the command as written already
+            // made is dropped from it, so it is reported once.
             if unit.read_as.spelled {
                 let own: Vec<Finding> = self
                     .checker
                     .found
                     .drain(before..)
-                    .filter(|found| !said.contains(found))
+                    .filter(|found| !found_so_far.contains(found))
                     .collect();
                 self.checker.found.extend(own);
             }
-            said.extend(self.checker.found[before..].iter().cloned());
+            found_so_far.extend(self.checker.found[before..].iter().cloned());
             self.origins.mark(&self.checker.found, |_| Origin::Unit(at));
             self.units.push(self.checker.found[before..].to_vec());
         }
@@ -243,22 +246,22 @@ impl<'a> Judging<'a> {
         // there too. A run of a file the line wrote is judged from each of
         // them already.
         let own = self.checker.found.len();
-        // Some other folders the line may be in are not ones a failed `cd`
-        // left it in. The line is only there because the command as written
-        // leads somewhere a reading with a value leads to as well. What is
-        // found there is said as it is.
-        let valued = self.split.in_valued_other(at);
+        // Some other folders are not left by a failed `cd`. The line is in
+        // them only in the reading that gives variables their values. A
+        // finding from such a folder is kept as it is, with no note that a
+        // `cd` failed.
+        let by_value = self.split.in_valued_other(at);
         let (quiet, moved): (Vec<_>, Vec<_>) = unit
             .moved_off()
             .into_iter()
-            .partition(|dir| valued && unit.elsewhere.contains(dir));
+            .partition(|dir| by_value && unit.elsewhere.contains(dir));
         for dir in moved {
             self.checker
                 .judge_unit_with_views(at, &unit.in_folder(dir), WrittenRuns::LeftToUnit);
         }
         self.checker.mark_moved_off(before, own);
         // A loop or a function body may run it again from another folder, one
-        // the walk knows or a dynamic one. What that finds is said as it is.
+        // the walk knows or a dynamic one. What that finds is kept as it is.
         for dir in quiet.into_iter().chain(unit.again()) {
             let mine = self.checker.found.len();
             self.checker
@@ -329,7 +332,7 @@ impl<'a> Judging<'a> {
             .judge_content_write(write.shell, write.scope(), &write.target, "writes to");
         if write.other_folder_by_value {
             // The folder is only the one a value of a `cd` leads to, not one a
-            // `cd` that failed left the line in. What is found there is said as
+            // `cd` that failed left the line in. What is found there is kept as
             // it is.
             let others = self.checker.found.split_off(before);
             for finding in others {
@@ -392,14 +395,14 @@ impl<'a> Judging<'a> {
         let mut seen = HashSet::new();
         let mut origins = origins.list.into_iter();
         let mut kept = Vec::new();
-        let whole = std::mem::take(&mut checker.whole);
-        let idents = checker.idents.take().unwrap_or_default();
+        let line_findings = std::mem::take(&mut checker.line_findings);
+        let idents = checker.finding_words.take().unwrap_or_default();
         checker.found.retain(|finding| {
             let origin = origins.next();
             let first = seen.insert(finding.clone());
             if first {
                 kept.extend(origin.map(|origin| {
-                    if whole.contains(finding) {
+                    if line_findings.contains(finding) {
                         Origin::Whole
                     } else {
                         origin

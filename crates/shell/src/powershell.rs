@@ -110,11 +110,11 @@ pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
     split.end_located_text();
 }
 
-/// Begin placing the findings of a line in the text it was written as.
+/// Begins placing the findings of a line in the text it was written as.
 ///
 /// The `texts` are the line as written, with its numbers lowered, and as
 /// read: with quotes put in at `quoted` when it was read again with them.
-/// The `tree` says whether it was read whole.
+/// The `tree` says whether the grammar parsed it with no error.
 fn begin_placing(split: &mut Split, texts: [&str; 3], quoted: &[usize], tree: &tree_sitter::Tree) {
     let [original, lowered, text] = texts;
     // The quotes are put in only when the line is read again with them.
@@ -149,7 +149,7 @@ fn inserted(quoted: &[usize]) -> Vec<crate::located::Edit> {
         .collect()
 }
 
-/// Walk `tree`, the grammar's reading of `text`, into `split`.
+/// Walks `tree`, the grammar's reading of `text`, into `split`.
 fn walk(split: &mut Split, text: &str, tree: &tree_sitter::Tree, depth: usize) {
     // `sort < x.txt`, `python 0<&3`: PowerShell reserves `<` and refuses
     // the whole line, which the grammar reads as a redirect or a word.
@@ -406,7 +406,7 @@ struct PowerShellWalker<'a> {
 }
 
 impl PowerShellWalker<'_> {
-    /// Run `body` with `count` more branches the line may not take.
+    /// Runs `body` with `count` more branches the line may not take.
     pub(super) fn with_branches<R>(
         &mut self,
         count: usize,
@@ -418,7 +418,7 @@ impl PowerShellWalker<'_> {
         result
     }
 
-    /// Keep the word at `range`, read as `arg`, for the ranges of findings.
+    /// Keeps the word at `range`, read as `arg`, for the ranges of findings.
     ///
     /// The ranges are those of the line's findings (see [`crate::located`]).
     fn spot(&mut self, range: Range<usize>, arg: &Arg, span: WordSpan) -> Option<usize> {

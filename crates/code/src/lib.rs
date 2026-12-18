@@ -61,6 +61,7 @@
 //! ```
 
 mod act_sink;
+mod arg;
 mod argument_words;
 mod constants;
 mod file_ops;
@@ -94,7 +95,8 @@ pub use self::literals::{is_data_url, is_foreign_module};
 use self::read_whole::ReadWhole;
 pub(crate) use self::reader::reader;
 pub(crate) use self::source::{named_path, path, read_path, shorten, walk, Ancestor, Parts};
-pub use parse_budget::{Arg, Budget, MAX_DEPTH, MAX_LEN, MAX_TREE_DEPTH};
+pub use arg::Arg;
+pub use parse_budget::{Budget, MAX_DEPTH, MAX_LEN, MAX_TREE_DEPTH};
 
 /// The languages whose code is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

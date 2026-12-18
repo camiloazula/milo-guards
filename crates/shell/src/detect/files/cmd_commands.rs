@@ -109,7 +109,7 @@ pub(super) const ROBOCOPY_LOGS: [&str; 4] = ["log", "log+", "unilog", "unilog+"]
 /// Returns whether `arg` is a `/NAME:value` switch with one of `names`.
 ///
 /// Its value may be known or dynamic (`/LOG:%X%`).
-pub(super) fn valued(arg: &Arg, names: &[&str]) -> bool {
+pub(super) fn is_switch_with_value(arg: &Arg, names: &[&str]) -> bool {
     written(arg).is_some_and(|text| switch_value(&text, names).is_some())
 }
 

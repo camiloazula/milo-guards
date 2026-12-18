@@ -40,7 +40,7 @@ fn budget<'s>(split: &'s mut Split, code: &str) -> &'s Budget {
     split.inline_budget(code.len())
 }
 
-/// Read `pieces` of code in `language` and add what they do to the split.
+/// Reads `pieces` of code in `language` and adds what they do to the split.
 ///
 /// The code runs `depth` levels deep, from the directory the interpreter is
 /// told to work in.
@@ -82,7 +82,7 @@ pub(crate) fn apply_all(
     split.restore_dir(outer);
 }
 
-/// Note what the interpreter is told before its code.
+/// Notes what the interpreter is told before its code.
 ///
 /// That is the directory it runs in, which the split moves to, and code it
 /// reads from its input.
@@ -166,7 +166,7 @@ fn whole_reading(
     }
 }
 
-/// Read code an interpreter takes from its input, and add what it does.
+/// Reads code an interpreter takes from its input, and adds what it does.
 ///
 /// What it does is added to the split.
 ///
@@ -193,7 +193,7 @@ enum CodeStart {
     Unplaced,
 }
 
-/// Read `code` in `language` and add what it does to the split.
+/// Reads `code` in `language` and adds what it does to the split.
 ///
 /// The code runs `depth` levels deep.
 ///
@@ -363,7 +363,7 @@ thread_local! {
     static BUILT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// Note that a place of `targets` targets was built.
+/// Notes that a place of `targets` targets was built.
 ///
 /// The note serves the test of [`placed`] only, and nothing outside it.
 fn built(targets: usize) {
@@ -373,7 +373,7 @@ fn built(targets: usize) {
     let _ = targets;
 }
 
-/// Add what one act does to the split.
+/// Adds what one act does to the split.
 ///
 /// The act is added as the shell command that does the same.
 ///
@@ -440,7 +440,7 @@ fn perform(split: &mut Split, act: Act, depth: usize, start: CodeStart) {
     }
 }
 
-/// Add the read of the file `path` as `cat` does it.
+/// Adds the read of the file `path` as `cat` does it.
 fn read_file(split: &mut Split, path: Arg, depth: usize, start: CodeStart) {
     let doubt = read_doubt(&path, start);
     if let Some(literal) = literal_tilde(&path) {
@@ -449,7 +449,7 @@ fn read_file(split: &mut Split, path: Arg, depth: usize, start: CodeStart) {
     opened(split, "cat", vec![flag("--")], path, doubt, depth);
 }
 
-/// Add the read of every file under `path` as `grep -r` does it.
+/// Adds the read of every file under `path` as `grep -r` does it.
 fn read_tree(split: &mut Split, path: Arg, depth: usize, start: CodeStart) {
     let doubt = read_doubt(&path, start);
     let args = vec![flag("-r"), flag("--"), Arg::Known("x".to_string())];
@@ -459,7 +459,7 @@ fn read_tree(split: &mut Split, path: Arg, depth: usize, start: CodeStart) {
     opened(split, "grep", args, path, doubt, depth);
 }
 
-/// Add the acts that run in the directory `dir`.
+/// Adds the acts that run in the directory `dir`.
 ///
 /// They are added as a `cd` to it and back.
 fn in_directory(split: &mut Split, dir: Arg, acts: Vec<Act>, depth: usize, start: CodeStart) {
@@ -472,7 +472,7 @@ fn in_directory(split: &mut Split, dir: Arg, acts: Vec<Act>, depth: usize, start
     split.restore_dir(outer);
 }
 
-/// Add the run of `script` by a shell, as `sh -c` does it.
+/// Adds the run of `script` by a shell, as `sh -c` does it.
 fn run_script(split: &mut Split, script: Arg, depth: usize, start: CodeStart) {
     if start == CodeStart::Unplaced {
         split.problem(Rule::Unknown, UNPLACED_RUN, Some(script.text()));
@@ -480,7 +480,7 @@ fn run_script(split: &mut Split, script: Arg, depth: usize, start: CodeStart) {
     run(split, "sh", vec![flag("-c"), script], depth);
 }
 
-/// Add the start of a program with its arguments, `words`.
+/// Adds the start of a program with its arguments, `words`.
 fn run_program(split: &mut Split, words: Vec<reader::Arg>, depth: usize, start: CodeStart) {
     let mut words: Vec<Arg> = words.into_iter().map(arg).collect();
     if words.is_empty() {
@@ -567,7 +567,7 @@ fn flag(text: &str) -> Arg {
     Arg::Known(text.to_string())
 }
 
-/// Add the unit `program args… path`, which opens the file the code names.
+/// Adds the unit `program args… path`, which opens the file the code names.
 ///
 /// Only a path the code gives whole is a path the guard knows. A dynamic one,
 /// or one known in part, is a read of a file the guard cannot name. Then the
@@ -610,7 +610,7 @@ fn opened(
     }
 }
 
-/// Add the unit `program args…`, as if the line had run it.
+/// Adds the unit `program args…`, as if the line had run it.
 fn run(split: &mut Split, program: &str, args: Vec<Arg>, depth: usize) {
     launch::add(
         split,

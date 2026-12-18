@@ -5,7 +5,8 @@
 
 use tree_sitter::Node;
 
-use crate::parse_budget::{self, Arg, Budget, MAX_TREE_DEPTH};
+use crate::arg::Arg;
+use crate::parse_budget::{self, Budget, MAX_TREE_DEPTH};
 use crate::{path, read_path, Act, Parts, Reading};
 
 /// How an act takes the paths of its argument.

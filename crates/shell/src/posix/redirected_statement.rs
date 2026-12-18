@@ -125,7 +125,7 @@ impl RedirectedRun<'_> {
 }
 
 impl PosixWalker<'_> {
-    /// Read a statement with redirects, which belong to its body.
+    /// Reads a statement with redirects, which belong to its body.
     ///
     /// The redirects are the body's input and output. What runs in a
     /// here-document is handed to the body.
@@ -207,7 +207,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Read a here-document that holds the rest of a pipeline.
+    /// Reads a here-document that holds the rest of a pipeline.
     ///
     /// What its own parts run is handed to the body, and what the rest of the
     /// pipeline runs is not. Its parts are expanded before the body runs, from
@@ -301,7 +301,7 @@ impl PosixWalker<'_> {
         });
     }
 
-    /// Give the body of the statement what its redirects open, feed and
+    /// Gives the body of the statement what its redirects open, feed and
     /// hold.
     fn hold_redirects(
         &mut self,
@@ -345,7 +345,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Give the statement's body what the redirect `part` opens, feeds and
+    /// Gives the statement's body what the redirect `part` opens, feeds and
     /// holds.
     ///
     /// The `held` value says what it is held on.

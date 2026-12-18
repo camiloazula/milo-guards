@@ -216,7 +216,9 @@ on its design page: [shell](docs/design/shell.md), [file](docs/design/file.md),
 
 ### The promises
 
-Every guard keeps five promises, and the test suite enforces them. How is in
+Every guard keeps five promises. Tests enforce three of them: no I/O, what
+cannot be read is risky, and never panics. The other two, deterministic and no
+policy, follow from no I/O and from an API that only reports. How is in
 [the architecture page](docs/design/architecture.md#the-contract).
 
 1. **No I/O and no environment.** A guard never reads a file, a variable, the

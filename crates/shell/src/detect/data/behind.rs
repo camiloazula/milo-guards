@@ -150,7 +150,7 @@ impl Checker<'_> {
         match known {
             Some(known) => {
                 let line = known.join(" ");
-                if self.data.behind >= MAX_BEHIND {
+                if self.database_cache.behind >= MAX_BEHIND {
                     self.add_finding(Rule::Unknown, BEHIND, words.first());
                     return;
                 }
@@ -171,7 +171,7 @@ impl Checker<'_> {
         let Some((program, args)) = words.split_first() else {
             return;
         };
-        if self.data.behind >= MAX_BEHIND {
+        if self.database_cache.behind >= MAX_BEHIND {
             self.add_finding(Rule::Unknown, BEHIND, Some(program));
             return;
         }
@@ -189,8 +189,8 @@ impl Checker<'_> {
     fn judge_remote_database_clients(&mut self, at: usize, split: &unit::Split) {
         let input = self.input_passed_through(at);
         let mut inner = Checker::new(split, self.resolver);
-        inner.data.behind = self.data.behind + 1;
-        inner.data.inherited = Some(Rc::new(input));
+        inner.database_cache.behind = self.database_cache.behind + 1;
+        inner.database_cache.inherited = Some(Rc::new(input));
         inner.found.extend(
             split
                 .findings()

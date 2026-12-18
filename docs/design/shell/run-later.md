@@ -41,7 +41,7 @@ Its findings are the line's, since the shell runs it as the same user.
   - So `trap "echo $d" EXIT` is `unknown`, with the reason `runs a script only known when it runs`, like `eval "$x"`.
     So is `trap "$x" EXIT`.
   - The text around the expansions is still read.
-    So `trap "rm -rf $d" EXIT` also carries the `delete` of `$d`, a path known only when it runs.
+    So `trap "rm -rf $d" EXIT` also carries the `delete` of `$d`, a dynamic path.
   - The variables `$HOME`, `$PWD` and `$TMPDIR` are the places the guard names, and are not counted as expansions.
 - A single-quoted action is not expanded when set, and is read as written.
   So `trap 'rm -f "$tmp"' EXIT` is `rm -f "$tmp"`, and `trap 'echo $d' EXIT` is safe.
@@ -58,7 +58,7 @@ Its findings are the line's, since the shell runs it as the same user.
 - the block given with `-Action` to `Register-EngineEvent`, `Register-ObjectEvent`, `Register-WmiEvent` and `Register-CimIndicationEvent`.
 
 The grammar reads a block in place, so its commands are judged as if they stood on the line.
-An action that is not a block written out is a script known only when it runs, which is `unknown`.
+An action that is not a block written out is a dynamic script, which is `unknown`.
 These are such actions:
 
 - `-Action $block` and `-Action ([scriptblock]::Create($t))`;
@@ -98,9 +98,9 @@ The shell zsh runs a function named `TRAP` and a signal (`TRAPEXIT`, `TRAPZERR`,
 `TRAPINT`, `TRAPDEBUG`, …) when the signal comes, with no call on the line.
 So `TRAPEXIT() { rm -rf build; }; cd /` deletes `/build` when the shell exits.
 
-### A cd makes paths known only when they run
+### A cd makes paths dynamic
 
-A `cd` can make the relative paths of every command and redirect in a body or loop known only when they run.
+A `cd` can make the relative paths of every command and redirect in a body or loop dynamic.
 A `cd` does so for a function body when it is anywhere from the start of the body on:
 
 - in the body, which a second call starts from;
@@ -275,7 +275,7 @@ That `cd` must also come after every command that may call a function.
 These commands may call a function:
 
 - one named as a function the line defines (any, as one may call another);
-- one known only when it runs;
+- a dynamic one;
 - a builtin that runs code: `eval`, `command`, `builtin`, `exec`, `trap`, `alias`,
   `fc`, and zsh's `sched`, `autoload`, `add-zsh-hook` and `zle`;
 - one given a word that names a function the line defines, or is dynamic.
@@ -405,7 +405,7 @@ So `PS4='\044(rm -rf ~)'` and `PS4='\140rm -rf ~\140'` are the `$(` and the back
   So a `PS4` with one that also holds `$`, `(` or a backtick is `unknown` (`PS4='\D{$}(rm -rf ~)'`).
   But `PS4='+ \D{%T} '` stays safe.
 
-### Values only known when they run
+### Dynamic values
 
 A dynamic value (`PS4=$x`, `PS4="+ $(date) "`, `BASH_ENV=$f`, `$'…'`) is `unknown`.
 Its reason is `sets a variable the shell runs later to a value only known when it runs`.
@@ -434,7 +434,7 @@ But `cd sub` leaves
 - the line makes it the physical path (`cd -P`, `set -P`, `set -o physical`), since a link's target is the name;
 - the line sets `CDPATH` and moves, since the folder it finds is the name.
 
-After such a `cd`, `$PWD` is known only when it runs, in any command, not only in a `PS4`.
+After such a `cd`, `$PWD` is dynamic in any command, not only in a `PS4`.
 
 - So `cd -P sub; rm -rf "$PWD/build"` is the `delete` of a path nobody can place.
 - And `cd 'd$(rm -rf ~)'; eval "echo $PWD"` is `unknown`, since it runs the code in the name.
@@ -450,7 +450,7 @@ So a `PS4` or
 `BASH_ENV` value written with `$PWD` is judged against every `cd` of the line, once it is all read.
 A later one, one in a loop, a function or a trap action make it `unknown`, as an earlier one does.
 
-A `BASH_ENV` value known only when it runs, or with `$` or a backtick, is
+A dynamic `BASH_ENV` value, or one with `$` or a backtick, is
 `unknown` too, as the file it names is.
 The commands `read PS4`, `mapfile BASH_ENV` and
 `printf -v PS4 …` give them a value the line does not show: `unknown`.
@@ -640,8 +640,8 @@ That is after the line's last command, or between its commands (`DEBUG`, `ERR`, 
 It is judged as the line leaves things, whichever is more conservative and needs the least state:
 
 - **Where it runs.** Its relative paths are judged from where the line was at the `trap`.
-  - A `cd` (or `pushd`, `popd`, `Set-Location`) after it, anywhere in the line, makes those paths known only when it runs.
-    So `trap 'rm -rf build' EXIT; cd ~` deletes a path known only when it runs.
+  - A `cd` (or `pushd`, `popd`, `Set-Location`) after it, anywhere in the line, makes those paths dynamic.
+    So `trap 'rm -rf build' EXIT; cd ~` deletes a dynamic path.
   - A `cd` inside the action may run before the next command.
     So the rest of the line is read from somewhere unknown too.
   - An absolute path or `~` is the same wherever the line has moved.
@@ -655,8 +655,8 @@ It is judged as the line leaves things, whichever is more conservative and needs
     In bash it is `ERR` with `set -E`, and `DEBUG` and `RETURN` with `set -T`, also in `$(…)`.
     Such a trap runs from where the subshell has moved to as well.
     So for these, any `cd` after the `trap` counts, subshell or not.
-    The same holds for a signal the guard does not know, or one known only when it runs.
-    So `trap 'rm -rf build' DEBUG; (cd /; true)` is a delete of a path known only when it runs.
+    The same holds for a signal the guard does not know, or a dynamic one.
+    So `trap 'rm -rf build' DEBUG; (cd /; true)` is a delete of a dynamic path.
   - `EXIT` and the ordinary signals are reset in a subshell, and keep the rule above.
 - **Names in a finding.** A double-quoted action is read from its text with each expansion replaced by a placeholder variable.
   A finding about it names the action as written, never the placeholder.
@@ -899,7 +899,7 @@ A counter the line unsets or declares is a variable like any other.
 So `cargo build; rc=$?; [[ $rc -eq 0 ]]`,
 `n=${#arr[@]}; echo $((n-1))` and `x=$RANDOM` stay safe.
 
-### Values only known when they run
+### Dynamic values
 
 A dynamic value is `unknown`, at each place that reads it so.
 The reason is `may run code a variable holds that is only known when it runs`.

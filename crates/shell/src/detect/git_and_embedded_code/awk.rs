@@ -5,7 +5,7 @@ use crate::unit::{Arg, Flagged, Unit};
 use crate::Rule;
 
 impl Checker<'_> {
-    /// awk code that runs commands or writes files is risky.
+    /// Judges awk code that runs commands or writes files, and the options gawk reads.
     ///
     /// It runs commands with `system(…)` or a pipe, and writes files with
     /// `print > "f"`. Code the guard cannot read is risky too: `-f script`, a
@@ -17,12 +17,12 @@ impl Checker<'_> {
     pub(super) fn judge_awk(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let read = awk_options(args);
-        let AwkGiven {
+        let AwkOptionCode {
             mut programs,
             file,
             mut libraries,
             mut extension,
-        } = self.awk_given(unit, &read);
+        } = self.judge_awk_options(unit, &read);
         if let Some(arg) = read.unread {
             self.add_finding(
                 Rule::Unknown,
@@ -70,8 +70,8 @@ impl Checker<'_> {
     /// Returns what the options of awk give it, read as `read` holds them.
     ///
     /// The files its `-o`, `-p` and `-d` name are written.
-    fn awk_given<'a>(&mut self, unit: &Unit, read: &AwkOptions<'a>) -> AwkGiven<'a> {
-        let mut given = AwkGiven {
+    fn judge_awk_options<'a>(&mut self, unit: &Unit, read: &AwkOptions<'a>) -> AwkOptionCode<'a> {
+        let mut given = AwkOptionCode {
             programs: Vec::new(),
             file: false,
             libraries: Vec::new(),
@@ -264,12 +264,12 @@ struct AwkOptions<'a> {
     pub(super) end: usize,
 }
 
-/// gawk's options, read as its `getopt_long` reads them.
+/// Returns gawk's options, read as its `getopt_long` reads them.
 ///
 /// They are read up to the first word that is not one, since its option
 /// list starts with `+`.
 ///
-/// - A bundle is read one letter at a time (`-bf s.judge_awk`).
+/// - A bundle is read one letter at a time (`-bf s.awk`).
 /// - A letter that takes a value takes the rest of the bundle, or else the
 ///   next word. One that may take one takes only the rest.
 /// - A long option is read by any prefix only one name starts with
@@ -452,7 +452,7 @@ fn directives(code: &str) -> Vec<Directive> {
         .collect()
 }
 
-/// awk code past the blanks gawk's lexer skips between two tokens.
+/// Returns the awk code past the blanks gawk's lexer skips between two tokens.
 ///
 /// The blanks are spaces, tabs and carriage returns. They also include a
 /// backslash before a newline, with or without a carriage return between.
@@ -543,8 +543,8 @@ impl<'a> Extension<'a> {
     }
 }
 
-/// What the options of awk give it (see [`Checker::awk_given`]).
-struct AwkGiven<'a> {
+/// What the options of awk give it (see [`Checker::judge_awk_options`]).
+struct AwkOptionCode<'a> {
     /// The programs `-e` (`--source`) gives.
     programs: Vec<AwkValue<'a>>,
     /// A script `-f` or `-E` names, which the guard does not read.

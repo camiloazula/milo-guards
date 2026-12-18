@@ -19,7 +19,7 @@ use crate::shell_startup;
 use crate::unit::{self, Arg, Certainty, Unit};
 
 impl PowerShellWalker<'_> {
-    /// Read an assignment to an environment variable, like `$env:TF_CLI_ARGS =
+    /// Reads an assignment to an environment variable, like `$env:TF_CLI_ARGS =
     /// '-destroy'`.
     ///
     /// Terraform reads that value as arguments of its command, in any later
@@ -192,7 +192,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// Note that a variable whose value the guard does not read is set to `value`.
+    /// Notes that a variable whose value the guard does not read is set to `value`.
     ///
     /// It is set by `Set-Item`, `New-Item` or a table of `Start-Process`. The
     /// name is written `name`, which may be a wildcard. Or it is dynamic
@@ -342,7 +342,7 @@ impl PowerShellWalker<'_> {
         set
     }
 
-    /// Add each entry of the hash table whose entries are `body` to `set`.
+    /// Adds each entry of the hash table whose entries are `body` to `set`.
     ///
     /// They are added as [`Self::environment_given`] gives them.
     fn table_entries(&self, body: Node<'_>, set: &mut Vec<(Option<String>, Arg)>) {

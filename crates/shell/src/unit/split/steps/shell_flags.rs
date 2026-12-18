@@ -50,7 +50,7 @@ impl Split {
             })
     }
 
-    /// Turn one option off, when the line is `certain` to run that in this
+    /// Turns one option off, when the line is `certain` to run that in this
     /// shell.
     ///
     /// A pipeline stage runs in a subshell, and a branch may not run. So

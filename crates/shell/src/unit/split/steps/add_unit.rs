@@ -13,7 +13,7 @@ use crate::words::extended_glob::{AUTO_CD, EXTENDED_GLOB};
 use crate::{words::dotglob, words::extended_glob, Shell};
 
 impl Split {
-    /// Add a unit, run where the line has moved to; a `cd` moves the line.
+    /// Adds a unit, run where the line has moved to; a `cd` moves the line.
     pub(crate) fn push(&mut self, mut unit: Unit) {
         self.stamp(&mut unit);
         self.change_glob_options(&unit);
@@ -40,7 +40,7 @@ impl Split {
         self.output.units.push(unit);
     }
 
-    /// Give `unit` what the line is like where it stands.
+    /// Gives `unit` what the line is like where it stands.
     ///
     /// That is the folders it may be run from, the options it is read with, and
     /// the variables it is given.
@@ -63,7 +63,7 @@ impl Split {
             .is_some_and(|key| matches!(key.as_str(), "alias" | "enable" | "disable"));
     }
 
-    /// Note that `unit` turns the shell's `dotglob` or `extendedglob` on or off.
+    /// Notes that `unit` turns the shell's `dotglob` or `extendedglob` on or off.
     fn change_glob_options(&mut self, unit: &Unit) {
         if let Some(change) = unit
             .key()
@@ -100,7 +100,7 @@ impl Split {
         }
     }
 
-    /// Note what `unit` changes of the session besides its folder.
+    /// Notes what `unit` changes of the session besides its folder.
     ///
     /// Examples are `PWD` made physical, a PowerShell drive made, and `autocd`
     /// turned on.
@@ -188,7 +188,7 @@ impl Split {
         moved
     }
 
-    /// Move the line to where `unit`'s `cd` (`moved`) goes.
+    /// Moves the line to where `unit`'s `cd` (`moved`) goes.
     ///
     /// Or move it back to a folder a `Pop-Location` it is certain to run takes
     /// it to.
@@ -218,7 +218,7 @@ impl Split {
         }
     }
 
-    /// Note on `unit` and the line how the walk came to read it.
+    /// Notes on `unit` and the line how the walk came to read it.
     ///
     /// It also notes what the unit does to the environment of the programs
     /// after it.

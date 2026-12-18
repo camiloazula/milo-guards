@@ -56,14 +56,14 @@ impl Redirections {
         self.reopened.contains(&number)
     }
 
-    /// Make the redirects read from now on open their files from `from`.
+    /// Makes the redirects read from now on open their files from `from`.
     ///
     /// It gives back what it was, to put back.
     pub(in crate::unit) fn open_from(&mut self, from: OpensFrom) -> OpensFrom {
         std::mem::replace(&mut self.opens_from, from)
     }
 
-    /// Note that `text`, a here-string or a here-document, is fed to `units`.
+    /// Notes that `text`, a here-string or a here-document, is fed to `units`.
     ///
     /// The text is noted as written.
     pub(in crate::unit) fn text_fed(&mut self, units: Range<usize>, text: Arg) {
@@ -96,12 +96,12 @@ impl Split {
         self.redirections.is_reopened(number)
     }
 
-    /// Note that `text`, a here-string or here-document, is fed to `units`.
+    /// Notes that `text`, a here-string or here-document, is fed to `units`.
     pub(crate) fn note_text_fed(&mut self, units: Range<usize>, text: Arg) {
         self.redirections.text_fed(units, text);
     }
 
-    /// Make the redirects read from now on open from `from`; give back the old value.
+    /// Makes the redirects read from now on open from `from`; give back the old value.
     pub(crate) fn open_redirects_from(&mut self, from: OpensFrom) -> OpensFrom {
         self.redirections.open_from(from)
     }

@@ -1,15 +1,19 @@
-//! Joining a line's backslash-newlines before it is parsed, and the scan
-//! that tells where quotes, substitutions and here-document words stand
-//! while it joins.
+//! Joins a line's backslash-newlines before it is parsed.
+//!
+//! The scan that joins them also tells where quotes, substitutions and
+//! here-document words stand while it joins.
 
 use std::ops::Range;
 
-/// Whether a character may stand in a zsh glob qualifier the guard reads:
-/// the file tests and flags, digits for `m`, `u` and the like, `^` to
-/// negate, `-` to follow links, `,` to separate. Not `e` (runs a string),
-/// `+` (runs a function), `P` (adds a string it holds as a word before each
-/// match: `*(DP./usr.)` is `/usr` and every name), `:` (a modifier), `[` (a
-/// subscript) or anything that can hold a substitution.
+/// Whether a character may stand in a zsh glob qualifier the guard reads.
+///
+/// It may be one of the file tests and flags, digits for `m`, `u` and the
+/// like, `^` to negate, `-` to follow links, or `,` to separate.
+///
+/// It may not be `e`, which runs a string, or `+`, which runs a function.
+/// It may not be `P`, which adds a string it holds as a word before each
+/// match: `*(DP./usr.)` is `/usr` and every name. It may not be `:` (a
+/// modifier), `[` (a subscript) or anything that can hold a substitution.
 fn qualifier_char(c: char) -> bool {
     (c.is_ascii_alphanumeric() && !"eP".contains(c)) || ".^/@=%*,-".contains(c)
 }
@@ -57,8 +61,9 @@ pub(super) struct WordEnding {
     operators: bool,
 }
 
-/// The last word of a text that only grows, the part after its last space,
-/// as [`qualifier`] reads it: each part added is looked through once.
+/// The last word of a text that only grows: the part after its last space.
+///
+/// It is read by [`qualifier`], and each part added is looked through once.
 #[derive(Default)]
 struct Word {
     /// How much of the text has been looked through.
@@ -93,10 +98,11 @@ impl Word {
     }
 }
 
-/// `text` with each backslash-newline taken out, as the shell does before
-/// it reads a line (`r\<newline>m` is `rm`), except inside single quotes,
-/// comments and the bodies of here-documents with a quoted delimiter, where
-/// it stays. Such a body is copied as it is, so a quote in it (`don't`)
+/// Returns `text` with each backslash-newline taken out, as the shell does.
+///
+/// The shell does so before it reads a line (`r\<newline>m` is `rm`). A
+/// backslash-newline stays inside single quotes, comments and the bodies of
+/// here-documents with a quoted delimiter. Such a body is copied as it is, so a quote in it (`don't`)
 /// cannot leave the rest of the line looking quoted. The body of an unquoted
 /// delimiter is fed to the shell as the inside of a double-quoted word: a
 /// backslash-newline in it is joined, before the body is expanded.
@@ -109,8 +115,8 @@ impl Word {
 /// It also takes out zsh's `(D)` glob qualifier (see [`qualifier`]), which
 /// the grammar cannot read: `rm -rf *git(D)` becomes `rm -rf *git`. Each is
 /// given back as the offset in the new text where it was, the end of its
-/// word, for [`PosixWalker::qualified`]. `keep` says what it took out is kept
-/// too ([`Joined::cuts`]), for the ranges of the line's findings.
+/// word, for [`PosixWalker::qualified`]. With `keep`, what it took out is
+/// kept too ([`Joined::cuts`]), for the ranges of the line's findings.
 pub(super) fn join_continuations(text: &str, keep: bool) -> Joined {
     Joiner::new(text, keep).join()
 }
@@ -122,8 +128,10 @@ enum Quote {
     None,
     /// In double quotes.
     Double,
-    /// In single quotes, which `$'…'` (`ansi`) lets a backslash escape the
-    /// next character in, so `\'` does not end them.
+    /// In single quotes.
+    ///
+    /// In `$'…'` (`ansi`) a backslash escapes the next character, so `\'`
+    /// does not end them.
     Single { ansi: bool },
 }
 
@@ -131,8 +139,9 @@ enum Quote {
 #[derive(Clone, Copy)]
 struct Open {
     sub: Sub,
-    /// Whether it sits in double quotes: inside one the quoting starts
-    /// afresh, so a here-document in `"$(psql <<'EOF' …)"` is a here-document.
+    /// Whether it sits in double quotes.
+    ///
+    /// Inside the substitution the quoting starts afresh, so a here-document in `"$(psql <<'EOF' …)"` is a here-document.
     in_double: bool,
 }
 
@@ -185,16 +194,19 @@ struct Joiner {
     joined: String,
     /// Where a `(D)` glob qualifier was taken out.
     marks: Vec<usize>,
-    /// What was taken out, as where in `joined` and which characters of the
-    /// text (see [`Joined::cuts`]).
+    /// What was taken out (see [`Joined::cuts`]).
+    ///
+    /// Each cut is where in `joined`, and which characters of the text.
     cuts: Vec<(usize, Range<usize>)>,
     /// The cuts of the bodies of here-documents, as they are read.
     body_cuts: Vec<(usize, Range<usize>)>,
     /// Whether a body has a line only near its delimiter (see
     /// [`near_delimiter`]).
     near: bool,
-    /// Whether quotes or a substitution never close: a shell refuses such
-    /// text, so the scan has misread it, and what follows was not joined.
+    /// Whether quotes or a substitution never close.
+    ///
+    /// A shell refuses such text, so the scan has misread it, and what
+    /// follows was not joined.
     open: bool,
     quote: Quote,
     /// The substitutions open at this point.
@@ -276,7 +288,7 @@ impl Joiner {
         )
     }
 
-    /// Open `sub` at the current quoting.
+    /// Opens `sub` at the current quoting.
     fn open_sub(&mut self, sub: Sub) {
         self.subs.push(Open {
             sub,
@@ -284,8 +296,10 @@ impl Joiner {
         });
     }
 
-    /// `c`, a character in single quotes: copied, and the quotes end at the
-    /// next `'` (a backslash escapes the next character in `$'…'`).
+    /// Copies `c`, a character in single quotes.
+    ///
+    /// The quotes end at the next `'`. A backslash escapes the next character
+    /// in `$'…'`.
     fn single_quoted(&mut self, c: char, ansi: bool) {
         self.joined.push(c);
         if ansi && c == '\\' {
@@ -298,8 +312,9 @@ impl Joiner {
         }
     }
 
-    /// A `(D)` glob qualifier that starts after the `(` just read: take it
-    /// out, and say whether there was one.
+    /// Takes out a `(D)` glob qualifier that starts after the `(` just read.
+    ///
+    /// Returns whether there was one.
     fn glob_qualifier(&mut self) -> bool {
         let rest = self.chars.get(self.at..).unwrap_or_default();
         let last_word = &mut self.last_word;
@@ -316,7 +331,7 @@ impl Joiner {
         true
     }
 
-    /// Read `c`, a character outside single quotes.
+    /// Reads `c`, a character outside single quotes.
     fn step(&mut self, c: char) {
         let in_brace = self.in_brace();
         let in_double = self.quote == Quote::Double;
@@ -485,8 +500,9 @@ impl Joiner {
         }
     }
 
-    /// `<<WORD`: copy the operator and its word, and note the here-document
-    /// whose body starts on the next line.
+    /// Copies `<<WORD`, the operator and its word.
+    ///
+    /// It notes the here-document whose body starts on the next line.
     fn heredoc_start(&mut self) {
         self.joined.push_str("<<");
         self.at += 1;
@@ -513,8 +529,10 @@ impl Joiner {
         }
     }
 
-    /// The word after `<<`: a quoted part is read through its closing quote
-    /// (`<<'E;F'` is `E;F`), the rest stops at a space or an operator.
+    /// Reads the word after `<<`.
+    ///
+    /// A quoted part is read through its closing quote (`<<'E;F'` is `E;F`).
+    /// The rest stops at a space or an operator.
     fn heredoc_word(&mut self) -> HeredocWord {
         let mut word = HeredocWord {
             text: String::new(),
@@ -569,8 +587,10 @@ impl Joiner {
         false
     }
 
-    /// A line break that starts the bodies of the here-documents opened on
-    /// the line: each is copied as it is, to its delimiter.
+    /// Reads a line break that starts the bodies of the here-documents opened
+    /// on the line.
+    ///
+    /// Each body is copied as it is, to its delimiter.
     fn heredoc_bodies(&mut self) {
         self.joined.push('\n');
         for heredoc in std::mem::take(&mut self.pending) {
@@ -614,7 +634,9 @@ impl Joiner {
         false
     }
 
-    /// A line of a body, to its line break. With `quoted` it is copied as it
+    /// Reads a line of a body, to its line break.
+    ///
+    /// With `quoted` it is copied as it
     /// is. Otherwise a backslash-newline is joined, any other escape (`\\`)
     /// is kept whole, so `\\<newline>` is not one. The tabs of the line that
     /// goes on stay, also with `<<-`: shells keep them.
@@ -656,8 +678,10 @@ pub(super) struct Joined {
     pub(super) near: bool,
     /// Whether quotes or a substitution never close.
     pub(super) open: bool,
-    /// What was taken out, in order: where in `text` (the bytes before it),
-    /// and which characters of the line it was given.
+    /// What was taken out, in order.
+    ///
+    /// Each cut is where in `text` (the bytes before it), and which
+    /// characters of the line it was given.
     pub(super) cuts: Vec<(usize, Range<usize>)>,
 }
 
@@ -685,8 +709,10 @@ impl Joined {
     }
 }
 
-/// An open `$(…)`, `$((…))` or `((…))` (with the depth of the parentheses in
-/// it) or backtick, see [`join_continuations`].
+/// An open `$(…)`, `$((…))` or `((…))`, or a backtick (see
+/// [`join_continuations`]).
+///
+/// The first three keep the depth of the parentheses in them.
 #[derive(Clone, Copy)]
 enum Sub {
     Paren(usize),
@@ -696,9 +722,10 @@ enum Sub {
     Brace,
 }
 
-/// Whether the quote that follows `before` opens `$'…'`: a `$` that is not
-/// escaped and does not pair with another (`$$'` is the process id and a plain
-/// quote). A backslash in `$'…'` escapes the next character.
+/// Whether the quote that follows `before` opens `$'…'`.
+///
+/// It does after a `$` that is not escaped and does not pair with another
+/// (`$$'` is the process id and a plain quote). A backslash in `$'…'` escapes the next character.
 fn ansi_quote(before: &str) -> bool {
     let dollars = before.chars().rev().take_while(|c| *c == '$').count();
     let rest = &before[..before.len() - dollars];
@@ -711,8 +738,10 @@ fn ansi_quote(before: &str) -> bool {
     unescaped % 2 == 1
 }
 
-/// Whether `rest`, the text after a `<<` in arithmetic, has the look of a
-/// here-document's start: an optional `-`, one word, then the end of the line.
+/// Whether `rest`, the text after a `<<` in arithmetic, looks like a
+/// here-document's start.
+///
+/// That start is an optional `-`, one word, then the end of the line.
 fn ends_like_heredoc_start(rest: &[char]) -> bool {
     let mut rest = rest.iter().peekable();
     rest.next_if(|c| **c == '-');
@@ -735,7 +764,7 @@ fn ends_like_heredoc_start(rest: &[char]) -> bool {
 /// `EOF `, `EOF #…` and `EOF ;…`. The line's first word, without spaces, quotes and
 /// backslashes, is the delimiter while the line is not. A line that is the
 /// delimiter in quotes or with a backslash (`'EOF'`) ends the body for
-/// neither the grammar nor the shell, but is refused too: it is no body
+/// neither the grammar nor the shell. It is refused too: it is no body
 /// anyone writes, and one rule is simpler than two.
 fn near_delimiter(line: &str, delimiter: &str) -> bool {
     let word = line

@@ -95,8 +95,8 @@ pub(crate) struct Placing {
     /// The work done to place the line, counted in steps.
     ///
     /// A step is a spot kept, a piece of a map made, or an argument read for
-    /// where a script comes from. The test `tests/robust.rs` holds this count
-    /// to a bound.
+    /// where a script comes from. The test `tests/robust/locate_work.rs` holds
+    /// this count to a bound.
     pub(crate) work: usize,
 }
 

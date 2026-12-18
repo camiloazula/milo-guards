@@ -352,8 +352,7 @@ A `New-Item` of more than 64 paths and names together is read the same way.
   git's environment (`GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_KEY_<n>`), and
   `git config` setting them. So are a dynamic `-c` value,
   `--config-env`, and a dynamic key or value of either. The
-  exception is a key written out that git only records (see [Values only
-  known when they run](unknown-values.md#values-only-known-when-they-run)).
+  exception is a key written out that git only records (see [Dynamic values](unknown-values.md#dynamic-values)).
   Reading them is fine.
 - **A template of hooks.** `git clone` and `git init` may be given a
   template folder: `--template`, `GIT_TEMPLATE_DIR`, `-c init.templateDir`.

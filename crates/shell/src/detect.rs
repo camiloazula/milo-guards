@@ -65,7 +65,7 @@ use listings::{hidden_matches, listed, Pattern};
 use pipeline_index::PipelineIndex;
 use runs::script_operand;
 use shell_starts::{interactive, leaves_programs, respells, starts_no_shell, WINDOWS_EXTENSIONS};
-use word_owners::{address, Current, Owners};
+use word_owners::{address, CurrentUnit, Owners};
 pub(crate) use wording::{hedged, UNREAD_OPTION};
 use wording::{named, named_in_unknown_folder};
 use writes::CONTENTS;
@@ -106,7 +106,7 @@ struct Checker<'a> {
     /// An example is `rails app:template`. The template is the `LOCATION` in the
     /// environment of any command that may run the task. Such a command is a
     /// function's call or an action that runs later.
-    templates: std::cell::Cell<Option<bool>>,
+    runs_template_task: std::cell::Cell<Option<bool>>,
     /// What the options a line sets for rspec, rubocop and rake's test task load.
     ///
     /// Each value is read once, keyed by the variable's loader and its text,
@@ -120,23 +120,25 @@ struct Checker<'a> {
     /// It is the group of pipeline caches. Each rule's question about a
     /// pipeline is a lookup in it, not a scan of every unit.
     pipeline_index: PipelineIndex,
-    /// Whether the unit a copy reads its sources of follows the links it meets.
+    /// Whether the copy whose sources are being read follows the links it meets.
     ///
     /// It is worked out once for all its sources. A source is read with a scan
     /// of every word of the unit, so many sources would be read in quadratic
     /// time.
-    follows: std::cell::Cell<Option<bool>>,
+    copy_follows_links: std::cell::Cell<Option<bool>>,
     /// Whether the line lists keys in Redis, once worked out.
     ///
     /// Every `redis-cli del` that is given keys asks, and the answer holds for the
     /// whole line.
-    scans_keys: Option<bool>,
-    /// What the line says to its database clients, read once for each stage.
-    data: data::Cache,
+    lists_redis_keys: Option<bool>,
+    /// What the database rules work out once for the line.
+    ///
+    /// The main part is the text each stage prints to the database client after it.
+    database_cache: data::Cache,
     /// Where secrets are read and where they go.
     ///
     /// The rule that finds secrets sent away uses it.
-    flow: send::Flow,
+    secret_flow: send::Flow,
     /// Whether the line may change which program a bare name runs, or what it loads.
     ///
     /// It may when it does one of these:
@@ -145,26 +147,38 @@ struct Checker<'a> {
     ///   a plain assignment;
     /// - declares a name it does not show;
     /// - runs `hash`, which ties a name to a file (see [`respells`]).
-    respelled: bool,
-    /// The findings a unit's step says of the whole line.
+    may_change_programs: bool,
+    /// The findings about the whole line that a rule made while judging one unit.
     ///
-    /// An example is what its flow of secrets comes to. They are kept for their
-    /// ranges, which cover no single unit.
-    whole: Vec<Finding>,
-    /// What is kept when the line is read for its ranges:
+    /// An example is what the line's flow of secrets comes to. Their ranges
+    /// cover the whole line, not the unit.
+    line_findings: Vec<Finding>,
+    /// Where in memory each unit's arguments and program, and each redirect's file, are.
     ///
-    /// - where in memory each unit's arguments and program, and each redirect's
-    ///   file, are (see [`Owners`])
-    /// - the unit being judged
-    /// - what each finding's rule judged (see [`Checker::add_finding`])
-    owners: Owners,
-    current: Option<Current>,
-    idents: Option<HashMap<Finding, Option<Ident>>>,
+    /// It is filled only when the line is read for its ranges (see [`Owners`]).
+    word_owners: Owners,
+    /// Where in memory the words of the unit being judged are.
+    ///
+    /// It is set only when the line is read for its ranges.
+    current_unit: Option<CurrentUnit>,
+    /// The word of the line each finding's rule judged, if any.
+    ///
+    /// It is `Some` only when the line is read for its ranges (see
+    /// [`Checker::add_finding`]).
+    finding_words: Option<HashMap<Finding, Option<Ident>>>,
     /// The arguments rules are judging by what they expand to, innermost last.
     ///
-    /// Examples are `{a,b}`, a pattern and a variable's values. Each comes with
-    /// what it is (see [`Checker::judge_values_of`]).
-    standing: Vec<(Option<Owned>, String)>,
+    /// Examples are `{a,b}`, a pattern and a variable's values (see
+    /// [`Checker::judge_values_of`]).
+    expanding_args: Vec<ExpandingArg>,
+}
+
+/// An argument a rule is judging by what it expands to.
+struct ExpandingArg {
+    /// Which word of the line the argument is, when the line is read for ranges.
+    word: Option<Owned>,
+    /// The argument's text.
+    text: String,
 }
 
 impl<'a> Checker<'a> {
@@ -177,25 +191,25 @@ impl<'a> Checker<'a> {
             resolver,
             found: Vec::new(),
             line_writes: LineWrites::default(),
-            templates: std::cell::Cell::new(None),
+            runs_template_task: std::cell::Cell::new(None),
             option_loads: HashMap::new(),
             pipeline_index: PipelineIndex::of(split),
-            follows: std::cell::Cell::new(None),
-            scans_keys: None,
-            data: data::Cache::default(),
-            flow: send::Flow::default(),
-            respelled: split.declares_unread()
+            copy_follows_links: std::cell::Cell::new(None),
+            lists_redis_keys: None,
+            database_cache: data::Cache::default(),
+            secret_flow: send::Flow::default(),
+            may_change_programs: split.declares_unread()
                 || split.is_any_reassigned(|name| !leaves_programs(name))
                 || split.units().iter().any(respells),
-            whole: Vec::new(),
-            owners: Owners::default(),
-            current: None,
-            idents: None,
-            standing: Vec::new(),
+            line_findings: Vec::new(),
+            word_owners: Owners::default(),
+            current_unit: None,
+            finding_words: None,
+            expanding_args: Vec::new(),
         };
         if split.is_locating() {
-            checker.owners = Owners::of(split);
-            checker.idents = Some(HashMap::new());
+            checker.word_owners = Owners::of(split);
+            checker.finding_words = Some(HashMap::new());
         }
         checker
     }
@@ -223,7 +237,11 @@ enum WrittenRuns {
 }
 
 impl Checker<'_> {
-    /// Judges `unit`, the one at `at`.
+    /// Judges `unit`, the one at `at`, in each way its program may read its words.
+    ///
+    /// A Windows program in Git Bash reads its words in other ways, called
+    /// views. Each view, or else the unit itself, goes to
+    /// [`Self::judge_unit_as_read`].
     ///
     /// `runs` says whether to also judge a run of a file the line wrote. A copy
     /// of the unit in another folder the line may be in leaves that run to the
@@ -232,8 +250,8 @@ impl Checker<'_> {
         // A Windows program on the `PATH` that a POSIX line runs on Windows is
         // judged as cmd's rules judge it (`xcopy -E src dst` in Git Bash). They
         // judge the words the program is given (see [`crate::git_bash`]), in
-        // place of the POSIX rules. What one reading finds that another found
-        // too is said once.
+        // place of the POSIX rules. A finding that two views both make is
+        // kept once.
         if self.split.on_windows() || self.resolver.mounted() {
             let views = crate::git_bash::views(unit, self.split.slashed_words(), self.resolver);
             if !views.is_empty() {
@@ -252,7 +270,7 @@ impl Checker<'_> {
             self.judge_unit_as_read(at, &read, runs);
             return;
         }
-        // A host that names the mount judges the line as spelled too, by the
+        // A host that names the mount judges the line as written too, by the
         // POSIX rules. They read a word `//E` of such a program as the option it
         // is to the program, not as a folder of a share.
         if self.split.drives_mounted() {
@@ -264,11 +282,16 @@ impl Checker<'_> {
         self.judge_unit_as_read(at, unit, runs);
     }
 
-    /// Runs [`Self::judge_unit_with_views`] for `unit` as it is read, not a view of it.
+    /// Judges `unit` as one reading of it, with its words' addresses noted.
+    ///
+    /// [`Self::judge_unit_with_views`] calls it for the unit or for each view
+    /// of it. While the rules run, the unit is the current one, so a finding
+    /// about one of its words points at that word. It calls
+    /// [`Self::judge_unit`].
     fn judge_unit_as_read(&mut self, at: usize, unit: &Unit, runs: WrittenRuns) {
-        let outer = self.current;
-        if self.idents.is_some() {
-            self.current = Some(Current {
+        let outer = self.current_unit;
+        if self.finding_words.is_some() {
+            self.current_unit = Some(CurrentUnit {
                 args: unit.args.first().map_or(0, address),
                 len: unit.args.len(),
                 program: address(&unit.program),
@@ -276,10 +299,14 @@ impl Checker<'_> {
             });
         }
         self.judge_unit(at, unit, runs);
-        self.current = outer;
+        self.current_unit = outer;
     }
 
-    /// Runs [`Self::judge_unit_with_views`] once the unit is the one being judged.
+    /// Runs every family of rules on `unit`, one call each.
+    ///
+    /// [`Self::judge_unit_as_read`] calls it once the unit is the current one.
+    /// The rules that judge a run of a file the line wrote run only when
+    /// `runs` is [`WrittenRuns::Judged`].
     fn judge_unit(&mut self, at: usize, unit: &Unit, runs: WrittenRuns) {
         self.judge_powershell_program_secret(unit);
         let Some(key) = unit.key() else {

@@ -4,6 +4,7 @@
 
 use std::ops::Range;
 
+use super::opens_from::RedirectDir;
 use crate::unit::cd_target::Dir;
 use crate::unit::split::{Binding, RedirectRead, Split};
 use crate::unit::walk_types::{Opening, OpensFrom, Redirect, RedirectFlow, RedirectForm};
@@ -28,7 +29,7 @@ impl Split {
         }
     }
 
-    /// Note that `units` read their input from the file `target`.
+    /// Notes that `units` read their input from the file `target`.
     pub(crate) fn redirect_input(&mut self, units: Range<usize>, target: Arg) {
         self.redirect_input_at(units, target, None);
     }
@@ -49,7 +50,7 @@ impl Split {
         );
     }
 
-    /// Note that the file `target` is redirected onto `units`.
+    /// Notes that the file `target` is redirected onto `units`.
     ///
     /// It is their input or takes their output, as `flow` says. The redirect is
     /// written as `written` says, such as on the descriptor `3` in `3< file`.
@@ -80,7 +81,7 @@ impl Split {
         });
     }
 
-    /// Note that the text `target` (a here-string, a here-document) is fed
+    /// Notes that the text `target` (a here-string, a here-document) is fed
     /// to `units`.
     pub(crate) fn feed(&mut self, units: Range<usize>, target: Arg) {
         self.placing.hold_redirect(units.clone());
@@ -93,7 +94,7 @@ impl Split {
         });
     }
 
-    /// Note that a here-string or a here-document is fed to `units`.
+    /// Notes that a here-string or a here-document is fed to `units`.
     ///
     /// It is fed on the descriptor `written` says, if it names one. So is a
     /// copy or a close (`3<&4`, `3<&-`), which leaves the descriptor on what
@@ -110,7 +111,7 @@ impl Split {
         }
     }
 
-    /// Add `opening`, and note the descriptor for an `exec` with no command.
+    /// Adds `opening`, and notes the descriptor for an `exec` with no command.
     ///
     /// Such an `exec` (`exec 3< x`) opens it in the shell itself, for every
     /// command after it. That holds whatever a group's redirect opened (see
@@ -133,11 +134,11 @@ impl Split {
     pub(crate) fn opening_dirs(&self) -> Vec<Dir> {
         self.redirect_dirs()
             .into_iter()
-            .map(|(dir, _)| dir)
+            .map(|placed| placed.dir)
             .collect()
     }
 
-    /// Add a redirect's write.
+    /// Adds a redirect's write.
     ///
     /// It is made where the line has moved to, or from where the unit it is on
     /// started (see `Redirections::open_from`).
@@ -151,7 +152,11 @@ impl Split {
     pub(crate) fn write_at(&mut self, shell: Shell, target: Arg, spot: Option<usize>) {
         let hidden = self.options.hidden();
         let line_part = self.placing.placed_here();
-        for (dir, in_other_folder) in self.redirect_dirs() {
+        for RedirectDir {
+            dir,
+            in_other_folder,
+        } in self.redirect_dirs()
+        {
             if self.depth.bodies > 0 {
                 self.bodies.write_in_body.push(self.output.writes.len());
             }
@@ -192,7 +197,7 @@ impl Split {
         }
     }
 
-    /// Record a `for` loop over `words` whose body does not set `variable`.
+    /// Records a `for` loop over `words` whose body does not set `variable`.
     ///
     /// The body is the units and the redirects from `start` on.
     pub(crate) fn bind(&mut self, variable: &str, words: Vec<String>, start: LoopStart) {
@@ -205,7 +210,7 @@ impl Split {
         });
     }
 
-    /// Add a redirect's read.
+    /// Adds a redirect's read.
     ///
     /// It is made where the line has moved to, or from where the unit it is on
     /// started (see `Redirections::open_from`).
@@ -217,7 +222,7 @@ impl Split {
     pub(crate) fn read_at(&mut self, shell: Shell, target: Arg, spot: Option<usize>) {
         let hidden = self.options.hidden();
         let place = self.placing.placed_here();
-        for (dir, _) in self.redirect_dirs() {
+        for RedirectDir { dir, .. } in self.redirect_dirs() {
             if self.depth.bodies > 0 {
                 self.bodies.read_in_body.push(self.output.reads.len());
             }

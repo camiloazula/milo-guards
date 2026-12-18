@@ -75,14 +75,14 @@ impl Variables {
         self.declares_unread
     }
 
-    /// Note that a POSIX declaration has a word whose name the guard cannot
+    /// Notes that a POSIX declaration has a word whose name the guard cannot
     /// read.
     ///
     /// It is noted when `unread` is true.
     pub(in crate::unit) fn note_declares_unread(&mut self, unread: bool) {
         self.declares_unread |= unread;
     }
-    /// Record that the line sets the variable `name`.
+    /// Records that the line sets the variable `name`.
     pub(in crate::unit) fn reassign(&mut self, name: &str) {
         let name = name.to_ascii_lowercase();
         if !self.reassigned.contains(&name) {
@@ -90,7 +90,7 @@ impl Variables {
         }
     }
 
-    /// Record that a loop or a `read` sets the variable `name`.
+    /// Records that a loop or a `read` sets the variable `name`.
     pub(in crate::unit) fn loop_variable(&mut self, name: &str) {
         let name = name.to_ascii_lowercase();
         if !self.loop_variables.contains(&name) {
@@ -176,7 +176,7 @@ impl Variables {
     /// Past it a variable may be any of them.
     const MOST_LOCKED: usize = 256;
 
-    /// Note that from here on an assignment to `name` may not set its value.
+    /// Notes that from here on an assignment to `name` may not set its value.
     ///
     /// The assignment may not set what it is given.
     ///
@@ -247,22 +247,22 @@ impl Split {
         self.variables.is_locked(name)
     }
 
-    /// Note that assignments to `name` may not set their value from here on.
+    /// Notes that assignments to `name` may not set their value from here on.
     pub(crate) fn lock_variable(&mut self, name: Option<&str>, attributes: Option<Attributes>) {
         self.variables.lock(name, attributes);
     }
 
-    /// Note, when `unread`, that a POSIX declaration has a name the guard cannot read.
+    /// Notes, when `unread`, that a POSIX declaration has a name the guard cannot read.
     pub(crate) fn note_declares_unread(&mut self, unread: bool) {
         self.variables.note_declares_unread(unread);
     }
 
-    /// Record that a loop or a `read` sets the variable `name`.
+    /// Records that a loop or a `read` sets the variable `name`.
     pub(crate) fn note_loop_variable(&mut self, name: &str) {
         self.variables.loop_variable(name);
     }
 
-    /// Record that the line sets the variable `name`.
+    /// Records that the line sets the variable `name`.
     pub(crate) fn reassign(&mut self, name: &str) {
         self.variables.reassign(name);
     }

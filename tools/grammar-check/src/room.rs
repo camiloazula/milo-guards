@@ -142,14 +142,14 @@ pub fn id() -> u32 {
     std::process::id()
 }
 
-/// End the tool with `code`.
+/// Ends the tool with `code`.
 #[allow(clippy::exit, reason = "the program's one way out, with its code")]
 pub fn end(code: i32) -> ! {
     std::process::exit(code)
 }
 
-/// Make the FIFO `path` with `/usr/bin/mkfifo`, for the tests that show a
-/// shell opens no file a line names; whether it was made.
+/// Makes the FIFO `path` with `/usr/bin/mkfifo`, for the tests that show a
+/// shell opens no file a line names, and returns whether it was made.
 pub fn make_fifo(path: &Path) -> bool {
     let _starting = STARTING
         .lock()
@@ -175,7 +175,7 @@ pub fn unsandboxed_on_macos() -> bool {
 }
 
 impl Room {
-    /// Make a room at `root`, which must not exist yet: its own folder and
+    /// Makes a room at `root`, which must not exist yet: its own folder and
     /// the empty folders a shell is started with.
     pub fn new(root: &Path) -> io::Result<Self> {
         fs::create_dir(root)?;
@@ -233,8 +233,8 @@ impl Room {
         &self.bin
     }
 
-    /// Start `start.program` in this room with every layer, give it
-    /// `start.stdin`, wait for it within its limits, and check the room.
+    /// Starts `start.program` in this room with every layer, gives it
+    /// `start.stdin`, waits for it within its limits, and checks the room.
     pub fn start(&self, start: &Start<'_>) -> Result<Finished, Failure> {
         let mut command = Command::new(start.program);
         command
@@ -349,7 +349,7 @@ impl Room {
     }
 }
 
-/// Wait for `child` to end, for at most about `patience`; kill it past that.
+/// Waits for `child` to end, for at most about `patience`, and kills it past that.
 /// It sleeps between looks and counts them, and reads no clock.
 fn wait_within(child: &mut std::process::Child, patience: Duration) -> Result<ExitStatus, Failure> {
     // A parse takes a few milliseconds: look often at first, then less.

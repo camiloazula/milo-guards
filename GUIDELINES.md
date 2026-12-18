@@ -158,7 +158,9 @@ crates depend on each other and how that is enforced is in
 ### Tests
 
 - **A new rule comes with cases of safe and risky lines**, each line with
-  the verdict and the reason it should get, in a case file.
+  the verdict and the reason it should get, in a case file. The steps to
+  add a shell rule are in
+  [A new rule](docs/design/shell/code-map.md#a-new-rule).
   [Shell](docs/design/shell.md)
 - **A test file is named by what it checks, never by a ticket, an issue or a
   review**.
@@ -207,23 +209,25 @@ crates depend on each other and how that is enforced is in
 
 - **A comment starts with one summary line**: what the item is or does, in
   15 words at most, ending with a full stop. Details follow after a blank
-  comment line. The test `tools/repo-check/tests/comment_style.rs` counts
+  comment line. The test `tools/repo-check/tests/comment_style/` counts
   two kinds of doc comment in each crate. The first has a summary that is
   missing or longer. The second runs its summary into a second sentence
   before the blank line. Every crate's count is 0.
 - **A summary is a sentence with a verb** that says what the item is, does
-  or returns. A function's summary is in the third person: "Returns",
-  "Judges", "Notes". The same test counts the summaries that open as no
-  such sentence does:
+  or returns. The same test counts the summaries that open as no such
+  sentence does, and every crate's count is 0:
   - "As [`place`], for a write";
   - a bare link, such as "[`read`] `code` in `language`";
   - "More of", "That is" or "Also whether";
   - an example, such as "`os.open(path, flags)`: a read";
   - a code span, on a function, such as "`text` single-quoted".
-
-  Every crate's count is 0 but the shell's, which only goes down.
+- **A function's summary is in the third person**: "Returns", "Judges",
+  "Notes", never "Return", "Judge", "Note". The same test counts the
+  function summaries that open with a bare verb. That is a capitalised first
+  word that does not end in "s" and is not on the test's short list of other
+  words, such as "The", "Whether" and "Python". Every crate's count is 0.
 - **One idea per sentence, 30 words at most.**
-  `tools/repo-check/tests/comment_style.rs` counts the sentences over 30
+  `tools/repo-check/tests/comment_style/` counts the sentences over 30
   words in each crate, and every crate's count is 0. A sentence with a
   second "which", a nested parenthesis, or a colon followed by a list cut by
   semicolons is two sentences or a list.
@@ -243,6 +247,17 @@ crates depend on each other and how that is enforced is in
   - a link followed by at most five words, such as "[`split_on`] a host
     with no drives";
   - a sentence that points back with "is that one".
+- **Frozen files keep their code, not their docs.** A frozen file holds a
+  hand-written quote or heredoc lexer, whose code is never changed:
+  - `crates/code/src/pre_parse_scan/` and every file under it;
+  - `crates/shell/src/pre_parse_limits/posix_literals.rs` and
+    `cmd_literals.rs`;
+  - `crates/shell/src/posix/line_continuations.rs`.
+
+  The rule tables of `crates/shell/src/detect/` keep the bodies of their
+  `match` arms too. A frozen file's doc comments (`///` and `//!`) follow
+  every rule here, and the tests count them. Its plain `//` comments are
+  part of the code, so they are not counted.
 - **Pages follow the same rules.** `tools/repo-check/tests/doc_style.rs`
   counts the sentences over 30 words in each design page and each top-level
   page, and a page's count only goes down. It counts compressed sentences

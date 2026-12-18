@@ -123,7 +123,7 @@ struct Folders {
 impl Folders {
     /// The places of a machine whose home directory is `home`, by machine kind.
     fn of(home: &Loc) -> Self {
-        let root = Loc::at(if home.windows() {
+        let root = Loc::of_root(if home.windows() {
             home.root.clone()
         } else {
             Root::Unix
@@ -151,7 +151,7 @@ impl Folders {
     /// drive is `C:`. The folders under `C:\Users` are homes, as they always
     /// are on Windows, so a key in any of them is one.
     fn add_windows_side(&mut self, windows_home: Option<&Loc>) {
-        let drive = Loc::at(windows_home.map_or(Root::Drive('C'), |home| home.root.clone()));
+        let drive = Loc::of_root(windows_home.map_or(Root::Drive('C'), |home| home.root.clone()));
         if let Some(windows) = windows_home {
             self.sensitive
                 .extend(SENSITIVE.iter().map(|(parts, words, kind)| SensitivePlace {
@@ -176,7 +176,7 @@ impl Folders {
         self.neighbours.push(drive.join(&["Users"]));
         if !matches!(drive.root, Root::Drive('C')) {
             self.neighbours
-                .push(Loc::at(Root::Drive('C')).join(&["Users"]));
+                .push(Loc::of_root(Root::Drive('C')).join(&["Users"]));
         }
     }
 }
@@ -192,7 +192,7 @@ fn parent_folder(home: &Loc) -> Option<Loc> {
 /// The temporary folders and the system folders of the machine `home` is on.
 fn temporary_and_system_folders(home: &Loc) -> (Vec<Loc>, Vec<Loc>) {
     if home.windows() {
-        let drive = Loc::at(home.root.clone());
+        let drive = Loc::of_root(home.root.clone());
         let temps = vec![
             home.join(&["AppData", "Local", "Temp"]),
             drive.join(&["Windows", "Temp"]),
@@ -203,7 +203,7 @@ fn temporary_and_system_folders(home: &Loc) -> (Vec<Loc>, Vec<Loc>) {
             .collect();
         (temps, system)
     } else {
-        let root = Loc::at(Root::Unix);
+        let root = Loc::of_root(Root::Unix);
         let temps = [
             &["tmp"][..],
             &["private", "tmp"],
@@ -263,7 +263,7 @@ fn neighbour_folders(home: &Loc, root: &Loc) -> Vec<Loc> {
     let mut neighbours: Vec<Loc> = parent_folder(home).into_iter().collect();
     if home.windows() {
         neighbours.push(root.join(&["Users"]));
-        neighbours.push(Loc::at(Root::Drive('C')).join(&["Users"]));
+        neighbours.push(Loc::of_root(Root::Drive('C')).join(&["Users"]));
     } else {
         neighbours.push(root.join(&["home"]));
         neighbours.push(root.join(&["Users"]));

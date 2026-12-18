@@ -6,7 +6,8 @@
 //! instead (`PosixWalker`, `PythonReader`).
 //!
 //! Every `.rs` file under `crates/<name>/src` is read, test modules included.
-//! A folder named `target` is left out. An associated type (`type Item` inside
+//! So is every `.rs` file of each package under `tools/`, its tests too, and
+//! the package counts as one crate. A folder named `target` is left out. An associated type (`type Item` inside
 //! an `impl` or a `trait`) belongs to its block, so it is not counted.
 //!
 //! A name in [`ALLOWED`] may repeat, each with its reason. An entry whose name
@@ -23,23 +24,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The names that may repeat within a crate: the crate, the name, and why.
-const ALLOWED: [(&str, &str, &str); 3] = [
-    (
-        "code",
-        "Flow",
-        "both are in the frozen lexers of `pre_parse_scan/`",
-    ),
-    (
-        "code",
-        "Last",
-        "all three are in the frozen lexers of `pre_parse_scan/`",
-    ),
-    (
-        "code",
-        "Raw",
-        "both are in the frozen lexers of `pre_parse_scan/`",
-    ),
-];
+///
+/// It is empty: no name repeats.
+const ALLOWED: [(&str, &str, &str); 0] = [];
 
 /// The repository's root, two folders above this crate.
 fn root() -> PathBuf {
@@ -134,15 +121,19 @@ fn types_in(source: &str) -> Vec<(String, usize)> {
     found
 }
 
-/// A line for each name in `defined` that repeats and is not allowed.
+/// Returns a line for each name in `defined` that repeats and is not in `allowed`.
 ///
 /// The `defined` map holds each name with the places that define it.
-fn repeats(krate: &str, defined: &BTreeMap<String, Vec<String>>) -> Vec<String> {
+fn repeats(
+    krate: &str,
+    defined: &BTreeMap<String, Vec<String>>,
+    allowed: &[(&str, &str, &str)],
+) -> Vec<String> {
     defined
         .iter()
         .filter(|(name, places)| {
             places.len() > 1
-                && !ALLOWED
+                && !allowed
                     .iter()
                     .any(|(allowed, kept, _)| *allowed == krate && kept == name)
         })
@@ -150,36 +141,48 @@ fn repeats(krate: &str, defined: &BTreeMap<String, Vec<String>>) -> Vec<String> 
         .collect()
 }
 
+/// The folders whose types are read as one crate's, each with its name.
+///
+/// A crate's folder is `crates/<name>/src`, named `<name>`. A tool's is the
+/// whole package, `tools/<name>`, named `tools/<name>`.
+fn checked_folders(root: &Path) -> Result<Vec<(String, PathBuf)>, String> {
+    let mut found = Vec::new();
+    for (parent, folder, prefix) in [("crates", "src", ""), ("tools", "", "tools/")] {
+        let entries =
+            fs::read_dir(root.join(parent)).map_err(|e| format!("cannot list {parent}: {e}"))?;
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            if !path.join("Cargo.toml").is_file() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            found.push((format!("{prefix}{name}"), path.join(folder)));
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
 #[test]
 fn no_type_name_is_defined_twice_in_a_crate() -> Result<(), String> {
     let root = root();
-    let mut crates: Vec<PathBuf> = fs::read_dir(root.join("crates"))
-        .map_err(|e| format!("cannot list crates: {e}"))?
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path.join("src").is_dir())
-        .collect();
-    crates.sort();
+    let folders = checked_folders(&root)?;
     assert!(
-        crates.len() > 5,
-        "found {} crates: is the walk looking in the right place?",
-        crates.len()
+        folders.len() > 9,
+        "found {} crates and tools: is the walk looking in the right place?",
+        folders.len()
     );
     let mut wrong = Vec::new();
     let mut repeated = Vec::new();
-    for dir in &crates {
-        let krate = dir
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
+    for (krate, dir) in &folders {
         let mut files = Vec::new();
-        sources(&dir.join("src"), &mut files)?;
+        sources(dir, &mut files)?;
         files.sort();
         let mut defined: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for path in &files {
             let text = fs::read_to_string(path)
                 .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-            let shown = path.strip_prefix(dir.join("src")).unwrap_or(path).display();
+            let shown = path.strip_prefix(dir).unwrap_or(path).display();
             for (name, line) in types_in(&text) {
                 defined
                     .entry(name)
@@ -187,7 +190,7 @@ fn no_type_name_is_defined_twice_in_a_crate() -> Result<(), String> {
                     .push(format!("{shown}:{line}"));
             }
         }
-        wrong.extend(repeats(&krate, &defined));
+        wrong.extend(repeats(krate, &defined, &ALLOWED));
         repeated.extend(
             defined
                 .iter()
@@ -254,9 +257,10 @@ fn a_name_repeats_only_past_one_place_and_outside_the_list() {
         "Last".to_string(),
         vec!["a.rs:4".to_string(), "b.rs:5".to_string()],
     );
+    let allowed = [("code", "Last", "a reason")];
     assert_eq!(
-        repeats("code", &defined),
+        repeats("code", &defined, &allowed),
         ["code: `Twice` in a.rs:2, b.rs:3"]
     );
-    assert_eq!(repeats("core", &defined).len(), 2);
+    assert_eq!(repeats("core", &defined, &allowed).len(), 2);
 }

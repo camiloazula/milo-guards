@@ -241,7 +241,7 @@ pub fn judge(url: &str, paths: &Paths) -> Assessment {
         findings.push(masked);
     }
     if scheme == "file" {
-        let read = file::judge(&parsed, paths);
+        let read = file::judge_file_url(&parsed, paths);
         findings.push(finding(Rule::LocalFile, read.reason, Some(read.path)));
     }
     let host_kind = judge_host(&parsed, &mut findings);
@@ -449,7 +449,7 @@ fn credentials(parsed: &Url) -> Option<Finding> {
     ))
 }
 
-/// Judges the host of `parsed`, and return whether it is an IPv4 address.
+/// Judges the host of `parsed`, and returns whether it is an IPv4 address.
 ///
 /// It pushes what it finds to `findings`.
 fn judge_host(parsed: &Url, findings: &mut Vec<Finding>) -> HostKind {
@@ -475,7 +475,7 @@ fn judge_host(parsed: &Url, findings: &mut Vec<Finding>) -> HostKind {
     push_verdict(&host, findings)
 }
 
-/// Judges `host`, and return whether it is an IPv4 address.
+/// Judges `host`, and returns whether it is an IPv4 address.
 ///
 /// It pushes what it finds to `findings`.
 fn push_verdict(host: &Host<String>, findings: &mut Vec<Finding>) -> HostKind {

@@ -402,7 +402,7 @@ fn truth(language: Language, text: &str) -> (usize, usize) {
     (most, marks)
 }
 
-/// Check that random code's byte counts are never fewer than the grammar's.
+/// Checks that random code's byte counts are never fewer than the grammar's.
 ///
 /// It checks `cases` random pieces of code in `language`, of up to `pieces`
 /// pieces each, from `seed`. The cases where a count is fewer are returned, at

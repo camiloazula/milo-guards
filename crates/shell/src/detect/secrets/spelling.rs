@@ -7,6 +7,7 @@ use crate::effect::operands as table;
 use crate::powershell::Params;
 use crate::unit::{Arg, Split, Unit};
 use crate::words::brace_expansion::{braces, spelled_out};
+use crate::words::QuotedChar;
 use crate::Shell;
 use std::borrow::Cow;
 
@@ -121,7 +122,11 @@ pub(super) fn partial_folder(arg: &Arg, shell: Shell) -> Option<Arg> {
 ///
 /// With `wild_links`, a link the caller names has a brace in its name. A word
 /// is then also the name it spells.
-pub(super) fn spelled_args(unit: &Unit, split: &Split, wild_links: bool) -> Option<Vec<Arg>> {
+pub(super) fn brace_expanded_args(
+    unit: &Unit,
+    split: &Split,
+    wild_links: bool,
+) -> Option<Vec<Arg>> {
     let braced = |arg: &Arg| match arg {
         Arg::Known(text) => text.contains('{'),
         Arg::Unknown(source) => source.contains(['{', '\'']),
@@ -175,7 +180,7 @@ pub(crate) fn brace_words(arg: &Arg, split: &Split) -> Option<Vec<Arg>> {
 /// `text` is a word whose quotes are off. A brace in it is read as a bare one,
 /// as the shell reads `{a,b}`.
 pub(super) fn words(text: &str) -> Option<Vec<Arg>> {
-    let chars: Vec<(char, bool)> = text.chars().map(|c| (c, true)).collect();
+    let chars: Vec<QuotedChar> = text.chars().map(QuotedChar::bare).collect();
     spelled_out(&chars).map(|found| found.into_iter().map(Arg::Known).collect())
 }
 

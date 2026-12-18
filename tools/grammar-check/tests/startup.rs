@@ -30,10 +30,10 @@ use std::path::Path;
 use std::time::Duration;
 
 use grammar_check::room::{self, Limits, Room, Start};
-use grammar_check::shells::{self, Kind, BASH_STARTUP};
+use grammar_check::shells::{self, RealShell, BASH_STARTUP};
 
-/// Start bash at `bash` in `room` with `flags` after its startup flags and
-/// `text` on its input; whether it ended.
+/// Starts bash at `bash` in `room` with `flags` after its startup flags and
+/// `text` on its input, and returns whether it ended.
 fn started(bash: &Path, room: &Room, flags: &[&str], text: &[u8]) -> Option<i32> {
     let args: Vec<OsString> = BASH_STARTUP
         .iter()
@@ -56,7 +56,8 @@ fn started(bash: &Path, room: &Room, flags: &[&str], text: &[u8]) -> Option<i32>
 
 #[test]
 fn bash_reads_no_startup_file_and_nothing_of_the_parent() {
-    let Some(bash) = shells::on_path(Kind::Bash.name(), std::env::var_os("PATH").as_deref()) else {
+    let Some(bash) = shells::on_path(RealShell::Bash.name(), std::env::var_os("PATH").as_deref())
+    else {
         eprintln!("bash is not installed: skipped");
         return;
     };

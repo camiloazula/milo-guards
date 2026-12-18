@@ -282,7 +282,7 @@ enum PathspecStart {
 /// `*` matches `/` too. Magic is read as the whole folder, the top of the
 /// work tree for `:/` and `:(top)`.
 fn pathspecs(sub: &str, rest: &[Arg]) -> Vec<Pathspec> {
-    let valued: &[&str] = if sub == "checkout" {
+    let value_options: &[&str] = if sub == "checkout" {
         &["-b", "-B", "--orphan", "--conflict", "--pathspec-from-file"]
     } else {
         &["-s", "--source", "--conflict", "--pathspec-from-file"]
@@ -290,7 +290,7 @@ fn pathspecs(sub: &str, rest: &[Arg]) -> Vec<Pathspec> {
     let dashes = rest.iter().position(|arg| arg.known() == Some("--"));
     let paths: Vec<&Arg> = match dashes {
         Some(at) => rest[at + 1..].iter().collect(),
-        None => operands(rest, valued),
+        None => operands(rest, value_options),
     };
     let whole = || Arg::Known(".".to_string());
     paths

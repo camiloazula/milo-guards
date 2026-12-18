@@ -280,8 +280,8 @@ pub(super) fn what_hides_from_the_scan_of_the_text_is_counted_on_its_bytes() {
 
 #[test]
 pub(super) fn javascript_conditionals_on_lines_of_their_own_are_read() {
-    // A conditional opens no level the scan counts: 405 lines of them
-    // without semicolons, which once counted a level for each, are read.
+    // A conditional opens no level the scan counts, so 405 lines of them
+    // without semicolons are read.
     let lines: String = (0..405)
         .map(|i| "const vN = flagN ? leftN : rightN\n".replace('N', &i.to_string()))
         .collect();

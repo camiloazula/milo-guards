@@ -5,8 +5,8 @@
 
 use super::clients::ClientLanguage;
 use super::echoed_text::{
-    echo_said, output_said, printf_said, together, unique, Said, SaidText, MAX_PRODUCERS,
-    NOTHING_KNOWN, READINGS, TEXT_LIMIT,
+    echo_output, printf_output, together, unique, write_output_text, OutputPiece, ProducerOutput,
+    MAX_PRODUCERS, NOTHING_KNOWN, READINGS, TEXT_LIMIT,
 };
 use super::options::read_text;
 use super::reader::{Program, SqlFindings};
@@ -19,20 +19,20 @@ use std::rc::Rc;
 
 pub(super) use crate::detect::pipeline_index::StageKey;
 
-/// What the line says to its clients, worked out once for each stage.
+/// What the line prints to its clients, worked out once for each stage.
 ///
 /// It is reused for every client of the stage after it. A line may hold
 /// thousands of clients. Each one reading again what every program of the
-/// stage before says would cost the clients times the programs.
+/// stage before prints would cost the clients times the programs.
 #[derive(Default)]
 pub(crate) struct Cache {
-    /// What each stage says, as texts.
-    pub(super) said: HashMap<StageKey, Rc<Vec<Arg>>>,
+    /// What each stage prints, as texts.
+    pub(super) stage_outputs: HashMap<StageKey, Rc<Vec<Arg>>>,
     /// What each of those texts does, for each language it is read in.
-    read: HashMap<(StageKey, ClientLanguage), Rc<Vec<SqlFindings>>>,
+    stage_findings: HashMap<(StageKey, ClientLanguage), Rc<Vec<SqlFindings>>>,
     /// The stages and languages whose findings a client has already given.
     ///
-    /// Another client of the same language says the same.
+    /// Another client of the same language finds the same.
     pub(super) judged: HashSet<(StageKey, ClientLanguage)>,
     /// The stages that hand on what the line does not show.
     ///
@@ -152,7 +152,7 @@ pub(crate) fn feeding(unit: &Unit) -> Option<StageKey> {
 /// (see [`Cache::bodies`]).
 pub(super) type Bodies = (Vec<Option<usize>>, Vec<Vec<usize>>);
 
-/// What a stage says, and what each of its texts does.
+/// What a stage prints, and what each of its texts does.
 pub(super) type StageReading = (Rc<Vec<Arg>>, Rc<Vec<SqlFindings>>);
 
 /// The input a command is given.
@@ -214,7 +214,7 @@ pub(super) fn is_stdin(arg: &Arg) -> bool {
 
 /// What a program of a stage does with the text the client after it gets.
 enum Producer {
-    /// It says a text of its own: `echo`, `printf`, `Write-Output`.
+    /// It prints a text of its own: `echo`, `printf`, `Write-Output`.
     Says,
     /// It hands on what it is given (`cat`, `tee`, `Out-String`).
     ///
@@ -333,31 +333,31 @@ fn cat_reads(unit: &Unit) -> CatReads {
     }
 }
 
-/// Returns what `unit`, a program of a stage that says text, says.
+/// Returns the text `unit` prints, as one program of its stage.
 ///
 /// It is read as far as `left` of the stage's text allows.
-fn producer_said(unit: &Unit, left: usize) -> Said {
+fn producer_output(unit: &Unit, left: usize) -> ProducerOutput {
     match unit.key().as_deref() {
-        Some("echo") if unit.shell == Shell::Posix => echo_said(unit),
-        Some("printf") => printf_said(unit, left),
-        _ => output_said(unit),
+        Some("echo") if unit.shell == Shell::Posix => echo_output(unit),
+        Some("printf") => printf_output(unit, left),
+        _ => write_output_text(unit),
     }
 }
 
-/// Returns the texts the programs of a stage say, each alone and all together.
+/// Returns the texts the programs of a stage print, each alone and all together.
 ///
-/// What they say one after the other can be a statement that none says alone,
+/// What they print one after the other can be a statement that none prints alone,
 /// in each reading the same way.
-fn said_texts(said: &[Said]) -> Vec<Arg> {
+fn output_texts(printed: &[ProducerOutput]) -> Vec<Arg> {
     let mut found = Vec::new();
-    for each in said {
+    for each in printed {
         found.extend(unique(each.texts.iter()).into_iter().cloned());
     }
-    if said.len() > 1 {
+    if printed.len() > 1 {
         let whole: Vec<Arg> = (0..READINGS)
             .map(|reading| {
-                together(said.iter().filter_map(|each| {
-                    each.texts.get(reading).map(|text| SaidText {
+                together(printed.iter().filter_map(|each| {
+                    each.texts.get(reading).map(|text| OutputPiece {
                         text,
                         newline: each.newline,
                     })
@@ -370,14 +370,14 @@ fn said_texts(said: &[Said]) -> Vec<Arg> {
 }
 
 impl Checker<'_> {
-    /// Returns the text a stage says to the stage after it.
+    /// Returns the text a stage prints to the stage after it.
     ///
     /// It is what the `echo`, `printf` and `Write-Output` of every program of
-    /// the stage say (`{ echo 'BEGIN;'; echo 'DELETE FROM t;'; } | psql`). It
+    /// the stage print (`{ echo 'BEGIN;'; echo 'DELETE FROM t;'; } | psql`). It
     /// is also what a `cat`, `tee` or `Out-String` hands on. The stage may also
     /// hand on what the line does not show: a file, or the output of a program
     /// the rule does not read.
-    fn texts_stage_says(&mut self, key: StageKey) -> Input {
+    fn read_stage_output(&mut self, key: StageKey) -> Input {
         let producers = self.pipeline_index.units_at(key).to_vec();
         // A group too large to read is not read.
         if producers.len() > MAX_PRODUCERS {
@@ -387,11 +387,11 @@ impl Checker<'_> {
             };
         }
         let mut found = Vec::new();
-        let mut said = Vec::new();
+        let mut printed = Vec::new();
         let mut unseen = false;
         // The programs that hand on what they are given.
         let mut passes = 0usize;
-        // What the stage may still say; once it has said more the rest is
+        // What the stage may still print; once it has printed more the rest is
         // not decoded.
         let mut left = TEXT_LIMIT;
         let mut over = false;
@@ -418,7 +418,7 @@ impl Checker<'_> {
             if over {
                 continue;
             }
-            let each = producer_said(unit, left);
+            let each = producer_output(unit, left);
             let size: usize = unique(each.texts.iter())
                 .iter()
                 .map(|text| text.text().len())
@@ -428,18 +428,18 @@ impl Checker<'_> {
                 continue;
             }
             left -= size;
-            said.push(each);
+            printed.push(each);
         }
-        // What one program hands on and another says, one after the other, is
+        // What one program hands on and another prints, one after the other, is
         // a text that is not read as one.
-        if passes > 0 && passes + said.len() > 1 {
+        if passes > 0 && passes + printed.len() > 1 {
             unseen = true;
         }
-        if over || said.iter().any(|each| each.runs) {
+        if over || printed.iter().any(|each| each.runs) {
             found.push(NOTHING_KNOWN);
         }
         if !over {
-            found.extend(said_texts(&said));
+            found.extend(output_texts(&printed));
         }
         Input {
             texts: found,
@@ -449,7 +449,7 @@ impl Checker<'_> {
 
     /// Returns what a program that hands on its input (`cat`, `tee`) is given.
     ///
-    /// It is the text fed to it, and what the stage before it says. That may be
+    /// It is the text fed to it, and what the stage before it prints. That may be
     /// more than the line shows.
     pub(super) fn input_passed_through(&mut self, producer: usize) -> Input {
         let mut texts: Vec<Arg> = self.split.text_fed_to(producer).cloned().collect();
@@ -457,37 +457,39 @@ impl Checker<'_> {
         texts.extend(up.texts);
         let mut unseen = up.unseen;
         for key in up.stages {
-            if self.data.depth >= MAX_UPSTREAM {
+            if self.database_cache.depth >= MAX_UPSTREAM {
                 unseen = true;
             } else {
-                self.data.depth += 1;
-                let said = self.stage_output(key);
-                self.data.depth -= 1;
-                unseen |= self.data.unseen.contains(&key);
-                texts.extend(said.iter().cloned());
+                self.database_cache.depth += 1;
+                let printed = self.stage_output(key);
+                self.database_cache.depth -= 1;
+                unseen |= self.database_cache.unseen.contains(&key);
+                texts.extend(printed.iter().cloned());
             }
         }
         Input { texts, unseen }
     }
 
-    /// Returns what the stage `key` says, worked out once.
+    /// Returns what the stage `key` prints, worked out once.
     pub(crate) fn stage_output(&mut self, key: StageKey) -> Rc<Vec<Arg>> {
-        if let Some(said) = self.data.said.get(&key) {
-            return Rc::clone(said);
+        if let Some(printed) = self.database_cache.stage_outputs.get(&key) {
+            return Rc::clone(printed);
         }
-        let Input { texts, unseen } = self.texts_stage_says(key);
-        let said = Rc::new(texts);
-        self.data.said.insert(key, Rc::clone(&said));
+        let Input { texts, unseen } = self.read_stage_output(key);
+        let printed = Rc::new(texts);
+        self.database_cache
+            .stage_outputs
+            .insert(key, Rc::clone(&printed));
         if unseen {
-            self.data.unseen.insert(key);
+            self.database_cache.unseen.insert(key);
         }
-        said
+        printed
     }
 
     /// Returns whether the stage `key` hands on what the line does not show.
-    pub(super) fn stage_hands_on_unseen(&mut self, key: StageKey) -> bool {
+    pub(super) fn stage_prints_unseen_text(&mut self, key: StageKey) -> bool {
         self.stage_output(key);
-        self.data.unseen.contains(&key)
+        self.database_cache.unseen.contains(&key)
     }
 
     /// Returns the innermost command the unit at `at` runs for.
@@ -496,7 +498,7 @@ impl Checker<'_> {
     /// The unit is handed that command's input.
     fn enclosing_command(&mut self, at: usize) -> Option<usize> {
         let split = self.split;
-        let outer = self.data.outer.get_or_insert_with(|| {
+        let outer = self.database_cache.outer.get_or_insert_with(|| {
             let mut outer: Vec<Option<(usize, usize)>> = vec![None; split.units().len()];
             for nested in split.nested_runs() {
                 let size = nested.inside.len();
@@ -519,7 +521,7 @@ impl Checker<'_> {
     /// Returns whether a file is redirected onto the input of the unit at `at`.
     fn is_fed_a_file(&mut self, at: usize) -> bool {
         let split = self.split;
-        let fed = self.data.files_in.get_or_insert_with(|| {
+        let fed = self.database_cache.files_in.get_or_insert_with(|| {
             let mut fed = vec![false; split.units().len()];
             for redirect in split.redirects() {
                 let shell = split
@@ -543,7 +545,7 @@ impl Checker<'_> {
     /// A call hands the body its input.
     fn callers_of_enclosing_body(&mut self, at: usize) -> Vec<usize> {
         let split = self.split;
-        let (inside, calls) = self.data.bodies.get_or_insert_with(|| {
+        let (inside, calls) = self.database_cache.bodies.get_or_insert_with(|| {
             let mut inside: Vec<Option<(usize, usize)>> = vec![None; split.units().len()];
             let mut names: HashMap<String, usize> = HashMap::new();
             for (index, (name, body)) in split.function_bodies().iter().enumerate() {
@@ -587,7 +589,7 @@ impl Checker<'_> {
     /// reads that input.
     fn input_redirecting_execs(&mut self) -> &[usize] {
         let split = self.split;
-        self.data.execs.get_or_insert_with(|| {
+        self.database_cache.execs.get_or_insert_with(|| {
             let mut fed: HashSet<usize> = HashSet::new();
             for redirect in split.redirects().iter().filter(|redirect| redirect.input) {
                 fed.extend(redirect.units.clone());
@@ -620,7 +622,7 @@ impl Checker<'_> {
             up.unseen |= self.is_fed_a_file(exec);
             up.texts.extend(self.split.text_fed_to(exec).cloned());
         }
-        if let Some(inherited) = &self.data.inherited {
+        if let Some(inherited) = &self.database_cache.inherited {
             up.texts.extend(inherited.texts.iter().cloned());
             up.unseen |= inherited.unseen;
         }
@@ -698,15 +700,15 @@ impl Checker<'_> {
         up
     }
 
-    /// Returns what each text the stage `key` says does when read in `language`.
+    /// Returns what each text the stage `key` prints does when read in `language`.
     ///
     /// It is worked out once.
-    pub(super) fn stage_readings(
+    pub(super) fn stage_output_findings(
         &mut self,
         key: StageKey,
         language: ClientLanguage,
     ) -> Rc<Vec<SqlFindings>> {
-        if let Some(readings) = self.data.read.get(&(key, language)) {
+        if let Some(readings) = self.database_cache.stage_findings.get(&(key, language)) {
             return Rc::clone(readings);
         }
         let readings: Vec<SqlFindings> = self
@@ -715,7 +717,9 @@ impl Checker<'_> {
             .map(|text| read_text(language, text))
             .collect();
         let readings = Rc::new(readings);
-        self.data.read.insert((key, language), Rc::clone(&readings));
+        self.database_cache
+            .stage_findings
+            .insert((key, language), Rc::clone(&readings));
         readings
     }
 }

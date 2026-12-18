@@ -226,7 +226,7 @@ fn language_of(choice: u8) -> Language {
     }
 }
 
-/// Hold `data`, as [`decode`] reads it, to the promises of `target`.
+/// Holds `data`, as [`decode`] reads it, to the promises of `target`.
 pub fn check(target: Target, data: &[u8]) {
     let (choice, text) = decode(data);
     match target {

@@ -314,7 +314,7 @@ pub fn spent(budget: &crate::Budget) -> Work {
 /// The first thing Perl's raw text shows past what the scanner holds.
 ///
 /// It is what the raw text of Perl `code` shows past what ts-parser-perl's
-/// scanner holds, read with no context (see the scan's `Raw`). It is the name
+/// scanner holds, read with no context (see the scan's `PerlRaw`). It is the name
 /// of the first, if any.
 #[cfg(feature = "perl")]
 #[must_use]
@@ -329,17 +329,17 @@ pub fn perl_raw(code: &str) -> Option<&'static str> {
 /// The first thing Ruby's raw text shows past what the scanner holds.
 ///
 /// It is what the raw text of Ruby `code` shows past what tree-sitter-ruby's
-/// scanner holds, read with no context (see the scan's `Raw`). It is the name
+/// scanner holds, read with no context (see the scan's `RubyRaw`). It is the name
 /// of the first, if any.
 #[cfg(feature = "ruby")]
 #[must_use]
 pub fn ruby_raw(code: &str) -> Option<&'static str> {
     crate::pre_parse_scan::ruby_raw(code.as_bytes()).map(|raw| match raw {
-        crate::pre_parse_scan::Raw::HeredocWord => "heredoc word",
-        crate::pre_parse_scan::Raw::Interpolations => "interpolations",
-        crate::pre_parse_scan::Raw::Heredocs => "heredocs",
-        crate::pre_parse_scan::Raw::Doc => "embedded document",
-        crate::pre_parse_scan::Raw::Escape => "escape",
-        crate::pre_parse_scan::Raw::Nesting => "nesting",
+        crate::pre_parse_scan::RubyRaw::HeredocWord => "heredoc word",
+        crate::pre_parse_scan::RubyRaw::Interpolations => "interpolations",
+        crate::pre_parse_scan::RubyRaw::Heredocs => "heredocs",
+        crate::pre_parse_scan::RubyRaw::Doc => "embedded document",
+        crate::pre_parse_scan::RubyRaw::Escape => "escape",
+        crate::pre_parse_scan::RubyRaw::Nesting => "nesting",
     })
 }

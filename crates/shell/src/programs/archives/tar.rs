@@ -175,7 +175,7 @@ fn moved(under: Option<&Arg>, folder: &Arg, shell: Shell) -> Arg {
     }
 }
 
-/// Take an option's value as a member when it may split into words.
+/// Takes an option's value as a member when it may split into words.
 ///
 /// It may split when it runs (see [`may_split`]). So `-f $A`, with `A='x.tar
 /// /etc'`, packs `/etc`. It returns whether the value was taken.
@@ -373,7 +373,7 @@ impl<'a> TarRead<'a> {
         }
     }
 
-    /// Read a dynamic argument.
+    /// Reads a dynamic argument.
     ///
     /// In `--file="$OUT"`, an option whose value is dynamic is that option. It
     /// is not a member, and not the mode. Its value may still split into words
@@ -393,7 +393,7 @@ impl<'a> TarRead<'a> {
         }
     }
 
-    /// Take an option's value as a member when it may split into words.
+    /// Takes an option's value as a member when it may split into words.
     ///
     /// It may split when it runs (see [`split_member`]). The words may then
     /// hold the mode.
@@ -401,7 +401,7 @@ impl<'a> TarRead<'a> {
         self.unknown |= split_member(value, self.under.as_ref(), self.shell, &mut self.members);
     }
 
-    /// Read the long option `name`, with the value attached with `=` if any.
+    /// Reads the long option `name`, with the value attached with `=` if any.
     ///
     /// One that takes a value and has none attached takes the next argument.
     pub(crate) fn long<'b>(
@@ -498,7 +498,7 @@ impl<'a> TarRead<'a> {
         true
     }
 
-    /// Read a bundle of one-letter options.
+    /// Reads a bundle of one-letter options.
     ///
     /// It is `old_style` when it is the first argument, written without a dash.
     /// Then its valued letters take the arguments after it in order.

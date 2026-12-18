@@ -12,7 +12,7 @@ use crate::unit::split::{Began, Later};
 use crate::unit::variables::{RubyValue, MOST_GRANTED, MOST_RUBY_VALUES};
 use crate::unit::walk_types::{referenced, Assigned, NestedUnits};
 use crate::unit::Split;
-use crate::unit::{Arg, Stage, Unit, Write};
+use crate::unit::{Arg, Certainty, Stage, Unit, Write};
 use crate::{Finding, Shell};
 
 /// A `for` variable and the words it takes, over the units of the body.
@@ -323,7 +323,7 @@ impl Output {
         self.pipeline_count
     }
 
-    /// Show `source` where a placeholder would name what a finding is about.
+    /// Shows `source` where a placeholder would name what a finding is about.
     ///
     /// This is for an action read from text with its expansions replaced by a
     /// placeholder. It shows `source`, as written.
@@ -354,7 +354,7 @@ impl Output {
         }
     }
 
-    /// Read an action that runs later from somewhere unknown.
+    /// Reads an action that runs later from somewhere unknown.
     pub(in crate::unit::split) fn move_later(&mut self, later: &Later) {
         let moved = Rc::new(Arg::Unknown("where the line moves to".to_string()));
         for unit in self.units.get_mut(later.units.clone()).unwrap_or_default() {
@@ -379,7 +379,7 @@ impl Output {
         }
     }
 
-    /// Give each unit the values of the grants that reach it.
+    /// Gives each unit the values of the grants that reach it.
     ///
     /// A grant is a range of units, and the values each of them holds. They are
     /// given as values the line may give the unit. A unit is given no more than
@@ -420,7 +420,7 @@ impl Output {
         }
     }
 
-    /// Give each unit in `units` the values `values` among those it holds.
+    /// Gives each unit in `units` the values `values` among those it holds.
     ///
     /// They are given as values the line may give it (`sure` is false). The
     /// units are those of a body that runs again, or later, than the line
@@ -432,7 +432,7 @@ impl Output {
         for unit in self.units.get_mut(units).unwrap_or_default() {
             for (name, value) in values {
                 unit.argument_variables
-                    .push(name.clone(), value.clone(), false);
+                    .push(name.clone(), value.clone(), Certainty::Unsure);
             }
         }
     }
@@ -446,14 +446,14 @@ impl Output {
             .any(|unit| moves_to(unit).is_some())
     }
 
-    /// Note that the variable `name` is set from what runs in `inside`.
+    /// Notes that the variable `name` is set from what runs in `inside`.
     ///
     /// It is also set from the variables `value` names.
     pub(in crate::unit) fn assign(&mut self, name: &str, inside: Range<usize>, value: &str) {
         self.assign_uses(name, inside, referenced(value));
     }
 
-    /// Note that the variable `name` is set from what runs in `inside`.
+    /// Notes that the variable `name` is set from what runs in `inside`.
     ///
     /// It is also set from the variables `uses`.
     ///
@@ -493,7 +493,7 @@ impl Output {
         ))
     }
 
-    /// Note that `inside`, a run of units, ran for one command.
+    /// Notes that `inside`, a run of units, ran for one command.
     ///
     /// The command's own units are `command`.
     pub(in crate::unit) fn nest(&mut self, command: Range<usize>, inside: Range<usize>) {
@@ -502,12 +502,12 @@ impl Output {
         }
     }
 
-    /// Note that `text`, a process substitution as written, downloads.
+    /// Notes that `text`, a process substitution as written, downloads.
     pub(in crate::unit) fn note_download(&mut self, text: &str) {
         self.downloads.insert(text.to_string());
     }
 
-    /// Note `finding` for the unit at `at`.
+    /// Notes `finding` for the unit at `at`.
     ///
     /// That unit reads a file whose whole path is unknown.
     #[cfg_attr(
@@ -521,12 +521,12 @@ impl Output {
 
 /// What the rest of the crate may read and change of the group `output`.
 impl Split {
-    /// Note that `name` is set from what runs in `inside` and the variables `value` names.
+    /// Notes that `name` is set from what runs in `inside` and the variables `value` names.
     pub(crate) fn assign_from(&mut self, name: &str, inside: Range<usize>, value: &str) {
         self.output.assign(name, inside, value);
     }
 
-    /// Note that `name` is set from what runs in `inside` and the variables `uses`.
+    /// Notes that `name` is set from what runs in `inside` and the variables `uses`.
     pub(crate) fn assign_uses_from(&mut self, name: &str, inside: Range<usize>, uses: Vec<String>) {
         self.output.assign_uses(name, inside, uses);
     }
@@ -561,7 +561,7 @@ impl Split {
         self.output.moves_in(units)
     }
 
-    /// Note that the units `inside` ran for the command whose units are `command`.
+    /// Notes that the units `inside` ran for the command whose units are `command`.
     pub(crate) fn nest(&mut self, command: Range<usize>, inside: Range<usize>) {
         self.output.nest(command, inside);
     }
@@ -581,12 +581,12 @@ impl Split {
         self.output.next_unit()
     }
 
-    /// Note that `text`, a process substitution as written, downloads.
+    /// Notes that `text`, a process substitution as written, downloads.
     pub(crate) fn note_download(&mut self, text: &str) {
         self.output.note_download(text);
     }
 
-    /// Note `finding` for the unit at `at`, which reads a file of unknown path.
+    /// Notes `finding` for the unit at `at`, which reads a file of unknown path.
     #[cfg_attr(
         not(feature = "inline"),
         allow(dead_code, reason = "only the reader of inline code notes one")
@@ -610,7 +610,7 @@ impl Split {
         self.output.reads()
     }
 
-    /// Show `source`, as written, where a placeholder would name a finding's target.
+    /// Shows `source`, as written, where a placeholder would name a finding's target.
     pub(crate) fn show_source(&mut self, began: Began, source: &str) {
         self.output.show_source(began, source);
     }
