@@ -121,7 +121,7 @@ Each of these is `changes how the computer starts`:
 ### A dynamic option
 
 Every program these rules read may take a dynamic argument, which may be an
-option. That is read as a change, since it may be the
+option. Such an argument counts as a change, since it may be the
 option that turns a protection off. Examples are `spctl $x`, `iptables $flag`,
 `auditctl $flag`, `firewall-cmd $x`, `pfctl $x`, `socketfilterfw $x`,
 `networksetup $x`, `scutil $x`. The finding says what it may do:
@@ -227,7 +227,7 @@ firewall](rules.md#the-windows-firewall).
 A file is not read, since its content is not in the line. So a load of one
 is risky.
 
-A load from the input is read when the line shows all of it. That is a
+A load from the input is read when the line shows all of it. Such a load is a
 here-string or here-document of plain text. It is also a stage before it
 whose programs are all `echo`, `printf`, or a `cat` that passes on plain text
 fed to it. These are read as the database clients read theirs (`drop_data`).
@@ -605,7 +605,7 @@ Each pattern is read once, for the processes the system needs and the ones
 that protect it, since a line may give thousands.
 
 `launchctl kill` and `stop` of a daemon that protects a Mac are a bootout of
-it. That is a label that is, or starts with and a dot, one of these, without
+it. Such a daemon is a label that is, or starts with and a dot, one of these, without
 case:
 
 - `com.apple.alf`, the application firewall;

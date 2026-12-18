@@ -298,7 +298,7 @@ act: `Opaque`, `Downloaded` or `Loads`. The reader does not follow:
   `process`, `Deno` or `Bun`;
 - an alias of a call it cannot follow: `r = os.remove`,
   `map(fs.unlinkSync, files)`;
-- a module handed on as a value;
+- a module passed on as a value;
 - a dynamic process id, which may be every process;
 - a name bound by nested code, and a name written with an escape or not in
   ASCII.
@@ -347,7 +347,7 @@ are given:
 
 - A literal string is a `Code` of Ruby, read again as Python's `exec` is.
 - Anything the code fetches from the network is a `Downloaded`, the guards'
-  `run_downloaded`. That is `Net::HTTP`, `URI`, `OpenURI`, the HTTP clients,
+  `run_downloaded`. It covers `Net::HTTP`, `URI`, `OpenURI`, the HTTP clients,
   a URL of `http:`, `https:` or `ftp:`, or a name set to one.
 - Anything else is an `Unread`.
 
@@ -660,7 +660,7 @@ understood only when all of these hold.
    - The code is ASCII. So no encoding Ruby may read it in reads it
      otherwise: not a magic comment, nor the locale `ruby -e` reads code in.
    - It holds no literal that the grammar may read otherwise than Ruby does,
-     or that runs. That is a heredoc, a `%` literal (`%q(…)`, `%w[…]`), a
+     or that runs. Such a literal is a heredoc, a `%` literal (`%q(…)`, `%w[…]`), a
      regular expression, a command string (`` `…` ``, `%x(…)`), a character
      (`?a`), a symbol with `#{…}`, and `__END__`.
    - An escape in a string is one of these:
@@ -837,8 +837,7 @@ which the guards answer as code too deeply nested to read, never safe.
 
 A long name the walk works out costs work by its bytes. A name that is not
 an identifier (a member, a call, a chain of assignments) spends one unit of
-the walk for each 256 bytes it is long (`WALK_NAME_BYTES`). That is beside
-the unit for working it out.
+the walk for each 256 bytes it is long (`WALK_NAME_BYTES`). The charge comes on top of the unit for working it out.
 
 - A plain identifier is not charged. Its copies are held by the measured
   shape of a long name read many times (131 ms and 48 MB at 64 KiB).
@@ -917,7 +916,7 @@ are of those runs. The repository's own tests then hold the shapes at 64 KiB,
 as set out after the tables. The shapes were:
 
 - every shape of `tests/parse_budget.rs`, `tests/timing.rs` and
-  `tests/stack.rs`, and every row of the scan's table below. That is 1,336 to
+  `tests/stack.rs`, and every row of the scan's table below. The shapes number 1,336 to
   1,374 for each length, in Python, JavaScript and Ruby. Among them are:
   - Python the grammar reads two ways at once;
   - `await` read as a name between operators, with a list's element every
@@ -958,7 +957,7 @@ as set out after the tables. The shapes were:
 each of the lines after it.
 
 - Without a bound, each read gives back the whole name, and each is kept.
-  That is 546 MB at 64 KiB, growing with the square of the length (139 MB at
+  The names kept come to 546 MB at 64 KiB, growing with the square of the length (139 MB at
   32 KiB).
 - What bounds it: the names kept are held to 32 MiB (`NAMES_KEPT`).
   Past that, a name is worked out again where it is asked.
@@ -981,7 +980,7 @@ of two strings of 3.8 KB, and `r('rm', [a0, a1, a2, a3])` repeated.
 - Each call is 16 lists of 15 KB, within the bound of one call. In all,
   4,900 of them took the shell guard 0.33 s.
 - What bounds it: the bytes of the lists of all the calls of a piece of
-  code are held together. That is `LISTED_BYTES`: 16 for each byte of the
+  code are held together. The bound is `LISTED_BYTES`: 16 for each byte of the
   code, and 256 KiB, each word counting at least 8. The calls past them are one list
   each. The reading goes on, never stopped for the count: 20 ms through the
   shell guard ([#403](https://github.com/camiloazula/milo-guards/issues/403)).
@@ -1458,7 +1457,7 @@ a local (above). It is kept to code that is no everyday code.
 
 #### Where the scan cannot tell
 
-Where the scan cannot tell what the text is, it only counts more. That is:
+Where the scan cannot tell what the text is, it only counts more. The places are:
 
 - a `/` after a `}`, or after `await`, `yield`, `of` or `let`, which may
   divide or start a regular expression;
@@ -1786,7 +1785,7 @@ ts-parser-perl 2.1.2's `src/scanner.c` was read whole.
   write past any of them.
 - **Aborts.** It has no `assert`, `abort` or `exit` of its own. The `assert`s
   of `tree_sitter/array.h` are the one thing in its reach: an index past the
-  size, and `array_back` of an empty array. That is why the quotes are bounded
+  size, and `array_back` of an empty array. So the quotes are bounded
   below what its state holds.
 - **State.** Its serialization is bounded to the runtime's 1,024 bytes (the
   quotes are cut to 43), and it deserializes what it serialized.
@@ -1819,11 +1818,11 @@ only when the first quote of its kind after it (past a backslash's escapes)
 reads as a closer, and pops at that one.
 
 - **A quote that is no push** leaves the other quote as a count of its own,
-  or a pop between them. That is a quote in a comment, a pod, a heredoc or a
+  or a pop between them. Such a quote is one in a comment, a pod, a heredoc or a
   format, which are whole lines and end the pair's line. It is also a quote in
   a string or a pattern, which end between the two, or hold both.
 - **What could put code between two quotes of a string** is left out of the
-  pairs, so that the second quote counts as a push. That is:
+  pairs, so that the second quote counts as a push. The things left out are:
   - an interpolation that is not a plain name (`$h{…}`, `$a[…]`, `$r->…`,
     `@{…}`, `${…}`);
   - a `(?{` in a pattern;

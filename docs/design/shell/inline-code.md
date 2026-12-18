@@ -128,7 +128,7 @@ None of these may stand around the interpreter:
   `readonly`, `local`, `set`, `source`, `.`, `read`, `let`, `mapfile`,
   `readarray`, `getopts` and `unset`. Examples: `NODE_OPTIONS=x; node -e …`,
   `HOME=/elsewhere; python3 -c …`.
-- Earlier in the line, any other way of setting a variable. That is `printf -v`,
+- Earlier in the line, any other way of setting a variable. Such a way is `printf -v`,
   the variable of a `for` or `select` loop, or a `${X:=v}` or `${X=v}`
   expansion. It is also an arithmetic assignment: `((X=1))`, `((X++))`,
   `$((X=1))`.
@@ -206,7 +206,7 @@ not on the list.
 ### 4. The folder Python runs in is the workspace's own
 
 Python puts the folder the code runs in ahead of the standard library. So
-`import json` loads `./json.py` from it. That is why such code is not read
+`import json` loads `./json.py` from it. So such code is not read
 whole, even in the workspace: a planted file there would run with no line
 naming it. Code with no `import` does the same. An uncaught exception
 imports `traceback`, and the `idna` codec imports `stringprep`. This is
@@ -345,7 +345,7 @@ with no option or environment, is read whole.
 
 An `-i` makes the interpreter go on to read code from its input:
 `python3 -i -c`, `node -i -e`, and after a script, `python3 -i x.py`,
-`node -i build.js`. That is `unknown`, as a bare `python3` or `node` is. A
+`node -i build.js`. Such a line is `unknown`, as a bare `python3` or `node` is. A
 here-document handed to it is read as its code.
 
 ### Encodings
@@ -371,8 +371,7 @@ line. In two cases such code is dynamic, and `unknown`:
 
 Python honours the declaration where it reads bytes. So some code is not
 read: `unknown`, "runs code the guard does not read"
-(`declares_other_encoding`, which only the here-document path asks). That is
-code that names an encoding other than UTF-8, from these sources:
+(`declares_other_encoding`, which only the here-document path asks). The code not read is code that names an encoding other than UTF-8, from these sources:
 
 - a here-document or here-string;
 - the bytes literal of `exec`, `eval` and `compile`.
@@ -383,7 +382,7 @@ An ASCII-compatible encoding is allowed for a text that is all ASCII.
 
 A script file (`python3 scripts/gen.py`, `node build.js`) is the workspace's
 own code, and is not read. A shell or an interpreter may run one by a path
-outside every workspace folder and temporary folder. That is judged as
+outside every workspace folder and temporary folder. Such a script is judged as
 written from the folder the line is in: `bash ~/.ssh/x`, `python3 /opt/x.py`,
 `bash ../other/x.sh`, `powershell -File C:\Users\me\x.ps1`. It
 is `unknown`, "runs a script outside the workspace".
@@ -411,7 +410,7 @@ These PowerShell scripts are judged the same way:
 
 `Import-Module` of a module by its path loads the code in it. The path is a
 `-Name`, or a word that is no parameter's: `Import-Module C:\x.psm1`,
-`ipmo ~\x.psm1`. That is `unknown`, "loads a module from outside the workspace".
+`ipmo ~\x.psm1`. Such an import is `unknown`, "loads a module from outside the workspace".
 A module by its name (`Import-Module Az`), a path in the workspace, and a
 dynamic word get the usual answer.
 
@@ -663,7 +662,7 @@ the input, and the words after them are only arguments.
 ### fish
 
 fish reads everything it is given to run as one script, as its one parser
-does. That is `-C`'s commands, then `-c`'s and `--command`'s, attached or
+does. The script is `-C`'s commands, then `-c`'s and `--command`'s, attached or
 the next word, each a line of the script. So a `cd` carries on. fish also
 reads each alone, since fish parses each on its own. The grammar reads a
 heredoc, a quote or a backtick across the joins of them, whatever the codes
@@ -725,7 +724,7 @@ unknown.
 
 `begin;` (or `begin` and a newline) among commands, with the `end` that
 closes it, is spelled as the group `{ …; }`. So a pipe into or out of the
-block is one into or out of the group. That is done only when every such
+block is one into or out of the group. The guard spells it so only when every such
 block passes these checks, and otherwise for none:
 
 - it is closed where it opens, in the code or in the one substitution;
@@ -1111,8 +1110,7 @@ placed one by one, is `unknown` for them.
 
 `ruby -r PATH` and `-I PATH`, and the same of `irb`, `erb` and `pry`, may
 load the file at a path outside the workspace. Paths with `~`, a drive, a
-share and `.\` count. A temporary folder counts as outside too. That is code the guard
-does not read: `unknown`.
+share and `.\` count. A temporary folder counts as outside too. The guard does not read such code: `unknown`.
 
 `ruby -S NAME …` runs `NAME` from `PATH` with the rest. So `ruby -S` is
 judged as that program. That holds only in two cases:
@@ -1246,7 +1244,7 @@ A process substitution whose commands download is `run_downloaded`:
 - one an interpreter or a shell reads from its input: `python3 < <(curl -s …)`,
   `bash < <(curl …)`.
 
-What `xargs` hands on is the files a listing names. That stays a script of
+What `xargs` passes on is the files a listing names. That stays a script of
 the workspace's: `… | xargs python3`.
 
 The words after the script are its own arguments. For CPython (`python`,
@@ -1296,7 +1294,7 @@ A dynamic module is `unknown`. `-m zipfile -e` and `-m tarfile -e` unpack (see
 **Modules loaded before the program.** `NODE_OPTIONS` may load a module:
 `--require`, `-r`, `--import`, `--loader`, `--experimental-loader`, also
 with `=`, or `_` for `-`. Then every node the program starts loads it first.
-That is code the line does not show, a `data:` URL included.
+The module is code the line does not show, a `data:` URL included.
 
 In front of any program, the line is then `unknown`,
 `loads code through NODE_OPTIONS that the guard does not read`. A builtin that
@@ -1319,7 +1317,7 @@ The value is split as node's `ParseNodeOptionsEnvVar` splits it:
 - inside quotes, a backslash takes the next character as it is.
   `"--requ\ire"` is `--require`.
 
-A value node cannot split may hold anything. That is a backslash at its end
+A value node cannot split may hold anything. Such a value is a backslash at its end
 inside quotes, or a quote left open. A dynamic value may
 load a module. An `unset NODE_OPTIONS` is not read: it may not run, and the
 line stays `unknown`. `NODE_OPTIONS=--max-old-space-size=4096 npm test`
@@ -1355,7 +1353,7 @@ An interpreter given only a flag that prints and exits (`--version`, `-V`,
   `process`, `Deno` or `Bun`;
 - an alias of a call it cannot follow: `r = os.remove`,
   `map(fs.unlinkSync, files)`;
-- a module handed on as a value;
+- a module passed on as a value;
 - a read of a path not fully known: `open(sys.argv[1])`;
 - a dynamic command line or argument;
 - a `chdir` it cannot place;
@@ -1410,7 +1408,7 @@ multiply the work:
 Each question asked of the same piece is answered from the one tree the
 budget keeps for it. Past the budget the reading is stopped, and the code is
 not read, whatever it is given with (`-c`, `-e`, its input, a
-here-document). So is every piece of the line read after it. That is
+here-document). So is every piece of the line read after it. Such code is
 `unknown`, `runs code the guard does not read`. The effect is unknown, and
 what the line does beside it is kept.
 
@@ -1432,7 +1430,7 @@ beside the error is not found.
 So is code in syntax newer than the grammars know, which runs.
 `python3 -c "lazy import shutil; shutil.rmtree('/home/me')"` (Python 3.15) is
 `unknown`
-alone. That is a known limit (see [Code: Errors](../code.md#errors)).
+alone. This gap is a known limit (see [Code: Errors](../code.md#errors)).
 
 `tests/inline.rs` holds all of these, through each way the code is given. It
 holds the work of one line's readings, nested from none to four deep, to its

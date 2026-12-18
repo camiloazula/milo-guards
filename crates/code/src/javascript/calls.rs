@@ -382,7 +382,7 @@ impl JavaScriptReader<'_> {
     /// Reads a `require` of a module.
     ///
     /// Code from the network or from a file outside the workspace is an act. A
-    /// module named by a dynamic value is not read. Nor is one handed on as a
+    /// module named by a dynamic value is not read. Nor is one passed on as a
     /// value.
     fn on_require<'t>(
         &mut self,
@@ -407,7 +407,7 @@ impl JavaScriptReader<'_> {
         if source.is_none_or(|node| self.literal(node).is_none()) {
             self.reading.unread(self.text(node));
         } else if self.escapes(node, field, above) {
-            // The module, handed on as a value, unless it is called on the
+            // The module, passed on as a value, unless it is called on the
             // spot and is a function that starts a program:
             // `require('cross-spawn')('ls')` is read as that call.
             let called = field == Some("function")

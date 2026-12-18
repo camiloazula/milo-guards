@@ -159,7 +159,7 @@ So `repeat 3 {` or `repeat 3 do` may end a line, with a comment after them or no
 #### The short form
 
 When neither a `{` nor a `do` follows the count, the body is zsh's short form, `repeat N` and a sublist.
-That is the whole chain of `&&`, `||` and `|` that the command after the count starts, up to the next `;`, `&` or line.
+The sublist is the whole chain of `&&`, `||` and `|` that the command after the count starts, up to the next `;`, `&` or line.
 The walk reads to the end of that chain, past the `}` of a group a word in it opens.
 Examples are these:
 
@@ -309,7 +309,7 @@ Nor does it keep a body safe on a line that does any of these:
   These are `chpwd_functions`, `PROMPT_COMMAND`, `PS1`, and zsh's `functions`, `PROMPT`,
   `RPROMPT`, `RPS1` and `SPROMPT`;
 - exports a function to the programs it starts.
-  That is `export -f`, `declare -fx`, and any flag with an `f` of `export`,
+  Such an export is `export -f`, `declare -fx`, and any flag with an `f` of `export`,
   `declare`, `typeset`, `local` or `readonly`.
   It is also `set -a` and `set -o allexport`;
 - sources a file (`source`, `.`), since it may set a trap or a hook;
@@ -540,7 +540,7 @@ These are not on the list:
 
 - a program that runs another it is given (`sort --compress-program`, `rg --pre`, `split --filter`);
 - one that runs code a project holds.
-  That is `make`, and
+  Such a program is `make`, and
   `cargo build`, whose build scripts may start a bash.
   It is also `git status`, whose
   `core.fsmonitor` is a command;
@@ -636,7 +636,7 @@ Not read: `${PS4:=…}`, a `for PS4 in …` loop, and a nameref to either variab
 ## Where and how a registered action runs
 
 The action runs in this shell, later.
-That is after the line's last command, or between its commands (`DEBUG`, `ERR`, `RETURN`, a signal).
+The later time is after the line's last command, or between its commands (`DEBUG`, `ERR`, `RETURN`, a signal).
 It is judged as the line leaves things, whichever is more conservative and needs the least state:
 
 - **Where it runs.** Its relative paths are judged from where the line was at the `trap`.
@@ -650,7 +650,7 @@ It is judged as the line leaves things, whichever is more conservative and needs
     So `trap 'rm -f lock' EXIT; (cd sub && make)` still runs `rm -f lock` from where it was set.
   - The command `eval` runs in this shell, so its `cd` is a move.
   - The exception is a trap a subshell copies.
-    That is `ERR` and `DEBUG` (zsh also
+    Such a trap is `ERR` and `DEBUG` (zsh also
     `ZERR`) in zsh.
     In bash it is `ERR` with `set -E`, and `DEBUG` and `RETURN` with `set -T`, also in `$(…)`.
     Such a trap runs from where the subshell has moved to as well.
@@ -672,7 +672,7 @@ It is judged as the line leaves things, whichever is more conservative and needs
 A PowerShell line can give a command a new name and then use it.
 So `Set-Alias x Remove-Item; x -Recurse -Force ~` deletes the home directory.
 Before its commands are judged, the walk reads every name the line sets, anywhere in it.
-That is `PowerShellWalker::define`, kept in `powershell::Aliases`.
+The reading is `PowerShellWalker::define`, kept in `powershell::Aliases`.
 
 ### What sets a name
 

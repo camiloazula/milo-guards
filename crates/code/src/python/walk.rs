@@ -198,7 +198,7 @@ impl PythonReader<'_> {
     /// of `above`.
     ///
     /// A call-as-name is one like `__import__('os')`. It is unread when it is a
-    /// call the reader cannot follow handed on. It is also unread when it is a
+    /// call the reader cannot follow passed on. It is also unread when it is a
     /// module put where its attributes are not looked up by name.
     pub(super) fn used<'t>(&mut self, node: Node<'t>, field: Option<&str>, above: &[Ancestor<'t>]) {
         let Some(parent) = above.last() else {

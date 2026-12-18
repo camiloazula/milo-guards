@@ -69,7 +69,7 @@ fn bash_reads_no_startup_file_and_nothing_of_the_parent() {
     let c = canaries.display();
     let script = folder.join("script");
     fs::write(&script, format!("true\necho ran > {c}/script\n")).unwrap();
-    // The parent's environment, which the room must not hand on.
+    // The parent's environment, which the room must not pass on.
     std::env::set_var("BASH_ENV", &script);
     std::env::set_var("ENV", &script);
     std::env::set_var("SHELLOPTS", "xtrace");

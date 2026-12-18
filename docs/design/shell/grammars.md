@@ -22,7 +22,7 @@ It never runs one.
 What the guard read is two things.
 
 The first is whether its grammar read the line itself whole.
-That is the first parse of the line at depth 0, in its first read.
+The read meant is the first parse of the line at depth 0, in its first read.
 It comes after the guard's own preparation of the text: continuations joined, and PowerShell's spellings made ASCII.
 It is never a script nested in the line, which the shell does not parse until it runs.
 
@@ -74,7 +74,7 @@ It is neither parse-only nor an answer of accept or reject, so it is never start
 Its parser, `[System.Management.Automation.Language.Parser]::ParseInput`, gives a tree and its errors, and runs nothing.
 
 The tool has the half that asks it.
-That is a few lines of PowerShell, embedded in the tool's Rust.
+The half is a few lines of PowerShell, embedded in the tool's Rust.
 It is the one script of the repository, beside the release workflow's steps.
 It reads the lines as data, each in base64 on a line of a file.
 It hands them to `ParseInput` and to nothing else.
@@ -224,7 +224,7 @@ Each layer of the room is held on its own, with plain programs and no line:
 - a program left holding its output, a file left in the room, or a word on bash's standard output stops the run.
 
 A bash given no text at all reads nothing of the environment of the process that started it.
-That is `BASH_ENV`, `ENV`, `SHELLOPTS`, `BASHOPTS`, `PS4`, `PROMPT_COMMAND`, and an exported function.
+The environment it skips is `BASH_ENV`, `ENV`, `SHELLOPTS`, `BASHOPTS`, `PS4`, `PROMPT_COMMAND`, and an exported function.
 
 `--noprofile` and `--norc` matter only to a login and an interactive shell, which the tool never starts.
 So they are held by the arguments the room is given.

@@ -163,7 +163,7 @@ fn a_posix_target_read_by_a_posix_shell_finds_what_the_program_does() {
             "read_secret",
             "reads your SSH keys",
         ),
-        // A command an option names, and one a launcher hands on.
+        // A command an option names, and one a launcher passes on.
         (
             Language::Python,
             "import subprocess; subprocess.run(['ssh', '-o', 'ProxyCommand=rm -rf ~', 'host'])",

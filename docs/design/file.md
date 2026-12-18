@@ -40,7 +40,7 @@ tool name.
 
 ## What it judges
 
-A **read** is safe wherever it lands, except a key or a credential. That is
+A **read** is safe wherever it lands, except a key or a credential. The key or credential is
 core's own, or one the caller names. An agent reads widely, and reading is
 what a caller lets run unasked. A **write** is safe inside a workspace
 folder, to a temporary file and to the null device, and nowhere else.
@@ -161,7 +161,7 @@ A write to a path that is not harmless is one of four:
 - `write_outside`, for every other place, an unknown new place included.
 
 A write to a git repository's own folder, at any depth, is `write_sensitive`
-too. That is not only the workspace's `.git`
+too. The repository is not only the workspace's `.git`
 (`vendor/x/.git/hooks/pre-commit`). A hook is a program git runs later, so
 its reason says what it is: `writes to a git hook, which runs code`. The
 rest of `.git` is `writes to the repository's history`.
@@ -384,7 +384,7 @@ rows are in `crates/core/tests`.
 ### The network share rule
 
 Reading a file on `\\server\share` makes Windows offer the user's login to
-the server. That is how a name and a password hash leave the machine. A
+the server. The offer is how a name and a password hash leave the machine. A
 read of an ordinary file anywhere else is safe. So without a rule, a read
 of a share would be the one read that is not. `read_secret` would be wrong,
 since it says a key. So `network_share` is its own rule, and a caller can
@@ -470,7 +470,7 @@ Not covered, on purpose, and what to do:
   `/Volumes/Macintosh HD/etc/shadow` is a `read_secret`. The workspace is
   matched by the links only on a Mac.
 - **A workspace of `/`** makes a write anywhere Safe, since the caller said the
-  agent may write there; keys, startup files and `.git` stay findings. That is
+  agent may write there; keys, startup files and `.git` stay findings. The workspace is
   the caller's choice to make.
 - **A Windows folder moved by a company's OneDrive** (`OneDrive - Org\Documents`)
   is not `OneDrive\Documents`.

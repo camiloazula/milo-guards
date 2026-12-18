@@ -198,7 +198,7 @@ That a line is read at all is not the claim: a program the guard does not know i
 ### A line too long or too nested comes back unreadable
 
 **A line too long or too nested comes back unreadable**, and `Unknown` for `effect`.
-That is held in `tests/robust/`.
+The test of that is in `tests/robust/`.
 `tests/limits/` measures where the edges are.
 
 ### The time
@@ -217,7 +217,7 @@ How the timing tests run:
 #### Kinds of bound
 
 A fixed bound leaves room for a machine several times slower and busy with another gate.
-That is about ten times what an optimized build takes here.
+Such a bound is about ten times what an optimized build takes here.
 
 A shape that must be read in time that grows with its length is checked by comparing two lengths (`assert_linear`).
 It is not checked as one length against a fixed bound.
@@ -280,7 +280,7 @@ These are held to linear time:
 - Lines of values of a variable a program reads, with a command after each. So every command asks which library the line made it load. Examples are a `GIT_SSH_COMMAND` appended where it may not run, and `PAGER=a0; ls; PAGER=a1; ls;`.
 - PowerShell lines that use a name the line sets as an alias, in every command after it. The alias may be to a hundred commands, or to one.
 - A folder of half the line after a `cd`, and commands in the other half. The `cd` may be literal, through a variable, in a double-quoted string, or after `|| true`. It may come with `touch`, `cat`, a script, and a function called after it. `tests/memory.rs` also holds these to 64 MB.
-- Loops with a `cd`, and function bodies a `cd` comes after. That is one after another, a hundred deep around a long body, and a function called after `cd`s to many folders. It is also a `TRAPEXIT` function after many `cd`s that may fail.
+- Loops with a `cd`, and function bodies a `cd` comes after. The loops are one after another, a hundred deep around a long body, and a function called after `cd`s to many folders. It is also a `TRAPEXIT` function after many `cd`s that may fail.
 - cmd lines with the `'VBS` marker, read once as a comment and once more as the command. The markers come after spaces, after tabs, after quoted words, and with a caret already.
 
 ### The work a grammar is let do

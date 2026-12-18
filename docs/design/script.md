@@ -47,7 +47,7 @@ Python honours a coding declaration (`# coding: utf-7`) when it reads code
 from a file or its input. Then it reads other text than the reader sees. So
 such code is `unknown` (`runs code the guard does not read`). The shell
 guard holds the same code, fed to an interpreter's input, the same way.
-Handed as a string, Python does not read the declaration. That is why the
+Handed as a string, Python does not read the declaration. So the
 shell guard calls `python3 -c` of such code safe where it is read whole.
 
 ## How it works
@@ -88,7 +88,7 @@ Then the guard asks whether the code is read whole. Code that is not is
 `unknown`, with the reason `runs code the guard does not read fully`. Its
 target is the start of the code. The exception is when a finding of its own
 already asks, such as a delete, a key, or code the reader does not follow.
-That is where the shell guard says it for the same code.
+The shell guard says it there for the same code.
 
 A `run_program` finding is not one that asks. What the program does is the
 shell guard's to say. So code that starts a program is always `unknown`
@@ -149,7 +149,7 @@ Those earlier folders are kept as the shell guard keeps them for a `cd`:
 - each once, and not the one the code moved to;
 - at most eight.
 
-Past eight, and from then on, the code may be anywhere. That is one dynamic
+Past eight, and from then on, the code may be anywhere. Such a place is one dynamic
 folder, and a path from there is dynamic
 too. The shell guard holds that a `cd` that only goes up does not fail. In
 code, a `..` makes the code anywhere already, so that never comes up. For a
@@ -244,7 +244,7 @@ guard's.
   command line it is `cd -- DIR && sh -c '…'`. A dynamic directory is
   `"$UNKNOWN"`.
 - **A dynamic word** is written as a variable no
-  shell sets, `"$UNKNOWN"`. That is on a POSIX machine; on Windows such a
+  shell sets, `"$UNKNOWN"`. Such a word is written so on a POSIX machine; on Windows such a
   program has no target. The shell guard reads it as a dynamic word. So
   `rm -rf "$UNKNOWN"` is a delete of a dynamic path. A word whose start is known
   is that start followed by it
@@ -261,7 +261,7 @@ guard's.
 
 ## What is safe
 
-Code is safe when it is read whole and does none of the above. That is the
+Code is safe when it is read whole and does none of the above. Such code is the
 strict subset of [Code](code.md#the-strict-subset), with every act it makes
 harmless. The subset is a few plain statements whose every call, name and
 import is on a short list that only computes, and `open`. These are safe:
@@ -365,7 +365,7 @@ What the caller names is honoured as in a shell line:
   `overwrite`, as it is without.
 
 The caller also says how the machine spells another system's drives
-([Core](core.md#drive-mounts)). That is honoured too. On WSL with the mount
+([Core](core.md#drive-mounts)). The guard honours those spellings too. On WSL with the mount
 named (`Paths::drive_mounts`), `open('/mnt/c/Users/me/.ssh/id_rsa')` is
 `read_secret`. The code is judged on the paths as spelled too, and every
 finding of both is kept. The cases are in `tests/cases/drives.cases`.
@@ -428,7 +428,7 @@ The cases are in `tests/cases/resolved_links.cases`.
     spent. The target is the start of the code. It is not read at all, so
     nothing in it is found. The guard asks the reader nothing more of it.
   - Code the reader stops on further in is the code it runs, read at a
-    depth. That is code the guard does not read (`unknown`). The whole is
+    depth. The guard does not read such code (`unknown`). The whole is
     `unreadable`, `takes too long to read`, beside it.
 
   These shapes took seconds each, and are answered so on every machine:
@@ -445,7 +445,7 @@ The cases are in `tests/cases/resolved_links.cases`.
   answered so too.
   Each piece is read whole within the bounds of one parse, and the one
   budget adds them up. Python the grammar reads two ways at once holds a
-  star where Python allows none. That is code that does not parse.
+  star where Python allows none. Such code does not parse.
 - **Read by the host.** JavaScript's grammar asks the host's C library
   about some characters, and the libraries disagree. It asks whether a
   character past ASCII is a space. After a `?.`, it asks of a line that
@@ -495,8 +495,7 @@ work is bounded:
 
 So the work of its own grows with the number of acts the reader gives. The
 reader's own time is the reader's. It bounds what it works out from names.
-But its time on some shapes is not linear in the code's length. That is the
-reader's to bound (see [Code: Limits](code.md#limits)), not this guard's.
+But its time on some shapes is not linear in the code's length. Bounding that time is the reader's work (see [Code: Limits](code.md#limits)), not this guard's.
 
 `tests/work.rs` holds the work to those counts, not to the clock. It reads
 them through the crate's `__testing` feature: the acts judged, the places
@@ -599,7 +598,7 @@ shell guard to one answer for the same code. It judges the code as
   files;
 - every POSIX line of the shell guard's inline case files written whole as
   `python3 -c WORD` or `node -e WORD`;
-- code made there. That is each act on files after one to eight moves, to
+- code made there. The code made there is each act on files after one to eight moves, to
   places risky and harmless from the start. It is also what the kernel
   serves, and every act on protected paths, named secrets and paths that
   are both.

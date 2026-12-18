@@ -17,7 +17,7 @@ too high, a `cat` of your SSH key, a fetch of the cloud metadata service.
 Something has to say which is which before it happens, and fast enough that
 the agent does not stall on every step.
 
-That is what a guard does. You hand it what the agent is about to do, and
+A guard is that something. You hand it what the agent is about to do, and
 the places the agent works in. It answers in microseconds: safe to do
 without asking, or risky. A risky answer gives the reason in a few plain
 words a permission prompt can show.

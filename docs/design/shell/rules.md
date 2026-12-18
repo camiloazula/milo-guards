@@ -314,7 +314,7 @@ The case counts, so `pkill -f server` is not `WindowServer`.
 That holds unless case is ignored (`pkill -i`, `killall -I`).
 
 The expression is read with its syntax, never skipped for having some.
-That is the POSIX syntax of `pkill` and `killall`.
+The syntax is the POSIX syntax of `pkill` and `killall`.
 PowerShell's `-match` is .NET's; see the `Where-Object` item below.
 
 - `.`, a `[…]` set and an escape are one character;
@@ -323,7 +323,7 @@ PowerShell's `-match` is .NET's; see the `Where-Object` item below.
 - `*`, `+` or `{n,m}` repeat it.
 
 Where the syntax is only known roughly, it is read as matching more.
-That is an escape, a collating element, `\b`, or a back reference.
+Such syntax is an escape, a collating element, `\b`, or a back reference.
 So `pkill '[l]aunchd'`, `pkill 'log.n'`, `pkill 'login(window)?'`, `pkill 'a+'` and `pkill '[[:alpha:]]x'` are `stop_system`.
 And `pkill '[n]ode'` and `pkill -f 'node.*server'` are not.
 
@@ -343,7 +343,7 @@ So there the pattern is also searched, `/` and all, in the usual command lines o
 They include the arguments launchd starts the first two with.
 Its jobs for them run `loginwindow console` and `WindowServer -daemon`.
 A match that is still going at the end of the line, and can go on into a space, counts.
-That is since any further arguments are not known.
+A match counts there since any further arguments are not known.
 
 So these are `stop_system`: `pkill -f /System/Library`, `pkill -f System`, `pkill -f console`, `pkill -f -- -daemon`, `pkill -f 'WindowServer -daemon'` and `pkill -f 'systemd --user'`.
 And these are not: `pkill -f 'node server.js'`, `pkill -f vite`, `pkill -f 'rails console'` and `pkill -f ./target/debug/myapp`.
@@ -427,13 +427,13 @@ These are outside the subset:
 
 `Sort-Object`, and a `Select-Object` that only picks (`-First`, `-Last`, `-Property Name`), keep some of the same processes.
 
-A `Select-Object` given `-ExpandProperty` (`-exp`, `-expa`) or a calculated property hands on other objects.
+A `Select-Object` given `-ExpandProperty` (`-exp`, `-expa`) or a calculated property passes on other objects.
 A calculated property is a hashtable or a script block.
-It may hand on a process's parent, for example.
+It may pass on a process's parent, for example.
 So it is any other stage.
 
 Any other filter is "picked by a filter only known when it runs".
-Any other stage, which may hand on other processes, is dynamic.
+Any other stage, which may pass on other processes, is dynamic.
 Both are `stop_unknown`.
 What follows a named listing, when it only picks from it, can only narrow it, so the names are judged.
 
@@ -450,7 +450,7 @@ Any other `-Id` or `-InputObject` value is judged as an id (see the next item).
 #### Members that pass the listing on
 
 Only a member that is the process's own passes the listing on: `.Id`, `.Name` and `.ProcessName`, in any case.
-Any other member (`.Parent`, `.Threads`) hands on other objects, as `-ExpandProperty` does.
+Any other member (`.Parent`, `.Threads`) passes on other objects, as `-ExpandProperty` does.
 So it is any other stage.
 
 `Stop-Process -InputObject (Get-Process notepad).Parent` stops `explorer.exe`, which is an app's usual parent.
@@ -469,7 +469,7 @@ A wrapped item is read through what only wraps it:
 - a string that is one expansion (`"$($_.Id)"`).
 
 So `Stop-Process ($_)` and `-Id ([int]$_.Id)` are judged like the pipeline.
-That is every process after a bare `Get-Process`, and the name after `Get-Process node`.
+The pipeline is every process after a bare `Get-Process`, and the name after `Get-Process node`.
 
 A value that does anything else with `$_` is "stops processes only known when it runs".
 Examples are `($_.Id + 1)`, `"1$($_.Id)"`, `-not $_`, and a block of its own.

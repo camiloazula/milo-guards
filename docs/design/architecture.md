@@ -159,7 +159,7 @@ the whole answers:
 - `crates/guards/tests/agree/` runs every path of the file guard's case
   files through the shell guard.
 - `crates/guards/tests/agree_code/` runs code through the script guard and
-  the shell guard (`python3 -c`, `node -e`). That is every piece of code of
+  the shell guard (`python3 -c`, `node -e`). The code run is every piece of code of
   the code reader's and the shell guard's inline case files, and code it
   makes.
 

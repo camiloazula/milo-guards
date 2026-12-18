@@ -237,7 +237,7 @@ struct PythonReader<'s> {
     cache: NameCache,
     /// The modules `import` and `__import__` bound, by their real names.
     ///
-    /// A module reaches the modules it imported. So one handed on as a value
+    /// A module reaches the modules it imported. So one passed on as a value
     /// can be used under a name the reader does not follow.
     modules: HashSet<String>,
     reading: Reading,

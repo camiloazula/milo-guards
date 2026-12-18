@@ -267,7 +267,7 @@ impl PythonReader<'_> {
         if self.qualified(call.node, 0).is_none() {
             self.reading.unread(self.text(call.node));
         } else {
-            // A module or call it names, handed on as a value.
+            // A module or call it names, passed on as a value.
             self.used(call.node, field, above);
         }
     }
@@ -372,7 +372,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// Returns the text of a string literal handed on as code.
+    /// Returns the text of a string literal passed on as code.
     ///
     /// A bytes literal is decoded by the coding line it holds (`exec(b"#
     /// coding: utf-7…")`). A text is read as UTF-8. A text that names another

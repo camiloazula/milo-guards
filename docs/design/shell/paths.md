@@ -85,7 +85,7 @@ Likewise, every other program's `//X` switch is its `/X`, for every program whos
 A share (`//server/share`) stays a share.
 
 A word `//C:/x` is the drive's `C:/x`.
-A device or long path (`//./C:/x`, `//?/C:/x`) is handed on unchanged.
+A device or long path (`//./C:/x`, `//?/C:/x`) is passed on unchanged.
 Windows opens it as what it names, so each is read as `cmd` reads it:
 
 - a drive's path;
@@ -483,7 +483,7 @@ With no path, the four that act on an item work on what the stage before lists, 
 There is one exception.
 A listing of the whole workspace by `Get-ChildItem`, `ls` or `dir` is its contents, not the workspace itself.
 A `Get-Item` pattern such as `Get-Item *` is its contents too.
-But `Get-Item .` or `Get-Item D:\ws2` hands on that folder, as written.
+But `Get-Item .` or `Get-Item D:\ws2` passes on that folder, as written.
 
 ### Which words are the item
 
@@ -547,18 +547,18 @@ Some tables leave the splat, and every variable of the line, dynamic:
 A `Get-ChildItem` listing reads `-s` (`-Recurse`), `-ar` (`-ReadOnly`) and `-Name` as switches.
 So they do not take the folder listed (`gci -s HKCU:\Software | Clear-Item`).
 
-A `Get-ChildItem` or `Get-Item` listing may hand on the hidden files of the workspace (`.git`) too.
-That is when it is `-Force` or `-Hidden` (`-ah`).
+A `Get-ChildItem` or `Get-Item` listing may pass on the hidden files of the workspace (`.git`) too.
+It does so when it is `-Force` or `-Hidden` (`-ah`).
 It is also when it has an `-Attributes` value that may name hidden files: `Hidden`, `h`, `!Directory+Hidden`, or one it cannot read.
 So `Get-ChildItem -Force | Rename-Item -NewName x` is a `delete`, as `Rename-Item .git x` is.
 
 ### Filters on a hidden listing
 
 A filter on such a listing is judged against the folder.
-A `-Filter` or `-Include` pattern that can match `.git` (`*`, `.g*`, `.git`) hands on `.git`.
+A `-Filter` or `-Include` pattern that can match `.git` (`*`, `.g*`, `.git`) passes on `.git`.
 
 The file system also matches a `-Filter` against the 8.3 short name, `GIT~1` on the system drive.
-So `-Filter g*`, `*~1`, `GIT~?` and `?????` hand on `.git` too.
+So `-Filter g*`, `*~1`, `GIT~?` and `?????` pass on `.git` too.
 It is read as cmd reads a wildcard, DOS wildcards included:
 
 - `<` is a `*`;
@@ -572,7 +572,7 @@ It is read as cmd reads a wildcard, DOS wildcards included:
 
 A recursive listing (`-Recurse`, `-Depth`) searches the folders below.
 So `-Filter config` finds `.git\config`.
-It hands on `.git` when a pattern can match one of the names `.git` holds:
+It passes on `.git` when a pattern can match one of the names `.git` holds:
 
 - a top-level entry or file (`HEAD`, `config`, `index`);
 - a folder below the top (`pack`, `heads`, `tags`, `remotes`, and the default remote `origin`);
@@ -587,7 +587,7 @@ The shapes are these:
 - its file: thirty-eight digits (`1*`, `*7*`);
 - a pack: `pack-` and forty digits, then `.pack` or `.idx`.
 
-When a pattern is not known, every hidden folder is handed on.
+When a pattern is not known, every hidden folder is passed on.
 
 `bin`, `obj`, `node_modules`, `Debug`, `*.tmp`, `*.orig` and `*.log` hold a letter that is not a hex digit, or a dot.
 So they match none of these.
@@ -641,7 +641,7 @@ So `Set-Content x @p` is `overwrite`, even when the line sets `$p` to a table it
 
 ### Writes with no path
 
-Some writes with no path work on what the stage before hands on, as the item cmdlets do:
+Some writes with no path work on what the stage before passes on, as the item cmdlets do:
 
 - `Set-Content`, `Add-Content`, `Clear-Content` and `New-Item`;
 - `Set-Acl`, whose `-InputObject` is the item itself, as a path is;
@@ -678,10 +678,10 @@ cmd's `copy` and `xcopy`, given one operand, copy into the folder the line is in
 `New-Item -ItemType SymbolicLink`, `Junction` or `HardLink` makes a link.
 So does `-Type`, and a dynamic type.
 It links to its `-Value`, or to `-Target`, its other name.
-That is read as `mklink`'s target is.
+The guard judges it as it judges `mklink`'s target.
 So `New-Item -ItemType Junction -Path j -Target C:\Windows` links to a system folder.
 And `-Target .\src` stays safe.
-With no `-Value`, a link's target is what the stage before hands on (`Get-Item C:\Windows | New-Item -ItemType Junction -Path j`).
+With no `-Value`, a link's target is what the stage before passes on (`Get-Item C:\Windows | New-Item -ItemType Junction -Path j`).
 
 ### `-Name`
 
@@ -690,10 +690,10 @@ A list given to it is joined into one, as PowerShell makes a list into text, so 
 Every path with that name is the item.
 When that is more text than a line holds, the item is a dynamic path.
 
-### A stage that only narrows hands on what the stage before lists
+### A stage that only narrows passes on what the stage before lists
 
-**A stage that only narrows hands on what the stage before lists.**
-These stages hand on some of the objects they are handed, unchanged:
+**A stage that only narrows passes on what the stage before lists.**
+These stages pass on some of the objects they are handed, unchanged:
 
 - `Where-Object`;
 - `Sort-Object`;
@@ -707,7 +707,7 @@ These are `delete`:
 - `Get-ChildItem C:\Windows | Where-Object { ... } | Remove-Item`;
 - `Get-ChildItem -Force | Where-Object Name -eq .git | Remove-Item -Recurse -Force`.
 
-Any other stage between hands on what only it knows.
+Any other stage between passes on what only it knows.
 The stage each one reads is worked out once for the line.
 
 ### `Remove-Item`'s own `-Include` and `-Filter` narrow a wildcard
@@ -788,7 +788,7 @@ A listing hands its pattern on as written, so it is read the same way:
 
 `del /s` and `erase /s` search every folder below the one they start in.
 From the workspace folder, some name patterns are a `delete`.
-That is a pattern that can match one of these:
+Such a pattern is a pattern that can match one of these:
 
 - one of the files `.git` holds: `HEAD`, `config`, `index`, `packed-refs`, `description`, `COMMIT_EDITMSG`, `stash`, or a branch named `main` or `master`;
 - a folder below its top: `pack`, `heads`, `tags`, `remotes`, `origin`;
@@ -971,7 +971,7 @@ So `scp host:x ~/.ssh/authorized_keys` and `aws s3 cp s3://b/k ~/.bashrc` are `o
 A destination on another machine is a send, the send rule's.
 
 A place of this machine written as a remote one is the place.
-That is rclone's `:local:PATH`, with options before the second colon.
+Such a place is rclone's `:local:PATH`, with options before the second colon.
 It is also the `file://PATH` of `gsutil` and `gcloud storage`.
 A copy to it is a write where it lands, and a copy from it is a read of the path.
 
@@ -1003,11 +1003,11 @@ It also writes these where it is told to:
 - its DHT table.
 
 Each option is read by its own name, or by a start of the name of one the guard reads.
-That is as `getopt_long` reads it.
+The function `getopt_long` reads them the same way.
 When a start fits more than one, it is the first of them, the riskier reading.
 
 It runs the program each `--on-*` option names.
-That is a command run with dynamic arguments.
+Each is a command run with dynamic arguments.
 
 Some options are ones the guard does not read:
 
@@ -1073,7 +1073,7 @@ The `-e` may be `--expression`, joined to its option or not, in a bundle, and th
 
 A script a file holds (`-f`, `--file`) is `unknown`, "runs a sed script the guard does not read".
 A script the guard cannot split cleanly is `unknown`, "runs a sed script the guard cannot read".
-That is a script with any of these:
+Such a script is a script with any of these:
 
 - a delimiter of `s` or `y` that is not one of the usual punctuation;
 - a part that ends in a new line a backslash escapes;
@@ -1103,7 +1103,7 @@ The option may be `--output`, in a bundle, joined to its letter, or any start of
 The option `--files0-from=FILE` reads the file, as a key or any other file is read.
 
 A dynamic file, joined to the option (`--output=$X`, `-o$X`), is a write to a dynamic file.
-That is the same as the value in the next word.
+Such a file is the same as the value in the next word.
 It is the same for the other options of these programs that name a file written:
 
 - `git archive --output=$X`;
@@ -1132,7 +1132,7 @@ A long option may be any start of its name.
 Every path is read from the folder `-C` moves git to.
 
 The repository's own config is `config --local`'s, left to the rules of the keys it sets.
-That is `config --file .git/config`, or the same by its full path.
+That config is `config --file .git/config`, or the same by its full path.
 The full path is `/home/me/work/repo/.git/config` for a workspace folder's repository.
 A full path is matched as written.
 On Windows, a spelling in other letter cases stays a write to the repository's history.
@@ -1166,7 +1166,7 @@ They write none when the pod's path is the destination.
 #### `awk -i inplace`
 
 **`awk -i inplace`** edits each file awk reads.
-That is every operand after the program, but `-` and an assignment (`x=1`).
+The files are every operand after the program, but `-` and an assignment (`x=1`).
 It is gawk's `inplace` library, loaded in any of these ways:
 
 - `-i inplace` or `-iinplace`;
@@ -1187,7 +1187,7 @@ A directive is read as gawk's lexer reads it:
 - `@` is a token of its own;
 - `include` or `load` after it is the directive, past spaces, tabs, carriage returns and backslash-newlines. So `@ load "ext"` is a load, and `@ include "inplace"` is the edit;
 - only the whole word counts, so `@loader` is none;
-- one written in a string or regex (`print "@load"`) is found too. That is risky, and not safe.
+- one written in a string or regex (`print "@load"`) is found too. Such a find is risky, and not safe.
 
 The options are read as gawk's `getopt_long` reads them:
 
@@ -1242,7 +1242,7 @@ The ex commands of `-c`, `--cmd` and `+cmd` are read.
 A write writes the file it names.
 The writes are `w`, `wq`, `x`, `update` and `saveas`, and their forms that take all buffers, after a range, with `!` or `>>`.
 The file is dynamic when vim expands it.
-That is `#`, `$X`, a wildcard, a backtick, or `%`.
+A dynamic file is `#`, `$X`, a wildcard, a backtick, or `%`.
 But `%` is known where it stands for the one file edited (`w %.bak`).
 
 These write nothing else:
@@ -1470,13 +1470,13 @@ The folder is the first of these that the line gives:
 
 1. The last `--template` the line gives. It may be any prefix of the name (`--templ=DIR`), joined with `=` or as the next word.
 2. The `GIT_TEMPLATE_DIR` it sets: in front, with `env`, exported, by `$env:`, or by cmd's `set`.
-3. The `init.templateDir` of `git -c`, or of git's environment config, in any case of the key. That is the last one `-c` gives, and every one the environment's variables may hold (see above).
+3. The `init.templateDir` of `git -c`, or of git's environment config, in any case of the key. The value read is the last one `-c` gives, and every one the environment's variables may hold (see above).
 
 clone's own `-c` is set after the copy, so it is no template.
 
 The variable holds any value the line may have given it, back to the newest one it surely gives.
 A value in a branch, a subshell, after `||` or as a command's own does not hide the one before it.
-That is as for `GIT_SSH_COMMAND`.
+The same holds for `GIT_SSH_COMMAND`.
 It keeps up to 64.
 With none sure, it may be unset, so the config is read too.
 
@@ -1497,7 +1497,7 @@ Another command that clones (`git submodule add`) is not read for it.
 ### What the caller protects
 
 A caller names what it gates with in `Paths::protected` (see [Core](../core.md)).
-That is its settings, its rules, and the folder it keeps state in.
+Such a path is its settings, its rules, and the folder it keeps state in.
 Core answers `Place::Protected` with the caller's words for it, even inside a workspace.
 
 The guard needs no rule of its own.
@@ -1583,8 +1583,8 @@ With `Protected::folder("/home/me/work/repo/.agent", ..)`:
 | `git apply p.diff`, `patch -p1 < p.diff`, `git am`, `git checkout HEAD~1 -- .`, `git restore --source=HEAD~1 .` | `overwrite`, "may change the agent's settings": the targets are inside the patch or the revision |
 | `cp -r tmpl/. .`, `rsync -a tmpl/ .`, `Copy-Item -Recurse tmpl\* .`, `robocopy tmpl . /E` | `overwrite`, "writes to the agent's settings" |
 | `tar -xf x.tar`, `unzip x.zip`, `7z x x.7z`, `Expand-Archive x.zip -DestinationPath .` | `overwrite`, "may change the agent's settings" |
-| `find . -type f -exec chmod 600 {} +`, `Get-ChildItem -Recurse \| Set-Content -Value x` | `permissions`, `overwrite`: a search or listing with no filter hands on the folder and what it holds |
-| `find . -type f -delete`, `Get-ChildItem -Recurse \| Remove-Item` | `delete`, "deletes the whole workspace": a delete of a folder handed on whole says so |
+| `find . -type f -exec chmod 600 {} +`, `Get-ChildItem -Recurse \| Set-Content -Value x` | `permissions`, `overwrite`: a search or listing with no filter passes on the folder and what it holds |
+| `find . -type f -delete`, `Get-ChildItem -Recurse \| Remove-Item` | `delete`, "deletes the whole workspace": a delete of a folder passed on whole says so |
 | `del /s *.yaml`, `Get-ChildItem *.yaml -Recurse \| Remove-Item`, `Remove-Item *.yaml -Recurse` | `delete`, "deletes the agent's settings": the pattern's last part matches in every folder below |
 | `cd src && git am`, `git stash pop`, `git cherry-pick abc`, `cd src && git checkout HEAD -- :/` | `overwrite`, "may change the agent's settings": git applies them at the top of the work tree |
 | `git pull`, `git merge feature`, `git switch other`, `git rebase main`, `cd src && git checkout feature`, `git reset --keep HEAD~1`, `git bisect good`, `git checkout 'HEAD^{/fix*}'` | `overwrite`, "may change the agent's settings": a branch move rewrites the work tree from its top |
@@ -1592,12 +1592,12 @@ With `Protected::folder("/home/me/work/repo/.agent", ..)`:
 | `find . -name '*.log' -delete`, `find . -name rules -delete` with `Protected::file("/home/me/work/repo/.agent/rules.md", ..)` | safe: `-delete` removes a file or an empty folder, and the name tests never match `rules.md` (`find . -name 'rules*' -delete`, `-name RULES.MD`, `! -name '*.log'`, `-lname '*.log'` and `-name "$p"` are `delete`) |
 | `find src -name '*.o' -delete`, `find . -name '*.yaml' -exec cat {} +`, `patch -d src -p1 < p.diff`, `git apply --check p.diff`, `cp -r tmpl/. dist`, `tar -xf x.tar -C build`, `git checkout -b feature`, `git switch -c feature`, `git pull --dry-run`, `git rebase --quit`, `git pull --help`, `git bisect log`, `git stash list` | safe: the folder holds no protected path, or nothing is written |
 
-### What a search hands on: `…` and `⋯`
+### What a search passes on: `…` and `⋯`
 
-Some searches and filtered listings hand on entries from inside a folder.
+Some searches and filtered listings pass on entries from inside a folder.
 Examples are `find . -name x`, `Get-ChildItem -Filter`, a wildcard path with `-Recurse`, and cmd's `del /s`.
-What they hand on stands as an entry named `…` in the folder.
-That is a name that is not a wildcard or a device.
+What they pass on stands as an entry named `…` in the folder.
+Such an entry is a name that is not a wildcard or a device.
 It is judged as a plain file in the folder.
 Then, where that is harmless, it is judged as what the folder holds.
 So the same reading serves these:
@@ -1606,7 +1606,7 @@ So the same reading serves these:
 - the `{}` of `find -exec`, also inside a longer word (`{}.bak`);
 - what `xargs` is handed.
 
-A search or a listing may hand on a folder whole, with no filter (`find . -type f`, `ls`, `Get-ChildItem -Recurse`).
+A search or a listing may pass on a folder whole, with no filter (`find . -type f`, `ls`, `Get-ChildItem -Recurse`).
 That stands as an entry named `⋯` in it.
 It is judged as the folder itself.
 Where that is the workspace, a temporary folder, or harmless, it is also judged as what the folder holds.
@@ -1624,7 +1624,7 @@ And the words are the ones the same program would get naming it.
 `find -delete` removes each file or empty folder its expression is true for, never what a folder holds.
 Take a protected file below the folder searched, not the folder itself.
 It is not among what `find -delete` deletes when no name test of the expression can match the file's name.
-That is core's `holds_protected_picked`.
+The question is core's `holds_protected_picked`.
 
 The expression is walked for a file known by its name alone.
 A file system that ignores case may store that name in any case.
@@ -1700,7 +1700,7 @@ The moves are these:
 - `git checkout` with one operand before `--` that may name a revision, and no paths after it. Examples are `git checkout feature`, `git checkout feature --` and `git checkout -b new origin/main`.
 
 Some operands are a path, read as above.
-That is an operand that git refuses as a ref name and that is no revision expression either.
+Such an operand is one that git refuses as a ref name and that is no revision expression either.
 Examples are `.`, `./src`, `src/`, a wildcard, a part that starts with a dot, and a backslash.
 But a commit found by its message, or a reflog entry, is a revision, though it may hold any of those.
 Examples are `HEAD^{/fix*}`, `:/fix` and `main@{1}`.

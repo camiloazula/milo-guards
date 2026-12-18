@@ -557,8 +557,9 @@ fn a_short_sentence_that_opens_with_a_link_or_points_back_is_compressed() {
 /// The most words a table cell holds before it is prose.
 const MOST_CELL_WORDS: usize = 60;
 
-/// Returns the table cells of `page` that hold more than [`MOST_CELL_WORDS`]
-/// words, each with its line number.
+/// Returns the line and words of each table cell of `page` that is too long.
+///
+/// A cell is too long past [`MOST_CELL_WORDS`] words.
 ///
 /// A cell is the text between two `|` of a row. An escaped `\|` does not
 /// end one.

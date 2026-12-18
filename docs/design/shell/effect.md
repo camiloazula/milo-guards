@@ -129,7 +129,7 @@ Protected paths are about writes, and do not count here.
   - Anywhere else is the home folder, a system folder, a folder that holds the workspace (`..`), a disk, the registry, or anywhere outside the workspace.
   - It is also a temporary folder itself (`ls /tmp`). A file inside it is `Workspace`.
   - A **secret** is core's `Sensitivity::Secret`, even inside the workspace.
-    That is a key or a credential: `~/.ssh`, `~/.aws`, `~/.netrc` and the rest of core's list.
+    A secret is a key or a credential: `~/.ssh`, `~/.aws`, `~/.netrc` and the rest of core's list.
     It is also a secret the caller names in `Paths::secrets`, also when it is protected too.
   - That covers a workspace that is the home folder, or one that holds a folder of logins.
     It also covers one with an `.env` the caller names.
@@ -152,7 +152,7 @@ The places are these:
   That matters for a caller that keeps the shell between lines;
 - **the working folder, when a reader with no file operand reads it without being told.**
   - The readers `ls`, `du`, `fd`, `find` with no start, `rg PATTERN`, `grep -r PATTERN`, and `Get-ChildItem` and `dir` with no path read the folder the line runs in.
-    That is the caller's `cwd`, moved by every `cd` the guard follows, the way `judge` follows it.
+    That folder is the caller's `cwd`, moved by every `cd` the guard follows, the way `judge` follows it.
   - The program `git` reads the repository at the working folder, or at the folder `-C` names.
     It is chained: `-C a -C b` is `a/b`, and an absolute one starts over.
   - A line run from outside the workspace is `Beyond`.
@@ -189,7 +189,7 @@ Anything recursive or unknown is deep, a reader added later included.
 A flag counts by any prefix of its long name, as GNU programs and PowerShell read it (`diff --rec`, `ls --recurs`, `gci -Rec`).
 A dynamic argument could be one.
 A deep read of a folder that holds no secret stays `Workspace`.
-That is nearly every project folder.
+Such a folder is nearly every project folder.
 
 A *listing of names* (`ls -R`, `find .`, `git ls-files`, `fd`, `du -a`) is deep too.
 It shows where a secret is, so a listing that reaches one is `Beyond`.
@@ -579,7 +579,7 @@ Each runs a program or touches the network from configuration the guard cannot s
 
 - Package managers and build tools (`cargo`, `npm`, `pip`, `make`, `brew`, `dotnet`, ...) are `Changes` whatever their subcommand.
   Some subcommands are dynamic.
-  That is `Unknown` for `cargo`, `npm`, `pnpm`, `yarn`, `uv`, `pipx`, and a runner of a project's environment (`poetry`, `pdm`, `hatch`, `conda`, `pixi`, `pipenv`, `volta`).
+  A dynamic subcommand is `Unknown` for `cargo`, `npm`, `pnpm`, `yarn`, `uv`, `pipx`, and a runner of a project's environment (`poetry`, `pdm`, `hatch`, `conda`, `pixi`, `pipenv`, `volta`).
   It may be a command that runs a program, or a program the tool finds by that name.
 - A program named with a folder is the program the shell finds by that name only in a system folder.
   The system folders are `/bin`, `/usr/bin`, `/usr/local/bin` and `/opt/homebrew/bin`.
@@ -604,7 +604,7 @@ Each runs a program or touches the network from configuration the guard cannot s
 #### Dynamic paths
 
 **A dynamic path makes the line `Unknown`.**
-That is a reader's file operand, or the source of a `<` redirect.
+Such a path is a reader's file operand, or the source of a `<` redirect.
 Examples are `cat $f`, `cat < "$F"`, `cat "$(pwd)/x"`, `grep x "$f"`, `type %X%`, `Get-Content $x` and `cat ~root/x`.
 Such a path may name anything, a network device or a share included, and what cannot be read is not reads-only.
 
@@ -706,7 +706,7 @@ And `sort /O`, `more`,
 #### Pipelines into a reader
 
 **A pipeline into a reader** hands it paths.
-That is `xargs cat`, and in PowerShell `Get-Item`, `Get-ChildItem`, `Test-Path`, `Resolve-Path`, `Get-Content` and `Select-String` with no path of their own.
+Such a reader is `xargs cat`, and in PowerShell `Get-Item`, `Get-ChildItem`, `Test-Path`, `Resolve-Path`, `Get-Content` and `Select-String` with no path of their own.
 So the stage before it must list known places:
 
 - `ls`, `fd`, `dir`, `Get-ChildItem` or `git ls-files`;
@@ -765,7 +765,7 @@ The names are these:
   `/dev/tcp/HOST/PORT` or `/dev/udp/HOST/PORT`, as an operand or as the source of a `<` redirect (`cat < /dev/tcp/evil.example/80`).
   A spelling that hides it, such as `/dev/$'\x74'cp/...` or `/dev/${X}tcp/...`, is a dynamic path;
 - in PowerShell and cmd, a UNC path, which offers the user's credentials to the server.
-  That is `\\server\share`,
+  Such a path is `\\server\share`,
   `//server/share`, `\\?\UNC\server\share` and `\\.\UNC\server\share`.
   It is also `GLOBALROOT` after `\\?\` or `\\.\`, which reaches the share through the device namespace.
 

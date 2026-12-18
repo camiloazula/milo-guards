@@ -319,7 +319,7 @@ shell, tool or language the text came from. Two things come with it.
   `LPT1`...) and `\\.\` are devices.
 
 The flavour follows the system the path will be used on, not the host the
-guard runs on. That is why a Windows line is judged the same on every host.
+guard runs on. So a Windows line is judged the same on every host.
 
 **A `Spelling`** says where the text starts. `Plain(text)` is a path as
 written, absolute or from the working folder. `Home(rest)` is the part
@@ -540,7 +540,7 @@ is `cp -r`, `-R`, `-a`, `rsync -a`, `Copy-Item -Recurse`, `robocopy /E` and
 **Names compare without case on every host**, not only on Windows. A macOS or
 Windows file system ignores case, and the caller names a path as it knows it.
 On Windows a protected name is also matched by its 8.3 short name, the way a
-workspace's `.git` is, from one rule for both. That is `AGENT~1` for
+workspace's `.git` is, from one rule for both. A short name is `AGENT~1` for
 `.agent`, `SETTIN~1.YAM` for `settings.yaml`, or two characters, four hex
 digits and `~1`. A POSIX name has no short form.
 
@@ -649,8 +649,7 @@ and as a literal.
   pattern to go into.
 
 **A path both protected and secret is `Protected`.** So a write or a delete
-of it keeps the protected finding, in the protected path's words. That is as
-it was before the caller named the secret. The function `named_secret` gives the secret's words for it.
+of it keeps the protected finding, in the protected path's words. The finding stays as it was before the caller named the secret. The function `named_secret` gives the secret's words for it.
 A guard asks `named_secret` wherever a read lands on a protected path, so the
 read is still a read of the secret.
 
@@ -696,7 +695,7 @@ in the `Windows` flavour only: a POSIX name keeps every character. `.` and
   matches `.git`. So `del *.` and `del /s /q "*.* "` are judged as taking the
   repository's history.
 - **Short names.** A part directly in a workspace folder may be the 8.3 short
-  name of `.git`, which drops the dot. That is `GIT~N`, or `GI`, four hex
+  name of `.git`, which drops the dot. The short name is `GIT~N`, or `GI`, four hex
   digits and `~N`: the form Windows hashes a name to once names collide. It
   is judged as the repository's history. Any other `NAME~N` is a plain name
   (`PROGRA~1`, `GITHUB~1`), and so is a `GIT~1` deeper down, like a `.git`
@@ -708,7 +707,7 @@ in the `Windows` flavour only: a POSIX name keeps every character. `.` and
 The path is `Unknown` when a part is one of these, since the spelling does
 not say which name it is.
 
-- **A `:` below the drive or share, in a part before the last.** That is a
+- **A `:` below the drive or share, in a part before the last.** Such a part is a
   stream of nothing a name can be told of.
   - The drive (`C:`), the share and the devices (`NUL:`) are read first. One
     letter and a colon is a drive, as Windows reads it.
@@ -763,7 +762,7 @@ wildcard part directly in a workspace folder can pick `.git` (`*git`, `?git`,
   do not.
 - Only the part after the one that matches `.git` is read. So `*\logs` or
   `*\config` at the workspace root is judged risky, even if the `*` picks a
-  folder of that name that is not `.git`. That is accepted as rare.
+  folder of that name that is not `.git`. Such a pick is accepted as rare.
 - On `Windows`, each part read is also trimmed as a name is, and the pattern
   as written is tried too. So `*git.`, `'*git '` and `*\objects.` reach it.
 
@@ -830,7 +829,7 @@ linear time:
 - A scan that fails marks the places it stepped on, so the next `[` stops at
   the first. A bracket whose only `]`s close `[:a:]` elements is such a run.
 
-On `Windows`, `*.*` as a last part is a catch-all like `*`. That is cmd's
+On `Windows`, `*.*` as a last part is a catch-all like `*`. The catch-all is cmd's
 meaning. In PowerShell it needs a dot in the name, so taking it as every
 entry is the wider reading.
 
@@ -992,7 +991,7 @@ Every guard judges its input on the `Paths` it is given, and on
 every finding of both. So a path that is a finding as it is spelled is one
 with any mount named.
 
-That is the guards' doing, not the resolver's. `Resolver::place` answers
+The judging on both is the guards' doing, not the resolver's. `Resolver::place` answers
 where a path lands on the directories it is given. So through the mount,
 `/mnt/c/Windows/Temp/x` is the drive's temporary folder (`Temp`). A caller of
 core's resolver that wants the guards' answer asks it of `Paths::as_spelled`
@@ -1010,7 +1009,7 @@ again: `/mnt/c/../../etc/shadow` is `/etc/shadow`.
 - On a POSIX machine every POSIX path is read so: the working folder's,
   the home directory's and each workspace folder's included.
 - On Windows, a POSIX path written from `/` is read so, from the root of the
-  working folder's drive. That is a POSIX shell's line, as Git Bash runs
+  working folder's drive. Such a path is in a POSIX shell's line, as Git Bash runs
   it.
 - On Windows, a relative POSIX path that climbs above its drive's root is also
   read from each mount's folder, where a letter is a drive again. For
@@ -1116,12 +1115,12 @@ target is read from the folder the link is in.
 A `..` after a link is read three ways, because the guard does not know which
 one a program does:
 
-- **As the system climbs it**, from where the link points. That is what
+- **As the system climbs it**, from where the link points. The system's climb is what
   `open` does, and a shell's `cd -P`.
-- **With every `..` applied to the text first.** That is how Windows applies
+- **With every `..` applied to the text first.** This reading is how Windows applies
   it, and where a shell's `cd` goes.
 - **Mixed.** For each `..` after the first link, the `..` before it is applied
-  to the text and the rest walked. That is a `cd` the shell went to by the
+  to the text and the rest walked. This reading is a `cd` the shell went to by the
   text, then a path the system opened from there. For example,
   `cd p/lnk/../.. && cat p/lnk/../id_rsa` reads `p/lnk/../id_rsa` from the
   workspace, through the link.
@@ -1327,7 +1326,7 @@ guard keeps these:
   - Any other drive is `Outside`.
 - `$null`, and brace lists such as `{~,x}`, which are `Unknown`.
 - `within`, which joins a path to the folder an earlier `cd` moved to.
-- `listed`, which says what a listing hands on to the next command. That is a
+- `listed`, which says what a listing passes on to the next command. Such a listing is a
   pattern as written, so it is judged as a delete of it would be.
 
 The file guard keeps less, since a file API takes one literal path:
@@ -1437,8 +1436,7 @@ them changes `place`, so the shell guard's verdicts stay what they were.
   It is `None` for a path with no wildcard, which is `place`'s, and for a
   dynamic one.
 - `holds_protected(path, flavour, hidden)` is `Some(words)`, the caller's
-  words, for a protected path that a program can reach below `path`. That is
-  a program that changes files there that the input does not name:
+  words, for a protected path that a program can reach below `path`. Such a program changes files there that the input does not name:
   - the files a search finds there;
   - the ones a patch or an archive names;
   - what a recursive copy brings.
@@ -1595,7 +1593,7 @@ Both are spelling alone, like everything here.
 These are about the links a caller names (see [Links](#links)).
 
 - `lost(path, flavour)` says the path cannot be followed. A guard that lets a
-  read of an unknown place through does not let this one. That is when the
+  read of an unknown place through does not let this one. A path is lost when the
   path goes:
   - through more links than any system follows;
   - through a link that cannot be read or placed;

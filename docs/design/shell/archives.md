@@ -20,7 +20,7 @@ An example is `tar -xf x.tar` in a workspace with a protected `.agent`.
 `tar -P` keeps the stored paths as stored, a leading `/` and `..` included, with a mode that extracts.
 Its other names are `--absolute-names`, and bsdtar's `--absolute-paths`, by any prefix of three letters or more.
 So the paths land anywhere, whatever folder `-C` names.
-That is `overwrite`, "unpacks to absolute paths only known when it runs".
+The finding is `overwrite`, "unpacks to absolute paths only known when it runs".
 `tar -cPf`, `tar -tPf` and `tar -xOPf` write no file, and stay safe.
 
 | Program | Folder | Writes nothing |
@@ -113,7 +113,7 @@ A dynamic switch that may be `-op` names a dynamic folder.
 A JDK before 21 unpacks into the working folder, whatever `-C` says.
 
 **The stored paths may be kept as they are**, so they land anywhere.
-That is "unpacks to absolute paths only known when it runs".
+The reason is "unpacks to absolute paths only known when it runs".
 These keep them:
 
 - `cpio --absolute-filenames` (GNU), or `--insecure` (bsdcpio);
@@ -122,7 +122,7 @@ These keep them:
 - `python -m tarfile --filter fully_trusted`, or a dynamic filter.
 
 `pax -s` renames each stored path by a rule that only meets the names when it runs.
-That is "unpacks to paths only known when it runs", and `copies to …` with `-rw`.
+The reason is "unpacks to paths only known when it runs", and `copies to …` with `-rw`.
 
 **Some unpackers restore an absolute path stored in the archive as it is, by default:**
 
@@ -133,7 +133,7 @@ That is "unpacks to paths only known when it runs", and `copies to …` with `-r
 The stored paths are not in the line, so such a line may write anywhere.
 So it is `overwrite`, "unpacks to absolute paths only known when it runs", wherever it unpacks.
 So `cpio -idm < a.cpio`, `pax -r -f a.pax` and `python3 -m tarfile -e a.tar` are `overwrite` in the workspace too.
-That is the cautious choice.
+Judging so is the cautious choice.
 
 `cpio` may be GNU cpio or bsdcpio, and is read as GNU cpio.
 `bsdcpio` strips the leading `/` unless `--insecure` is given.
@@ -149,7 +149,7 @@ The program `pax` has no option that does, other than a rename of its own (`-s`)
 
 **Archives written.**
 `cpio -o`, `ditto -c`, `pax -w` and `jar c` write an archive.
-That is judged in [Archives and compressed files written](#archives-and-compressed-files-written).
+Such a write is judged in [Archives and compressed files written](#archives-and-compressed-files-written).
 Plain `ditto src dst` copies `src` into `dst`, which is judged as the destination of `cp`.
 So `ditto src ~` copies into the home directory.
 
@@ -267,7 +267,7 @@ The exception is when `-o` names a file:
 - `brotli -o x -c` writes `x` too.
 
 So a file `-o` names is always judged.
-That is the cautious reading of `zstd -o x -c`, which writes to the screen.
+Judging it so is the cautious reading of `zstd -o x -c`, which writes to the screen.
 The program `pixz` ignores `-c`, and `bzip3` writes a second operand with it.
 The readers `zcat`, `xzcat`, `bzcat`, `zstdcat` and `lz4cat` only read.
 
@@ -298,7 +298,7 @@ The program refuses it, but `bzip2` writes `x.out`.
 ### Windows' own `compress`
 
 Windows' own `compress` keeps the files it compresses.
-That is `compress.exe`, in cmd and PowerShell.
+The program is `compress.exe`, in cmd and PowerShell.
 It writes its last operand, a file or a folder.
 So `compress.exe -r src C:\Windows\x` writes to a system folder.
 
@@ -331,7 +331,7 @@ Either may be one of these:
 
 - `-d`; both names are written;
 - the option that deletes, in a program that keeps the file by default. So `zstd "--$X" ~/x` "may delete …";
-- one that names the file, folder or suffix it writes. That is then a dynamic file, "may write to a file only known when it runs with an option only known when it runs".
+- one that names the file, folder or suffix it writes. The file it writes is then a dynamic file, "may write to a file only known when it runs with an option only known when it runs".
 
 One that may choose the format of `zopfli` (`zopfli "--$f" x`) writes the name with each suffix.
 
@@ -461,7 +461,7 @@ After them, it reads it as the name of a file to pack.
 
 A line cannot show which `tar` runs.
 So the guard reads `tar`, `gtar` and `bsdtar` alike, as GNU tar.
-That is a cautious choice, not how bsdtar behaves.
+Reading it so is a cautious choice, not how bsdtar behaves.
 So `bsdtar -cf x.tar ~ --remove-files` is `delete`.
 
 ### `ZIPOPT` and `ZIP`
@@ -492,7 +492,7 @@ The options of every value held are read, up to eight of them.
 More is "gives zip options too long to read".
 
 A value that a declaration that may fail gives is no value the line surely gives.
-That is below, with `TF_CLI_ARGS`.
+Such a value is judged below, with `TF_CLI_ARGS`.
 
 An unquoted `set` in cmd ends its value at `&` and `&&`.
 What follows runs in the same cmd.
@@ -539,7 +539,7 @@ What each `tar` option runs:
 A filter, a checkpoint's command and a volume script run where `tar` is when it runs them.
 A `-C` before them changes that.
 So with any `-C` on the line, the command is judged from a dynamic folder.
-That is as the command of `git submodule foreach` is.
+The command of `git submodule foreach` is judged the same way.
 The rest of the line is where it was.
 
 `--rmt-command` is not read.

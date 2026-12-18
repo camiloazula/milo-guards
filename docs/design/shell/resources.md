@@ -75,7 +75,7 @@ One named container is safe, forced or not (`docker rm -f web`).
 These are not safe:
 
 - several forced at once;
-- a choice made when the line runs. That is `$(docker ps -aq)`, a pipe's input, or a variable that expands to several words. It is also a wildcard the shell expands, or what `find -exec docker rm -f {} +` finds;
+- a choice made when the line runs. Such a choice is `$(docker ps -aq)`, a pipe's input, or a variable that expands to several words. It is also a wildcard the shell expands, or what `find -exec docker rm -f {} +` finds;
 - podman's `rm -a` and `--filter`;
 - `-v`, which removes the container's volumes.
 
@@ -150,7 +150,7 @@ The global options of each program that take a value (`-H`, `--context`, `-n`) a
 ### What counts as a mount of the machine
 
 A container may mount a path of the machine.
-That is the volume and mount options of `docker`, `podman` and `nerdctl`, for `run`, `create`, `container run` and compose's `run`.
+Such a mount is the volume and mount options of `docker`, `podman` and `nerdctl`, for `run`, `create`, `container run` and compose's `run`.
 Such a container runs a command on the files there that the line does not show.
 
 These sources are `unreadable`, "runs a command in a container that mounts" the place, as bubblewrap's binds are:
@@ -328,7 +328,7 @@ The exceptions are `--ssh` and `--file` written so.
 ### Secrets
 
 A secret given as a file is a mount of it, as above.
-That is `--secret id=k,src=PATH`, and `source=` too.
+Such a mount is `--secret id=k,src=PATH`, and `source=` too.
 So is one that says `type=file`, the own name of docker for a file secret (`--secret id=k,type=file,src=~/.ssh/id_rsa`).
 No `--mount` has that type, so there it is none of the types read.
 These are not mounts: `--secret id=k,env=X`, `type=env`, and a file of the workspace ([#422](https://github.com/camiloazula/milo-guards/issues/422)).
@@ -453,7 +453,7 @@ These destroy too:
 `-destroy` is a Go flag.
 So `-destroy`, `--destroy` and `-destroy=true` count, and `-destroy=false` does not.
 Any `-destroy` turned on before `--` counts, even with a `=false` after it.
-That is since a value option may have taken that word.
+It counts so since a value option may have taken that word.
 `plan -destroy` and `plan -replace` are safe.
 
 ### Arguments from the environment
@@ -598,7 +598,7 @@ The callback gets dynamic arguments, as the hooks of `aria2c` are run.
 
 An `export TF_CLI_ARGS` of a name the line gave no value it reads is a dynamic value.
 The same holds for `declare -x` and `typeset -x`.
-That is since `read`, `mapfile` or `printf -v` may have set it.
+The value is dynamic since `read`, `mapfile` or `printf -v` may have set it.
 
 Those three set such a variable themselves, also behind `builtin` and `command`:
 
@@ -648,7 +648,7 @@ That counts an operand that is no arithmetic expansion; an expansion is read whe
 A word before the format that is dynamic may be `-v`.
 An example is `printf "$o" NAME %s x` with `o=-v`.
 So the line is `unknown`, "sets a variable only known when it runs", in one case.
-That is when a name and a format follow it, and the name is dynamic or is one the guard keeps the value of.
+The case is when a name and a format follow it, and the name is dynamic or is one the guard keeps the value of.
 
 For `printf -v`, `read` and `mapfile`, the element of an array (`NAME[1]`) is not surely the variable.
 The variable may hold what it did.
@@ -691,7 +691,7 @@ That one destroys whatever the other holds.
 ### terragrunt
 
 `terragrunt` is read the same, `-replace` and `TF_CLI_ARGS` included.
-That is since terraform gets its arguments and its environment.
+The same reading holds since terraform gets its arguments and its environment.
 Each command is read like terraform reads it (`terragrunt state rm x`, `workspace delete`).
 That holds also behind `run-all` and `run --all --`.
 
@@ -701,7 +701,7 @@ The options that take a value are skipped (`--queue-include-dir`, `--parallelism
 
 ### Other stacks
 
-- `pulumi destroy` (also `down` and `dn`), unless `--preview-only`. That is a Go-style flag that `--preview-only=false` or a dynamic value turns off.
+- `pulumi destroy` (also `down` and `dn`), unless `--preview-only`. Such a destroy flag is a Go-style flag that `--preview-only=false` or a dynamic value turns off.
 - `pulumi stack rm` and `pulumi state delete`.
 - `cdk destroy` and `cdktf destroy`.
 - `sst remove`.
@@ -884,7 +884,7 @@ One of Azure takes a provider or a server off a subscription (`Unregister-AzReso
 Google's and Microsoft Graph's modules have none.
 
 A `Disable-` cmdlet is one when its noun names a key or a backup.
-That is a noun that ends in `Key` or `Keys`, or holds `Backup` or `Retention`.
+Such a noun is a noun that ends in `Key` or `Keys`, or holds `Backup` or `Retention`.
 Examples are `Disable-KMSKey`, `Disable-AzRecoveryServicesBackupProtection` and `Disable-AzStorageDeleteRetentionPolicy`.
 `Disable-KMSKeyRotation` is not one.
 
@@ -923,7 +923,7 @@ A key written out that names the switch is given to the cmdlet as written (see [
 So `'*:Terminate' = $true` terminates, and `= $false` does not.
 
 A line may set the table in another way.
-That is a key with a wildcard in its parameter (`'Stop-EC2Instance:T*'`), or a dynamic key.
+Such a way is a key with a wildcard in its parameter (`'Stop-EC2Instance:T*'`), or a dynamic key.
 It is also `Set-Variable` by the variable's name, or by a dynamic name.
 Then a key may reach `Stop-EC2Instance:Terminate`.
 So a `Stop-EC2Instance` that does not name the switch may terminate, and the finding says so.
@@ -976,7 +976,7 @@ So these are safe:
 - `gcloud sql instances patch delete-db`, also after `cancel`, `pause` and `resume`.
 
 A whole delete verb is still read there (`gcloud deploy targets delete t`, `gcloud logging logs delete x`).
-That is since some of those verbs are also groups.
+The verb is read since some of those verbs are also groups.
 The word `run` is a group in gcloud (`gcloud run services delete`), so a name after it is still read as a verb.
 So `gcloud scheduler jobs run delete-old` is a false alarm.
 
