@@ -17,7 +17,7 @@ use crate::arg::Arg;
 use crate::Shell;
 
 impl ShellResolver {
-    /// What reading `arg`, written from `dir`, exposes when it is a secret.
+    /// Returns what reading `arg`, written from `dir`, exposes when it is a secret.
     ///
     /// A secret is a key or a credential, and the answer is the words for it
     /// (`your SSH keys`). These are secrets, and the file guard gives the
@@ -88,7 +88,7 @@ impl ShellResolver {
         self.secret_of_path(arg.known()?, shell, hidden)
     }
 
-    /// The secret `text` names, as [`Self::secret`] says.
+    /// Returns the secret `text` names, as [`Self::secret`] says.
     ///
     /// The path is already joined to where the line runs. It is read by the
     /// place core gives it, then by what a pattern in it picks, then by what
@@ -152,7 +152,7 @@ impl ShellResolver {
         })
     }
 
-    /// The caller's words for a secret it named that `arg` is or is under.
+    /// Returns the caller's words for a secret it named that `arg` is or is under.
     ///
     /// The path `arg` is written from `dir`, and its place may be any. It is
     /// read literally, a wildcard being a character of the name (see
@@ -171,7 +171,7 @@ impl ShellResolver {
         self.named_secret_of(within(dir, arg, shell).known()?, shell)
     }
 
-    /// The secret the caller named that `text` is or can pick.
+    /// Returns the secret the caller named that `text` is or can pick.
     ///
     /// The path `text` is a plain relative path (see [`plain_relative`]) from
     /// the working directory. This is the one place such a path can find a
@@ -192,7 +192,7 @@ impl ShellResolver {
         })
     }
 
-    /// The secret the caller named that `arg` can name from an unknown folder.
+    /// Returns the secret the caller named that `arg` can name from an unknown folder.
     ///
     /// The path `arg` is relative, written from `dir`, a dynamic folder. It may
     /// name the secret wherever that folder is (see
@@ -215,7 +215,7 @@ impl ShellResolver {
             .named_secret_in_unknown_folder(text, flavour(shell), hidden)
     }
 
-    /// The key or credential the system keeps that `home` can name.
+    /// Returns the key or credential the system keeps that `home` can name.
     ///
     /// The path `home` is in the home directory
     /// (`~\Windows\System32\config\SAM`, from [`below_unknown_folder`]). It
@@ -239,7 +239,7 @@ impl ShellResolver {
             .map(|(_, words)| words)
     }
 
-    /// The path from the root of the disk of a system secret `home` can name.
+    /// Returns the path, from the disk's root, of a system secret `home` can name.
     ///
     /// The secret is a key or credential the system keeps (see
     /// [`Self::system_secret_below_unknown_folder`]). For a POSIX word, the
@@ -254,7 +254,7 @@ impl ShellResolver {
         self.system_secret_named(home, shell).map(|(path, _)| path)
     }
 
-    /// The disk-root path and the words of the system secret `home` can name.
+    /// Returns the disk-root path and the words of the system secret `home` can name.
     ///
     /// See [`Self::system_secret_below_unknown_folder`].
     pub(super) fn system_secret_named(
@@ -302,7 +302,7 @@ impl ShellResolver {
             })
     }
 
-    /// The key or credential the system keeps that `home` can name.
+    /// Returns the key or credential the system keeps that `home` can name.
     ///
     /// The path `home` is one of the paths [`in_unknown_folders`] reads a name
     /// as, after a `cd` to a dynamic folder. It is read the
@@ -316,7 +316,7 @@ impl ShellResolver {
         self.system_secret_below_unknown_folder(home.known()?, shell)
     }
 
-    /// The words core has for the system secret at `parts` on this machine.
+    /// Returns the words core has for the system secret at `parts` on this machine.
     ///
     /// The path `parts` starts from the root of the disk.
     ///
@@ -342,7 +342,7 @@ impl ShellResolver {
         })
     }
 
-    /// The key or credential a pattern `arg`, written from `dir`, can pick.
+    /// Returns the key or credential a pattern `arg`, written from `dir`, can pick.
     ///
     /// This is for a sender handed a pattern. A secret the caller named counts
     /// among them (see [`milo_guards_core::Resolver::picks_secret`]).
@@ -388,7 +388,7 @@ impl ShellResolver {
         }
     }
 
-    /// The key or credential a pattern can pick (`~/.s*/id_rsa`): see
+    /// Returns the key or credential a pattern can pick (`~/.s*/id_rsa`): see
     /// [`milo_guards_core::Resolver::picks_secret`].
     pub(super) fn picks(
         &self,

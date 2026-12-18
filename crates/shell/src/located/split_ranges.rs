@@ -127,7 +127,7 @@ impl KeptRanges {
     }
 }
 
-/// The part of the line `code` is read in.
+/// Returns the part of the line `code` is read in.
 ///
 /// It is the word of the unit being launched that holds it, as its launcher
 /// said (see [`Placing::launched`]). Otherwise it is the part being read.

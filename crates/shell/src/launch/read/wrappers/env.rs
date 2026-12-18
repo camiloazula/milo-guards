@@ -9,7 +9,7 @@ use crate::located::Source;
 use crate::unit::{Arg, Unit};
 use crate::{unit, Shell};
 
-/// The command that `rsync -e` (`--rsh`) runs.
+/// Returns the command that `rsync -e` (`--rsh`) runs.
 ///
 /// It is also read at the end of a bundle (`-avze 'ssh -p 22'`) or joined
 /// (`-essh`, `--rsh=ssh`).
@@ -145,7 +145,7 @@ pub(super) fn split_string(
 /// quote left open.
 pub(super) struct Refused;
 
-/// The words `env -S` splits `text` into:
+/// Returns the words `env -S` splits `text` into:
 ///
 /// - Blanks separate words.
 /// - `'…'` and `"…"` quote.
@@ -240,7 +240,7 @@ enum EnvEscape {
     EndString,
 }
 
-/// What `\` and `c` do in an `env -S` string.
+/// Returns what `\` and `c` do in an `env -S` string.
 ///
 /// `quoted` says they are in double quotes. `env` refuses an escape it does not
 /// know.
@@ -287,7 +287,7 @@ pub(super) fn variable(chars: &mut std::str::Chars<'_>) -> Result<String, Refuse
     }
 }
 
-/// The variables `env` sets (`X=1`) or unsets (`-u X`) for the program it runs.
+/// Returns the variables `env` sets (`X=1`) or unsets (`-u X`) for the program it runs.
 ///
 /// They are read as [`env`] reads its arguments.
 pub(crate) fn env_sets(args: &[Arg]) -> Vec<String> {
@@ -338,7 +338,7 @@ pub(crate) fn env_sets(args: &[Arg]) -> Vec<String> {
     names
 }
 
-/// The value the wrapper's own word `arg` gives the variable `name`.
+/// Returns the value the wrapper's own word `arg` gives the variable `name`.
 ///
 /// `NAME=value` gives the value. Some words give a dynamic value, kept as
 /// written:
@@ -373,7 +373,7 @@ pub(super) fn value_of(arg: &Arg, name: &str) -> Option<Arg> {
 /// command.
 pub(super) const MOST_CALLS: usize = 8;
 
-/// What `npx` and `npm exec` run for each value the line gave `npm_config_call`.
+/// Returns what `npx` and `npm exec` run for each value the line gave `npm_config_call`.
 ///
 /// Each command is a reading of the runner. Past [`MOST_CALLS`] of them, it is
 /// a dynamic command. It is `None` when the line gave none.
@@ -397,7 +397,7 @@ pub(super) fn npm_call_readings(shell: Shell, unit: &Unit) -> Option<Launch> {
     }))
 }
 
-/// The values the wrapper's own arguments give `NODE_OPTIONS`.
+/// Returns the values the wrapper's own arguments give `NODE_OPTIONS`.
 ///
 /// Those are the arguments before the program at `start` (`env NODE_OPTIONS=…
 /// node`, `sudo NODE_OPTIONS=… node`, `time NODE_OPTIONS=… node`). A dynamic
@@ -409,7 +409,7 @@ pub(crate) fn node_options(args: &[Arg], start: usize) -> Vec<Arg> {
         .collect()
 }
 
-/// The values `PYTHONPATH` is given by the wrapper's own arguments, as
+/// Returns the values `PYTHONPATH` is given by the wrapper's own arguments, as
 /// [`node_options`] reads `NODE_OPTIONS`.
 pub(crate) fn python_path(args: &[Arg], start: usize) -> Vec<Arg> {
     args.iter()
@@ -418,7 +418,7 @@ pub(crate) fn python_path(args: &[Arg], start: usize) -> Vec<Arg> {
         .collect()
 }
 
-/// The values the wrapper's own arguments give `ZIPOPT` and `ZIP`.
+/// Returns the values the wrapper's own arguments give `ZIPOPT` and `ZIP`.
 ///
 /// They are kept by name and in order, as [`node_options`] reads
 /// `NODE_OPTIONS`.
@@ -433,7 +433,7 @@ pub(crate) fn zip_env(args: &[Arg], start: usize) -> Vec<(&'static str, Arg)> {
         .collect()
 }
 
-/// The variables `env -u` takes out of the environment of the program it runs.
+/// Returns the variables `env -u` takes out of the environment of the program it runs.
 ///
 /// `-u` is also `--unset`. It is read in a bundle, with the value joined or as
 /// the next word, and a long option by any start of its name. This is as
@@ -471,7 +471,7 @@ pub(crate) fn env_unset(args: &[Arg], start: usize) -> Vec<Option<String>> {
     names
 }
 
-/// The values the wrapper's own arguments give the `TF_CLI_ARGS` variables.
+/// Returns the values the wrapper's own arguments give the `TF_CLI_ARGS` variables.
 ///
 /// The variables are `TF_CLI_ARGS` and `TF_CLI_ARGS_<command>`, kept by name.
 /// They are read as [`node_options`] reads `NODE_OPTIONS` (`env

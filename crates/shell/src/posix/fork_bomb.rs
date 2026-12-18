@@ -170,7 +170,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// The calls `body` makes to the functions in `index`.
+    /// Collects the calls `body` makes to the functions in `index`.
     ///
     /// The `body` stands at `outer` in the body of the function `from`. The
     /// set `varies` holds the nodes of its tree that read a value known when
@@ -224,7 +224,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// The calls in `line`, which `eval` runs at `scope`.
+    /// Collects the calls in `line`, which `eval` runs at `scope`.
     ///
     /// The `line` is read as a line of its own, each command at its own place
     /// in it.
@@ -283,7 +283,7 @@ impl PosixWalker<'_> {
         walker.calls_in(root, scope, caller, &varies, calls);
     }
 
-    /// A call to `to` from `from` with `args`, standing at `scope`.
+    /// Returns a call to `to` from `from` with `args`, standing at `scope`.
     ///
     /// The call is guarded when either holds:
     /// - a condition holds it and it passes on a dynamic value;
@@ -333,7 +333,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// What `command` runs of what the scan follows.
+    /// Returns what `command` runs of what the scan follows.
     ///
     /// It is one of:
     /// - a function in `index` by its name (`f`, `\f`, `"f"`). It may be
@@ -527,7 +527,7 @@ impl Inner {
         inner
     }
 
-    /// Where `child`, a child of `node`, stands, inside `outer`.
+    /// Returns where `child`, a child of `node`, stands, inside `outer`.
     fn scope(&self, outer: &BodyPosition, node: Node<'_>, child: Node<'_>) -> BodyPosition {
         let mut scope = outer.clone();
         match node.kind() {
@@ -563,7 +563,7 @@ impl Inner {
     }
 }
 
-/// The loops `outer` with one over the variable `over` names inside them.
+/// Returns the loops `outer` with one over the variable `over` names inside them.
 ///
 /// A loop whose variable an outer one already asks for, as strictly, asks
 /// nothing more. So a call is checked against each variable at most twice,
@@ -633,7 +633,7 @@ fn arguments(value: Node<'_>, source: &str) -> bool {
     found
 }
 
-/// The names of the variables `args` read.
+/// Returns the names of the variables `args` read.
 fn variables<'s>(args: &[Node<'_>], source: &'s str) -> HashSet<&'s str> {
     let mut read = HashSet::new();
     for arg in args {
@@ -646,7 +646,7 @@ fn variables<'s>(args: &[Node<'_>], source: &'s str) -> HashSet<&'s str> {
     read
 }
 
-/// The name of each function the line defines, once, with its index.
+/// Returns the name of each function the line defines, once, with its index.
 ///
 /// The names are in the order the line first defines them. The index is each
 /// name's place in that list.
@@ -678,7 +678,7 @@ struct Cycles {
     branches: Vec<bool>,
 }
 
-/// What each of the `count` components of `component` does through its `calls`.
+/// Returns what each of the `count` components of `component` does through its `calls`.
 ///
 /// The calls are those within the component, among `functions` functions.
 fn cycles(calls: &[FunctionCall], component: &[usize], count: usize, functions: usize) -> Cycles {
@@ -722,7 +722,7 @@ fn cycles(calls: &[FunctionCall], component: &[usize], count: usize, functions: 
     }
 }
 
-/// The function definitions in the tree under `root`, each as name and body.
+/// Returns the function definitions in the tree under `root`, each as name and body.
 ///
 /// Definitions inside others are included.
 fn definitions(root: Node<'_>) -> Vec<(Node<'_>, Node<'_>)> {
@@ -740,7 +740,7 @@ fn definitions(root: Node<'_>) -> Vec<(Node<'_>, Node<'_>)> {
     found
 }
 
-/// The ids of the nodes under `root` that hold a dynamic value.
+/// Returns the ids of the nodes under `root` that hold a dynamic value.
 ///
 /// That is an expansion, a substitution, or a word with a wildcard. Each node
 /// is read once, its children before it.
@@ -773,7 +773,7 @@ fn varying(root: Node<'_>, source: &str) -> HashSet<usize> {
     varies
 }
 
-/// The strongly connected components of `graph`, as a number for each node.
+/// Returns the strongly connected components of `graph`, as a number for each node.
 ///
 /// It uses Kosaraju's algorithm, without recursion.
 fn components(graph: &[Vec<usize>]) -> Vec<usize> {

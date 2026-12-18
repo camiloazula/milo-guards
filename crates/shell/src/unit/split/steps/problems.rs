@@ -18,7 +18,7 @@ impl Split {
         }
     }
 
-    /// The command `unit` read with the values the line gives its variables.
+    /// Returns the command `unit` read with the values the line gives its variables.
     ///
     /// The values stand in place of the variables the command expands. There is
     /// one reading for each combination of values. A variable the line sets to
@@ -64,7 +64,7 @@ impl Split {
             .collect()
     }
 
-    /// The copies of `unit` that [`Self::valued_units`] reads.
+    /// Returns the copies of `unit` that [`Self::valued_units`] reads.
     ///
     /// They have the values put in place of the variables its arguments expand.
     fn valued_copies(&mut self, unit: &Unit) -> Vec<Unit> {

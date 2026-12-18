@@ -1,4 +1,4 @@
-//! The work `locate` does is held to a bound of the text the line's grammars parse.
+//! The work `locate` does is bounded by the text the line's grammars parse.
 
 use crate::common::lines::{
     deep_traps, dotglob_loops, input_redirects_over_many_units, long_alias, nested_outputs,
@@ -10,8 +10,9 @@ use crate::noise::{paths_for, Lcg, SHELLS};
 use crate::PIECES;
 use milo_guards_shell::{testing, Paths, Rule, Shell};
 
-/// The steps `locate` may take for each byte of text the grammars parse for a
-/// line, and the counts beside them.
+/// The steps `locate` may take for each byte the grammars parse for a line.
+///
+/// The counts beside them are here too.
 ///
 /// Those are the words it keeps, the pieces of its maps, and the arguments it
 /// reads for where a script comes from (see `testing::ranges`).

@@ -4,7 +4,7 @@ use crate::common;
 use crate::noise::{paths_for, Lcg, SHELLS};
 use milo_guards_shell::{judge, Shell};
 
-/// How a delete is written in `shell`.
+/// Returns how a delete is written in `shell`.
 pub(crate) fn delete_in(shell: Shell) -> &'static str {
     match shell {
         Shell::PowerShell => "Remove-Item -Recurse -Force C:\\",
@@ -61,7 +61,7 @@ fn a_delete_among_plain_words_and_separators_is_never_safe() {
     assert!(wrong.is_empty(), "called safe:\n{}", wrong.join("\n"));
 }
 
-/// What `shell` reads as a plain word, where another shell reads syntax.
+/// Returns what `shell` reads as a plain word, where another shell reads syntax.
 ///
 /// These are the pieces an unfinished line may end in that do not leave it
 /// unfinished in `shell`. cmd has no single quotes, backticks, `$(`, `${` or
@@ -119,8 +119,10 @@ fn a_line_left_open_is_risky_unless_its_shell_reads_the_end_as_plain() {
     assert!(wrong.is_empty(), "called safe:\n{}", wrong.join("\n"));
 }
 
-/// The lines left open or broken, the lines a shell reads as plain words,
-/// and the plain lines beside the limits below.
+/// Checks the lines left open or broken, and those a shell reads as plain
+/// words.
+///
+/// It also checks the plain lines beside the limits below.
 #[test]
 fn every_case_holds() {
     common::cases::check("limits");

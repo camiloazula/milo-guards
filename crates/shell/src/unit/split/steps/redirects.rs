@@ -21,7 +21,7 @@ pub(crate) struct LoopStart {
 }
 
 impl Split {
-    /// Where a loop whose body is walked next starts (see [`Self::bind`]).
+    /// Returns where a loop whose body is walked next starts (see [`Self::bind`]).
     pub(crate) fn loop_start(&self) -> LoopStart {
         LoopStart {
             units: self.output.units.len(),
@@ -129,7 +129,7 @@ impl Split {
         self.redirections.openings.push(opening);
     }
 
-    /// The folders a redirect read now opens its file from, as
+    /// Returns the folders a redirect read now opens its file from, as
     /// [`Opening::from`] holds them.
     pub(crate) fn opening_dirs(&self) -> Vec<Dir> {
         self.redirect_dirs()

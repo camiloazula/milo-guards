@@ -243,7 +243,7 @@ pub(crate) enum Between {
 }
 
 impl Between {
-    /// A `Select-Object` stage given `args`.
+    /// Returns a `Select-Object` stage given `args`.
     ///
     /// It keeps some of the same processes. It hands on other objects, such
     /// as a process's parent, when it is given either of these:
@@ -316,7 +316,7 @@ impl Unit {
         self.arg_marks.lookalikes_set() == self.args.len() && self.arg_marks.at(at).lookalike
     }
 
-    /// The lookalike marks of what is left when the unit's first arguments come
+    /// Returns the lookalike marks of what is left when the unit's first arguments come
     /// off.
     ///
     /// The first `start` arguments come off, and the one at `start` is the
@@ -346,7 +346,7 @@ impl Unit {
         self.arg_marks.joined_set() == self.args.len()
     }
 
-    /// The comma list that `arg`, one of the unit's arguments, starts.
+    /// Returns the comma list that `arg`, one of the unit's arguments, starts.
     ///
     /// The list is `arg` and each argument after it that goes on it. It is
     /// `None` when the unit does not know its lists. Then it is not one the
@@ -372,7 +372,7 @@ impl Unit {
         self.at(arg).map(|at| self.arg_marks.at(at).joined)
     }
 
-    /// Where `arg` is among the unit's arguments.
+    /// Returns where `arg` is among the unit's arguments.
     ///
     /// It is set when `arg` is one of them and the unit knows its lists.
     fn at(&self, arg: &Arg) -> Option<usize> {
@@ -389,7 +389,7 @@ impl Unit {
             .map(|_| at)
     }
 
-    /// The variables the unit's arguments read.
+    /// Returns the variables the unit's arguments read.
     ///
     /// They are [`Unit::names`] when the grammar gave them. Otherwise they are
     /// the ones its dynamic arguments name.
@@ -412,7 +412,7 @@ impl Unit {
         }
     }
 
-    /// Every other folder the line may be in when this unit runs, each once.
+    /// Returns every other folder the line may be in when this unit runs, each once.
     ///
     /// These are besides [`Self::dir`]:
     /// - where a `cd` before it left the line, when that `cd` may not have
@@ -429,7 +429,7 @@ impl Unit {
         folders
     }
 
-    /// The folders of [`Self::others`] but those of [`Self::again`].
+    /// Returns the folders of [`Self::others`] but those of [`Self::again`].
     ///
     /// They are the folders a `cd` before it left the line in, when that `cd`
     /// may not have run or may have failed.
@@ -442,7 +442,9 @@ impl Unit {
         )
     }
 
-    /// The folders a loop or a function body may run it again from, each once.
+    /// Returns the folders a loop or a function body may run it again from.
+    ///
+    /// Each folder is named once.
     ///
     /// See [`Self::rerun`]. The ones the unit is judged from already are left
     /// out.
@@ -466,7 +468,7 @@ impl Unit {
         folders
     }
 
-    /// This unit as it runs with the line in `dir`, one of [`Self::others`].
+    /// Returns this unit as it runs with the line in `dir`, one of [`Self::others`].
     ///
     /// It is judged from there alone. So a run of a file the line wrote,
     /// which is judged from every folder already, is not read again.
@@ -484,7 +486,7 @@ impl Unit {
         }
     }
 
-    /// The program's name for the rules, when it is known.
+    /// Returns the program's name for the rules, when it is known.
     ///
     /// It is the last part of its path. For Windows it is in lower case and
     /// without `.exe`. For PowerShell it is its cmdlet's name when it is an
@@ -563,7 +565,7 @@ impl FunctionNames {
         found
     }
 
-    /// The functions a unit that is already noted may call.
+    /// Returns the functions a unit that is already noted may call.
     fn calling(&self, unit: &Unit) -> Vec<usize> {
         if unit.shell != Shell::Posix {
             return Vec::new();
@@ -571,7 +573,7 @@ impl FunctionNames {
         self.find(unit.program.known(), unit.key().as_deref())
     }
 
-    /// The functions named `program`, or whose lower case name is `key`.
+    /// Returns the functions named `program`, or whose lower case name is `key`.
     fn find(&self, program: Option<&str>, key: Option<&str>) -> Vec<usize> {
         let mut found: Vec<usize> = program
             .and_then(|program| self.exact.get(program))
@@ -585,7 +587,7 @@ impl FunctionNames {
         found
     }
 
-    /// The first unit that may call the function `name`.
+    /// Returns the first unit that may call the function `name`.
     fn first_call(&self, name: &str) -> Option<usize> {
         let by_name = self.first_exact.get(name).copied();
         let by_key = self.first_key.get(&name.to_ascii_lowercase()).copied();
@@ -596,7 +598,7 @@ impl FunctionNames {
     }
 }
 
-/// The name rules know a program by.
+/// Returns the name rules know a program by.
 ///
 /// On Windows a name is read by its last part after a drive's colon too. cmd
 /// and PowerShell run `C:shutdown` from that drive's current folder. An
@@ -664,7 +666,7 @@ fn rooted(path: &str) -> bool {
     }
 }
 
-/// The option and the value of a word that is an option with its value.
+/// Returns the option and value of a word that is an option with a value.
 ///
 /// The value is attached, as in `--post-file=f` and `-x=f`.
 ///

@@ -34,7 +34,7 @@ use crate::{unit, words::dotglob, Rule, Shell};
 /// `powershell -EncodedCommand`.
 const ENCODED_SCRIPT: &str = "runs an encoded script that cannot be read";
 
-/// The loop of [`add_unit`](crate::launch::add_unit) that takes wrappers off.
+/// Adds a unit and what it launches, taking its wrappers off in a loop.
 ///
 /// At most `wrappers` more may come off. The first launch is `given` when there
 /// is one: one reading of a line that [`Launch::Either`] reads two ways. Both
@@ -135,7 +135,7 @@ fn add_last(split: &mut Split, unit: Unit, key: &str, launched: Launch, depth: u
     }
 }
 
-/// What the program of `unit` runs, when `unit` is read one more time.
+/// Returns what the program of `unit` runs, when `unit` is read one more time.
 ///
 /// It gives `unit` with the key of its program, and what that program launches.
 /// The notes the program calls for are made on the way. It is `None` when the
@@ -229,7 +229,7 @@ fn expand_alias(split: &mut Split, unit: &mut Unit, depth: usize, left: usize) -
         && add_aliased(split, unit, depth, left)
 }
 
-/// The key of the program of `unit`, when the guard can read it.
+/// Returns the key of the program of `unit`, when the guard can read it.
 ///
 /// See [`Unit::key`]. A program a brace list names, or a dynamic one, is added
 /// as it is, and `None` comes back.
@@ -370,7 +370,7 @@ fn gives_fish_too_many_commands(split: &mut Split, unit: &Unit, key: &str) -> bo
     true
 }
 
-/// What the program `key` of `unit` runs.
+/// Returns what the program `key` of `unit` runs.
 ///
 /// It is the launch `given`, when the line is read that way. Otherwise it is
 /// what the program says.
@@ -400,7 +400,7 @@ fn next_launch(
     both_readings(key, with_commands(split, key, unit, launched))
 }
 
-/// Git Bash's `start`, which runs `cmd //c start`.
+/// Reads Git Bash's `start`, which runs `cmd //c start`.
 ///
 /// cmd's `start` runs the program after its title and options. A `//d`
 /// among them is the `/d` the shell hands it, where the walk did not read it

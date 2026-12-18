@@ -108,7 +108,7 @@ pub(super) fn nsenter_long(name: &str, options: &[&str]) -> bool {
     !name.is_empty() && options.iter().any(|option| option.starts_with(name))
 }
 
-/// What an option of `nsenter` is, as its `getopt_long` reads it.
+/// Returns what an option of `nsenter` is, as its `getopt_long` reads it.
 pub(super) fn nsenter_word(text: &str) -> WrapperWord {
     if let Some(name) = text.strip_prefix("--") {
         return if !name.contains('=') && nsenter_long(name, NSENTER_LONG) {

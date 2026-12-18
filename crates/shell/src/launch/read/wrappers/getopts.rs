@@ -70,7 +70,7 @@ impl GetoptWord {
         valued: None,
     };
 
-    /// A word that ends with the option `name` and its `value` attached.
+    /// Returns a word that ends with the option `name` and its `value` attached.
     fn attached(name: &'static str, value: &str) -> Self {
         Self {
             word: WrapperWord::Flag,
@@ -81,7 +81,7 @@ impl GetoptWord {
         }
     }
 
-    /// A word that ends with the option `name`, whose value is `next`.
+    /// Returns a word that ends with the option `name`, whose value is `next`.
     fn takes_next(name: &'static str, next: Option<&Arg>) -> Self {
         Self {
             word: WrapperWord::Value,
@@ -102,7 +102,7 @@ pub(crate) struct ValuedOption {
     pub(crate) value: Option<Arg>,
 }
 
-/// How the program that `spec` describes reads a word that starts with a dash.
+/// Returns how the program that `spec` describes reads a word that starts with a dash.
 ///
 /// The word is `text`, and `next` is the word after it.
 ///
@@ -175,7 +175,7 @@ pub(crate) enum ShortValue {
     JoinedToo,
 }
 
-/// The folder the last of the options `names` gives among `args`.
+/// Returns the folder the last of the options `names` gives among `args`.
 ///
 /// `args` are a wrapper's own options before what it runs. Each other
 /// option is read as `read` says (see [`WrapperWord`]). The forms are `--dir DIR`

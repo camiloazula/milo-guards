@@ -72,7 +72,7 @@ impl Brackets {
     }
 }
 
-/// What a POSIX script's counts read (see the module comment).
+/// Returns what a POSIX script's counts read (see the module comment).
 pub(super) fn posix(bytes: &[u8]) -> Counted {
     let mut walk = Walk {
         bytes,
@@ -200,7 +200,7 @@ impl Walk<'_> {
         ControlFlow::Continue(())
     }
 
-    /// A byte in a double-quoted string.
+    /// Returns a byte in a double-quoted string.
     fn in_string(&mut self, byte: u8) -> ControlFlow<usize> {
         match byte {
             b'\\' => self.escape(Kind::Text),
@@ -225,7 +225,7 @@ impl Walk<'_> {
         ControlFlow::Continue(())
     }
 
-    /// A run of `<`, which is a here-document's start when it is `<<`.
+    /// Returns a run of `<`, which is a here-document's start when it is `<<`.
     fn angle(&mut self) -> ControlFlow<usize> {
         let (bytes, at) = (self.bytes, self.at);
         let run = bytes[at..].iter().take_while(|byte| **byte == b'<').count();
@@ -273,7 +273,7 @@ impl Walk<'_> {
     }
 }
 
-/// How many bytes of the start of `body` the grammar reads as code.
+/// Returns how many bytes of the start of `body` the grammar reads as code.
 ///
 /// The `body` is a here-document's body that is counted as code. The code
 /// is the lines it starts with while they start with a backslash, after any
@@ -360,7 +360,7 @@ struct Close {
 }
 
 impl Heredoc {
-    /// Where the body that starts at `from` ends; `None` when no line closes
+    /// Returns where the body that starts at `from` ends; `None` when no line closes
     /// it.
     ///
     /// The grammar's scanner skips the whitespace at the start of every line

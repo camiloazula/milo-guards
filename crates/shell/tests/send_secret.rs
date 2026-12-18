@@ -30,8 +30,9 @@ fn every_case_holds() {
     common::cases::check("send_secret");
 }
 
-/// One finding of the rule, and the argument it names (its reason is a
-/// case).
+/// Checks one finding of the rule, and the argument it names.
+///
+/// Its reason is a case.
 #[test]
 fn every_posix_finding_names_what_leaves() {
     for (line, target) in [

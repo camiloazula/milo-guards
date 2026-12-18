@@ -16,7 +16,7 @@ pub(crate) enum OptionKind {
     Unknown,
 }
 
-/// What the options of a wrapper do.
+/// Returns what the options of a wrapper do.
 ///
 /// The arguments `own` are the ones before the program it runs. A wrapper is
 /// let through by `effect`'s `WRAPPERS` only when every option it is given is one of
@@ -30,7 +30,7 @@ pub(crate) fn wrapper(key: &str, own: &[Arg]) -> OptionKind {
     }
 }
 
-/// The options the wrapper `key` takes, one row for each wrapper.
+/// Returns the options the wrapper `key` takes, one row for each wrapper.
 ///
 /// It is `None` for a program that is no wrapper.
 fn wrapper_options(key: &str) -> Option<EffectOptions> {
@@ -134,7 +134,7 @@ pub(super) struct EffectOptions {
     pub(super) write_longs: &'static [&'static str],
 }
 
-/// What a wrapper's own options do, as the spec says.
+/// Returns what a wrapper's own options do, as the spec says.
 ///
 /// It is `Changes` when a writing option is given. It is `Unknown` when an
 /// option the spec does not name is given, or a dynamic one.
@@ -192,7 +192,7 @@ pub(super) fn options(own: &[Arg], spec: &EffectOptions) -> OptionKind {
     }
 }
 
-/// The long options of a program that takes any unambiguous prefix of one.
+/// Returns the long options of a program that takes any unambiguous prefix of one.
 ///
 /// GNU `sort`, `file` and `less` do. An option counts as reading only when
 /// it is exactly one of `reads`. A prefix of a writing option is a write.
@@ -228,7 +228,7 @@ pub(super) fn abbreviated(args: &[Arg], reads: &[&str], writes: &[&str]) -> Opti
     }
 }
 
-/// Both the long options by prefix and the short ones for a program.
+/// Returns both the long options by prefix and the short ones for a program.
 pub(crate) fn gnu(args: &[Arg], shorts: &[char], reads: &[&str], writes: &[&str]) -> OptionKind {
     let short = shorts
         .iter()
@@ -268,7 +268,7 @@ pub(super) fn given(args: &[Arg], flags: &[Flag]) -> bool {
         .any(|&(short, long)| has_flag(args, short, long))
 }
 
-/// A reader some of whose flags write or run something.
+/// Returns a reader some of whose flags write or run something.
 ///
 /// A dynamic argument is judged with the places the program opens (see
 /// `effect`'s `operands`), where it is not a value or a pattern.

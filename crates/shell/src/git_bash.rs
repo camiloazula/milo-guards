@@ -84,7 +84,7 @@ enum OptionSign {
     AsWritten,
 }
 
-/// The units cmd's rules read in place of `unit`.
+/// Returns the units cmd's rules read in place of `unit`.
 ///
 /// The `unit` is a POSIX command that runs a Windows program.
 ///
@@ -141,7 +141,7 @@ pub(crate) fn views(unit: &Unit, raw: &HashSet<String>, resolver: &ShellResolver
     views
 }
 
-/// The unit the POSIX rules read in place of `unit`, a Windows program.
+/// Returns the unit the POSIX rules read in place of `unit`, a Windows program.
 ///
 /// The POSIX line of a host that names the mount starts the program. It is
 /// judged again without the mount. The unit holds the words as the shell
@@ -225,7 +225,7 @@ fn is_windows_program(program: &str) -> bool {
         || (program.starts_with(['/', '\\']) && program.to_ascii_lowercase().ends_with(".exe"))
 }
 
-/// A word `~name` as the shell reads it, which cmd's rules do not.
+/// Returns a word `~name` as the shell reads it, which cmd's rules do not.
 ///
 /// It is one of:
 /// - the caller's home directory, for the caller's own name (`~me/.ssh` is
@@ -274,7 +274,7 @@ fn rewritten_word(text: &str, sign: OptionSign) -> Option<Arg> {
     None
 }
 
-/// The option `/NAME` a word `-NAME` is to a program that takes either.
+/// Returns the option `/NAME` a word `-NAME` is to a program that takes either.
 fn slashed_option(text: &str) -> Option<String> {
     let name = text.strip_prefix('-')?;
     name.starts_with(|c: char| c.is_ascii_alphabetic())
@@ -287,7 +287,7 @@ fn slashed_option(text: &str) -> Option<String> {
 /// `schtasks -delete`.
 const DASHED_NATIVE: &[&str] = &["robocopy", "schtasks"];
 
-/// The unit cmd's and PowerShell's rules read in place of a dashed `unit`.
+/// Returns the unit cmd's and PowerShell's rules read in place of a dashed `unit`.
 ///
 /// `unit` is a [`DASHED_NATIVE`] program given an option written `-NAME`.
 /// The new unit has the words with each such option as `/NAME`, which those
@@ -311,7 +311,7 @@ pub(crate) fn dashes(unit: &Unit) -> Option<Unit> {
     changed.then_some(read)
 }
 
-/// A switch with a drive path as its value, as the program is given it.
+/// Returns a switch whose value is a drive path, as the program is given it.
 ///
 /// Examples are `-d:/c/Users/me`, `/f:/cygdrive/c/x` and `/LOG+:/c/x`. The
 /// value becomes `C:/…`. The switch becomes `/` where the program takes
@@ -332,7 +332,7 @@ fn switch_value(text: &str, sign: OptionSign) -> Option<String> {
     Some(format!("{written}{name}:{path}"))
 }
 
-/// The path Git Bash hands a Windows program for a word `text`.
+/// Returns the path Git Bash hands a Windows program for a word `text`.
 ///
 /// The word is written with one `/`.
 ///
@@ -354,7 +354,7 @@ fn handed_on(text: &str) -> Option<String> {
     }
 }
 
-/// The drive's path a word `/c/x` or `/cygdrive/c/x` is to a Windows program:
+/// Returns the drive's path a word `/c/x` or `/cygdrive/c/x` is to a Windows program:
 /// `C:/x`.
 ///
 /// A word `/c` alone is an option as well as a drive (see [`views`]).

@@ -118,7 +118,7 @@ impl Cds {
         self.all > 0
     }
 
-    /// How many `cd`s this shell has run so far, for `Split::opens_before`.
+    /// Returns how many `cd`s this shell has run so far, for `Split::opens_before`.
     ///
     /// A subshell gives the count back, as it does the directory. So a `cd` in
     /// one has not moved the line.
@@ -126,7 +126,7 @@ impl Cds {
         self.in_shell
     }
 
-    /// How many `cd`s the walk has read, in a subshell or not, for
+    /// Returns how many `cd`s the walk has read, in a subshell or not, for
     /// `Split::opens_before`.
     pub(in crate::unit) fn moved_so_far(&self) -> usize {
         self.all
@@ -148,12 +148,12 @@ impl Cds {
 
 /// What the rest of the crate may read and change of the group `cds`.
 impl Split {
-    /// How many `cd`s the walk has read, in a subshell or not, for `Split::opens_before`.
+    /// Returns how many `cd`s the walk has read, in a subshell or not, for `Split::opens_before`.
     pub(crate) fn cds_read_so_far(&self) -> usize {
         self.cds.moved_so_far()
     }
 
-    /// How many `cd`s this shell has run so far, for `Split::opens_before`.
+    /// Returns how many `cd`s this shell has run so far, for `Split::opens_before`.
     pub(crate) fn cds_run_so_far(&self) -> usize {
         self.cds.moves_so_far()
     }

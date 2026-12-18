@@ -74,7 +74,7 @@ impl CmdWalker<'_> {
         source.known().is_none_or(|source| source.trim() != "0")
     }
 
-    /// A redirect that writes to a file: `>`, `>>`, `2>`.
+    /// Returns a redirect that writes to a file: `>`, `>>`, `2>`.
     ///
     /// A duplication (`2>&1`) writes nothing. Returns the files it reads (`<`), and
     /// notes each read.

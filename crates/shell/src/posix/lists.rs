@@ -9,7 +9,7 @@ use super::{PosixWalker, Tail};
 use crate::posix::node_kinds;
 use crate::unit::{self, Stage};
 
-/// The command a redirect after `node` belongs to.
+/// Returns the command a redirect after `node` belongs to.
 ///
 /// This is for when `node` is a list, a pipeline or a negated command. The
 /// grammar puts the redirect on the whole of it, and the shell on the last
@@ -90,7 +90,7 @@ fn heads_list(node: Node<'_>) -> bool {
     }
 }
 
-/// The list a redirect on its last command wraps, when `node` is one.
+/// Returns the list a redirect on its last command wraps, when `node` is one.
 pub(super) fn redirected_list(node: Node<'_>) -> Option<Node<'_>> {
     (node.kind() == node_kinds::REDIRECTED_STATEMENT)
         .then(|| node.child_by_field_name("body"))
@@ -98,7 +98,7 @@ pub(super) fn redirected_list(node: Node<'_>) -> Option<Node<'_>> {
         .filter(|body| body.kind() == node_kinds::LIST)
 }
 
-/// The first named child of `node` that is not a comment.
+/// Returns the first named child of `node` that is not a comment.
 pub(super) fn first_named(node: Node<'_>) -> Option<Node<'_>> {
     let mut cursor = node.walk();
     let first = node
@@ -107,7 +107,7 @@ pub(super) fn first_named(node: Node<'_>) -> Option<Node<'_>> {
     first
 }
 
-/// The last named child of `node` that is not a comment.
+/// Returns the last named child of `node` that is not a comment.
 fn last_child(node: Node<'_>) -> Option<Node<'_>> {
     let mut cursor = node.walk();
     let last = node
@@ -178,7 +178,7 @@ fn many_words(text: &str) -> bool {
     })
 }
 
-/// The ids of the lists along the last command of `node`.
+/// Returns the ids of the lists along the last command of `node`.
 ///
 /// These are the lists whose last command a redirect after `node` is opened
 /// before.
@@ -212,7 +212,7 @@ pub(super) fn piped_heredoc(node: Node<'_>) -> bool {
     }
 }
 
-/// How many words of `rest` are a lone `-` that the grammar leaves out.
+/// Returns how many words of `rest` are a lone `-` that the grammar leaves out.
 ///
 /// The `rest` is the text after a command.
 ///
@@ -288,7 +288,7 @@ impl<'t> Cursor<'t> {
         self.items.get(self.at)
     }
 
-    /// What has not been taken.
+    /// Returns what has not been taken.
     pub(super) fn rest(&self) -> &[Node<'t>] {
         self.items.get(self.at..).unwrap_or_default()
     }
@@ -361,7 +361,7 @@ impl PosixWalker<'_> {
         });
     }
 
-    /// The next command of the lists `open` holds for the walk.
+    /// Returns the next command of the lists `open` holds for the walk.
     ///
     /// It comes with the stage and level to walk it at. The answer is `None`
     /// when all are read. A list on the left of the one being read is opened

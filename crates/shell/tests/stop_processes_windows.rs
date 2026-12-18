@@ -27,8 +27,10 @@ fn every_case_holds() {
     common::cases::check("stop_processes_windows");
 }
 
-/// A listing nested deep is still found, and one nested deeper than the
-/// guard reads is not safe. (The lines with no listing in them are cases.)
+/// Checks that a deep listing is still found, and a deeper one is not safe.
+///
+/// The deeper one is past what the guard reads. The lines with no listing in
+/// them are cases.
 #[test]
 fn a_nested_listing_is_one_finding_and_a_command_with_none_is_not_one() {
     let windows = windows();
@@ -56,7 +58,7 @@ fn a_nested_listing_is_one_finding_and_a_command_with_none_is_not_one() {
     }
 }
 
-/// The forms a `-match` pattern is stopped through, one line each.
+/// Returns the forms a `-match` pattern is stopped through, one line each.
 fn match_lines(pattern: &str) -> Vec<String> {
     vec![
         format!("Get-Process | Where-Object {{ $_.Name -match '{pattern}' }} | Stop-Process"),
@@ -69,7 +71,7 @@ fn match_lines(pattern: &str) -> Vec<String> {
     ]
 }
 
-/// Every form of each pattern breaks `rule`.
+/// Checks that every form of each pattern breaks `rule`.
 fn all_risky(patterns: &[&str], rule: Rule) {
     let lines: Vec<String> = patterns.iter().flat_map(|p| match_lines(p)).collect();
     let risky: Vec<(&str, Rule)> = lines.iter().map(|line| (line.as_str(), rule)).collect();

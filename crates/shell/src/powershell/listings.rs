@@ -46,7 +46,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// The `Get-Process` listings a `Stop-Process`'s arguments hand it.
+    /// Returns the `Get-Process` listings a `Stop-Process`'s arguments hand it.
     ///
     /// The arguments are `elements`. A listing is one where nothing but a
     /// pipeline, parentheses and the members `Id`, `Name` and `ProcessName`
@@ -154,7 +154,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// One `Get-Process` that starts at the arguments.
+    /// Returns one `Get-Process` that starts at the arguments.
     ///
     /// It holds its own arguments and the stages after it in its pipeline. The
     /// answer is `None` when something comes before it in the pipeline, which
@@ -175,7 +175,7 @@ impl PowerShellWalker<'_> {
         })
     }
 
-    /// A stage that follows a listing.
+    /// Returns a stage that follows a listing.
     pub(super) fn stage(&self, stage: Node<'_>) -> Between {
         if stage.kind() != node_kinds::COMMAND {
             return Between::Other;

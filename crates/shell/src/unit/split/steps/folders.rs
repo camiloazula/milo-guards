@@ -199,7 +199,7 @@ impl Split {
             && crate::powershell::location_binds(&unit.args, key)
     }
 
-    /// The stack a location step names, in lower case.
+    /// Returns the stack a location step names, in lower case.
     ///
     /// It is `None` when the name is dynamic (`-StackName $s`, or no value at
     /// all).
@@ -271,7 +271,7 @@ impl Split {
         saved
     }
 
-    /// Where a `cd` to `target` takes the line from `from`.
+    /// Returns where a `cd` to `target` takes the line from `from`.
     pub(super) fn moved_to(&self, from: Option<&Arg>, target: &Arg, shell: Shell) -> Arg {
         match crate::path::within(from, target, shell) {
             // Once the line makes a drive, a drive letter may name it: the
@@ -481,7 +481,7 @@ impl Split {
         self.locations.last_cd_stayed.clear();
     }
 
-    /// Where the line has moved to, to put back after a subshell or script.
+    /// Returns where the line has moved to, to put back after a subshell or script.
     ///
     /// The `cd` of such a subshell or nested script must not reach the rest of
     /// the line.

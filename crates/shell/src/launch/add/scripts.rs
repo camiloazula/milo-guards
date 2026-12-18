@@ -23,7 +23,7 @@ use crate::unit::{
 use crate::words::fish_words::Spelling;
 use crate::{unit, words::dotglob, words::extended_glob, words::fish_words, Rule, Shell};
 
-/// What fish's own commands make of `key`, which `launch` read as POSIX.
+/// Returns what fish's own commands make of `key`, which `launch` read as POSIX.
 ///
 /// - `source` and `.` given no file, or `-` after `--` or not, read their
 ///   input. Given a file after `--`, they run it.
@@ -73,7 +73,7 @@ pub(super) fn fish_launch(key: &str, unit: &Unit, launched: Launch) -> Launch {
     }
 }
 
-/// What fish's `alias` is read as.
+/// Returns what fish's `alias` is read as.
 ///
 /// Each body it defines is fish code, read where the alias is defined (see
 /// [`define_aliases`]), the first here to start the read. One that cannot
@@ -98,7 +98,7 @@ pub(super) fn fish_alias(args: &[Arg], launched: Launch) -> Launch {
     }
 }
 
-/// The shell `key` is, when it is csh, tcsh or fish.
+/// Returns the shell `key` is, when it is csh, tcsh or fish.
 ///
 /// These are the shells whose commands the guard reads with the POSIX grammar,
 /// though they are not POSIX ones.
@@ -236,7 +236,7 @@ pub(super) fn enter_shell(reading: &mut ReadingShell, key: &str) -> ReadingShell
     outer
 }
 
-/// The script `script` that the program `key` runs, as it is read.
+/// Returns the script `script` that the program `key` runs, as it is read.
 ///
 /// It also gives the text it was written as, when that is not what is read.
 ///
@@ -344,7 +344,7 @@ struct ScriptRun<'a> {
 }
 
 impl<'a> ScriptRun<'a> {
-    /// How the program of `unit` runs its script, as `launching` says.
+    /// Returns how the program of `unit` runs its script, as `launching` says.
     fn of(unit: &Unit, launching: Launching<'a>) -> Self {
         let key = launching.key;
         Self {
@@ -361,7 +361,7 @@ impl<'a> ScriptRun<'a> {
         }
     }
 
-    /// Where it runs the script.
+    /// Returns where it runs the script.
     ///
     /// When it runs in this shell, a `cd` in it moves the rest of the line.
     ///
@@ -496,7 +496,7 @@ struct StartOptions {
 }
 
 impl StartOptions {
-    /// The options `unit`, the program `key`, starts its `shell` script with.
+    /// Returns the options `unit`, the program `key`, starts its `shell` script with.
     fn of(unit: &Unit, key: &str, shell: Shell) -> Self {
         let is_posix_shell = is_shell(key) && shell == Shell::Posix;
         Self {

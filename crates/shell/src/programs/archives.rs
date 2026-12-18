@@ -16,7 +16,7 @@ use milo_guards_core::Flavour;
 use tar::tar;
 use zip::{readable, zip};
 
-/// The commands the archiver `key` runs through a shell, as its arguments give
+/// Returns the commands the archiver `key` runs through a shell, as its arguments give
 /// them.
 ///
 /// The options that give them are:
@@ -104,7 +104,7 @@ pub(crate) enum NameCase {
     Folded,
 }
 
-/// The `.git` folders whose entries the archiver may take by matching `members`.
+/// Returns the `.git` folders whose entries the archiver may take by matching `members`.
 ///
 /// This is when it matches the names of `members` in every folder below, as
 /// `recursion` says. A name that can be one of the entries `.git` holds

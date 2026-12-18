@@ -24,7 +24,7 @@ enum ItemUse {
 }
 
 impl PowerShellWalker<'_> {
-    /// The programs a command named `program` may run.
+    /// Returns the programs a command named `program` may run.
     ///
     /// The name itself comes first. Then comes each command the line sets it to
     /// stand for, by a key of its own. A name the line sets to a dynamic
@@ -70,7 +70,7 @@ impl PowerShellWalker<'_> {
         readings
     }
 
-    /// The unit `node` runs when its program is `program`, and its key.
+    /// Returns the unit `node` runs when its program is `program`, and its key.
     ///
     /// The flag `first` is false for each reading after the first. Such a
     /// reading reads again only what the program changes.
@@ -327,7 +327,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// The arguments an element stands for.
+    /// Returns the arguments an element stands for.
     ///
     /// That is one argument, or three for the block of a `Where-Object` that
     /// only compares a process's name. So `{ $_.ProcessName -eq 'node' }` is
@@ -369,7 +369,7 @@ impl PowerShellWalker<'_> {
         vec![self.expr(element)]
     }
 
-    /// The items of `@( … )` when each is a string with a known value.
+    /// Returns the items of `@( … )` when each is a string with known value.
     ///
     /// An example is `@('-c', 'SELECT 1')`. The answer is `None` for anything
     /// else in it.
@@ -402,7 +402,7 @@ impl PowerShellWalker<'_> {
         (plain && items.iter().all(|item| matches!(item, Arg::Known(_)))).then_some(items)
     }
 
-    /// How a value uses `$_`, the item of a `ForEach-Object` block.
+    /// Returns how a value uses `$_`, the item of a `ForEach-Object` block.
     ///
     /// - Not at all.
     /// - As the item, or one of the process's own members (`.Id`, `.Name`,
@@ -428,7 +428,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// The value `node` wraps, which uses `$_` as it does.
+    /// Returns the value `node` wraps, which uses `$_` as it does.
     ///
     /// When it wraps none, the answer is how it uses `$_` (see
     /// [`Self::item_use`]).
@@ -488,8 +488,8 @@ impl PowerShellWalker<'_> {
         })
     }
 
-    /// How `object.member` uses `$_`: as one of the process's own members,
-    /// or as anything else.
+    /// Returns how `object.member` uses `$_`: as a process's own member, or
+    /// otherwise.
     fn member_use(&self, object: Node<'_>, member: Node<'_>) -> ItemUse {
         let own = object.kind() == node_kinds::VARIABLE
             && self.is_item(unit::text(&object, self.source))
@@ -525,7 +525,7 @@ impl PowerShellWalker<'_> {
         other
     }
 
-    /// The parts of a block that only compares a process's name.
+    /// Returns the parts of a block that only compares a process's name.
     ///
     /// An example is `{ $_.Name -eq 'x' }`.
     ///
@@ -569,7 +569,7 @@ impl PowerShellWalker<'_> {
         ])
     }
 
-    /// The property of `$_` that `left` names, when it is the process's name.
+    /// Returns the property of `$_` that `left` names, when it is the process's name.
     ///
     /// Examples are `$_.Name` and `$PSItem.ProcessName`. The answer is in lower
     /// case.
@@ -596,7 +596,7 @@ impl PowerShellWalker<'_> {
         matches!(property.as_str(), "name" | "processname").then_some(property)
     }
 
-    /// The arguments of a command as its rules read them, with no side
+    /// Returns the arguments of a command as its rules read them, with no side
     /// effects.
     pub(super) fn plain_args(&self, command: Node<'_>, program: Option<&str>) -> Vec<Arg> {
         let mut args = Vec::new();
@@ -624,7 +624,7 @@ impl PowerShellWalker<'_> {
         args
     }
 
-    /// The key of a command node's program, when it is written out.
+    /// Returns the key of a command node's program, when it is written out.
     pub(super) fn command_key(&self, command: Node<'_>) -> Option<String> {
         let name = command.child_by_field_name("command_name")?;
         let name = self.name(name);
@@ -633,7 +633,7 @@ impl PowerShellWalker<'_> {
     }
 }
 
-/// The one expansion an expandable string `literal` is, with nothing around
+/// Returns the one expansion an expandable string `literal` is, with nothing around
 /// it (`"$_"`, `"$($_.Id)"`).
 fn only_expansion(literal: Node<'_>) -> Option<Node<'_>> {
     match literal
@@ -651,8 +651,7 @@ fn only_expansion(literal: Node<'_>) -> Option<Node<'_>> {
     }
 }
 
-/// The comparison that is the one statement of a script `block`, through the
-/// grammar's layers.
+/// Returns the comparison that is the one statement of a script `block`.
 fn only_comparison(block: Node<'_>) -> Option<Node<'_>> {
     let mut node = block;
     for kind in [

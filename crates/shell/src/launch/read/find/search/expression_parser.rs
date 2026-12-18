@@ -107,7 +107,7 @@ impl FindParser<'_> {
         self.args.get(self.at).and_then(Arg::known)
     }
 
-    /// The next argument, as the value of the test before it.
+    /// Returns the next argument, as the value of the test before it.
     fn value(&mut self) -> Result<&Arg, UnreadExpression> {
         let value = self.args.get(self.at).ok_or(UnreadExpression)?;
         self.at += 1;
@@ -163,7 +163,7 @@ impl FindParser<'_> {
         })
     }
 
-    /// A primary, a bracket, or either after any number of `!`.
+    /// Returns a primary, a bracket, or either after any number of `!`.
     fn unary(&mut self) -> Result<usize, UnreadExpression> {
         let mut negations = 0_usize;
         while matches!(self.peek(), Some("!" | "-not")) {
@@ -193,7 +193,7 @@ impl FindParser<'_> {
         })
     }
 
-    /// A test, an action or an option.
+    /// Returns a test, an action or an option.
     fn primary(&mut self) -> Result<usize, UnreadExpression> {
         let text = self.peek().ok_or(UnreadExpression)?.to_string();
         self.at += 1;
@@ -231,7 +231,7 @@ impl FindParser<'_> {
         Ok(self.push(node))
     }
 
-    /// An action, `text`, with the words it takes.
+    /// Returns an action, `text`, with the words it takes.
     fn action(&mut self, text: &str) -> Result<Node, UnreadExpression> {
         Ok(match text {
             "-delete" => {
@@ -269,7 +269,7 @@ impl FindParser<'_> {
         })
     }
 
-    /// A test of a name, `text` (`-name`, `-iname`, `-lname`, `-ilname`),
+    /// Returns a test of a name, `text` (`-name`, `-iname`, `-lname`, `-ilname`),
     /// with its pattern.
     fn name_primary(&mut self, text: &str) -> Result<Node, UnreadExpression> {
         self.filters = true;
@@ -294,7 +294,7 @@ impl FindParser<'_> {
         })
     }
 
-    /// A test of a whole path, `text` (`-path`, `-ipath`, `-wholename`,
+    /// Returns a test of a whole path, `text` (`-path`, `-ipath`, `-wholename`,
     /// `-iwholename`), with its pattern.
     fn path_primary(&mut self, text: &str) -> Result<Node, UnreadExpression> {
         self.filters = true;
@@ -312,7 +312,7 @@ impl FindParser<'_> {
     }
 }
 
-/// A test of a name: `-name`, `-iname`, and `-lname`, `-ilname`, read alike.
+/// Returns a test of a name: `-name`, `-iname`, and `-lname`, `-ilname`, read alike.
 ///
 /// The link tests are read alike, since a link may be named anything. For
 /// `.git`, the test says whether the pattern matches its name. For an entry
@@ -353,7 +353,9 @@ enum Tested {
     Link,
 }
 
-/// A `-type` test of the kinds in `kinds` (GNU find takes a list, `-type f,d`).
+/// Returns a `-type` test of the kinds in `kinds`.
+///
+/// GNU find takes a list, `-type f,d`.
 ///
 /// In a repository's own checkout, `.git` is a folder. In a linked worktree or
 /// a submodule it is a file, or a link.

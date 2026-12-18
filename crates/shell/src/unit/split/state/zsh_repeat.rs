@@ -146,7 +146,7 @@ impl ZshRepeat {
         }
     }
 
-    /// How many `repeat` bodies are open, for `Split::end_repeats`.
+    /// Returns how many `repeat` bodies are open, for `Split::end_repeats`.
     pub(in crate::unit) fn repeats_open(&self) -> usize {
         self.repeating.len()
     }
@@ -236,7 +236,7 @@ impl Split {
         self.zsh_repeat.repeat_until(at, node);
     }
 
-    /// How many `repeat` bodies are open, for `Split::end_repeats`.
+    /// Returns how many `repeat` bodies are open, for `Split::end_repeats`.
     pub(crate) fn repeats_open(&self) -> usize {
         self.zsh_repeat.repeats_open()
     }

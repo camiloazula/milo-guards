@@ -57,7 +57,7 @@ impl Split {
         self.placing.begin_text(text, steps);
     }
 
-    /// The text [`Split::begin_located_text`] began is read.
+    /// Marks the text [`Split::begin_located_text`] began as read.
     pub(crate) fn end_located_text(&mut self) {
         self.placing.end_text();
     }
@@ -92,7 +92,7 @@ impl Split {
         self.placing.spot_in(source, range, arg, whole)
     }
 
-    /// The script or code `Split::launch` named is read.
+    /// Marks the script or code `Split::launch` named as read.
     pub(crate) fn launch_done(&mut self) {
         self.placing.launch_done();
     }
@@ -106,7 +106,7 @@ impl Split {
         self.placing.leave_code();
     }
 
-    /// The command [`Split::enter_located_command`] began is read.
+    /// Marks the command [`Split::enter_located_command`] began as read.
     pub(crate) fn leave_located_command(&mut self) {
         self.placing.leave_command();
     }
@@ -116,7 +116,7 @@ impl Split {
         self.placing.text_read(in_full);
     }
 
-    /// What the walk keeps, when it keeps anything.
+    /// Returns what the walk keeps, when it keeps anything.
     pub(crate) fn placing(&self) -> Option<&Placing> {
         self.placing.as_deref()
     }

@@ -119,7 +119,7 @@ pub(super) enum Root {
     Unknown,
 }
 
-/// The drive the folder `dir` is on.
+/// Returns the drive the folder `dir` is on.
 pub(super) fn root_of(dir: &Arg) -> Root {
     match dir {
         Arg::Known(dir) => root_of_text(dir),
@@ -147,7 +147,7 @@ pub(super) fn root_of_text(dir: &str) -> Root {
     }
 }
 
-/// The root of a folder spelled from two separators.
+/// Returns the root of a folder spelled from two separators.
 ///
 /// - A share (`\\server\share\x`, `\\?\UNC\server\share\x`) is its own root.
 /// - A long path to a drive (`\\?\C:\x`) has that drive's root.
@@ -204,7 +204,7 @@ pub(crate) struct ListingShape {
     pub(crate) whole: bool,
 }
 
-/// What a listing of `text` hands on, as paths the resolver reads.
+/// Returns what a listing of `text` hands on, as paths the resolver reads.
 ///
 /// - A pattern is handed on as written. So the resolver judges it as it
 ///   would judge a delete of it: `..` applied, then what it can match. With

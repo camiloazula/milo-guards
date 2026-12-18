@@ -12,7 +12,7 @@ use crate::arg::Arg;
 use crate::Shell;
 
 impl ShellResolver {
-    /// The absolute path `text` names, by its spelling.
+    /// Returns the absolute path `text` names, by its spelling.
     ///
     /// The path `text` is already joined to where an earlier `cd` moved. Its
     /// `~` and `..` are applied, and the working directory goes in front of a
@@ -27,7 +27,7 @@ impl ShellResolver {
         self.absolute_with(text, shell, Dots::Applied)
     }
 
-    /// The absolute path the system opens for `text`.
+    /// Returns the absolute path the system opens for `text`.
     ///
     /// It is as [`absolute`](Self::absolute), but every `..` stays where it was
     /// written. The system applies it after the link before it (core's

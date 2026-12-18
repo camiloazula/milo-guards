@@ -73,8 +73,8 @@ pub(crate) const WILDCARD_MATCHES_DOT: bool = true;
 /// Under it only a literal `.` at the start of a pattern matches a leading dot.
 pub(crate) const WILDCARD_SKIPS_DOT: bool = false;
 
-/// How `shell` spells paths: a POSIX shell's are POSIX ones, the others'
-/// are Windows ones.
+/// Returns how `shell` spells paths: POSIX for a POSIX shell, Windows for the
+/// others.
 fn flavour(shell: Shell) -> Flavour {
     if shell == Shell::Posix {
         Flavour::Posix
@@ -228,7 +228,7 @@ impl ShellResolver {
         self.core.flavour() == Flavour::Windows
     }
 
-    /// What follows `~name` in `text`, when `name` is the caller's own user.
+    /// Returns what follows `~name` in `text`, when `name` is the caller's own user.
     ///
     /// The caller gave that user's home directory.
     ///
@@ -312,7 +312,7 @@ impl ShellResolver {
         }
     }
 
-    /// Where a PowerShell path on a drive the line makes lands.
+    /// Returns where a PowerShell path on a drive the line makes lands.
     ///
     /// It lands in the registry for a registry drive. For any other drive it is
     /// dynamic, since a file system drive's root is not followed. Once the line
@@ -344,7 +344,7 @@ impl ShellResolver {
         self.paths = Some(paths.clone());
     }
 
-    /// The workspace folders, as spelled, when kept.
+    /// Returns the workspace folders, as spelled, when kept.
     pub(crate) fn workspaces(&self) -> Vec<String> {
         self.paths.as_ref().map_or_else(Vec::new, |paths| {
             paths
@@ -465,7 +465,7 @@ impl ShellResolver {
         }
     }
 
-    /// The shell whose spelling `text` is read in.
+    /// Returns the shell whose spelling `text` is read in.
     ///
     /// On a Windows machine, with the working directory on a drive, some
     /// POSIX words are the Windows path:
@@ -490,7 +490,7 @@ impl ShellResolver {
         }
     }
 
-    /// The shell whose spelling `arg`, written from `dir`, is read in.
+    /// Returns the shell whose spelling `arg`, written from `dir`, is read in.
     ///
     /// See [`spelling_shell`](Self::spelling_shell). It is the path's own shell. For a
     /// relative path it is the folder's, which the path is joined to.
@@ -506,7 +506,7 @@ impl ShellResolver {
             .map_or(shell, |dir| self.spelling_shell(dir, shell))
     }
 
-    /// The path `rest` names on `letter`'s drive, from the working directory.
+    /// Returns the path `rest` names on `letter`'s drive, from the working directory.
     ///
     /// This works only when the working directory is on that drive.
     ///
@@ -516,7 +516,7 @@ impl ShellResolver {
         (self.cwd_drive == Some(letter.to_ascii_uppercase())).then_some(rest)
     }
 
-    /// A key for the single file `arg` names from `dir`.
+    /// Returns a key for the single file `arg` names from `dir`.
     ///
     /// It is `None` when `arg` is not one definite file: a device, a wildcard,
     /// a brace list, or unknown.
@@ -609,7 +609,7 @@ impl ShellResolver {
             .find_map(holds)
     }
 
-    /// The words for where a named link at or below `arg` lands.
+    /// Returns the words for where a named link at or below `arg` lands.
     ///
     /// The link is one the caller named, and `arg` is written from `dir`. This
     /// is for a tool that follows the links it meets (see
@@ -660,7 +660,7 @@ impl ShellResolver {
     }
 }
 
-/// The home directory names that `arg`, written from an unknown `dir`, may be.
+/// Returns the home directory names that `arg`, written from an unknown `dir`, may be.
 ///
 /// `arg` is a plain relative name (see [`plain_relative`]), one that climbs
 /// with `..` included. `dir` is a dynamic folder, and may be in the home
@@ -751,7 +751,7 @@ fn plain_relative(text: &str, shell: Shell) -> bool {
             }))
 }
 
-/// A Windows path with what makes its name unreadable taken off each part.
+/// Returns a Windows path with what makes its name unreadable taken off each part.
 ///
 /// That is a stream (`id_rsa::$DATA`, `id_rsa:x`, `.ssh::$INDEX_ALLOCATION`),
 /// and the dots and spaces Windows drops from the end of a name. A drive's

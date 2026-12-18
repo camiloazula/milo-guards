@@ -9,7 +9,7 @@ use super::{gnu, guarded, OptionKind, TOOLS, WRITERS};
 use crate::launch::FIND_VALUED;
 use crate::unit::{has_flag, Arg, Unit};
 
-/// The table for a POSIX shell.
+/// Returns the table for a POSIX shell.
 #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
 pub(super) fn posix(key: &str, unit: &Unit) -> OptionKind {
     let args = unit.args.as_slice();
@@ -197,7 +197,7 @@ pub(super) const GIT_WRITERS: [&str; 22] = [
     "gc",
 ];
 
-/// The subcommand of a `git` command.
+/// Returns the subcommand of a `git` command.
 ///
 /// It comes after the options that only choose where to look and how to page.
 pub(crate) fn git_subcommand(args: &[Arg]) -> Option<&str> {
@@ -417,7 +417,7 @@ pub(super) fn listing(args: &[Arg], spec: &GitListing) -> OptionKind {
     }
 }
 
-/// The table for PowerShell, by the cmdlet's name.
+/// Returns the table for PowerShell, by the cmdlet's name.
 ///
 /// An alias the guard knows is already its cmdlet.
 pub(super) fn powershell(key: &str, unit: &Unit) -> OptionKind {
@@ -450,7 +450,7 @@ pub(super) fn powershell(key: &str, unit: &Unit) -> OptionKind {
     }
 }
 
-/// The table for cmd.
+/// Returns the table for cmd.
 pub(super) fn cmd(key: &str, unit: &Unit) -> OptionKind {
     match key {
         "dir" | "type" | "findstr" | "echo" | "cd" | "chdir" => OptionKind::Reads,

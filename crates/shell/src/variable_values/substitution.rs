@@ -8,7 +8,7 @@ use crate::Shell;
 
 // A `for` loop over words written out.
 
-/// The units that a loop's body held, for each of the `bindings` around it.
+/// Returns the units that a loop's body held, for each of the `bindings` around it.
 ///
 /// Every combination of the words is put in place of the variables. Each
 /// combination gives a copy of the unit, as if the body were written out.
@@ -56,7 +56,7 @@ pub(crate) fn substituted(unit: &Unit, enclosing: &[&Binding]) -> Option<Vec<Uni
     }
 }
 
-/// A copy of `unit` with the arguments `args`.
+/// Returns a copy of `unit` with the arguments `args`.
 ///
 /// A value with blanks, expanded unquoted, is more words: the words of the
 /// unit are then no longer in step with its arguments.
@@ -96,7 +96,7 @@ fn next_combination(chosen: &mut [usize], enclosing: &[&Binding]) -> bool {
     false
 }
 
-/// The values of `IFS` each combination is read split at.
+/// Returns the values of `IFS` each combination is read split at.
 ///
 /// They are the default, then each the line sets, one after the other.
 fn ifs_values<'a>(enclosing: &[&'a Binding]) -> Vec<Option<&'a str>> {
@@ -118,7 +118,7 @@ struct LoopWord<'a> {
     word: &'a str,
 }
 
-/// Each loop's variable, with the word `chosen` picks for it.
+/// Returns each loop's variable, with the word `chosen` picks for it.
 fn chosen_words<'a>(enclosing: &[&'a Binding], chosen: &[usize]) -> Vec<LoopWord<'a>> {
     enclosing
         .iter()
@@ -141,7 +141,7 @@ enum Splitting {
     Never,
 }
 
-/// The arguments of `unit` with each loop word of `words` put in.
+/// Returns the arguments of `unit` with each loop word of `words` put in.
 ///
 /// They are split at `ifs`. It is `None` when no argument refers to a loop
 /// word.
@@ -171,7 +171,7 @@ fn substituted_args(unit: &Unit, words: &[LoopWord<'_>], ifs: Option<&str>) -> O
     Some(args)
 }
 
-/// The most words `arg` comes to when the variables in `group` are replaced.
+/// Returns the most words `arg` comes to when the variables in `group` are replaced.
 ///
 /// Each place gets one of the variable's values. The count is the word
 /// itself when it is read as written. For each expansion outside quotes, it
@@ -204,7 +204,7 @@ pub(crate) fn most_words(arg: &Arg, group: &[Binding], posix: bool) -> usize {
     words
 }
 
-/// The bytes that reading `arg` once for each of `readings` copies comes to.
+/// Returns the bytes that reading `arg` once for each of `readings` copies comes to.
 ///
 /// The variables in `group` are replaced by their values. The count is the
 /// text of the word in each copy, and a value in each copy that expands it.
@@ -273,7 +273,7 @@ impl Substitution<'_, '_> {
         Splits::splits_at(self.ifs, c)
     }
 
-    /// The word the loop variable `name` holds, when it is one.
+    /// Returns the word the loop variable `name` holds, when it is one.
     fn word(&self, name: &str) -> Option<&str> {
         self.words
             .iter()
@@ -281,7 +281,7 @@ impl Substitution<'_, '_> {
             .map(|loop_word| loop_word.word)
     }
 
-    /// A word that is one expansion and nothing else, written `source`.
+    /// Returns a word that is one expansion and nothing else, written `source`.
     fn alone(&self, source: &str) -> Option<Vec<Arg>> {
         let found = expansions(source);
         let [only] = found.as_slice() else {
@@ -303,7 +303,7 @@ impl Substitution<'_, '_> {
         )
     }
 
-    /// A template `text` written `source`, with the loop words put in its
+    /// Returns a template `text` written `source`, with the loop words put in its
     /// expansions.
     fn template(&self, text: &str, source: &str, runs: bool) -> Option<Vec<Arg>> {
         let found = expansions(source);
@@ -331,7 +331,7 @@ impl Substitution<'_, '_> {
         )
     }
 
-    /// The words the text of `pieces` makes, between the expansions `found`.
+    /// Returns the words the text of `pieces` makes, between the expansions `found`.
     ///
     /// It is `None` when no expansion is of a loop variable.
     fn made_words(&self, pieces: &[&str], found: &[Expansion]) -> Option<Vec<String>> {

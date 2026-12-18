@@ -64,7 +64,7 @@ impl NodeOptions {
         &self.values
     }
 
-    /// The first value that loads a module before any script node runs.
+    /// Returns the first value that loads a module before any script node runs.
     pub(crate) fn preload(&self) -> Option<&Arg> {
         self.preloads
             .last()
@@ -98,7 +98,7 @@ pub(crate) struct Attributes {
 }
 
 impl Attributes {
-    /// The attributes of `self` and `other` together.
+    /// Returns the attributes of `self` and `other` together.
     pub(in crate::unit) fn with(self, other: Self) -> Self {
         Self {
             lower: self.lower || other.lower,

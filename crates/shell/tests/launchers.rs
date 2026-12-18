@@ -25,8 +25,10 @@ fn every_case_holds() {
     common::cases::check("launchers");
 }
 
-/// The library a prompt shows is the newest the line gave, whatever
-/// variables it set after: a case cannot say a finding's target.
+/// Checks that the library a prompt shows is the newest the line gave.
+///
+/// That holds whatever variables the line set after. A case cannot name a
+/// finding's target.
 #[test]
 fn the_library_shown_is_the_newest_the_line_gave() {
     for (line, library) in [

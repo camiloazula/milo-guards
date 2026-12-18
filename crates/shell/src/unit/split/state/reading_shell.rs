@@ -40,7 +40,7 @@ pub(crate) struct ReadingShell {
 }
 
 impl ReadingShell {
-    /// The shell whose commands are being read, when it is csh, tcsh or fish.
+    /// Returns the shell whose commands are being read, when it is csh, tcsh or fish.
     pub(in crate::unit) fn family(self) -> Option<ShellFamily> {
         self.family
     }
@@ -118,7 +118,7 @@ impl ReadingShell {
 
 /// What the rest of the crate may read and change of the group `reading_shell`.
 impl Split {
-    /// The shell whose commands are being read, for `launch` to change.
+    /// Returns the shell whose commands are being read, for `launch` to change.
     ///
     /// `launch::add::scripts::enter_shell` sets it for the script a shell
     /// program runs, from the program's name. It gives back the old one,
@@ -137,7 +137,7 @@ impl Split {
         self.reading_shell.note_second_reading();
     }
 
-    /// The shell whose commands are being read, when it is csh, tcsh or fish.
+    /// Returns the shell whose commands are being read, when it is csh, tcsh or fish.
     pub(crate) fn reading_shell_family(&self) -> Option<ShellFamily> {
         self.reading_shell.family()
     }

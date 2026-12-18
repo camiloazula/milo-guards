@@ -232,7 +232,7 @@ fn printed(node: Node<'_>) -> bool {
     false
 }
 
-/// The nodes a chain of members, items and calls is made of.
+/// Whether `kind` is a node kind of a chain of members, items and calls.
 ///
 /// They go down to the variable it starts at, as [`variables::root_is`] walks
 /// it.
@@ -294,7 +294,7 @@ impl PowerShellWalker<'_> {
         self.split.note_sets_defaults(unread);
     }
 
-    /// The variable each chain of member accesses and calls starts at.
+    /// Returns the variable each chain of member accesses and calls starts at.
     ///
     /// Only chains that start at the table are kept. The map is worked out
     /// from the variable up, once for each node. So a long chain is not
@@ -327,7 +327,7 @@ impl PowerShellWalker<'_> {
         starts
     }
 
-    /// What an assignment to the table, or to an entry of it, sets.
+    /// Notes what an assignment to the table, or to an entry of it, sets.
     fn assignment_sets<'t>(
         &self,
         node: Node<'t>,
@@ -386,7 +386,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// What a call on the table sets.
+    /// Notes what a call on the table sets.
     fn call_sets<'t>(&self, node: Node<'t>, table: &mut DefaultsTable<'t>, sets: &mut Sets<'t>) {
         let mut cursor = node.walk();
         let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
@@ -431,7 +431,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// The entries the pairs make, as many as are read.
+    /// Returns the entries the pairs make, as many as are read.
     ///
     /// The flag `unread` is set when there are more.
     fn entries(&mut self, pairs: Vec<Pair<'_>>, unread: &mut bool) -> Vec<DefaultsEntry> {
@@ -447,7 +447,7 @@ impl PowerShellWalker<'_> {
         entries
     }
 
-    /// The entry a pair makes.
+    /// Returns the entry a pair makes.
     ///
     /// A key without a parameter (`Disabled`) gives none.
     fn entry(&mut self, pair: Pair<'_>) -> Option<DefaultsEntry> {
@@ -624,7 +624,7 @@ impl PowerShellWalker<'_> {
             })
     }
 
-    /// A value as an argument: text written out, or dynamic.
+    /// Returns a value as an argument: text written out, or dynamic.
     fn default_value(&self, node: Node<'_>) -> Arg {
         match self.environment_value(node) {
             Arg::Null => Arg::Unknown(unit::text(&node, self.source).to_string()),
@@ -632,7 +632,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// A value given to a variable: text written out, `$null`, or dynamic.
+    /// Returns a value given to a variable: text written out, `$null`, or dynamic.
     pub(super) fn environment_value(&self, node: Node<'_>) -> Arg {
         let mut value = node;
         while value.kind() != node_kinds::STRING_LITERAL && value.named_child_count() == 1 {
@@ -695,7 +695,7 @@ impl PowerShellWalker<'_> {
     }
 }
 
-/// The defaults that `defaults` gives the cmdlet `name`, after its own `args`.
+/// Returns the defaults that `defaults` gives the cmdlet `name`, after its own `args`.
 ///
 /// Each comes with the shape of its word (see [`PowerShellWalker::give_defaults`]).
 fn defaults_for(defaults: &Defaults, name: &str, args: &[Arg]) -> Vec<(blocks::Shape, Arg)> {

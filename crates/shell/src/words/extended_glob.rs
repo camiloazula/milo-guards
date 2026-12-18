@@ -52,7 +52,7 @@ pub(crate) const AUTO_CD: ZshOption = ZshOption {
     bash: Some("autocd"),
 };
 
-/// zsh's reading of an option name.
+/// Returns zsh's reading of an option name.
 ///
 /// It is `Some(true)` for the option's name in any case and with any
 /// underscores, and `Some(false)` for it with `no` before.
@@ -78,7 +78,7 @@ fn lettered(option: ZshOption, flags: &str) -> bool {
     option.letter.is_some_and(|letter| flags.contains(letter))
 }
 
-/// What the builtin `key` does to the option when run with `args`.
+/// Returns what the builtin `key` does to the option when run with `args`.
 ///
 /// `Some(true)` turns it on, `Some(false)` off, `None` leaves it. The
 /// builtins name it so:
@@ -104,7 +104,7 @@ pub(crate) fn change(option: ZshOption, key: &str, args: &[Arg]) -> Option<bool>
     }
 }
 
-/// The words of `emulate` before its `-c`, alone or in a group (`-Lc`).
+/// Returns the words of `emulate` before its `-c`, alone or in a group (`-Lc`).
 ///
 /// What comes after is the script it runs and that script's words.
 fn script_flags(args: &[Arg]) -> &[Arg] {
@@ -158,12 +158,12 @@ pub(crate) fn assigns(option: ZshOption, name: &str, values: &[Arg]) -> bool {
         .is_none_or(|value| value.known().is_none_or(|word| word != off))
 }
 
-/// Both changes at once, on winning.
+/// Combines both changes, with "on" winning.
 fn and(change: Option<bool>, one: bool) -> bool {
     change.unwrap_or(false) || one
 }
 
-/// What bash's `shopt` does to the option.
+/// Returns what bash's `shopt` does to the option.
 ///
 /// The answer is `Some(true)` when it sets it (`shopt -s autocd`). It is too
 /// when it sets a dynamic name: `shopt -s $o`, and `shopt $f autocd`, whose
@@ -326,7 +326,7 @@ pub(crate) enum ExtglobMeaning {
     Unknown,
 }
 
-/// The ranges of `chars` that are one element of a pattern each.
+/// Returns the ranges of `chars` that are one element of a pattern each.
 ///
 /// A bracket expression is one as a whole (`[!.]`, `[[:alpha:]#]`), and
 /// anything else is one character. A quoted or escaped `[` opens nothing. It is
@@ -348,7 +348,7 @@ fn elements(chars: &[QuotedChar]) -> Vec<(usize, usize)> {
     out
 }
 
-/// Where the bracket expression that opens at `open` closes.
+/// Returns where the bracket expression that opens at `open` closes.
 ///
 /// A `]` first in it, after a `!` or `^`, is a member. So is `[:alpha:]`
 /// inside it. A `/` ends the part, so no bracket goes past one. `None` when
@@ -371,8 +371,8 @@ fn bracket_end(chars: &[QuotedChar], closes: &[Option<usize>], open: usize) -> O
     closes.get(at).copied().flatten()
 }
 
-/// For each place in `chars`, and the end, where a bracket expression from
-/// there closes.
+/// Returns where a bracket expression from each place in `chars`, and the end,
+/// closes.
 ///
 /// It closes at the first `]`, past whole `[:alpha:]`-style elements, before
 /// a `/` or the end. The entry is `None` when there is none. The text is read
@@ -406,7 +406,7 @@ fn closes(chars: &[QuotedChar]) -> Vec<Option<usize>> {
     closes
 }
 
-/// How zsh reads a word with `extendedglob` on, as a plain pattern.
+/// Returns how zsh reads a word with `extendedglob` on, as a plain pattern.
 ///
 /// The pattern matches at least every name zsh's own does. `None` when the
 /// option changes nothing in the word. Each of `chars`, the word's
@@ -463,7 +463,7 @@ fn meaning_while(chars: &[QuotedChar], either: EitherReading) -> Option<ExtglobM
     word.into_meaning()
 }
 
-/// The character an element is, when it is one character.
+/// Returns the character an element is, when it is one character.
 fn single(chars: &[QuotedChar], (start, end): (usize, usize)) -> Option<QuotedChar> {
     (end == start + 1).then(|| chars[start])
 }
@@ -482,7 +482,7 @@ struct LeftOut {
 }
 
 impl LeftOut {
-    /// The part has one more element, `last`, which cannot be left out.
+    /// Adds one more element, `last`, which cannot be left out, to the part.
     fn next(&mut self, last: LastElement) {
         *self = LeftOut {
             now: false,
@@ -537,7 +537,7 @@ struct WordRead<'a> {
 }
 
 impl<'a> WordRead<'a> {
-    /// A word about to be read, `changed` already when a `~` cut it.
+    /// Returns a word about to be read, `changed` already when a `~` cut it.
     fn new(
         chars: &'a [QuotedChar],
         kept: &'a [(usize, usize)],
@@ -698,7 +698,7 @@ fn end_part_with_star(out: &mut String, part: usize) {
     }
 }
 
-/// The pattern of the names that start with a dot.
+/// Returns the pattern of the names that start with a dot.
 ///
 /// It is the word with what can be left out left out, from `part_chars` to
 /// the dot at `dot`. It is `None` when no plain pattern stands for them.

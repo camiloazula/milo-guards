@@ -3,8 +3,9 @@
 use super::folders_and_patterns::after;
 use milo_guards_shell::Rule;
 
-/// Long inline Ruby up to the reader's length limit (64 KiB), given to `ruby`
-/// as a here-document.
+/// Returns long inline Ruby, given to `ruby` as a here-document.
+///
+/// It reaches the reader's length limit (64 KiB).
 ///
 /// The shapes are those of [`long_code`], and the shapes the grammar reads two
 /// ways. The Ruby reader walks every tree it parses whole, so none is too deep
@@ -28,8 +29,8 @@ pub fn long_ruby_code() -> Vec<String> {
     .collect()
 }
 
-/// Many calls that start a program, then a delete of the home directory, as
-/// long as `size`.
+/// Returns many program calls, then a delete of the home folder, as long as
+/// `size`.
 ///
 /// The size is at most the reader's length limit, 64 KiB. Each call has four
 /// names among its words. Each name is set to one of two strings of 3.8 KB,
@@ -64,8 +65,8 @@ pub fn long_program_calls(size: usize) -> Vec<String> {
     ]
 }
 
-/// Lines that spend the reader's budget of lists, then do what the answer must
-/// still find.
+/// Returns lines that spend the reader's budget of lists, then do what must be
+/// found.
 ///
 /// Each runs many calls with eight names of two short strings among their
 /// words. That is 256 lists for each call, which spend the budget in some 16
@@ -140,8 +141,8 @@ pub fn two_way_calls_then() -> Vec<(String, Rule)> {
     lines
 }
 
-/// Lines whose inline code reads a key through a word a bound makes only known
-/// when the code runs.
+/// Returns lines whose inline code reads a key through a word a bound makes
+/// dynamic.
 ///
 /// The word is a name of two strings, a key and `/tmp/x`. It goes past one of
 /// these bounds:
@@ -224,7 +225,7 @@ pub fn collapsed_keys() -> Vec<(String, Rule)> {
     ]
 }
 
-/// `unit` repeated after `head` to fill `size` bytes.
+/// Returns `unit` repeated after `head` to fill `size` bytes.
 pub(super) fn filled_with(head: &str, unit: &str, size: usize) -> String {
     format!(
         "{head}{}",
@@ -232,8 +233,9 @@ pub(super) fn filled_with(head: &str, unit: &str, size: usize) -> String {
     )
 }
 
-/// A script that sets `levels` names, each by `line(at)` from the one before,
-/// and then runs `last`.
+/// Returns a script that sets `levels` names, then runs `last`.
+///
+/// Each name is set by `line(at)` from the one before.
 pub fn chain(
     interpreter: &str,
     levels: usize,
@@ -260,8 +262,9 @@ pub fn chain(
     text
 }
 
-/// Scripts whose names are each set to twice the one before, and the rule each
-/// must find.
+/// Returns scripts whose names are each set to twice the one before.
+///
+/// Each comes with the rule it must find.
 ///
 /// A name put back as its string, when the next name is set, doubles the string
 /// at every line. Uncut, 30 lines take seconds and 36 run out of memory. So a
@@ -334,8 +337,10 @@ pub fn doubled_names() -> Vec<(String, Rule)> {
     lines
 }
 
-/// Scripts that use one long string thousands of times in one expression, and
-/// the rule each must find.
+/// Returns scripts that use one long string thousands of times in one
+/// expression.
+///
+/// Each comes with the rule it must find.
 ///
 /// Built a piece at a time, the string is cut at the limit, not built.
 fn long_string_lines() -> Vec<(String, Rule)> {
@@ -368,7 +373,7 @@ fn long_string_lines() -> Vec<(String, Rule)> {
     lines
 }
 
-/// `count` words, `before`, a number, `after`.
+/// Returns `count` words, each `before`, a number and `after`.
 pub fn names(before: &str, after: &str, count: usize) -> String {
     use std::fmt::Write;
     (0..count).fold(String::new(), |mut line, at| {

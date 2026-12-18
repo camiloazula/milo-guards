@@ -4,7 +4,7 @@
 
 use super::{BlockSpelling, Ended, Fail, FishChars, FishFrame, FishWord, FishWords};
 
-/// The word `words` is in ends at `by`, which is not yet spelled.
+/// Ends the word `words` is in at `by`, which is not yet spelled.
 ///
 /// `by` is `None` at the end of the code. A `begin` that opens a block (see the
 /// module's docs) is spelled `{`, with the `;` that follows it taken off. An

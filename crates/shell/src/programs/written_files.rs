@@ -16,7 +16,7 @@ use crate::programs::item_cmdlets::{named_lists, positionals};
 use crate::unit::Unit;
 use crate::Shell;
 
-/// A destination given by `-t`, which is a folder.
+/// Returns a destination given by `-t`, which is a folder.
 ///
 /// It is spelled with a trailing separator, so that what lands in it is read as
 /// landing in a folder.
@@ -96,7 +96,7 @@ pub(crate) fn sources_and_destination<'a>(
     }
 }
 
-/// The destination folder a dynamic argument names, when it starts with `-t`.
+/// Returns the destination folder a dynamic argument names, when it starts with `-t`.
 ///
 /// The `-t` must be given its value in the argument's readable start. Examples
 /// are `--target-directory=$T`, `--target-directory="$T"`, `-t"$T"` and
@@ -119,7 +119,7 @@ fn unread_target(arg: &Arg, shell: Shell) -> Option<Arg> {
     Some(Arg::Unknown(value.to_string()))
 }
 
-/// The files a unit writes, for matching a script the line then runs.
+/// Returns the files a unit writes, for matching a script the line then runs.
 ///
 /// Only the files it names count. Whether it also writes files it does not name
 /// (a copy past [`MAX_LANDING_BYTES`], an item handed on) is read separately.
@@ -237,7 +237,7 @@ fn copy_written(unit: &Unit, handed: Option<&dyn Fn() -> Vec<Arg>>) -> WrittenFi
     }
 }
 
-/// The files `dd` writes.
+/// Returns the files `dd` writes.
 ///
 /// These are the value of each `of=` operand, and a dynamic file for each
 /// operand that may be an `of=`:
@@ -285,7 +285,7 @@ pub(crate) fn dd_outputs(args: &[Arg], shell: Shell) -> Vec<Arg> {
         .collect()
 }
 
-/// The files `Set-Content`, `Add-Content`, `Out-File` and `Tee-Object` write.
+/// Returns the files `Set-Content`, `Add-Content`, `Out-File` and `Tee-Object` write.
 ///
 /// That is the one `-Path`, `-LiteralPath` or `-FilePath` names. With none
 /// given, it is the first operand (`Set-Content i.ps1 x`). The parser hands a
@@ -320,7 +320,7 @@ fn is_name(arg: &Arg) -> bool {
     matches!(arg, Arg::Known(_) | Arg::Unknown(_) | Arg::Template { .. })
 }
 
-/// The files `New-Item` creates:
+/// Returns the files `New-Item` creates:
 ///
 /// - its path, named or the first operand
 /// - with `-Name`, each name inside that folder instead, or inside the working
@@ -375,7 +375,7 @@ fn new_item_files(args: &[Arg]) -> Vec<Arg> {
 /// file that is not known.
 const MAX_NEW_ITEMS: usize = 64;
 
-/// Where a `Copy-Item` or `Move-Item` to `destination` puts the item.
+/// Returns where a `Copy-Item` or `Move-Item` to `destination` puts the item.
 ///
 /// A `$null` destination is no destination, so the item goes to the folder the
 /// line is in.

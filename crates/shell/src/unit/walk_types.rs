@@ -88,7 +88,7 @@ impl Hidden {
         self.bash || self.zsh
     }
 
-    /// Either shell's flag on in `self` or `other`.
+    /// Returns each shell's flag on when it is on in `self` or `other`.
     pub(crate) fn or(self, other: Self) -> Self {
         Self {
             bash: self.bash || other.bash,
@@ -159,7 +159,7 @@ pub(super) enum Went {
 }
 
 impl OpensFrom {
-    /// The folder `dir` a unit starts in, with `others` the line may be in.
+    /// Returns the folder `dir` a unit starts in, with `others` the line may be in.
     ///
     /// No `cd` that may not have run left it there.
     pub(super) fn sure_start(dir: Dir, others: Vec<Dir>) -> Self {
@@ -304,7 +304,7 @@ pub(crate) struct Assigned {
     pub(crate) uses: Vec<String>,
 }
 
-/// The variables `text` names, as `$k`, `${k}` and `${k:-x}` do (`$key` is
+/// Returns the variables `text` names, as `$k`, `${k}` and `${k:-x}` do (`$key` is
 /// not `k`).
 pub(crate) fn referenced(text: &str) -> Vec<String> {
     text.split('$')
@@ -320,7 +320,7 @@ pub(crate) fn referenced(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The variables PowerShell `text` names, in lower case, without a scope.
+/// Returns the variables PowerShell `text` names, in lower case, without a scope.
 ///
 /// PowerShell matches them in lower case. `$k`, `${K}` and `$script:k` all name
 /// `k`, and `$env:k` names the environment, `env`.
@@ -347,7 +347,7 @@ pub(crate) fn referenced_powershell(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The variables `text` names in `shell`: see [`referenced`] and
+/// Returns the variables `text` names in `shell`: see [`referenced`] and
 /// [`referenced_powershell`].
 pub(crate) fn referenced_in(text: &str, shell: Shell) -> Vec<String> {
     match shell {

@@ -7,7 +7,7 @@
 
 use crate::unit::Arg;
 
-/// The name and value of each alias `alias NAME=VALUE…` defines.
+/// Returns the name and value of each alias `alias NAME=VALUE…` defines.
 ///
 /// They come from every word that holds one, after a `--` that ends the
 /// options.
@@ -24,7 +24,7 @@ pub(in crate::launch) fn aliases(args: &[Arg]) -> Vec<(&str, &str)> {
         .collect()
 }
 
-/// The first dynamic word of an `alias`, after a `--` that ends the options.
+/// Returns the first dynamic word of an `alias`, after a `--` that ends the options.
 ///
 /// Its name or its value may be anything, so what a call of the alias runs is
 /// not read.
@@ -36,7 +36,7 @@ pub(in crate::launch) fn unread_alias(args: &[Arg]) -> Option<&Arg> {
     words.iter().find(|word| word.known().is_none())
 }
 
-/// What fish's `alias` defines.
+/// Returns what fish's `alias` defines.
 ///
 /// It reads `alias NAME=BODY` and `alias NAME BODY`, after the options `-s` and
 /// `--save` and the `--` that ends them. A first word with an `=`, or any

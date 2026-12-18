@@ -1,5 +1,6 @@
-//! A script the line writes and then runs is `unknown`: the line writes it, so
-//! what it does is not in the line.
+//! A script the line writes and then runs is `unknown`.
+//!
+//! The line writes it, so what it does is not in the line.
 //!
 //! That holds however it is run:
 //! - handed to a POSIX shell;
@@ -29,8 +30,9 @@ fn every_case_holds() {
     common::cases::check("write_then_run");
 }
 
-/// The finding says the line runs a script it writes, and names the script
-/// as the line wrote it.
+/// Checks that the finding says the line runs a script it writes.
+///
+/// The finding names the script as the line wrote it.
 #[test]
 fn the_finding_names_the_script_and_says_why() {
     for (shell, line, script) in [
@@ -83,8 +85,10 @@ fn the_finding_names_the_script_and_says_why() {
     }
 }
 
-/// `New-Item` makes each path with each name; past a few dozen files a line
-/// is read as making any file.
+/// Checks that `New-Item` of very many files is read as making any file.
+///
+/// `New-Item` makes each path with each name. Past a few dozen files the line
+/// makes any file.
 #[test]
 fn a_new_item_of_very_many_files_makes_any_file() {
     let names = |count: usize| {
@@ -103,7 +107,7 @@ fn a_new_item_of_very_many_files_makes_any_file() {
     );
 }
 
-/// The same pattern again is one pattern, and a few distinct ones are each
+/// Checks that a repeated pattern is one pattern, and a few distinct ones are
 /// read.
 ///
 /// A line that writes by more than the guard reads, or by a pattern too long to

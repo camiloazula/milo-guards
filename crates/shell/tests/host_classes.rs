@@ -21,8 +21,9 @@ fn every_case_holds() {
     common::cases::check("host_classes");
 }
 
-/// A character past ASCII that some C library may read as a space or a blank,
-/// of each length.
+/// Characters past ASCII that some C library may read as a space or a blank.
+///
+/// There is one of each length.
 ///
 /// It comes with ones whose low 16 bits are such a character to Microsoft's
 /// library, such as U+13000 for U+3000.
@@ -42,8 +43,9 @@ const BLANKS: &[&str] = &[
     "\u{10020}",
 ];
 
-/// Letters, digits, marks, symbols and emoji of each length, which no
-/// library is asked to read as a space.
+/// Letters, digits, marks, symbols and emoji of each length.
+///
+/// No library is asked to read these as a space.
 const OTHERS: &[&str] = &[
     "\u{e9}",
     "\u{ff}",
@@ -58,7 +60,7 @@ const OTHERS: &[&str] = &[
     "\u{1f000}",
 ];
 
-/// The rules a line is judged to hold, in order.
+/// Returns the rules a line is judged to hold, in order.
 fn rules(line: &str) -> Vec<Rule> {
     judge_agreeing(line, Shell::Posix, &posix())
         .findings()
@@ -67,8 +69,9 @@ fn rules(line: &str) -> Vec<Rule> {
         .collect()
 }
 
-/// Where a character stands in each line below, and whether the line is unknown
-/// for a blank there.
+/// Where a character stands in each line below.
+///
+/// Each comes with whether the line is unknown for a blank there.
 ///
 /// It is unknown outside quotes, in the code of a quoted substitution, after a
 /// bare `$`, and in a here-document. It is not unknown where a run of text
@@ -143,7 +146,7 @@ fn a_name_before_an_equals_sign_with_one_is_unknown_and_the_line_is_still_read()
     }
 }
 
-/// What a finding of `line` says it is about, as written in the line.
+/// Returns what a finding of `line` says it is about, as written in the line.
 fn targets(line: &str) -> Vec<String> {
     judge_agreeing(line, Shell::Posix, &posix())
         .findings()

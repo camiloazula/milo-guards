@@ -92,7 +92,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// The lone `-` words the grammar dropped before `redirect`.
+    /// Returns the lone `-` words the grammar dropped before `redirect`.
     ///
     /// Most redirects have none (see [`dropped_dashes`]). The answer is `None`
     /// when other text stands before it.
@@ -247,7 +247,7 @@ impl PosixWalker<'_> {
         });
     }
 
-    /// How `redirect` names its file, as [`Self::opens_by_folder`] says.
+    /// Returns how `redirect` names its file, as [`Self::opens_by_folder`] says.
     pub(super) fn file_naming(&self, redirect: Node<'_>) -> FileNaming {
         if self.opens_by_folder(redirect) {
             FileNaming::ByFolder

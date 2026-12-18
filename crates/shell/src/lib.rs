@@ -103,7 +103,7 @@ pub enum Shell {
 }
 
 impl Shell {
-    /// The shell a program runs lines in, by its name or path.
+    /// Returns the shell a program runs lines in, by its name or path.
     ///
     /// The program is named as in `$SHELL`, `/bin/zsh` or `pwsh.exe`. The
     /// answer is one of the POSIX shells, PowerShell or cmd. It is `None`
@@ -249,7 +249,7 @@ impl Rule {
         Self::Unreadable,
     ];
 
-    /// The rule's stable name on the wire (`delete`, `wipe_disk`).
+    /// Returns the rule's stable name on the wire (`delete`, `wipe_disk`).
     ///
     /// It never changes once a caller uses it, whatever the variant is called
     /// in code.
@@ -333,7 +333,7 @@ struct OtherPathsJudged {
 }
 
 impl JudgedLine {
-    /// What the line does.
+    /// Returns what the line does.
     ///
     /// The line is also judged with the other sets of paths. The answer is
     /// the most cautious of all of them, each alone and all together. So one
@@ -604,7 +604,7 @@ pub fn explain(command: &str, shell: Shell, paths: &Paths) -> Explanation {
     explain::explanation(command, shell, &judged_line)
 }
 
-/// The places `command` reads, and how each is read.
+/// Returns the places `command` reads, and how each is read.
 ///
 /// The `command` is run by `shell` with the directories in `paths`.
 ///

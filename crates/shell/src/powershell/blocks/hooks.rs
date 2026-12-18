@@ -9,7 +9,7 @@ use crate::powershell::node_kinds;
 use crate::unit::Split;
 use crate::{unit, Rule};
 
-/// The method a call names, in lower case, when the name is written out.
+/// Returns the method a call names, in lower case, when the name is written out.
 ///
 /// A name is written out when it is a plain name, or a string with no dynamic
 /// part. Such a string is a quoted name, or one with a backtick escape in
@@ -23,7 +23,7 @@ pub(crate) fn called(member: Node<'_>, source: &str) -> Option<String> {
     }
 }
 
-/// The text a string literal holds, in lower case, when no part is dynamic.
+/// Returns the text a string literal holds, in lower case, when no part is dynamic.
 ///
 /// The string is single-quoted, or double-quoted with no `$` part.
 pub(crate) fn plain_text(node: Node<'_>, source: &str) -> Option<String> {
@@ -50,7 +50,7 @@ pub(crate) fn plain_text(node: Node<'_>, source: &str) -> Option<String> {
     })
 }
 
-/// The name of the property or method a member access or call ends in.
+/// Returns the name of the property or method a member access or call ends in.
 ///
 /// It is as written (`CommandNotFoundAction`, `"CommandNotFoundAction"`), in
 /// lower case.
@@ -82,7 +82,7 @@ pub(crate) fn hook(split: &mut Split, node: Node<'_>, source: &str) {
     }
 }
 
-/// The property an assignment sets, in lower case.
+/// Returns the property an assignment sets, in lower case.
 ///
 /// Examples are `$x.CommandNotFoundAction = …` and
 /// `[Environment]::CurrentDirectory = …`. The answer is `None` when it sets a
@@ -143,7 +143,7 @@ pub(crate) fn hook_call(
     }
 }
 
-/// The first argument a method call is given; `children` are the call's
+/// Returns the first argument a method call is given; `children` are the call's
 /// parts.
 pub(crate) fn first_argument<'tree>(children: &[Node<'tree>]) -> Option<Node<'tree>> {
     let list = children
@@ -152,7 +152,7 @@ pub(crate) fn first_argument<'tree>(children: &[Node<'tree>]) -> Option<Node<'tr
     list.named_child(0)?.named_child(0)
 }
 
-/// The string a method call is given first, when written out as one.
+/// Returns the string a method call is given first, when written out as one.
 ///
 /// An example is `Create('…')`. The `children` are the call's parts.
 pub(crate) fn first_string<'tree>(children: &[Node<'tree>]) -> Option<Node<'tree>> {
@@ -227,7 +227,7 @@ pub(crate) fn any_argument(children: &[Node<'_>], test: impl Fn(Node<'_>) -> boo
     any
 }
 
-/// The member an assignment sets (`$x.y = …`, `$x[0] = …`).
+/// Returns the member an assignment sets (`$x.y = …`, `$x[0] = …`).
 ///
 /// It is found however the grammar wraps it. The answer is `None` when it sets
 /// a variable.

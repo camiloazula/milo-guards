@@ -46,7 +46,7 @@ impl Change {
         Self::new(None, Some(on))
     }
 
-    /// Both changes at once, on winning for each flag.
+    /// Combines both changes, with "on" winning for each flag.
     fn and(self, other: Self) -> Self {
         fn flag(a: Option<bool>, b: Option<bool>) -> Option<bool> {
             match (a, b) {
@@ -254,7 +254,7 @@ enum Side {
     Left,
 }
 
-/// What the builtin `key` does to the option when run with `args`.
+/// Returns what the builtin `key` does to the option when run with `args`.
 ///
 /// `shopt` is bash's, and `setopt`, `unsetopt` and `set` are zsh's. A dynamic
 /// name is taken to switch both on. `source` and `.` run a file the guard
@@ -270,7 +270,7 @@ pub(crate) fn change(key: &str, args: &[Arg]) -> Option<Change> {
     }
 }
 
-/// zsh's reading of an option name.
+/// Returns zsh's reading of an option name.
 ///
 /// It is `Some(true)` for `globdots` or `dotglob` in any case and with any
 /// underscores, and `Some(false)` for the `no` forms.
@@ -710,7 +710,7 @@ mod tests {
         }
     }
 
-    /// zsh's `command` looks up programs only; bash's runs the builtin.
+    /// Checks that zsh's `command` looks up programs only, while bash's runs the builtin.
     #[test]
     fn command_runs_the_builtin_in_bash_only() {
         let wrappers = vec!["command".to_string()];

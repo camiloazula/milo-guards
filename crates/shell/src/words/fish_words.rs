@@ -66,7 +66,7 @@ pub(crate) enum Spelling {
     Unsure,
 }
 
-/// The POSIX spelling of the fish commands `code`.
+/// Returns the POSIX spelling of the fish commands `code`.
 pub(crate) fn to_posix(code: &str) -> Spelling {
     match spell(code) {
         Some(out) if out == code => Spelling::Same,
@@ -132,7 +132,7 @@ struct FishWord {
 }
 
 impl FishWords {
-    /// The words at the start of commands.
+    /// Returns the words at the start of commands.
     fn commands() -> Self {
         Self {
             word: None,
@@ -141,7 +141,7 @@ impl FishWords {
         }
     }
 
-    /// A character that is part of a word is about to be spelled at `at`.
+    /// Notes that a character of a word is about to be spelled at `at`.
     ///
     /// The `char` says what kind it is.
     fn touch(&mut self, at: usize, char: WordChar) {
@@ -159,7 +159,7 @@ impl FishWords {
         }
     }
 
-    /// A separator: the next word starts a command.
+    /// Notes a separator: the next word starts a command.
     fn separate(&mut self) {
         self.command = true;
         self.modified = false;
@@ -179,7 +179,7 @@ enum Ended {
 
 type FishChars<'a> = Peekable<Chars<'a>>;
 
-/// The POSIX spelling of `code`, with its `begin;` blocks spelled as groups.
+/// Returns the POSIX spelling of `code`, with its `begin;` blocks spelled as groups.
 ///
 /// When they cannot be spelled so, it is the spelling without them.
 fn spell(code: &str) -> Option<String> {
@@ -304,7 +304,7 @@ impl<'a> Speller<'a> {
         }
     }
 
-    /// A character in double quotes.
+    /// Spells a character in double quotes.
     fn double(&mut self, c: char) -> Result<(), Fail> {
         match c {
             '"' => {
@@ -331,7 +331,7 @@ impl<'a> Speller<'a> {
         Ok(())
     }
 
-    /// A character among commands, after the ones that end a word.
+    /// Spells a character among commands, after the ones that end a word.
     fn code(&mut self, c: char) -> Result<(), Fail> {
         match c {
             '\\' => self.escaped()?,
@@ -403,7 +403,7 @@ impl<'a> Speller<'a> {
         }
     }
 
-    /// A backslash and the character after it.
+    /// Spells a backslash and the character after it.
     fn escaped(&mut self) -> Result<(), Fail> {
         self.words.touch(self.out.len(), WordChar::Special);
         let next = self.chars.next().ok_or(Fail::Unsure)?;
@@ -438,7 +438,7 @@ impl<'a> Speller<'a> {
         Ok(())
     }
 
-    /// The `)` that ends a substitution.
+    /// Spells the `)` that ends a substitution.
     fn close_substitution(&mut self) -> Result<(), Fail> {
         let Some(FishFrame::Code {
             open: Some(at),
@@ -458,7 +458,7 @@ impl<'a> Speller<'a> {
         Ok(())
     }
 
-    /// A `>` and what makes it a redirect or a pipe.
+    /// Spells a `>` and what makes it a redirect or a pipe.
     fn redirect_out(&mut self) -> Result<(), Fail> {
         if let FishRedirect::Pipe { at, plain } =
             redirect_out(&mut self.chars, &mut self.out).ok_or(Fail::Unsure)?
@@ -470,7 +470,7 @@ impl<'a> Speller<'a> {
         Ok(())
     }
 
-    /// A `#`: part of a word, or a comment to the end of the line.
+    /// Spells a `#`: part of a word, or a comment to the line's end.
     fn hash(&mut self, c: char) -> Result<(), Fail> {
         if !self.was {
             // Part of a word, unless a redirect or a space fish and
@@ -506,7 +506,7 @@ fn nest(frames: &mut Vec<FishFrame>, frame: FishFrame) -> Result<(), Fail> {
     Ok(())
 }
 
-/// A command substitution starts: `$(` in the POSIX spelling.
+/// Spells the start of a command substitution: `$(` in the POSIX spelling.
 ///
 /// Its commands start with words of their own, and the word it is in is kept
 /// for when it ends.
@@ -524,7 +524,7 @@ fn open(frames: &mut Vec<FishFrame>, out: &mut String, words: &mut FishWords) ->
     out.push_str("$(");
     Ok(())
 }
-/// A command substitution ends, at `)`.
+/// Spells the end of a command substitution, at `)`.
 ///
 /// One whose last command is `psub` on a pipe is a process substitution,
 /// `<(…)`, when it is among commands, not in a double quote. And `psub` must
@@ -619,7 +619,7 @@ enum FishRedirect {
     },
 }
 
-/// A `>` outside quotes, with what follows it, is read.
+/// Reads a `>` outside quotes, with what follows it.
 ///
 /// - `>?` is a write that does not clobber, spelled as `>` is;
 /// - `>|` and `1>|` are a pipe of stdout, spelled `|`;
@@ -662,7 +662,7 @@ fn redirect_out(chars: &mut FishChars<'_>, out: &mut String) -> Option<FishRedir
     Some(FishRedirect::Pipe { at, plain })
 }
 
-/// A single-quoted word of fish, after its opening quote, in POSIX.
+/// Spells a single-quoted word of fish, after its opening quote, in POSIX.
 ///
 /// In fish, `\'` is a quote and `\\` a backslash.
 fn single(chars: &mut FishChars<'_>, out: &mut String) -> Option<()> {
@@ -689,7 +689,7 @@ fn single(chars: &mut FishChars<'_>, out: &mut String) -> Option<()> {
     }
 }
 
-/// The character the escape `\` `first` … is.
+/// Returns the character the escape `\` `first` … is.
 ///
 /// It is set when it is one that is read as itself.
 fn escape(first: char, chars: &mut FishChars<'_>) -> Option<char> {
@@ -729,7 +729,7 @@ fn escape(first: char, chars: &mut FishChars<'_>) -> Option<char> {
 mod tests {
     use super::*;
 
-    /// The spelling of `code`, or `None` when it is not read.
+    /// Returns the spelling of `code`, or `None` when it is not read.
     fn spelled(code: &str) -> Option<String> {
         match to_posix(code) {
             Spelling::Same => Some(code.to_string()),

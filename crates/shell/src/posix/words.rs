@@ -49,7 +49,7 @@ pub(super) struct SpelledArguments {
     pub(super) looks: Vec<bool>,
 }
 
-/// The arguments of a command with its brace words spelled out.
+/// Returns the arguments of a command with its brace words spelled out.
 ///
 /// `args` are as the line writes them. `words` are in step with them when
 /// the line is read for its ranges. Each of `alts` takes the place of the
@@ -100,7 +100,7 @@ pub(super) fn spelled_arguments(
     }
 }
 
-/// The text a here-document feeds, from the lines of its body as written.
+/// Returns the text a here-document feeds, from the lines of its body as written.
 ///
 /// The `<<-` form takes the tabs off the front of each line, whatever the
 /// delimiter. With a quoted delimiter the body is fed as it is. With an
@@ -191,7 +191,7 @@ pub(super) fn runs_command(node: Node<'_>) -> bool {
     runs
 }
 
-/// A bare word as the program receives it.
+/// Returns a bare word as the program receives it.
 ///
 /// A backslash keeps the next character, so `\rm` is `rm`.
 fn unescape(word: &str) -> String {
@@ -219,7 +219,7 @@ pub(super) fn literal_tilde(value: &Arg, node: Node<'_>, source: &str) -> Option
     quotes_tilde(node, source).then(|| Arg::Known(format!("./{text}")))
 }
 
-/// The word `value` at `node`, as a name in the working directory.
+/// Returns the word `value` at `node`, as a name in the working directory.
 ///
 /// That is its reading when its `~` is quoted.
 ///
@@ -282,8 +282,9 @@ fn quotes_tilde(node: Node<'_>, source: &str) -> bool {
     }
 }
 
-/// Text inside double quotes: a backslash only escapes `"`, `\`, `$` and
-/// `` ` ``.
+/// Unescapes text in double quotes.
+///
+/// There a backslash escapes only `"`, `\`, `$` and `` ` ``.
 fn unescape_quoted(text: &str) -> String {
     let mut value = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
@@ -332,7 +333,7 @@ pub(super) enum BraceReading {
 }
 
 impl PosixWalker<'_> {
-    /// The words the shell makes of the word at `range` with a brace list.
+    /// Returns the words the shell makes of the word at `range` with a brace list.
     ///
     /// The list or sequence is outside quotes (`x.{a,b}`, `{1..3}`). Each word
     /// is an argument of its own. It is read as the walk reads a plain word: a
@@ -384,7 +385,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// One word of a spelled-out brace word, read as a word of the line.
+    /// Returns one word of a spelled-out brace word, read as a word of the line.
     ///
     /// A dynamic part makes it a template. A `~+` is `$PWD`. A `~` is dynamic
     /// once the line sets `HOME`.
@@ -418,7 +419,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Where the word that starts at `start` ends.
+    /// Returns where the word that starts at `start` ends.
     ///
     /// It also says how many nodes `after` it take part.
     ///
@@ -440,7 +441,7 @@ impl PosixWalker<'_> {
         WordEnd { end, joined }
     }
 
-    /// The argument at `node`, read as the words the shell makes of it.
+    /// Returns the argument at `node`, read as the words the shell makes of it.
     ///
     /// It comes with its place in `args`.
     ///
@@ -485,7 +486,7 @@ impl PosixWalker<'_> {
         )
     }
 
-    /// The characters of the word at `node`.
+    /// Collects the characters of the word at `node` into `chars`.
     ///
     /// Each comes with whether the shell reads it as written.
     ///
@@ -542,7 +543,7 @@ impl PosixWalker<'_> {
         Some(())
     }
 
-    /// An argument's value, where its spelling gives it.
+    /// Returns an argument's value, where its spelling gives it.
     pub(super) fn arg(&self, node: Node<'_>) -> Arg {
         if cut_after(node, self.source).is_some() {
             return self.cut_arg(node);
@@ -550,7 +551,7 @@ impl PosixWalker<'_> {
         self.plain_arg(node)
     }
 
-    /// The word the grammar cut at a `$`, as the one word it is.
+    /// Returns the word the grammar cut at a `$`, as the one word it is.
     ///
     /// See [`cut_after`].
     ///
@@ -593,7 +594,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// One node's own reading, as the word it is.
+    /// Returns one node's own reading, as the word it is.
     ///
     /// It pays no regard to a word the grammar cut it from (see [`Self::arg`]).
     fn plain_arg(&self, node: Node<'_>) -> Arg {
@@ -621,7 +622,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// A word or number as written: `~+` read as `$PWD`, and `~` as `$HOME`.
+    /// Returns a word or number as written: `~+` read as `$PWD`, and `~` as `$HOME`.
     fn written_word(&self, source: &str) -> Arg {
         // `~+` is `$PWD`, and read as `$PWD` is (see `variable`).
         if let Some(rest) = source
@@ -648,7 +649,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// A concatenation: known text and expansions side by side, as in
+    /// Returns a concatenation: known text and expansions side by side, as in
     /// `'rm -rf '"$d"`.
     fn concatenation(&self, node: Node<'_>, source: &str) -> Arg {
         let mut value = String::new();
@@ -719,7 +720,7 @@ impl PosixWalker<'_> {
             && before.bytes().all(|b| b == b'-')
     }
 
-    /// A double-quoted string: its text with the variables the guard can name
+    /// Returns a double-quoted string: its text with the variables the guard can name
     /// put in.
     ///
     /// Anything else expanded inside makes it a template. That is the text

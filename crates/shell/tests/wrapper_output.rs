@@ -1,5 +1,5 @@
-//! A tracer, recorder or timer that writes its own output to a file writes that
-//! file as a redirect does.
+//! A tracer, recorder or timer writing its output to a file writes as a
+//! redirect.
 //!
 //! The file is named by an option or an operand beside the command it runs:
 //! `strace -o`, `ltrace -o`, `script FILE`, `time -o`. It is judged by where it

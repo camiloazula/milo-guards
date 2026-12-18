@@ -72,7 +72,7 @@ pub(crate) struct OpensBefore {
 }
 
 impl Split {
-    /// The folders where the moving functions called in `units` were defined.
+    /// Returns the folders where the moving functions called in `units` were defined.
     ///
     /// These are functions that move the line. A call opens its redirects
     /// before the body runs, from where the line is then. The walk takes
@@ -147,7 +147,8 @@ impl Split {
         starts
     }
 
-    /// Where the redirects on a group, a loop or a branch open their files from.
+    /// Returns where the redirects on a group, a loop or a branch open files
+    /// from.
     ///
     /// The body is `units`, and the files are opened before any of it runs.
     /// They open from:
@@ -197,7 +198,7 @@ impl Split {
         OpensFrom::Among(dirs)
     }
 
-    /// Where the redirects on `units` open their files from.
+    /// Returns where the redirects on `units` open their files from.
     ///
     /// They open from the folder the first unit that moves the line starts
     /// in (`cd`, `pushd`, `Set-Location`). The shell opens them before it
@@ -250,7 +251,7 @@ impl Split {
         }
     }
 
-    /// The first of `units` that moves the line, by its place in
+    /// Returns the first of `units` that moves the line, by its place in
     /// [`Output::units`].
     ///
     /// Such a unit is a `cd`, `pushd` or `Set-Location`. The units are only
@@ -432,7 +433,7 @@ impl Split {
         }
     }
 
-    /// Where a redirect read before [`Self::move_on`] opens its file from.
+    /// Returns where a redirect read before [`Self::move_on`] opens its file from.
     ///
     /// That is where the line is, and where `mover` will move it on to from
     /// there.
@@ -452,7 +453,7 @@ impl Split {
         OpensFrom::both(Some(Rc::new(went)), others, Went::Here)
     }
 
-    /// The folders a redirect read now opens its file from.
+    /// Returns the folders a redirect read now opens its file from.
     ///
     /// There is one, or two when it is not certain where the unit it is on
     /// starts. The other folders the line may be in then come after those
@@ -498,7 +499,7 @@ impl Split {
         placed
     }
 
-    /// Where a redirect on a group, loop or branch beginning now opens its
+    /// Returns where a redirect on a group, loop or branch beginning now opens its
     /// file.
     ///
     /// It opens it from the folder the line is in now.

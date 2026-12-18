@@ -57,7 +57,7 @@ pub(super) struct Manner {
 }
 
 impl Manner {
-    /// The same unit, reading only what a place names and nothing below it.
+    /// Returns the same unit, reading only what a place names and nothing below it.
     pub(super) fn shallow(self) -> Self {
         Self {
             deep: false,
@@ -83,7 +83,7 @@ pub(super) enum FolderWalk {
     Follows,
 }
 
-/// How `unit`, a reader known as `key`, reads.
+/// Returns how `unit`, a reader known as `key`, reads.
 pub(super) fn how(unit: &Unit, key: &str, paths: bool) -> Manner {
     let deep = deep(unit, key);
     let walk = match () {
@@ -111,7 +111,7 @@ enum PathForm {
 }
 
 impl PathForm {
-    /// The form [`PathForm::JoinedToFolder`] when `joined`, else
+    /// Returns the form [`PathForm::JoinedToFolder`] when `joined`, else
     /// [`PathForm::Whole`].
     fn joined_if(joined: bool) -> Self {
         if joined {
@@ -270,7 +270,7 @@ impl Context<'_> {
         }
     }
 
-    /// How many leading bytes of `text` the shell has already applied the
+    /// Returns how many leading bytes of `text` the shell has already applied the
     /// `..` of.
     ///
     /// The path `text` is joined to where the line runs. There is one answer
@@ -395,7 +395,7 @@ fn dots_before_a_part(text: &str, shell: Shell) -> bool {
     false
 }
 
-/// The place a read of `text` opens on disk, and for a pattern what follows.
+/// Returns the place a read of `text` opens on disk, and a pattern's rest.
 ///
 /// For a path it is the path itself. For a pattern it is the fixed folder the
 /// pattern expands in (`src` for `src/*.rs`, `.` when no folder is written).
@@ -453,7 +453,7 @@ fn folder_read(text: &str, shell: Shell) -> (String, Option<String>) {
     (format!("{prefix}{folder}"), Some(rest.to_string()))
 }
 
-/// The characters that separate the parts of a path for `shell`.
+/// Returns the characters that separate the parts of a path for `shell`.
 fn flavour_separators(shell: Shell) -> &'static [char] {
     if shell == Shell::Posix {
         &['/']
@@ -462,7 +462,7 @@ fn flavour_separators(shell: Shell) -> &'static [char] {
     }
 }
 
-/// What `unit`, a reader of its operands, also reads.
+/// Returns what `unit`, a reader of its operands, also reads.
 ///
 /// - The working directory, when nothing tells it where to look.
 /// - The repository, for `git`.
@@ -536,7 +536,7 @@ pub(super) fn reads(
     kind
 }
 
-/// What `git` reads in its revisions and pathspecs: paths in the work tree.
+/// Notes what `git` reads in its revisions and pathspecs: paths in the work tree.
 ///
 /// Some are relative to the repository's root, not to the working directory
 /// (`:/x`, `:(top)x`, `:x`, `REV:x`). The guard does not know where the root

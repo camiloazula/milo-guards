@@ -1,5 +1,6 @@
-//! Where a `cd`, `pushd` or cmd `cd` leaves the line, so the line that follows
-//! is judged from there.
+//! Where a `cd`, `pushd` or cmd `cd` leaves the line.
+//!
+//! The line that follows is judged from there.
 //!
 //! `pushd` takes its own options before the folder, as `cd` does: `-n` (the
 //! stack changes and the shell stays), `-L` and `-P`. None of them is the

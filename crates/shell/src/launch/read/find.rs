@@ -92,7 +92,7 @@ pub(crate) fn find_unread_primary(args: &[Arg]) -> bool {
     false
 }
 
-/// The files `find` writes with its own actions:
+/// Returns the files `find` writes with its own actions:
 ///
 /// - the value of `-fprint`, `-fprint0` and `-fls`
 /// - the first of `-fprintf`'s two values: the file, then the format, which may
@@ -144,7 +144,7 @@ fn starts_expression(arg: &Arg) -> bool {
     }
 }
 
-/// The paths a `find` acts on, for each folder it searches.
+/// Returns the paths a `find` acts on, for each folder it searches.
 ///
 /// - The folder handed on whole, when its expression may act on `.git` there as
 ///   a folder, or on an entry no name or path pattern picks out. Whole means
@@ -194,7 +194,7 @@ pub(crate) fn find_may_act_on(args: &[Arg]) -> impl Fn(&str) -> bool {
     }
 }
 
-/// The places `find` searches.
+/// Returns the places `find` searches.
 ///
 /// They are its arguments before the first test or action, after its own
 /// options (`-H`, `-L`, `-P`, `-D …`, `-O…`). It is `.` when there are none.
@@ -214,7 +214,7 @@ pub(crate) fn find_starts(args: &[Arg]) -> Vec<Arg> {
     }
 }
 
-/// Where `find`'s own options (`-H`, `-L`, `-P`, `-D …`, `-O…`) end.
+/// Returns where `find`'s own options (`-H`, `-L`, `-P`, `-D …`, `-O…`) end.
 fn options_end(args: &[Arg]) -> usize {
     let mut at = 0;
     while let Some(text) = args.get(at).and_then(Arg::known) {

@@ -88,7 +88,7 @@ pub(super) const MOST_GROUPS: usize = 64;
 
 pub(super) const MOST_NESTED: usize = 8;
 
-/// The places a value of rspec's path or pattern options names.
+/// Returns the places a value of rspec's path or pattern options names.
 ///
 /// The options are `--default-path`, `--pattern` and `--exclude-pattern`.
 /// rspec hands the patterns to `Dir.glob` as one group of alternatives
@@ -116,7 +116,7 @@ pub(super) fn place_parts(value: Arg) -> Vec<Arg> {
     }
 }
 
-/// The paths a glob makes of the patterns `text`.
+/// Returns the paths a glob makes of the patterns `text`.
 ///
 /// `text` is a list at its commas, as rspec reads it. The result is each of
 /// the paths its braces expand to, or `None` when they cannot be read (see
@@ -199,7 +199,7 @@ fn groups_fit(text: &str) -> bool {
     depth == 0
 }
 
-/// Where the group that opens at `open` in `path` is cut into its alternatives.
+/// Returns where the group that opens at `open` in `path` is cut into its alternatives.
 ///
 /// It is cut at each of its own commas, and last where it closes.
 ///
@@ -226,7 +226,7 @@ fn group_cuts(path: &str, open: usize) -> Option<Vec<usize>> {
     Some(cuts)
 }
 
-/// How many paths the patterns in the options `text` of rspec may expand to.
+/// Returns how many paths the patterns in the options `text` of rspec may expand to.
 ///
 /// The same holds for the options of rubocop, or of rake's test task. The
 /// count is an upper bound, and none for a word with no group and no comma.
@@ -367,7 +367,8 @@ pub(super) const RSPEC_SHORT_VALUES: [char; 6] = ['e', 'E', 'f', 'o', 't', 'P'];
 
 pub(super) const RUBOCOP_SHORT_VALUES: [char; 4] = ['f', 'o', 's', 'C'];
 
-/// The script the Ruby `key` runs and the words after it, for a tool binstub.
+/// Returns the script the Ruby `key` runs, and the words after it, for a
+/// binstub.
 ///
 /// A binstub is a tool's script by name (`ruby bin/rspec`). The name comes back
 /// in lower case.
@@ -379,7 +380,7 @@ pub(super) fn ruby_script<'a>(key: &str, args: &'a [Arg]) -> Option<(String, &'a
     Some((name.to_ascii_lowercase(), args.get(at + 1..)?))
 }
 
-/// What `rspec` and `rubocop` load, or `None` for any other program.
+/// Returns what `rspec` and `rubocop` load, or `None` for any other program.
 ///
 /// They load:
 /// - `-r` and `--require`, as `OptionParser` reads them: the value joined,

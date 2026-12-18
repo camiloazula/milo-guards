@@ -1,5 +1,5 @@
-//! A redirect on a group, branch, loop or function call is opened before its
-//! body runs.
+//! A redirect on a group, branch, loop or function call opens before its body
+//! runs.
 //!
 //! So it is placed from the folder the line is in then, not from the one a `cd`
 //! in the body leaves it in. So `{ cd sub; cat; } < ../../.ssh/id_rsa` opens
@@ -27,8 +27,10 @@ use common::lines::{
 use common::{exact, lists, posix};
 use milo_guards_shell::{judge, Rule, Shell};
 
-/// How many `unknown` findings of `line` say it defines more functions that
-/// move the line than the guard keeps.
+/// Counts the `unknown` findings of `line` for too many functions that move the
+/// line.
+///
+/// Each says the line defines more such functions than the guard keeps.
 fn past_the_cap(line: &str) -> usize {
     judge(line, Shell::Posix, &posix())
         .findings()

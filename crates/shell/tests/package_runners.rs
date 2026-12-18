@@ -32,15 +32,16 @@ fn with_each(runner: &str, options: &[&str], line: &str, rule: Rule) -> Vec<(Str
         .collect()
 }
 
-/// The risky rows as the `check` table takes them.
+/// Returns the risky rows as the `check` table takes them.
 fn as_rows(rows: &[(String, Rule)]) -> Vec<(&str, Rule)> {
     rows.iter()
         .map(|(line, rule)| (line.as_str(), *rule))
         .collect()
 }
 
-/// Every setting of npm's config that is not a boolean, from its definitions,
-/// and the shorthands that point at them.
+/// Every setting of npm's config that is not a boolean, from its definitions.
+///
+/// The shorthands that point at them are here too.
 const NPM_VALUE_OPTIONS: [&str; 56] = [
     "--access",
     "--auth-type",
@@ -100,8 +101,9 @@ const NPM_VALUE_OPTIONS: [&str; 56] = [
     "-C",
 ];
 
-/// A row for every option of each runner that takes a value, with a value
-/// and then a delete tool (or inline code) after it.
+/// Returns a row for every option of each runner that takes a value.
+///
+/// Each row gives the option a value, then a delete tool (or inline code).
 #[allow(clippy::too_many_lines, reason = "a table of options, one row each")]
 fn value_option_rows() -> Vec<(String, Rule)> {
     let mut risky = Vec::new();
@@ -209,8 +211,9 @@ fn value_option_rows() -> Vec<(String, Rule)> {
     risky
 }
 
-/// A runner's option that takes a value takes the word after it, however the
-/// option is spelt.
+/// Checks that a runner's option that takes a value takes the word after it.
+///
+/// That holds however the option is spelt.
 ///
 /// Each such option of each runner gets one line. The options spelt short, run
 /// together or not in ASCII are cases, as are the words that are no value.

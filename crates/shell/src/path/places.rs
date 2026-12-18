@@ -12,7 +12,7 @@ use crate::arg::Arg;
 use crate::Shell;
 
 impl ShellResolver {
-    /// Where `arg` lands when `shell` runs it in `scope`.
+    /// Returns where `arg` lands when `shell` runs it in `scope`.
     ///
     /// The folder `scope.dir` is where an earlier `cd` moved. `scope.hidden`
     /// says a wildcard in `arg` may match a leading dot (`dotglob`). A device
@@ -73,7 +73,7 @@ impl ShellResolver {
         self.locate(scope, arg, shell, access, reading)
     }
 
-    /// Where `arg` lands, a path already joined to where the line runs.
+    /// Returns where `arg` lands, a path already joined to where the line runs.
     ///
     /// A bare device name is read as written, as it is with no `cd` before it.
     pub(crate) fn place_joined(&self, arg: &Arg, shell: Shell, hidden: bool) -> Place {
@@ -86,7 +86,7 @@ impl ShellResolver {
         )
     }
 
-    /// Where `arg` lands, read as `reading` says.
+    /// Returns where `arg` lands, read as `reading` says.
     pub(super) fn locate(
         &self,
         scope: Scope<'_>,
@@ -171,7 +171,7 @@ impl ShellResolver {
         }
     }
 
-    /// Where `text` lands, kept for the line.
+    /// Returns where `text` lands, kept for the line.
     ///
     /// The drives the line makes are known before any path is placed. So a
     /// spelling lands at one place for the whole line. A pattern is matched
@@ -281,7 +281,7 @@ impl ShellResolver {
         }
     }
 
-    /// Where core places `spelling`, read as `holding` says.
+    /// Returns where core places `spelling`, read as `holding` says.
     fn place_held(
         &self,
         spelling: Spelling<'_>,
@@ -296,7 +296,7 @@ impl ShellResolver {
         }
     }
 
-    /// The place of the PowerShell path `rest`, qualified by the provider
+    /// Returns the place of the PowerShell path `rest`, qualified by the provider
     /// `qualifier` (`Microsoft.PowerShell.Core\FileSystem::C:\x`).
     fn provider_place(&self, qualifier: &str, rest: &str, hidden: bool, holding: Hold) -> Place {
         let provider = qualifier
@@ -311,7 +311,7 @@ impl ShellResolver {
         }
     }
 
-    /// The place of another user's home in a POSIX shell (`~alice/x`).
+    /// Returns the place of another user's home in a POSIX shell (`~alice/x`).
     ///
     /// It is the most serious of the places the system may keep it. It is
     /// `Unknown` for a word that names none.

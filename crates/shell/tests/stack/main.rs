@@ -1,5 +1,4 @@
-//! The shell guard's judging of inline code at the bounds of the reader's scan
-//! fits a small stack.
+//! Judging inline code at the bounds of the reader's scan fits a small stack.
 //!
 //! tree-sitter's parser goes back through its stack by recursion as it merges
 //! the ways it reads code. The reader walks the tree it builds by recursion
@@ -44,8 +43,10 @@ mod tables;
 const MAX_TREE_DEPTH: usize = 400;
 const MAX_LEN: usize = 64 * 1024 - 64;
 
-/// The longest line the shell guard reads (64 KiB): the
-/// brace lists below are held to it, and not to the shorter code of the reader.
+/// The longest line the shell guard reads (64 KiB).
+///
+/// The brace lists below are held to it, and not to the shorter code of the
+/// reader.
 const MAX_LINE: usize = 64 * 1024;
 
 /// The most stack a reading may take.
@@ -61,13 +62,15 @@ const STACK: usize = if cfg!(coverage) {
     1 << 20
 };
 
-/// `middle` inside `count` of `open` and `close`.
+/// Returns `middle` inside `count` of `open` and `close`.
 fn nest(open: &str, middle: &str, close: &str, count: usize) -> String {
     format!("{}{middle}{}", open.repeat(count), close.repeat(count))
 }
 
-/// A line of a nesting construct of `shell` in the form its grammar reads:
-/// arithmetic inside `$(( … ))` and a test inside `[[ … ]]`.
+/// Returns a line of a nesting construct of `shell` in the form its grammar
+/// reads.
+///
+/// Arithmetic is inside `$(( … ))` and a test inside `[[ … ]]`.
 fn nested_line(name: &str, open: &str, middle: &str, close: &str, count: usize) -> String {
     let body = nest(open, middle, close, count);
     if name.starts_with("arith-") && !matches!(name, "arith-paren" | "arith-sub" | "arith-cmdsub") {
@@ -87,7 +90,7 @@ fn paths_of(shell: Shell) -> Paths {
     }
 }
 
-/// Every reading of `line` the guard offers, as a caller makes them.
+/// Reads `line` every way the guard offers, as a caller does.
 fn read_every_way(line: &str, shell: Shell) {
     let paths = paths_of(shell);
     let _ = judge(line, shell, &paths);

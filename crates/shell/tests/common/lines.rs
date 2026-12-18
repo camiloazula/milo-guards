@@ -1,4 +1,4 @@
-//! The long lines that both a test of the answer and a test of the time build.
+//! Long lines that both the answer tests and the time tests build.
 //!
 //! The time tests are in `tests/timing/`. Both are made here so that both read
 //! the same line. The answer is checked in every build, and the time only in

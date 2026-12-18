@@ -109,12 +109,12 @@ impl Room {
     }
 }
 
-/// What the shell makes of the word `source` (quotes and all) in a command.
+/// Returns what the shell makes of the word `source` (quotes and all) in a command.
 pub(crate) fn spell(source: &str, split: &mut Split) -> BraceSpelling {
     spell_as(source, split, SpellAs::Words)
 }
 
-/// What the shell makes of `source`, each element of each list alone.
+/// Returns what the shell makes of `source`, each element of each list alone.
 ///
 /// The other lists may be any. This is read when the words themselves are
 /// not, as for a word zsh reads another way. It spends no room.
@@ -182,7 +182,7 @@ fn spell_as(source: &str, split: &mut Split, spelled: SpellAs) -> BraceSpelling 
     BraceSpelling::Words(made_of(found))
 }
 
-/// The spelling of a word whose brace lists are read each element alone.
+/// Returns the spelling of a word whose brace lists are read each element alone.
 ///
 /// The word is its `chars`, with `lists` lists. It spends at most `full` room.
 fn alone_spelling(
@@ -219,7 +219,7 @@ fn alone_spelling(
     }
 }
 
-/// The walk's words for `words`, without the empty ones a bare element made.
+/// Returns the walk's words for `words`, without the empty ones a bare element made.
 fn made_of(words: Vec<String>) -> Vec<BraceWord> {
     words
         .into_iter()
@@ -300,7 +300,7 @@ struct Scanned {
     quoted_prefix: bool,
 }
 
-/// The place `$HOME`, `$PWD` or `$TMPDIR` names, unless the line sets it.
+/// Returns the place `$HOME`, `$PWD` or `$TMPDIR` names, unless the line sets it.
 fn known_variable(name: &str, split: &Split) -> Option<&'static str> {
     let value = match name {
         "HOME" => "~",
@@ -428,7 +428,7 @@ fn expansion(
     false
 }
 
-/// The characters a backslash and `next` stand for in double quotes.
+/// Returns the characters a backslash and `next` stand for in double quotes.
 ///
 /// The backslash escapes only `"`, `\`, `$` and a backquote, and is kept before
 /// any other.
@@ -439,7 +439,7 @@ fn double_quoted_escape(next: char) -> impl Iterator<Item = QuotedChar> {
         .chain([QuotedChar::quoted(next)])
 }
 
-/// The characters of a `` `…` `` substitution, up to its closing backquote.
+/// Returns the characters of a `` `…` `` substitution, up to its closing backquote.
 ///
 /// The reading starts after its opening backquote.
 fn backquoted(iter: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Vec<QuotedChar> {
@@ -527,7 +527,8 @@ fn skip_balanced(
     }
 }
 
-/// The words a POSIX word with a brace list or an ANSI-C string stands for.
+/// Returns the words a POSIX word with a brace list or ANSI-C string stands
+/// for.
 ///
 /// So `~/.ssh/{id_rsa,x}` is `~/.ssh/id_rsa` and `~/.ssh/x`, and `$'\x2f'etc`
 /// is `/etc`. Quotes and backslashes are taken off as the shell takes them. A
@@ -568,7 +569,7 @@ pub(crate) fn braces(source: &str, split: &Split) -> Option<Vec<Arg>> {
     spelled.map(|found| found.into_iter().map(Arg::Known).collect())
 }
 
-/// The name of the variable after a `$` that has been read: `NAME` or `{NAME}`.
+/// Returns the variable name after a `$` that has been read: `NAME` or `{NAME}`.
 ///
 /// It is `None` for any other expansion (`$(…)`, `${X:-y}`, `$1`).
 fn variable_name(iter: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Option<String> {

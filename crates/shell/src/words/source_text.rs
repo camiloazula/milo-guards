@@ -5,7 +5,7 @@
 use std::ops::RangeBounds;
 use std::slice::SliceIndex;
 
-/// The text of `source` at `range`.
+/// Returns the text of `source` at `range`.
 ///
 /// It is nothing when the range is not on characters of it.
 pub(crate) fn slice<R>(source: &str, range: R) -> &str

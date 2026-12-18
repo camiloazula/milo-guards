@@ -50,7 +50,7 @@ pub(super) struct Redirected {
 }
 
 impl PosixWalker<'_> {
-    /// What redirects the input of the command at `node`.
+    /// Returns what redirects the input of the command at `node`.
     ///
     /// A here-document or here-string gives its text. Any other redirect of
     /// the input, such as a file or a second one, gives an unknown. Which one
@@ -85,7 +85,7 @@ impl PosixWalker<'_> {
         ))
     }
 
-    /// What the redirects of a redirected statement are for its body.
+    /// Returns what the redirects of a redirected statement are for its body.
     ///
     /// It is given when the body is a command.
     ///
@@ -110,7 +110,7 @@ impl PosixWalker<'_> {
         })
     }
 
-    /// The `NAME` of `word`, an argument, when it is a `{NAME}` before a
+    /// Returns the `NAME` of `word`, an argument, when it is a `{NAME}` before a
     /// redirect.
     ///
     /// The `{NAME}` is one word to the grammar, or a concatenation. It is
@@ -132,7 +132,7 @@ impl PosixWalker<'_> {
             .map(str::to_string)
     }
 
-    /// The words the grammar took for more files of the redirects of `statement`.
+    /// Returns the words the grammar took for more files of the redirects of `statement`.
     ///
     /// See [`Lost`]. With them comes the command they are arguments of. It is
     /// `None` when there are none. It is `None` too when the statement's body
@@ -172,7 +172,7 @@ impl PosixWalker<'_> {
         })
     }
 
-    /// The redirects of `statement` that hold words the grammar took for files.
+    /// Returns the redirects of `statement` that hold words the grammar took for files.
     ///
     /// Each comes with those words and the `-` words the grammar dropped (see
     /// [`Self::lost_words`]).
@@ -216,7 +216,7 @@ impl PosixWalker<'_> {
         (redirects, nodes, dashes)
     }
 
-    /// The redirects of the input at `redirect`.
+    /// Collects the redirects of the input at `redirect`.
     ///
     /// This includes the ones the tree nests inside a here-document.
     ///
@@ -270,7 +270,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// The text of a here-document, when it is plain text.
+    /// Returns the text of a here-document, when it is plain text.
     ///
     /// It is plain when the delimiter is quoted, or the body has nothing the
     /// shell would expand. A `<<-` takes the tabs off the front of each line.
@@ -441,7 +441,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// A here-document's redirect.
+    /// Walks a here-document's redirect.
     ///
     /// The grammar holds the redirects written after its start (`<<EOF < f`)
     /// inside it. The value `from` may say where the statement it belongs to
@@ -473,13 +473,13 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// The word kept for the file of `redirect` (see [`PosixWalker::files`]).
+    /// Returns the word kept for the file of `redirect` (see [`PosixWalker::files`]).
     pub(super) fn file_word(&self, redirect: Node<'_>) -> Option<usize> {
         let destination = redirect.child_by_field_name("destination")?;
         self.files.get(&destination.id()).copied()
     }
 
-    /// How `redirect` is written on `node`, the command, group or loop it
+    /// Returns how `redirect` is written on `node`, the command, group or loop it
     /// is on.
     pub(super) fn written(&self, redirect: Node<'_>, node: Node<'_>) -> RedirectForm {
         RedirectForm {
@@ -490,7 +490,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// The number of the descriptor a redirect is written on (`3` in `3< file`).
+    /// Returns the number of the descriptor a redirect is written on (`3` in `3< file`).
     ///
     /// When it writes none, it is the one its operator copies or closes:
     /// `<&4` is the input's, `>&4` the output's. `None` when it names none, or
@@ -521,7 +521,7 @@ impl PosixWalker<'_> {
         )
     }
 
-    /// The number written right against `redirect` that the grammar did not read.
+    /// Returns the number written right against `redirect` that the grammar did not read.
     ///
     /// It has a blank or nothing before it. The grammar took it for a word of
     /// the redirect before, or of the command, not the redirect's descriptor.
@@ -574,7 +574,7 @@ impl PosixWalker<'_> {
         Some((self.arg(destination), flow))
     }
 
-    /// The text a here-string or unquoted here-document feeds, as the source
+    /// Returns the text a here-string or unquoted here-document feeds, as the source
     /// writes it.
     ///
     /// This is when it holds an expansion, as in `<<< "$k"` or `<<EOF` with
@@ -607,7 +607,7 @@ impl PosixWalker<'_> {
         (!text.is_empty()).then_some(Arg::Unknown(text))
     }
 
-    /// The text a here-string or a here-document feeds, as written.
+    /// Returns the text a here-string or a here-document feeds, as written.
     ///
     /// It is given whether or not it holds an expansion, and is a template when
     /// it does. It is the statements a database client reads from its input.
@@ -622,7 +622,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// The text the here-document of `node` feeds, as written (see
+    /// Returns the text the here-document of `node` feeds, as written (see
     /// [`Self::fed_literal`]).
     fn heredoc_literal(&self, node: Node<'_>) -> Arg {
         let mut cursor = node.walk();
@@ -718,7 +718,7 @@ impl PosixWalker<'_> {
         self.split.restore_dotglob_qualified(before);
     }
 
-    /// What a redirect to `destination` reads and writes.
+    /// Notes what a redirect to `destination` reads and writes.
     ///
     /// It is read once the words of the destination have their `(D)` qualifier.
     fn redirect_at(

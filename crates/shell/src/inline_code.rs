@@ -38,7 +38,7 @@ pub(crate) use milo_guards_code::Language;
 #[cfg(not(feature = "inline"))]
 pub(crate) use off::{apply_all, apply_input, is_data_url, is_foreign_module, Language};
 
-/// The language of the code a program runs, by its name.
+/// Returns the language of the code a program runs, by its name.
 ///
 /// TypeScript is read with the JavaScript grammar: what it does not parse is
 /// not read whole.
@@ -81,7 +81,7 @@ fn maybe_python2(key: &str, args: &[Arg]) -> bool {
     }
 }
 
-/// A piece of code short enough to show in a prompt: its first line, cut.
+/// Shortens code to show in a prompt: its first line, cut.
 pub(crate) fn shorten(code: &str) -> String {
     let line = code.lines().next().unwrap_or_default().trim();
     let mut short: String = line.chars().take(60).collect();
@@ -147,7 +147,7 @@ impl Code {
     }
 }
 
-/// The inline code an interpreter's own arguments hold, when they say where it is.
+/// Returns the inline code an interpreter's own arguments hold, when they say where it is.
 ///
 /// Examples are `python3 -c CODE`, `node -e CODE`, `bun -e CODE` and `deno
 /// eval CODE`. It is `None` when they do not say. It is `None` too when what
@@ -258,7 +258,7 @@ fn python_code(args: &[Arg]) -> Option<Code> {
 /// A piece of code given with `-e`, and where it is among the arguments.
 type InlinePiece = (Arg, Source);
 
-/// What ruby's options say, read up to its script or the code's arguments.
+/// Returns what ruby's options say, read up to its script or the code's arguments.
 ///
 /// The answer is the pieces of code `-e` gives and the directory `-C`
 /// names. `None` for an option the guard does not read:
@@ -363,7 +363,7 @@ fn ruby_bundle(
     Some(())
 }
 
-/// What perl's options say, read up to its script or the code's arguments.
+/// Returns what perl's options say, read up to its script or the code's arguments.
 ///
 /// The answer is the pieces of code `-e` and `-E` give. They may be alone
 /// or in a bundle (`-le`, `-lne`), with the code attached (`-eCODE`).
@@ -725,7 +725,7 @@ pub(crate) fn options_load_foreign_code(values: &[Arg]) -> bool {
         })
 }
 
-/// The words node reads a `NODE_OPTIONS` value as.
+/// Returns the words node reads a `NODE_OPTIONS` value as.
 ///
 /// They are split as node's `ParseNodeOptionsEnvVar` does:
 /// - at a space outside double quotes;

@@ -31,12 +31,12 @@ impl EffectOnly {
         self.on
     }
 
-    /// The variables the line sets or unsets, as written.
+    /// Returns the variables the line sets or unsets, as written.
     pub(in crate::unit) fn sets(&self) -> &[String] {
         &self.sets
     }
 
-    /// The variables of `for` loops that could be one the line sets.
+    /// Returns the variables of `for` loops that could be one the line sets.
     pub(in crate::unit) fn loops(&self) -> &[String] {
         &self.loops
     }
@@ -86,12 +86,12 @@ impl EffectOnly {
 
 /// What the rest of the crate may read and change of the group `effect_only`.
 impl Split {
-    /// The variables of `for` loops that could be one the line sets.
+    /// Returns the variables of `for` loops that could be one the line sets.
     pub(crate) fn effect_loops(&self) -> &[String] {
         self.effect_only.loops()
     }
 
-    /// The variables the line sets or unsets, as written.
+    /// Returns the variables the line sets or unsets, as written.
     pub(crate) fn effect_sets(&self) -> &[String] {
         self.effect_only.sets()
     }

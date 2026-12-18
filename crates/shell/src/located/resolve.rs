@@ -111,7 +111,7 @@ pub(super) struct Locating<'a> {
     pub(super) held: &'a [Option<Range<usize>>],
 }
 
-/// The range of `finding`, and what it covers.
+/// Returns the range of `finding`, and what it covers.
 ///
 /// Its rule judged `ident` when it judged a word of the line. It was found at
 /// `here`.
@@ -167,7 +167,7 @@ pub(super) fn resolve(
     }
 }
 
-/// The spot of the word that `owned` names.
+/// Returns the spot of the word that `owned` names.
 ///
 /// It is found while that word reads as the word the rule judged.
 fn owned_spot(split: &Split, spots: &[Spot], owned: Owned) -> Option<usize> {
@@ -196,7 +196,7 @@ fn owned_spot(split: &Split, spots: &[Spot], owned: Owned) -> Option<usize> {
     (spots.get(spot)?.read_as == text).then_some(spot)
 }
 
-/// Each finding of `reading`, with its range in `line`.
+/// Returns each finding of `reading`, with its range in `line`.
 pub(crate) fn locate(line: &str, judged_line: &JudgedLine) -> Vec<crate::Located> {
     counted(line, judged_line).0
 }
@@ -258,7 +258,7 @@ pub(crate) fn counted(line: &str, judged_line: &JudgedLine) -> (Vec<crate::Locat
     (located, placing.work + swept + found.len())
 }
 
-/// Each of `found` as covering the whole of `line`.
+/// Returns each of `found` as covering the whole of `line`.
 ///
 /// This is for a line whose words were not placed.
 fn whole_line(line: &str, found: &[Finding]) -> Vec<crate::Located> {
@@ -272,7 +272,7 @@ fn whole_line(line: &str, found: &[Finding]) -> Vec<crate::Located> {
         .collect()
 }
 
-/// Where the unit at `at` is.
+/// Returns where the unit at `at` is.
 ///
 /// It is the unit's own place, and the redirects it holds (see [`held`]).
 pub(super) fn unit_here(split: &Split, held: &[Option<Range<usize>>], at: usize) -> Option<Here> {
@@ -291,7 +291,7 @@ pub(super) fn unit_here(split: &Split, held: &[Option<Range<usize>>], at: usize)
     })
 }
 
-/// For each of the `units` of the split, the part that holds its redirects.
+/// Returns, for each of the `units` of the split, the part that holds its redirects.
 ///
 /// The part of the line holds every redirect the unit holds (see
 /// `KeptRanges::hold_redirect`). The answer also gives the steps that took. It

@@ -8,7 +8,7 @@ use crate::powershell::node_kinds;
 use crate::unit;
 use crate::unit::Arg;
 
-/// The variables read under `node`, by name (see [`variable_name`]).
+/// Returns the variables read under `node`, by name (see [`variable_name`]).
 ///
 /// They are each of the grammar's variable nodes, a splat (`@p`) and one in
 /// a string among them. The walk goes into neither of these:
@@ -41,7 +41,7 @@ pub(crate) fn variables(node: Node<'_>, source: &str) -> Vec<String> {
     names
 }
 
-/// The variable a variable node's text names.
+/// Returns the variable a variable node's text names.
 ///
 /// It is in lower case, as PowerShell matches names, and without a scope.
 /// So `$k`, `${K}`, `$script:k` and the splat `@k` all name `k`. The
@@ -84,7 +84,7 @@ pub(super) fn sets_by_name(key: &str) -> bool {
     matches!(key, "set-variable" | "sv" | "set" | "new-variable" | "nv")
 }
 
-/// The variables, in lower case, a cmdlet's arguments name.
+/// Returns the variables, in lower case, a cmdlet's arguments name.
 ///
 /// They name them as `names`, a parameter or a prefix of one, or by
 /// position. By position is any word that is not a parameter or the value of
@@ -120,14 +120,14 @@ pub(super) fn named_variables(args: &[Arg], names: &[&str], values: &[&str]) -> 
     found
 }
 
-/// A variable's name as a cmdlet is given it, in lower case without its scope.
+/// Returns a variable's name as a cmdlet is given it, in lower case, without scope.
 ///
 /// Examples are `k`, `+k` to add to it, and `script:k`.
 pub(super) fn bare_variable(text: &str) -> Option<String> {
     variable_name(&format!("${}", text.trim_start_matches('+')))
 }
 
-/// The variables a PowerShell command whose key is `key` sets, in lower case.
+/// Returns the variables a PowerShell command whose key is `key` sets, in lower case.
 ///
 /// - The name `Set-Variable` or `New-Variable` is given, by `-Name` or by
 ///   position.

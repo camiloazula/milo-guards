@@ -143,7 +143,7 @@ impl Aliases {
         AliasSet::Noted
     }
 
-    /// What a command named `name` may run, past the name itself.
+    /// Returns what a command named `name` may run, past the name itself.
     ///
     /// That is every target the line sets the name to. When a target is a
     /// name the line sets too, it is also what that one may run, as

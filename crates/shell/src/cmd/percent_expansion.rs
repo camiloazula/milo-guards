@@ -142,7 +142,7 @@ pub(crate) fn extensions_off(line: &str) -> bool {
     })
 }
 
-/// How `inner`, the text between a `%` and the next, reads.
+/// Returns how `inner`, the text between a `%` and the next, reads.
 ///
 /// The flag `dynamic` is whether the variables cmd defines itself are defined
 /// (extensions on).

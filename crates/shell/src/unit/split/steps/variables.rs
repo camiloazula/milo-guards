@@ -230,7 +230,7 @@ impl Split {
         }
     }
 
-    /// The values the line gave `name` that an append joins, newest first.
+    /// Returns the values the line gave `name` that an append joins, newest first.
     ///
     /// They go back to the newest it surely gave (see [`Self::note_append`]).
     fn held_values(&mut self, name: &str) -> AppendHeld {
@@ -353,7 +353,7 @@ impl Split {
         }
     }
 
-    /// The line sets more `BASH_ENV` files than are read.
+    /// Notes that the line sets more `BASH_ENV` files than are read.
     ///
     /// Any shell it starts may run one of those left out.
     pub(crate) fn startup_overflow(&mut self) {
@@ -386,7 +386,7 @@ struct AppendHeld {
     given: bool,
 }
 
-/// What an append of `appended`, written `source`, makes of `before`.
+/// Returns what an append of `appended`, written `source`, makes of `before`.
 ///
 /// It is the two joined, by a space when `added` is a word.
 fn joined(before: &Arg, appended: &Arg, added: Appended, source: &str) -> Arg {

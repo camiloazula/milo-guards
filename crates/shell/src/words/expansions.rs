@@ -15,7 +15,7 @@ pub(crate) struct Expansion {
     pub(crate) written: Option<String>,
 }
 
-/// The expansions in `source`, outside single quotes and not escaped.
+/// Returns the expansions in `source`, outside single quotes and not escaped.
 pub(crate) fn expansions(source: &str) -> Vec<Expansion> {
     let chars: Vec<char> = source.chars().collect();
     let (mut single, mut double) = (false, false);
@@ -47,7 +47,7 @@ pub(crate) fn expansions(source: &str) -> Vec<Expansion> {
     found
 }
 
-/// The expansion whose `$` is just before `at` in `chars`.
+/// Returns the expansion whose `$` is just before `at` in `chars`.
 ///
 /// `quoted` says it stands inside double quotes. It also gives where reading
 /// goes on after it.
@@ -106,7 +106,7 @@ fn dollar(chars: &[char], at: usize, quoted: bool) -> (Option<Expansion>, usize)
     }
 }
 
-/// Where the `${name<op>word}` whose `$` is at `start` in `chars` ends.
+/// Returns where the `${name<op>word}` whose `$` is at `start` in `chars` ends.
 ///
 /// The end is after its `}`. It is found for these operators:
 ///
@@ -125,7 +125,7 @@ pub(super) fn defaulted_end(chars: &[char], start: usize, double: bool) -> Optio
     word_end(chars, operator_end(chars, start)?, double)
 }
 
-/// Where the word of a `${name<op>word}` starts.
+/// Returns where the word of a `${name<op>word}` starts.
 ///
 /// The `$` is at `start` in `chars`. The word starts after its operator, one
 /// that [`defaulted_end`] reads.
@@ -155,7 +155,7 @@ fn operator_end(chars: &[char], start: usize) -> Option<usize> {
     Some(at + 1)
 }
 
-/// Where a `${…}`'s word that starts at `at` in `chars` ends.
+/// Returns where a `${…}`'s word that starts at `at` in `chars` ends.
 ///
 /// It ends after the `}` that closes it (see [`defaulted_end`]).
 fn word_end(chars: &[char], at: usize, double: bool) -> Option<usize> {

@@ -71,7 +71,7 @@ pub(super) fn blank_after_join(source: &str, end: usize) -> bool {
             .is_some_and(|text| join(text) && source[..end].ends_with('^'))
 }
 
-/// The first line of `text`, ending where no `^` joins the next line.
+/// Returns the first line of `text`, ending where no `^` joins the next line.
 ///
 /// It ends at the first line break that no `^` joins to the next line.
 ///
@@ -112,7 +112,7 @@ pub(super) fn one_line(text: &str) -> bool {
     !rest.trim_end_matches(['\r', '\n']).contains(['\r', '\n'])
 }
 
-/// The text of `text` after the first `^` that a line break follows.
+/// Returns the text of `text` after the first `^` that a line break follows.
 ///
 /// That caret joins the next line to it. A `^` before it escapes this one,
 /// so the break is a line's end.

@@ -91,7 +91,9 @@ fn names_each_set_to_twice_the_one_before_are_not_read() {
     );
 }
 
-/// The lines made of many strings; the names that hold one or two are in
+/// Checks the lines made of many strings.
+///
+/// The names that hold one or two strings are in
 /// `tests/cases/inline_names.cases`.
 #[test]
 #[allow(clippy::too_many_lines, reason = "a table of lines, one each")]

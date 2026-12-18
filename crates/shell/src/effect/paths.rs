@@ -121,7 +121,7 @@ fn parts(text: &str) -> (Flavour, impl Iterator<Item = &str>) {
     (flavour, parts)
 }
 
-/// The order of two paths by their parts (see [`PartsPath`]).
+/// Returns the order of two paths by their parts (see [`PartsPath`]).
 ///
 /// A POSIX path comes before a Windows one. Then they are compared part by
 /// part.
@@ -276,7 +276,7 @@ pub(super) fn resolve(
     paths
 }
 
-/// The absolute path a read opens.
+/// Returns the absolute path a read opens.
 ///
 /// Every `..` is kept where it was written, except those the shell itself
 /// applied (`read.folded`). A program opens `link/../x` by following `link`

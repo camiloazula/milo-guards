@@ -38,7 +38,7 @@ impl CmdState {
         self.extensions_off
     }
 
-    /// Where the cmd unit `unit`, which moves to `target`, takes the line.
+    /// Returns where the cmd unit `unit`, which moves to `target`, takes the line.
     ///
     /// `None` when it leaves the line where it was. A `cd` or `chdir`
     /// without `/d` sets the working directory of the drive it names. It does
@@ -107,7 +107,7 @@ impl CmdState {
         }
     }
 
-    /// The drive a path `text` names: its own letter, or home's for `~`.
+    /// Returns the drive a path `text` names: its own letter, or home's for `~`.
     fn drive_named(&self, text: &str) -> DriveNamed {
         if let Some(letter) = crate::path::drive_of(text) {
             DriveNamed::Named(Some(letter))
@@ -121,7 +121,7 @@ impl CmdState {
         }
     }
 
-    /// The line is now on `to` (`None`: not known).
+    /// Moves the line to the drive `to` (`None`: not known).
     ///
     /// It is surely there only when it surely was, and the move did not change
     /// the drive.

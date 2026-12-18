@@ -50,7 +50,7 @@ const SHELLS: [(&str, ShellFamily); 17] = [
 ];
 
 impl ShellFamily {
-    /// The shell `key` names, alone or as a version or a build of it.
+    /// Returns the shell `key` names, alone or as a version or a build of it.
     ///
     /// It is `None` for a program that is no shell (`bashtop`, `zshdb`,
     /// `fishnet`).
@@ -277,7 +277,7 @@ pub(crate) fn is_node(key: &str) -> bool {
     matches!(key, "node" | "nodejs" | "tsx") || is_ts_node(key)
 }
 
-/// The arguments the interpreter `key` reads as its own options.
+/// Returns the arguments the interpreter `key` reads as its own options.
 ///
 /// That is all of them, but for the Python launcher `py`. Its first word may
 /// pick the Python it starts (`-3`, `-3.12`, `-3.12-64`, `-V:3.12`), which

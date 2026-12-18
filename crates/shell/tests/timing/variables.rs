@@ -158,8 +158,10 @@ fn blocks_held_in_variables_properties_and_members_are_read_in_linear_time() {
     }
 }
 
-/// A PowerShell table of `count` entries, each a key of its own, held in
-/// `$p`: `$p = @{ K0 = 'v'; K1 = 'v'; … }; `.
+/// Returns a PowerShell table of `count` entries, each its own key, held in
+/// `$p`.
+///
+/// The line is `$p = @{ K0 = 'v'; K1 = 'v'; … }; `.
 pub(crate) fn splatted(count: usize) -> String {
     format!(
         "$p = @{{ {} }}; ",
@@ -170,8 +172,7 @@ pub(crate) fn splatted(count: usize) -> String {
     )
 }
 
-/// `count` names, each other than the rest: `a0 a1 a2 …`, each with a space
-/// after it.
+/// Returns `count` distinct names, each with a space after it: `a0 a1 a2 …`.
 pub(crate) fn distinct_names(count: usize) -> String {
     (0..count)
         .map(|at| format!("a{at}"))
@@ -180,8 +181,9 @@ pub(crate) fn distinct_names(count: usize) -> String {
         + " "
 }
 
-/// PowerShell writes of a pattern each other than the rest, `pattern` of each
-/// count, in at most `size` bytes.
+/// Returns PowerShell writes of distinct patterns, in at most `size` bytes.
+///
+/// `pattern` gives the pattern of each count.
 ///
 /// Each is followed by a run of a script: `sc *a0 x;.\b;sc *a1 x;.\b;…`.
 pub(crate) fn distinct_patterns(size: usize, pattern: impl Fn(usize) -> String) -> String {
@@ -196,8 +198,9 @@ pub(crate) fn distinct_patterns(size: usize, pattern: impl Fn(usize) -> String) 
     line
 }
 
-/// A chain of PowerShell assignments, each to a variable of its own
-/// (`$a0 = $a1 = … gc .env`), of at most `size` bytes.
+/// Returns a chain of PowerShell assignments, each to a variable of its own.
+///
+/// The line is `$a0 = $a1 = … gc .env`, of at most `size` bytes.
 pub(crate) fn distinct_assignments(size: usize) -> String {
     let tail = "gc .env";
     let mut line = String::new();

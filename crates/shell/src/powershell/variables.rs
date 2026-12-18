@@ -240,7 +240,7 @@ impl<'s> VariableScan<'s> {
         }
     }
 
-    /// A use of a variable, read or set.
+    /// Notes a use of a variable, read or set.
     fn variable(&mut self, node: Node<'_>, set: bool) {
         let text = unit::text(&node, self.source);
         // A splat may hold `-OutVariable sb`, unless it is a
@@ -299,7 +299,7 @@ impl<'s> VariableScan<'s> {
         self.changes |= calls_members(node, source);
     }
 
-    /// A member, an item or a call.
+    /// Notes a member, an item or a call.
     fn access(&mut self, node: Node<'_>, set: bool) {
         // `$h.Add(…)`, `$h['e'] = …`, `$t.e = …`: a method may change what
         // it is called on. A member or item set changes a table or list that
@@ -349,7 +349,7 @@ impl<'s> VariableScan<'s> {
         })
     }
 
-    /// The variables the line sets once, to a value it shows.
+    /// Returns the variables the line sets once, to a value it shows.
     fn finish(mut self) -> LineVariables {
         let mut variables = LineVariables {
             session: closure(std::mem::take(&mut self.seeds), &self.from),
@@ -392,7 +392,7 @@ impl LineVariables {
         scan.finish()
     }
 
-    /// What the variable `node` holds where it is used, when the line shows it.
+    /// Returns what the variable `node` holds where it is used, when the line shows it.
     ///
     /// The grammar may wrap `node` in any way.
     pub(super) fn held(&self, node: Node<'_>, source: &str) -> Option<PowerShellHeld> {
@@ -410,7 +410,7 @@ impl LineVariables {
         (node.start_byte() >= value.after).then_some(value.held)
     }
 
-    /// The parameters the splat `node` binds, as names and values.
+    /// Returns the parameters the splat `node` binds, as names and values.
     ///
     /// The grammar may wrap `node` in any way. They are given when it splats a
     /// table the line writes out (see [`SetOnceValue::table`]).
@@ -522,7 +522,7 @@ impl LineVariables {
     }
 }
 
-/// A variable's name as PowerShell looks it up.
+/// Returns a variable's name as PowerShell looks it up.
 ///
 /// It is without `$`, `@` or braces, and in lower case. It is also without a
 /// scope that names the line's own variables (`$global:x`, `${script:x}`,
@@ -556,7 +556,7 @@ pub(super) fn starts_as(node: Node<'_>, source: &str, name: &str) -> bool {
     leading(unit::text(&node, source)).is_some_and(|leading| leading == name)
 }
 
-/// The variable the text of a chain starts with, as [`normal`] names it.
+/// Returns the variable the text of a chain starts with, as [`normal`] names it.
 ///
 /// It is only a quick look, which [`root`] makes sure of.
 fn leading(text: &str) -> Option<String> {
@@ -575,8 +575,9 @@ fn leading(text: &str) -> Option<String> {
     Some(normal(name))
 }
 
-/// The variable a chain of members, items and calls starts at, as
-/// [`normal`] names it.
+/// Returns the variable a chain of members, items and calls starts at.
+///
+/// It is named as [`normal`] names it.
 fn root(node: Node<'_>, source: &str) -> Option<String> {
     let mut node = node;
     for _ in 0..unit::MAX_TREE_DEPTH {
@@ -588,7 +589,7 @@ fn root(node: Node<'_>, source: &str) -> Option<String> {
     None
 }
 
-/// One link of the chain [`root`] walks down.
+/// Returns one link of the chain [`root`] walks down.
 ///
 /// The answer is the next link, or what the chain starts at when `node` is the
 /// last.
@@ -610,7 +611,7 @@ pub(super) fn root_link<'tree>(
     }
 }
 
-/// The one variable an assignment sets, when its left side is a variable alone.
+/// Returns the one variable an assignment sets, when its left side is a variable alone.
 ///
 /// An example is `$x = …`, not `$x.y = …` or `$a, $b = …`.
 fn single(node: Node<'_>, source: &str) -> Option<String> {
@@ -623,7 +624,7 @@ fn single(node: Node<'_>, source: &str) -> Option<String> {
     (target.kind() == node_kinds::VARIABLE).then(|| normal(unit::text(&target, source)))
 }
 
-/// A variable the assignment `node` sets for certain.
+/// Returns a variable the assignment `node` sets for certain.
 ///
 /// The assignment is a plain `=` to a variable alone. It is a statement of
 /// its own at the top of the line, not in a branch, a loop, a block or a
@@ -666,7 +667,7 @@ fn candidate(node: Node<'_>, source: &str, top: &HashSet<usize>) -> Option<(Stri
     ))
 }
 
-/// The parameters a table written out binds when it is splatted.
+/// Returns the parameters a table written out binds when it is splatted.
 ///
 /// An example is `@{ Path = 'x'; Value = "y" }`. Each key is a name, once. Each
 /// value is text that does not start with `-`, with no dynamic part. There are
@@ -714,7 +715,7 @@ fn table(value: Node<'_>, source: &str) -> Option<Vec<(String, String)>> {
     Some(entries)
 }
 
-/// The text a string written out holds, when no part of it is dynamic.
+/// Returns the text a string written out holds, when no part of it is dynamic.
 ///
 /// It is `'x'` or `"x"` with no `$`, backtick or quote of any kind inside.
 fn literal_text(node: Node<'_>, source: &str) -> Option<String> {
@@ -737,7 +738,7 @@ fn literal_text(node: Node<'_>, source: &str) -> Option<String> {
     (!inner.contains(quotes)).then(|| inner.to_string())
 }
 
-/// The assignments under `root` that are top-level statements of their own.
+/// Returns the assignments under `root` that are top-level statements of their own.
 ///
 /// They are found from the top down. A node's parent is found by a walk from
 /// the root, which on a deep line would cost its depth for each.

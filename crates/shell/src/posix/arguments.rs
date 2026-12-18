@@ -94,7 +94,7 @@ pub(super) struct LostWords {
 }
 
 impl PosixWalker<'_> {
-    /// The arguments the nodes of a command are.
+    /// Returns the arguments the nodes of a command are.
     ///
     /// - `exec {fd}>out` names a descriptor, not an argument.
     /// - `$"text"` and `coproc { {rm,-rf,~}; }` are words the grammar cuts
@@ -146,7 +146,7 @@ impl PosixWalker<'_> {
         read
     }
 
-    /// The word `$"text"` is dynamic.
+    /// Reads the word `$"text"` as dynamic.
     ///
     /// The text is a locale's translation, or the text itself where there is
     /// none. So a `~` in the text is a plain character there.
@@ -314,7 +314,7 @@ impl PosixWalker<'_> {
         LostWords { before, alts }
     }
 
-    /// The words the shell makes of the brace lists among `ranges`.
+    /// Returns the words the shell makes of the brace lists among `ranges`.
     ///
     /// The `ranges` are the words the grammar took for a redirect's files.
     /// There is one entry for each word. The grammar cuts these words as the

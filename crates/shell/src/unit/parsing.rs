@@ -69,7 +69,7 @@ pub(crate) enum Parsed {
     Error,
 }
 
-/// The finding for a tree with an error in it.
+/// Notes the finding for a tree with an error in it.
 ///
 /// The line is not read in full.
 pub(crate) fn not_read_in_full(split: &mut Split) {
@@ -130,7 +130,7 @@ fn parse_reporting(
     logged_parse(split, &mut parser, text, &budgets, recovery, errors)
 }
 
-/// The text the grammar is handed for `text`.
+/// Returns the text the grammar is handed for `text`.
 fn grammar_text<'a>(
     split: &mut Split,
     text: &'a str,
@@ -249,7 +249,7 @@ fn logged_parse(
     }
 }
 
-/// The text a grammar is handed for `text`, safe from the host's C library.
+/// Returns the text a grammar is handed for `text`, safe from the host's C library.
 ///
 /// It holds no character the host's C library may class one way on one system
 /// and another way on the next.
@@ -401,7 +401,7 @@ fn count_log(parser: &mut tree_sitter::Parser, logged: Rc<[std::cell::Cell<usize
     })));
 }
 
-/// The piece of `text` the grammar is handed from `at`.
+/// Returns the piece of `text` the grammar is handed from `at`.
 ///
 /// It is a piece at a time, ending where a character does: the lexer asks
 /// again past each piece, and whenever it goes back before one.

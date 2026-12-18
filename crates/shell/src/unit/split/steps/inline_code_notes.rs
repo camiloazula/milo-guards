@@ -23,7 +23,7 @@ impl Split {
         }
     }
 
-    /// What inline code the guard does not read whole comes to.
+    /// Returns what inline code the guard does not read whole comes to.
     pub(crate) fn unread_finding(code: &str) -> Finding {
         Finding {
             rule: Rule::Unknown,

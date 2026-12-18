@@ -16,7 +16,7 @@ use crate::launch;
 use crate::unit::{self, Arg, Split, Unit};
 use crate::{Finding, Rule, Shell};
 
-/// A value of the code as the shell's rules take an argument.
+/// Returns a value of the code as the shell's rules take an argument.
 fn arg(value: reader::Arg) -> Arg {
     match value {
         reader::Arg::Known(text) => Arg::Known(text),
@@ -31,7 +31,7 @@ fn arg(value: reader::Arg) -> Arg {
     }
 }
 
-/// The work the reader may do for the line.
+/// Returns the work the reader may do for the line.
 ///
 /// Every reading of its code, and of the code inside that code, draws from
 /// the one budget. The budget is made for the line's length at its first
@@ -105,7 +105,7 @@ fn start_code(split: &mut Split, code: &Code, depth: usize) {
     }
 }
 
-/// The pieces of `code`.
+/// Returns the pieces of `code`.
 ///
 /// Code in an ANSI-C word is the text it decodes to, where the shell decodes
 /// it.
@@ -277,7 +277,7 @@ fn changes_directory(budget: &Budget, language: Language, code: &str, depth: usi
 /// The most places code is judged from: past it, from none known.
 const MAX_PLACES: usize = 12;
 
-/// Where the code may be when it runs an act.
+/// Returns where the code may be when it runs an act.
 ///
 /// Each place is the `cd`s that lead there from where the code starts. When
 /// the code never changes directory, it is just the start: one place, no
@@ -320,7 +320,7 @@ enum NestedChdir {
     Maybe,
 }
 
-/// The places of [`places`], for the code's `chdir` targets.
+/// Returns the places of [`places`], for the code's `chdir` targets.
 ///
 /// They also depend on whether `nested` code may change directory.
 fn placed(targets: &[Arg], nested: NestedChdir) -> Vec<Vec<Arg>> {
@@ -537,7 +537,7 @@ fn after(start: CodeStart, dirs: &[Arg]) -> CodeStart {
     })
 }
 
-/// A `~` path the code reads also names a file in the working directory.
+/// Returns the working-folder file that a `~` path the code reads also names.
 ///
 /// Python and JavaScript do not expand a `~`, so `open('~/x')` opens `./~/x`.
 /// The path is read as the home directory's too (`os.path.expanduser` gives the
@@ -547,7 +547,7 @@ fn literal_tilde(path: &Arg) -> Option<Arg> {
     Some(Arg::Known(format!("./{text}")))
 }
 
-/// Why a read of `path` is `unknown`, if it is.
+/// Returns why a read of `path` is `unknown`, if it is.
 ///
 /// The path may be dynamic, or known in part. Or it counts from a dynamic
 /// folder ([`CodeStart::Unplaced`]). A path of the home directory, or an
@@ -623,7 +623,7 @@ fn run(split: &mut Split, program: &str, args: Vec<Arg>, depth: usize) {
 mod tests {
     use super::*;
 
-    /// The targets the places of `count` `chdir`s to `target` hold, built.
+    /// Returns the targets the places of `count` `chdir`s to `target` hold, built.
     fn built_for(count: usize, target: &str) -> (usize, usize) {
         BUILT.with(|built| built.set(0));
         let targets = vec![Arg::Known(target.to_string()); count];
@@ -631,7 +631,7 @@ mod tests {
         (places.len(), BUILT.with(std::cell::Cell::get))
     }
 
-    /// The places of many `chdir`s are counted before they are built.
+    /// Checks that the places of many `chdir`s are counted before they are built.
     ///
     /// Each run of targets holds those before it. So building them all would
     /// take the square of the `chdir`s in memory. Six are twelve places,
@@ -654,7 +654,7 @@ mod tests {
         assert_eq!(BUILT.with(std::cell::Cell::get), 0);
     }
 
-    /// The reader holds code to the shell's limits, and shows code the same.
+    /// Checks that the reader holds code to the shell's limits, and shows code the same.
     ///
     /// It holds code to the limits the shell holds a line to, and its length
     /// to the same one. It shows the start of code the way the shell does.

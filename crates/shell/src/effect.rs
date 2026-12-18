@@ -127,7 +127,7 @@ pub(crate) fn flagged(args: &[Arg], short: char, long: &[&str]) -> bool {
     reach::flagged(args, short, long)
 }
 
-/// How cautious a caller must be of an [`Effect`], from least to most.
+/// Returns how cautious a caller must be of an [`Effect`], from least to most.
 ///
 /// The caller is one that lets reads in the workspace through. The order is:
 /// reads in the workspace, reads beyond it, changes, unknown.
@@ -140,7 +140,7 @@ pub(crate) fn rank(effect: Effect) -> u8 {
     }
 }
 
-/// The effect of a line already split and judged by the rules.
+/// Returns the effect of a line already split and judged by the rules.
 ///
 /// `judge` uses the same `split` and `findings`. So the two answers cannot
 /// disagree about what the units are.
@@ -148,7 +148,7 @@ pub(crate) fn of(split: &Split, findings: &[Finding], resolver: &ShellResolver) 
     read_line(split, findings, resolver, Gather::EffectOnly).effect
 }
 
-/// The places a line that only reads reads, and how each is read.
+/// Returns the places a line that only reads reads, and how each is read.
 ///
 /// They come from the same reading as [`of`], and are `None` for any other
 /// line. They are absolute, sorted, and without repeats. A read that is not a
@@ -268,7 +268,7 @@ fn add_beside_units(seen: &mut Seen, split: &Split, resolver: &ShellResolver) {
     });
 }
 
-/// The first unit at each pipeline stage, for what a stage is handed.
+/// Returns the first unit at each pipeline stage, for what a stage is handed.
 fn first_at_each_stage(units: &[Unit]) -> HashMap<(usize, usize), &Unit> {
     let mut producers = HashMap::new();
     for unit in units {
@@ -341,7 +341,7 @@ impl Seen {
         }
     }
 
-    /// The line's effect, given whether a read reaches `beyond` the workspace.
+    /// Returns the line's effect, given whether a read reaches `beyond` the workspace.
     ///
     /// A line with a known writer changes things whatever else it holds. What
     /// the guard cannot read only matters when nothing is known to change. A
@@ -359,7 +359,7 @@ impl Seen {
     }
 }
 
-/// What a finding of `rule` says about the line's effect.
+/// Returns what a finding of `rule` says about the line's effect.
 ///
 /// No fallback arm: a new rule must be placed here.
 fn rule_effect(rule: Rule) -> OptionKind {
@@ -478,12 +478,12 @@ const WRAPPERS: [&str; 23] = [
 /// someone put there.
 const SYSTEM_FOLDERS: [&str; 4] = ["/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"];
 
-/// What one unit does.
+/// Returns what one unit does.
 fn unit_effect(unit: &Unit, context: &Context<'_>) -> OptionKind {
     judge_unit(&received(unit), context)
 }
 
-/// The unit with its arguments as the program receives them.
+/// Returns the unit with its arguments as the program receives them.
 ///
 /// A PowerShell word with quotes in it (`--contents="\\evil\s"`) reaches the
 /// program with the quotes taken off. It is judged so.
@@ -505,7 +505,7 @@ pub(crate) fn received(unit: &Unit) -> Cow<'_, Unit> {
     Cow::Borrowed(unit)
 }
 
-/// What one unit does, its arguments as the program receives them.
+/// Returns what one unit does, its arguments as the program receives them.
 fn judge_unit(unit: &Unit, context: &Context<'_>) -> OptionKind {
     let Some(key) = program(unit) else {
         return OptionKind::Unknown;
@@ -544,7 +544,7 @@ fn judge_unit(unit: &Unit, context: &Context<'_>) -> OptionKind {
     }
 }
 
-/// The name the tables know the unit's program by, when it means that program.
+/// Returns the name the tables know the unit's program by, when it means that program.
 ///
 /// The program must be known, not a script or batch file, and not named in
 /// a folder other than the system's.

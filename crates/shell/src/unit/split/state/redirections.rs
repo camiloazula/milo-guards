@@ -37,13 +37,13 @@ pub(crate) struct Redirections {
 }
 
 impl Redirections {
-    /// The redirects of files onto units, in the order the walk read them.
+    /// Returns the redirects of files onto units, in the order the walk read them.
     pub(in crate::unit) fn redirects(&self) -> &[Redirect] {
         &self.files
     }
 
-    /// The redirects written on a descriptor by number, in the order the
-    /// walk read them.
+    /// Returns the redirects written on a descriptor by number, in the order
+    /// read.
     pub(in crate::unit) fn openings(&self) -> &[Opening] {
         &self.openings
     }
@@ -74,7 +74,7 @@ impl Redirections {
         self.fed_texts.push(text);
     }
 
-    /// The text fed to the unit at `at` by a here-string or a here-document.
+    /// Returns the text fed to the unit at `at` by a here-string or a here-document.
     pub(in crate::unit) fn fed_to(&self, at: usize) -> impl Iterator<Item = &Arg> {
         self.fed_by_unit
             .get(&at)
@@ -86,7 +86,7 @@ impl Redirections {
 
 /// What the rest of the crate may read and change of the group `redirections`.
 impl Split {
-    /// The redirects written on a descriptor by number, in the order read.
+    /// Returns the redirects written on a descriptor by number, in the order read.
     pub(crate) fn descriptor_openings(&self) -> &[Opening] {
         self.redirections.openings()
     }
@@ -106,12 +106,12 @@ impl Split {
         self.redirections.open_from(from)
     }
 
-    /// The redirects of files onto units, in the order the walk read them.
+    /// Returns the redirects of files onto units, in the order the walk read them.
     pub(crate) fn redirects(&self) -> &[Redirect] {
         self.redirections.redirects()
     }
 
-    /// The text fed to the unit at `at` by a here-string or a here-document.
+    /// Returns the text fed to the unit at `at` by a here-string or a here-document.
     pub(crate) fn text_fed_to(&self, at: usize) -> impl Iterator<Item = &Arg> {
         self.redirections.fed_to(at)
     }

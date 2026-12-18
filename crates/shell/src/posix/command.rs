@@ -158,8 +158,8 @@ impl PosixWalker<'_> {
         });
     }
 
-    /// The body of [`Self::command_node`]: add the units, walk the children,
-    /// and note the redirects.
+    /// Reads a command for [`Self::command_node`]: adds the units, walks the
+    /// children and notes the redirects.
     fn command_read(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let first = self.split.next_unit();
         let repeats = self.split.repeats_open();

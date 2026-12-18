@@ -76,7 +76,7 @@ pub(crate) struct Edit {
     pub(crate) new: Range<usize>,
 }
 
-/// The edits that made `new` of `old`, checked to hold.
+/// Returns the edits that made `new` of `old`, checked to hold.
 ///
 /// The `edits` are kept when what they leave is the same bytes in both texts.
 /// Otherwise this returns one edit of the whole text, which places it as a
@@ -108,7 +108,7 @@ pub(crate) fn verified(old: &str, new: &str, edits: Vec<Edit>) -> Vec<Edit> {
 }
 
 impl Map {
-    /// A text of `len` bytes that is the line's bytes from `at` on.
+    /// Returns a text of `len` bytes that is the line's bytes from `at` on.
     pub(crate) fn exact(len: usize, at: usize) -> Self {
         let pieces = if len == 0 {
             Vec::new()
@@ -128,7 +128,7 @@ impl Map {
         }
     }
 
-    /// A text of `len` bytes that lands in `range` only as a whole.
+    /// Returns a text of `len` bytes that lands in `range` only as a whole.
     ///
     /// It is a script decoded, joined from several words, or read from a
     /// word with escapes in it.
@@ -148,7 +148,7 @@ impl Map {
         Self { pieces, all: range }
     }
 
-    /// The part of this text `len` bytes long, starting `at` bytes in.
+    /// Returns the part of this text `len` bytes long, starting `at` bytes in.
     ///
     /// It is placed as this text places it.
     pub(crate) fn slice(&self, at: usize, len: usize) -> Self {
@@ -182,7 +182,7 @@ impl Map {
         Self { pieces, all }
     }
 
-    /// The text `edits` make of this one, `len` bytes long.
+    /// Returns the text `edits` make of this one, `len` bytes long.
     ///
     /// What is left as it was is placed as it was. What an edit made is
     /// placed where the part it replaced is, as a whole.
@@ -262,7 +262,7 @@ impl Map {
         }
     }
 
-    /// The pieces that overlap `range` of the text, found by halving.
+    /// Returns the pieces that overlap `range` of the text, found by halving.
     ///
     /// The pieces are in order and apart. So a slice or an edit costs the
     /// pieces it keeps, not every piece of the text.
@@ -272,7 +272,7 @@ impl Map {
         self.pieces.get(first..last.max(first)).unwrap_or_default()
     }
 
-    /// Where the line goes on after `to` of the text.
+    /// Returns where the line goes on after `to` of the text.
     ///
     /// This is for a text the guard took bytes out of at `to`.
     ///
@@ -310,7 +310,7 @@ impl Map {
         self.locate(from, to)
     }
 
-    /// Where `from..to` of the text is in the line, and how it fits there.
+    /// Returns where `from..to` of the text is in the line, and how it fits there.
     pub(crate) fn locate(&self, from: usize, to: usize) -> (Range<usize>, Fit) {
         let (from, to) = (from.min(to), to.max(from));
         let (Some(first), Some(last)) = (self.pieces.first(), self.pieces.last()) else {
@@ -366,7 +366,7 @@ impl Map {
     }
 }
 
-/// The edits that made `new` of `old`, character for character.
+/// Returns the edits that made `new` of `old`, character for character.
 ///
 /// Each character of one is the character of the other at the same place.
 /// Examples are PowerShell's spaces, quotes and dashes written in ASCII,

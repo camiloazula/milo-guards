@@ -13,7 +13,7 @@ use crate::Shell;
 pub(in crate::launch) const MULTI_CALL: [&str; 3] =
     ["xtables-nft-multi", "xtables-legacy-multi", "xtables-multi"];
 
-/// The program a multi-call firewall program runs.
+/// Reads the program a multi-call firewall program runs.
 ///
 /// It also takes its own short names:
 ///
@@ -40,7 +40,7 @@ pub(crate) fn runs(args: &[Arg], start: Option<usize>) -> Launch {
         .map_or(Launch::Itself, Launch::Runs)
 }
 
-/// The index of the first argument from `start` that is not a `NAME=value`
+/// Returns the index of the first argument from `start` that is not a `NAME=value`
 /// word.
 ///
 /// The `sudo` program sets those in the environment of the program after them
@@ -111,7 +111,7 @@ pub(crate) fn after_getopt(args: &[Arg], short: &str, long: &[&str]) -> Option<u
     OptionArgs::read(args, OptionSpec::getopt(short, long)).first_operand()
 }
 
-/// What the option `text` is among options read as [`after_getopt`] reads
+/// Returns what the option `text` is among options read as [`after_getopt`] reads
 /// them.
 pub(crate) fn getopt_word(text: &str, short: &str, long: &[&str]) -> WrapperWord {
     if let Some(name) = text.strip_prefix("--") {
@@ -134,7 +134,7 @@ pub(crate) fn getopt_word(text: &str, short: &str, long: &[&str]) -> WrapperWord
     WrapperWord::Flag
 }
 
-/// The commands a `getopt`-style program runs through a shell.
+/// Returns the commands a `getopt`-style program runs through a shell.
 ///
 /// They are the value of every option `letter` or `--name` before a `--`. The
 /// letter may be in a bundle (`-qc CMD`) or attached (`-cCMD`), and the name
@@ -159,7 +159,7 @@ pub(crate) fn getopt_script(
     each_script(shell, values)
 }
 
-/// The shell scripts `values` are, each one read: `None` when there is none.
+/// Returns the shell scripts `values` are, each one read: `None` when there is none.
 pub(crate) fn each_script(shell: Shell, values: Vec<Arg>) -> Option<Launch> {
     values
         .into_iter()
@@ -167,7 +167,7 @@ pub(crate) fn each_script(shell: Shell, values: Vec<Arg>) -> Option<Launch> {
         .reduce(|first, second| Launch::Either(Box::new(first), Box::new(second)))
 }
 
-/// The index after the subcommand `word`, when it follows the options.
+/// Returns the index after the subcommand `word`, when it follows the options.
 ///
 /// It must be the first word after the options of the program. The options are
 /// read as [`after_getopt`] reads them. It is `None` when that word is another
@@ -200,7 +200,7 @@ pub(crate) fn shell_word(text: &str) -> String {
     }
 }
 
-/// Arguments made into a POSIX shell line that runs them as they are.
+/// Returns arguments made into a POSIX shell line that runs them as they are.
 ///
 /// Each is one word ([`shell_word`]). The line is unknown when any of them is.
 pub(crate) fn shell_words(args: &[Arg]) -> Arg {
@@ -219,7 +219,7 @@ pub(crate) fn shell_words(args: &[Arg]) -> Arg {
     }
 }
 
-/// Arguments joined back into a line, then read again.
+/// Returns arguments joined back into a line, then read again.
 ///
 /// This is how `eval`, `cmd /c` and `powershell -Command` join them: with
 /// spaces. The line is unknown when any part is.

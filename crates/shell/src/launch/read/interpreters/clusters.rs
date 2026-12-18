@@ -171,7 +171,7 @@ pub(crate) struct Long {
     pub skip: bool,
 }
 
-/// The long options of bash.
+/// Whether `name` is a long option of bash.
 pub(super) fn bash_long(name: &str) -> bool {
     matches!(
         name,

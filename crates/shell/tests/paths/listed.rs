@@ -503,7 +503,7 @@ fn a_workspace_that_is_the_home_folder_lists_what_is_read_there() {
     );
 }
 
-/// More lines are in `tests/cases/paths.cases`.
+/// Checks the cases of `tests/cases/paths.cases`.
 ///
 /// They are lines that mix shells' habits and the spellings of paths, and the
 /// effect of the lines the link test below reads. Every case there, as

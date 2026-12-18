@@ -46,7 +46,7 @@ pub(super) enum Dots {
     Kept,
 }
 
-/// The `name:` a path starts with, and what follows it.
+/// Returns the `name:` a path starts with, and what follows it.
 ///
 /// The name is a disk's drive letter (`C:`). In PowerShell it is any drive:
 /// `HKLM:`, `Env:`, or a drive made with `New-PSDrive` (`my_drive:`,
@@ -137,7 +137,7 @@ pub(super) fn stack_name(name: &str) -> bool {
             .is_some_and(|number| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// A word that starts with a directory stack entry, with a `~` for the entry.
+/// Returns a word that starts with a directory stack entry, with `~` for the entry.
 ///
 /// The entry is a `~` and a sign or a number. It is a dynamic folder, and the
 /// home directory is one it may be. It is `None` for any other word.
@@ -155,14 +155,14 @@ pub(crate) fn stack_home(text: &str) -> Option<String> {
 /// that below the home directory.
 pub(super) const MOST_TAIL: usize = 8;
 
-/// A path on PowerShell's `Temp:` drive, as the part of it below home.
+/// Returns a path on PowerShell's `Temp:` drive, as the part of it below home.
 ///
 /// The drive is the user's temporary folder, as `$env:TEMP` is.
 pub(super) fn in_temp(rest: &str) -> String {
     format!("\\AppData\\Local\\Temp\\{rest}")
 }
 
-/// What a PowerShell provider holds when it is the session's own.
+/// Returns what a PowerShell provider holds when it is the session's own.
 ///
 /// The answer also gives the words for it.
 ///

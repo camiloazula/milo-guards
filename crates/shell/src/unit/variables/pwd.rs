@@ -7,7 +7,7 @@
 use super::known_names::SETTINGS_VARIABLES;
 use crate::unit::Arg;
 
-/// The value of the settings variable `name`, kept as a path when from `$PWD`.
+/// Returns the value of the settings variable `name`, kept as a path when from `$PWD`.
 ///
 /// The path is from the command's folder. It is kept so when the value is
 /// written from `$PWD`.

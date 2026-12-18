@@ -157,7 +157,7 @@ impl ShellOptions {
         self.dotglob.scoped
     }
 
-    /// The options as the shell has them, to put back afterwards.
+    /// Returns the options as the shell has them, to put back afterwards.
     ///
     /// They are put back after a subshell or a script in a process of its
     /// own, whose change must not reach the rest of the line.
@@ -268,7 +268,7 @@ impl Split {
         self.options.hidden_scope()
     }
 
-    /// The dotglob options as the shell has them, to put back afterwards.
+    /// Returns the dotglob options as the shell has them, to put back afterwards.
     pub(crate) fn dotglob_snapshot(&self) -> Hidden {
         self.options.hidden_snapshot()
     }

@@ -29,7 +29,7 @@ pub(super) struct SimpleWrapper {
 }
 
 impl SimpleWrapper {
-    /// A Unix tool with the options `values`, which take a value.
+    /// Returns a Unix tool with the options `values`, which take a value.
     const fn unix(names: &'static [&'static str], values: &'static [&'static str]) -> Self {
         Self {
             names,
@@ -39,26 +39,26 @@ impl SimpleWrapper {
         }
     }
 
-    /// The same wrapper, run from cmd too.
+    /// Returns the same wrapper, run from cmd too.
     const fn in_every_shell(mut self) -> Self {
         self.unix_only = false;
         self
     }
 
-    /// The same wrapper, with `operands` words before the program.
+    /// Returns the same wrapper, with `operands` words before the program.
     const fn then_operands(mut self, operands: usize) -> Self {
         self.operands = operands;
         self
     }
 
-    /// The wrapper called `key` in a line of `shell`, if it is one of these.
+    /// Returns the wrapper called `key` in a line of `shell`, if it is one.
     pub(super) fn named(key: &str, shell: Shell) -> Option<&'static Self> {
         SIMPLE_WRAPPERS.iter().find(|wrapper| {
             wrapper.names.contains(&key) && !(wrapper.unix_only && shell == Shell::Cmd)
         })
     }
 
-    /// What the wrapper runs, given its `args`.
+    /// Returns what the wrapper runs, given its `args`.
     pub(super) fn launch(&self, args: &[Arg]) -> Launch {
         runs(
             args,

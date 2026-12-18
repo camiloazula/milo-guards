@@ -77,7 +77,7 @@ fn a_value_given_again_right_after_is_noted_once() {
     assert_eq!(kept, [("PAGER".to_string(), "a".to_string())]);
 }
 
-/// What `--output=…` is given, as `unknown_joined` reads the word `source`.
+/// Returns what `--output=…` is given, as `unknown_joined` reads the word `source`.
 fn joined(source: &str) -> Option<String> {
     super::unknown_joined(&Arg::Unknown(source.to_string()), |name| name == "--output")
         .map(|value| value.text().to_string())
@@ -330,7 +330,7 @@ fn a_long_list_of_values_drops_without_recursing() {
     drop(split);
 }
 
-/// The allocations of the folders past [`MAX_DIR_LEN`] that `split` keeps.
+/// Returns the allocations of the folders past [`MAX_DIR_LEN`] that `split` keeps.
 ///
 /// The folders are where each unit, write, read and piece of code runs, and the
 /// other folders it may run from.

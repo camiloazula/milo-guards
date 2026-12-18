@@ -98,7 +98,7 @@ pub(crate) fn empty_device(text: &str, shell: Shell) -> bool {
     )
 }
 
-/// The number of the descriptor `text` names, in a POSIX shell.
+/// Returns the number of the descriptor `text` names, in a POSIX shell.
 ///
 /// An example is `/dev/fd/3`, spelled any way [`device`] reads as one. The
 /// names `/dev/stdin`, `/dev/stdout` and `/dev/stderr` are the descriptors 0, 1
@@ -121,7 +121,7 @@ pub(crate) fn descriptor(text: &str, shell: Shell) -> Option<u64> {
     }
 }
 
-/// A device a path names, by its spelling: the core's.
+/// Returns a device a path names, by its spelling: the core's.
 pub(super) fn device(text: &str, shell: Shell) -> Option<Place> {
     milo_guards_core::spelling::device(text, flavour(shell))
 }

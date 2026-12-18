@@ -274,7 +274,7 @@ pub(super) const VARIABLES: &[Programs] = &[
 /// `DYLD_INSERT_LIBRARIES`. A search path (`LD_LIBRARY_PATH`) is not one.
 pub(super) const LIBRARIES: [&str; 3] = ["LD_PRELOAD", "LD_AUDIT", "DYLD_INSERT_LIBRARIES"];
 
-/// The library the line tells the program of `unit` to load first.
+/// Returns the library the line tells the program of `unit` to load first.
 ///
 /// It is set in one of [`LIBRARIES`]. It is the value as written, or as the
 /// line spells it when it is dynamic. An empty value loads none.
@@ -294,7 +294,7 @@ pub(crate) fn loads_library(name: &str, value: &Arg) -> bool {
         && value.known().is_none_or(|text| !text.trim().is_empty())
 }
 
-/// The variable of [`VARIABLES`] that `name` is, written in any case.
+/// Returns the variable of [`VARIABLES`] that `name` is, written in any case.
 ///
 /// Windows reads the names of variables so. The answer is the one a program
 /// reads.
@@ -315,7 +315,7 @@ pub(crate) fn is_command_variable(name: &str) -> bool {
     command_variable(name) == Some(name) || cargo_target_variable(name).is_some()
 }
 
-/// What the value of a cargo variable naming a target's program is.
+/// Returns what the value of a cargo variable naming a target's program is.
 ///
 /// The variable names the target by its triple. `CARGO_TARGET_<TRIPLE>_RUNNER`
 /// runs what cargo built, and `CARGO_TARGET_<TRIPLE>_LINKER` links it.

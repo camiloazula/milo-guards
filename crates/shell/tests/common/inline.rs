@@ -1,8 +1,11 @@
-//! The builder of nested inline code: a line whose Python runs a line, for
-//! the test of code nested past the limit the reader reads to.
+//! The builder of nested inline code: a line whose Python runs a line.
+//!
+//! It is for the test of code nested past the limit the reader reads to.
 
-/// `python3 -c` of Python that runs `line` with `os.system`: the line is
-/// quoted as a Python string, and that as a double-quoted shell word.
+/// Returns `python3 -c` of Python that runs `line` with `os.system`.
+///
+/// The line is quoted as a Python string, and that as a double-quoted shell
+/// word.
 pub fn nest(line: &str) -> String {
     let python = format!(
         "import os; os.system('{}')",

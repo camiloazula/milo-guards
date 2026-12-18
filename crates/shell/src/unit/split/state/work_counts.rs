@@ -118,7 +118,7 @@ pub(crate) struct Work {
 }
 
 impl Work {
-    /// The bytes the lexers were handed and the grammars parsed, in its last
+    /// Returns the bytes the lexers were handed and the grammars parsed, in its last
     /// read.
     ///
     /// These are what [`MAX_LEXED`](crate::unit::MAX_LEXED) holds a line to.
@@ -148,13 +148,13 @@ impl Work {
         self.fish_codes <= most
     }
 
-    /// The length of the line, which the limits on spelled-out words are
+    /// Returns the length of the line, which the limits on spelled-out words are
     /// made for.
     pub(in crate::unit) fn line_len(&self) -> usize {
         self.line_len
     }
 
-    /// The work the reader of the line's inline code may do.
+    /// Returns the work the reader of the line's inline code may do.
     ///
     /// It is made at the first reading, for the line's length or `code_len`,
     /// whichever is longer.
@@ -165,24 +165,24 @@ impl Work {
             .get_or_insert_with(|| milo_guards_code::Budget::new(len))
     }
 
-    /// The work the reader of the line's inline code may do, once made.
+    /// Returns the work the reader of the line's inline code may do, once made.
     #[cfg(all(feature = "inline", feature = "__testing"))]
     pub(in crate::unit) fn inline_reader(&self) -> Option<&milo_guards_code::Budget> {
         self.reader.as_ref()
     }
 
-    /// The bytes of words the brace lists of the line have made so far.
+    /// Returns the bytes of words the brace lists of the line have made so far.
     pub(in crate::unit) fn spelled_bytes(&self) -> usize {
         self.spelled_bytes
     }
 
-    /// How many words the brace lists of the command being read have made so
+    /// Counts the words the brace lists of the command being read have made so
     /// far.
     pub(in crate::unit) fn spelled_words(&self) -> usize {
         self.spelled_words
     }
 
-    /// How many words the lists read as each element alone have made in the
+    /// Counts the words the lists read as each element alone have made in the
     /// line.
     pub(in crate::unit) fn alone_words(&self) -> usize {
         self.alone_words
@@ -222,7 +222,7 @@ impl Work {
         self.find_work <= most
     }
 
-    /// How many arguments default parameter values have given the cmdlets
+    /// Returns how many arguments default parameter values have given the cmdlets
     /// of the line.
     pub(in crate::unit) fn defaults_given(&self) -> usize {
         self.defaults_given
@@ -238,7 +238,7 @@ impl Work {
 
 /// What the rest of the crate may read and change of the group `work`.
 impl Split {
-    /// How many words the lists read as each element alone have made.
+    /// Returns how many words the lists read as each element alone have made.
     pub(crate) fn alone_words(&self) -> usize {
         self.work.alone_words()
     }
@@ -273,40 +273,40 @@ impl Split {
         self.work.count_spelled(bytes, words);
     }
 
-    /// How many arguments default parameter values have given the cmdlets of the line.
+    /// Returns how many arguments default parameter values have given the cmdlets of the line.
     pub(crate) fn defaults_given(&self) -> usize {
         self.work.defaults_given()
     }
 
-    /// The work the reader of the line's inline code may do.
+    /// Returns the work the reader of the line's inline code may do.
     #[cfg(feature = "inline")]
     pub(crate) fn inline_budget(&mut self, code_len: usize) -> &milo_guards_code::Budget {
         self.work.inline_budget(code_len)
     }
 
-    /// The work the reader of the line's inline code may do, once made.
+    /// Returns the work the reader of the line's inline code may do, once made.
     #[cfg(all(feature = "inline", feature = "__testing"))]
     pub(crate) fn inline_reader(&self) -> Option<&milo_guards_code::Budget> {
         self.work.inline_reader()
     }
 
-    /// The bytes the lexers were handed and the bytes the grammars parsed, last read.
+    /// Returns the bytes the lexers were handed and the bytes the grammars parsed, last read.
     #[cfg(feature = "__testing")]
     pub(crate) fn lexed_bytes(&self) -> (usize, usize) {
         self.work.lexed()
     }
 
-    /// The length of the line, which the limits on spelled-out words are made for.
+    /// Returns the length of the line, which the limits on spelled-out words are made for.
     pub(crate) fn line_len(&self) -> usize {
         self.work.line_len()
     }
 
-    /// The bytes the line's brace lists have been spelled out into so far.
+    /// Returns the bytes the line's brace lists have been spelled out into so far.
     pub(crate) fn spelled_bytes(&self) -> usize {
         self.work.spelled_bytes()
     }
 
-    /// How many words the command's brace lists have been spelled out into so far.
+    /// Returns how many words the command's brace lists have been spelled out into so far.
     pub(crate) fn spelled_words(&self) -> usize {
         self.work.spelled_words()
     }

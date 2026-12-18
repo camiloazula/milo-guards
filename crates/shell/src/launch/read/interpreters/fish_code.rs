@@ -53,7 +53,7 @@ pub(super) const FISH_LONG: [&str; 17] = [
     "version",
 ];
 
-/// The long option of fish that `name` names.
+/// Returns the long option of fish that `name` names.
 ///
 /// It names it exactly, or by being a prefix of only that option.
 pub(super) fn fish_option(name: &str) -> Option<&'static str> {
@@ -179,7 +179,7 @@ impl FishFound {
     }
 }
 
-/// What fish does with what it is given to run.
+/// Returns what fish does with what it is given to run.
 ///
 /// All of it is one script, as fish reads every command in one parser. So a
 /// `cd` or a `set` carries to the next. Each is also read on its own, as
@@ -248,7 +248,7 @@ pub(super) fn fish(key: &str, args: &[Arg]) -> Option<Launch> {
     })
 }
 
-/// What fish runs after its `-C` commands, given no `-c`.
+/// Returns what fish runs after its `-C` commands, given no `-c`.
 ///
 /// It runs what it is handed besides, or its input. A script named by a
 /// relative path is unknown, since the `-C` commands may have changed the

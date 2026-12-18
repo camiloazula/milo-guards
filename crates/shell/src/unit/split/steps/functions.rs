@@ -193,8 +193,7 @@ impl Split {
         }
     }
 
-    /// After the whole line is read, call some functions again after later
-    /// `cd`s.
+    /// Calls some functions again after later `cd`s, once the whole line is read.
     ///
     /// That is a function whose redirected definition is called in a loop or
     /// a function body. It is called again after any `cd` that comes later in

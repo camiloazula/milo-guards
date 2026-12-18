@@ -7,7 +7,7 @@ use super::percent_expansion::{self, CmdVariables};
 use super::place;
 use crate::unit::{Arg, Split};
 
-/// How many bytes of `rest`, the text after a `^`, the caret escapes.
+/// Returns how many bytes of `rest`, the text after a `^`, the caret escapes.
 ///
 /// It escapes the character after it. When that is a line break (`\r\n` or
 /// `\n`), it joins the next line, and escapes the first character of that
@@ -21,7 +21,7 @@ pub(super) fn caret_escapes(rest: &str) -> usize {
     line + rest[line..].chars().next().map_or(0, char::len_utf8)
 }
 
-/// Where the first character of `text` that `stop` takes is.
+/// Finds the first character of `text` that `stop` takes.
 ///
 /// It is looked for outside double quotes and `%…%`, since cmd puts a
 /// variable's value in before it reads the word. A character escaped with
@@ -49,7 +49,7 @@ pub(super) fn find_unquoted(text: &str, stop: impl Fn(char) -> bool) -> Option<u
     None
 }
 
-/// The text cmd runs for `text`, a comment the grammar reads, with `'VBS` escaped.
+/// Returns the text cmd runs for `text`, a comment the grammar reads, with `'VBS` escaped.
 ///
 /// A caret goes before each `'VBS` outside double quotes, so the grammar no
 /// longer reads a comment for it. Then cmd takes the caret off:
@@ -89,7 +89,7 @@ pub(super) fn vbs_read(text: &str) -> Option<String> {
 /// An argument and where it is in the source.
 pub(super) type ArgInSource = (Arg, Range<usize>);
 
-/// One way cmd may read a command's first word (see [`CmdWalker::word`]).
+/// Returns one way cmd may read a command's first word (see [`CmdWalker::word`]).
 ///
 /// It is `written`, a word as written, without the double quotes around it.
 /// That is when it is one plain word or one in a pair of quotes. `None` for
@@ -101,8 +101,8 @@ pub(super) fn unquoted(written: &str) -> Option<&str> {
     }
 }
 
-/// Where the first `&` or `|` outside double quotes and not escaped with
-/// `^` is.
+/// Finds the first `&` or `|` outside double quotes and not escaped with
+/// `^`.
 pub(super) fn unquoted_operator(text: &str) -> Option<usize> {
     match unquoted_any(text, &['&', '|']) {
         CommandTextScan::Found(at) => Some(at),
@@ -139,7 +139,7 @@ pub(super) enum CommandTextScan {
     Opaque(Option<usize>),
 }
 
-/// Where the first of `found` is, outside double quotes and not escaped.
+/// Returns where the first of `found` is, outside double quotes and not escaped.
 ///
 /// Inside double quotes a `^` is a character; outside, it escapes. The text
 /// is read as cmd reads it, which puts in the value of each `%…%` first (see

@@ -75,15 +75,15 @@ impl Writer {
         self.at += 1;
     }
 
-    /// A backtick and the character after it, as they are.
+    /// Reads a backtick and the character after it, as they are.
     fn escaped(&mut self, c: char) {
         self.out.push(c);
         self.out.extend(self.chars.get(self.at + 1));
         self.at += 2;
     }
 
-    /// A character in a double-quoted string or here-string, as `quoted`
-    /// says.
+    /// Reads a character in a double-quoted string or here-string, as `quoted`
+    /// gives.
     fn string(&mut self, c: char, quoted: Quoted) {
         let here = quoted == Quoted::Here;
         let at = self.at;
@@ -117,7 +117,7 @@ impl Writer {
         }
     }
 
-    /// A character of code, or of a `$( … )` in a string.
+    /// Reads a character of code, or of a `$( … )` in a string.
     fn code(&mut self, c: char) {
         let at = self.at;
         let previous = self.out.chars().next_back();
@@ -297,7 +297,7 @@ enum Within {
     Code(usize),
 }
 
-/// Where the body of a here-string starts, when its marker ends before `at`.
+/// Returns where the body of a here-string starts, when its marker ends before `at`.
 ///
 /// The marker is `@'` or `@"`. The body starts after the end of the
 /// marker's line, which holds nothing but white space. The answer is `None`
@@ -322,17 +322,17 @@ fn starts_word(c: char) -> bool {
     c.is_ascii_whitespace() || matches!(c, '(' | '{' | ';' | '|' | '&' | ',')
 }
 
-/// A dash PowerShell reads as `-`: an en dash, an em dash, a horizontal bar.
+/// Whether PowerShell reads `c` as `-`: an en dash, an em dash, a horizontal bar.
 fn is_dash(c: char) -> bool {
     matches!(c, '\u{2013}'..='\u{2015}')
 }
 
-/// A single quote, ASCII or typographic.
+/// Whether `c` is a single quote, ASCII or typographic.
 fn is_single(c: char) -> bool {
     matches!(c, '\'' | '\u{2018}'..='\u{201b}')
 }
 
-/// A double quote, ASCII or typographic.
+/// Whether `c` is a double quote, ASCII or typographic.
 fn is_double(c: char) -> bool {
     matches!(c, '"' | '\u{201c}'..='\u{201e}')
 }

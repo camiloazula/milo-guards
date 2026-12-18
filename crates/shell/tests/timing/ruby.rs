@@ -375,7 +375,7 @@ fn ruby_given_many_values_of_many_parts_is_read_in_linear_time() {
     });
 }
 
-/// `head`, then as many `x; ` commands as fill the line.
+/// Returns `head`, then as many `x; ` commands as fill the line.
 fn tail(size: usize, head: &str) -> String {
     let mut line = head.to_string();
     line.push_str(&filled("x; ", size, head.len() + 8));

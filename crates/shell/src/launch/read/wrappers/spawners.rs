@@ -52,7 +52,7 @@ pub(super) struct XargsOptions {
     arg_file: Option<Arg>,
 }
 
-/// The options of `xargs` as it reads them.
+/// Returns the options of `xargs` as it reads them.
 ///
 /// A long one is read by its whole name, or by any start of it that no
 /// other long option starts with, as `getopt_long` reads it. One that takes
@@ -247,7 +247,7 @@ pub(crate) fn xargs(args: &[Arg]) -> Launch {
     }
 }
 
-/// The file `xargs -a FILE` (`--arg-file`) reads the arguments from.
+/// Returns the file `xargs -a FILE` (`--arg-file`) reads the arguments from.
 ///
 /// It reads them from there instead of its input. The last one given among its
 /// own options counts.
@@ -255,7 +255,7 @@ pub(crate) fn arg_file(args: &[Arg]) -> Option<Arg> {
     xargs_options(args).arg_file
 }
 
-/// What `tmux` runs through the user's shell in its sessions and windows.
+/// Returns what `tmux` runs through the user's shell in its sessions and windows.
 ///
 /// The last operand of such a subcommand is that command.
 pub(crate) fn tmux(args: &[Arg]) -> Launch {

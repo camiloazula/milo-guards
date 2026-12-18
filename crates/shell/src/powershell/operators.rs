@@ -7,7 +7,7 @@ use tree_sitter::Node;
 use crate::powershell::node_kinds;
 use crate::unit;
 
-/// The text of the first node under `root` that holds an operator `<`.
+/// Returns the text of the first node under `root` that holds an operator `<`.
 ///
 /// PowerShell reads that `<` as an operator.
 ///

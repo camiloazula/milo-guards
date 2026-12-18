@@ -162,20 +162,20 @@ pub struct Explanation {
 }
 
 impl Explanation {
-    /// Every finding of the line, each once, in the order `judge`
+    /// Returns every finding of the line, each once, in the order `judge`
     /// reports them.
     #[must_use]
     pub fn findings(&self) -> &[Finding] {
         &self.findings
     }
 
-    /// What `judge` answers for the line: safe when there is no finding.
+    /// Returns what `judge` answers for the line: safe when there is no finding.
     pub fn assessment(&self) -> Assessment {
         self.findings.iter().cloned().collect()
     }
 }
 
-/// The name of a shell in the tree.
+/// Returns the name of a shell in the tree.
 const fn shell_name(shell: Shell) -> &'static str {
     match shell {
         Shell::Posix => "posix",
@@ -355,7 +355,7 @@ fn of_unit<'a>(
 /// text of it.
 type ExplainedFolders = HashMap<*const Arg, Arc<str>>;
 
-/// The text of `dir`, shared with every unit that runs from the same folder.
+/// Returns the text of `dir`, shared with every unit that runs from the same folder.
 ///
 /// The key is the address of the shared [`Arg`], which `split` holds while the
 /// map lives, so it names one folder.
@@ -447,7 +447,7 @@ impl fmt::Display for Escaped<'_> {
 }
 
 impl fmt::Display for Explanation {
-    /// A short indented tree of the line, its units, redirects and findings.
+    /// Returns a short indented tree of the line, its units, redirects and findings.
     ///
     /// Each unit comes with what it was read as and what it found. Then come
     /// the redirects, and what the line found itself. A folder is written in

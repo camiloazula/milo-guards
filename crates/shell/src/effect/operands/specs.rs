@@ -231,7 +231,7 @@ pub(super) const FD: OperandSpec = OperandSpec {
     ..none()
 };
 
-/// A spec with nothing set, for `..none()` in the constants.
+/// Returns a spec with nothing set, for `..none()` in the constants.
 pub(super) const fn none() -> OperandSpec {
     OperandSpec {
         valued: "",

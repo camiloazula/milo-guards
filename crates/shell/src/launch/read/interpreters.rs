@@ -74,7 +74,7 @@ impl InterpreterInput {
     }
 }
 
-/// An interpreter runs code the guard does not read when given code inline.
+/// Returns what an interpreter runs: code the guard does not read, when given inline.
 ///
 /// It also does when it reads code from its input. A script file or a
 /// module is its own business. The flags that carry inline code differ per
@@ -137,7 +137,7 @@ pub(super) fn interpreter(
     }
 }
 
-/// What `ruby -S NAME …` runs, when `read`, the options of `args`, has `-S`.
+/// Returns what `ruby -S NAME …` runs, when `read`, the options of `args`, has `-S`.
 ///
 /// It runs the program NAME of `PATH` with the rest. A name that is a path
 /// (`-S ~/x.rb`, `-S /dev/stdin`) is run as the file it names, as `ruby PATH`
@@ -199,7 +199,7 @@ fn takes_code(key: &str, args: &[Arg], read: &InterpreterOptions) -> bool {
     code || (is_node(key) && inline_code::loads_foreign_code(args)) || read.runs_code
 }
 
-/// What the module or script `read` names in `args` makes the interpreter read.
+/// Returns what the module or script `read` names in `args` makes the interpreter read.
 ///
 /// It is given when that is not its file alone. `input` says whether the
 /// interpreter is handed an input.

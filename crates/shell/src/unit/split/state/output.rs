@@ -163,17 +163,17 @@ pub(crate) struct Output {
 ///
 /// The walk adds to it through the `&mut self` methods below.
 impl Output {
-    /// The programs the line runs, in the order the walk read them.
+    /// Returns the programs the line runs, in the order the walk read them.
     pub(in crate::unit) fn units(&self) -> &[Unit] {
         &self.units
     }
 
-    /// The unit at `at`, the place it has in [`Self::units`].
+    /// Returns the unit at `at`, the place it has in [`Self::units`].
     pub(in crate::unit) fn unit(&self, at: usize) -> Option<&Unit> {
         self.units.get(at)
     }
 
-    /// The place in [`Self::units`] the next unit added takes.
+    /// Returns the place in [`Self::units`] the next unit added takes.
     ///
     /// It is a mark taken before a walk step, so the units the step adds are
     /// `mark..next_unit()`.
@@ -181,48 +181,48 @@ impl Output {
         self.units.len()
     }
 
-    /// The files the line's redirects write, in the order the walk read them.
+    /// Returns the files the line's redirects write, in the order the walk read them.
     pub(in crate::unit) fn writes(&self) -> &[Write] {
         &self.writes
     }
 
-    /// The writes made where the line may be in more than one folder.
+    /// Returns the writes made where the line may be in more than one folder.
     pub(in crate::unit) fn unsure_writes(&self) -> &[Write] {
         &self.unsure_writes
     }
 
-    /// The files redirected from (`< file`).
+    /// Returns the files redirected from (`< file`).
     pub(in crate::unit) fn reads(&self) -> &[RedirectRead] {
         &self.reads
     }
 
-    /// What runs for a command inside its own arguments.
+    /// Returns what runs for a command inside its own arguments.
     pub(in crate::unit) fn nested(&self) -> &[NestedUnits] {
         &self.nested
     }
 
-    /// The variables set from a substitution.
+    /// Returns the variables set from a substitution.
     pub(in crate::unit) fn assigned(&self) -> &[Assigned] {
         &self.assigned
     }
 
-    /// The `for` loops over words written out, whose variable the body does
+    /// Returns the `for` loops over words written out, whose variable the body does
     /// not set.
     pub(in crate::unit) fn bindings(&self) -> &[Binding] {
         &self.bindings
     }
 
-    /// What the walk itself found: what could not be read, and dynamic scripts.
+    /// Returns what the walk itself found: what could not be read, and dynamic scripts.
     pub(in crate::unit) fn findings(&self) -> &[Finding] {
         &self.findings
     }
 
-    /// What inline code that is not read whole comes to.
+    /// Returns what inline code that is not read whole comes to.
     pub(in crate::unit) fn unread(&self) -> &[Finding] {
         &self.unread
     }
 
-    /// The inline Python read whole that imports a module.
+    /// Returns the inline Python read whole that imports a module.
     pub(in crate::unit) fn importing(&self) -> &[Importing] {
         &self.importing
     }
@@ -232,20 +232,20 @@ impl Output {
         self.downloads.contains(text)
     }
 
-    /// The finding for the unit at `at`, when it reads a loosely known file.
+    /// Returns the finding for the unit at `at`, when it reads a loosely known file.
     ///
     /// The file's whole path is unknown.
     pub(in crate::unit) fn loose_read(&self, at: usize) -> Option<&Finding> {
         self.loose_reads.get(&at)
     }
 
-    /// The stage of an outer pipeline that each pipeline runs in, by the
-    /// pipeline's number.
+    /// Returns the stage of an outer pipeline that each pipeline runs in, by
+    /// pipeline number.
     pub(in crate::unit) fn pipeline_parents(&self) -> &HashMap<usize, Stage> {
         &self.pipeline_parents
     }
 
-    /// The stage of an outer pipeline that pipeline `pipeline` runs in.
+    /// Returns the stage of an outer pipeline that pipeline `pipeline` runs in.
     pub(in crate::unit) fn pipeline_parent(&self, pipeline: usize) -> Option<Stage> {
         self.pipeline_parents.get(&pipeline).copied()
     }
@@ -261,7 +261,7 @@ struct GrantValues {
     held: Vec<Vec<usize>>,
 }
 
-/// The values of `grants`, as [`Output::give_granted`] counts them.
+/// Returns the values of `grants`, as [`Output::give_granted`] counts them.
 fn grant_values(grants: &[(Range<usize>, Vec<RubyValue>)]) -> GrantValues {
     // The distinct values of every grant, as far as they are kept; a
     // grant of more is given the dynamic value.
@@ -291,7 +291,7 @@ fn grant_values(grants: &[(Range<usize>, Vec<RubyValue>)]) -> GrantValues {
     GrantValues { distinct, held }
 }
 
-/// Where each of `grants` starts and ends among the `end` units, in order.
+/// Returns where each of `grants` starts and ends among the `end` units, in order.
 ///
 /// Each entry is the place, whether the grant starts there, and which grant it
 /// is.
@@ -313,7 +313,7 @@ fn grant_events(
 
 /// How the walk adds to [`Output`].
 impl Output {
-    /// A new pipeline's number; `parent` is the stage of another pipeline it
+    /// Returns a new pipeline's number; `parent` is the stage of another pipeline it
     /// runs in.
     pub(in crate::unit) fn pipeline(&mut self, parent: Option<Stage>) -> usize {
         self.pipeline_count += 1;
@@ -474,7 +474,7 @@ impl Output {
         }
     }
 
-    /// Where `mover`, a unit that moves the line, moves it to.
+    /// Returns where `mover`, a unit that moves the line, moves it to.
     ///
     /// The move is from where the line is now, as a path of its shell.
     pub(in crate::unit::split) fn moved_on_to(&self, mover: usize) -> Option<(Arg, Shell)> {
@@ -531,12 +531,12 @@ impl Split {
         self.output.assign_uses(name, inside, uses);
     }
 
-    /// What the walk itself found, such as what it could not read.
+    /// Returns what the walk itself found, such as what it could not read.
     pub(crate) fn findings(&self) -> &[Finding] {
         self.output.findings()
     }
 
-    /// The inline Python read whole that imports a module.
+    /// Returns the inline Python read whole that imports a module.
     pub(crate) fn importing_code(&self) -> &[Importing] {
         self.output.importing()
     }
@@ -546,12 +546,12 @@ impl Split {
         self.output.is_download(text)
     }
 
-    /// The `for` loops over words written out, whose variable the body does not set.
+    /// Returns the `for` loops over words written out, whose variable the body does not set.
     pub(crate) fn loop_bindings(&self) -> &[Binding] {
         self.output.bindings()
     }
 
-    /// The finding for the unit at `at` if it reads a file of unknown path.
+    /// Returns the finding for the unit at `at` if it reads an unknown file.
     pub(crate) fn loose_read(&self, at: usize) -> Option<&Finding> {
         self.output.loose_read(at)
     }
@@ -566,17 +566,17 @@ impl Split {
         self.output.nest(command, inside);
     }
 
-    /// What runs for a command inside its own arguments.
+    /// Returns what runs for a command inside its own arguments.
     pub(crate) fn nested_runs(&self) -> &[NestedUnits] {
         self.output.nested()
     }
 
-    /// A new pipeline's number; `parent` is the stage of another pipeline it runs in.
+    /// Returns a new pipeline's number; `parent` is the stage of another pipeline it runs in.
     pub(crate) fn new_pipeline(&mut self, parent: Option<Stage>) -> usize {
         self.output.pipeline(parent)
     }
 
-    /// The place the next unit added takes: a mark for the units a step adds.
+    /// Returns the index the next unit added takes, a mark for a step's units.
     pub(crate) fn next_unit(&self) -> usize {
         self.output.next_unit()
     }
@@ -595,17 +595,17 @@ impl Split {
         self.output.note_loose_read(at, finding);
     }
 
-    /// The stage of an outer pipeline that pipeline `pipeline` runs in.
+    /// Returns the stage of an outer pipeline that pipeline `pipeline` runs in.
     pub(crate) fn pipeline_parent(&self, pipeline: usize) -> Option<Stage> {
         self.output.pipeline_parent(pipeline)
     }
 
-    /// The outer pipeline stage each pipeline runs in, by pipeline number.
+    /// Returns the outer pipeline stage each pipeline runs in, by pipeline number.
     pub(crate) fn pipeline_parents(&self) -> &HashMap<usize, Stage> {
         self.output.pipeline_parents()
     }
 
-    /// The files redirected from (`< file`).
+    /// Returns the files redirected from (`< file`).
     pub(crate) fn redirect_reads(&self) -> &[RedirectRead] {
         self.output.reads()
     }
@@ -615,32 +615,32 @@ impl Split {
         self.output.show_source(began, source);
     }
 
-    /// The variables set from a substitution.
+    /// Returns the variables set from a substitution.
     pub(crate) fn substitution_assignments(&self) -> &[Assigned] {
         self.output.assigned()
     }
 
-    /// The unit at `at`, the place it has in [`Split::units`].
+    /// Returns the unit at `at`, the place it has in [`Split::units`].
     pub(crate) fn unit(&self, at: usize) -> Option<&Unit> {
         self.output.unit(at)
     }
 
-    /// The programs the line runs, in the order the walk read them.
+    /// Returns the programs the line runs, in the order the walk read them.
     pub(crate) fn units(&self) -> &[Unit] {
         self.output.units()
     }
 
-    /// What inline code that is not read whole comes to.
+    /// Returns what inline code that is not read whole comes to.
     pub(crate) fn unread_findings(&self) -> &[Finding] {
         self.output.unread()
     }
 
-    /// The writes made where the line may be in more than one folder.
+    /// Returns the writes made where the line may be in more than one folder.
     pub(crate) fn unsure_writes(&self) -> &[Write] {
         self.output.unsure_writes()
     }
 
-    /// The files the line's redirects write, in the order the walk read them.
+    /// Returns the files the line's redirects write, in the order the walk read them.
     pub(crate) fn writes(&self) -> &[Write] {
         self.output.writes()
     }

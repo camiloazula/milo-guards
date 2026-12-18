@@ -103,7 +103,7 @@ pub(crate) fn reads_input(arg: &Arg) -> bool {
     arg.known().is_some_and(is_stdin)
 }
 
-/// What `bun run file` and `deno run file` hand on.
+/// Returns what `bun run file` and `deno run file` hand on.
 ///
 /// It is the arguments after the `run` that follows the options (`bun --hot run
 /// file`), or after deno's `watch`, which is `run --hmr`. With no `run`, it is
@@ -145,7 +145,7 @@ pub(super) fn bun_inline(text: &str) -> bool {
     false
 }
 
-/// What `bun` launches.
+/// Returns what `bun` launches.
 ///
 /// - `-e`, `--eval`, `-p` and `--print` before the subcommand run code given
 ///   inline, also in a bundle (`-pe`) or with the code attached (`-e'code'`).
@@ -179,7 +179,8 @@ pub(crate) fn bun(unit: &Unit, input: InterpreterInput) -> Launch {
     only_runs(unit, evals || input == InterpreterInput::Handed, launch)
 }
 
-/// A `bun` or `deno` line that reads inline code runs the code the guard reads.
+/// Marks a `bun` or `deno` line given inline code as running code the guard
+/// reads.
 ///
 /// This holds for `bun -e CODE` and `deno eval CODE`, as it does for node and
 /// python. When the arguments do not say where the code is, the line reads
@@ -194,7 +195,7 @@ pub(super) fn with_code(key: &str, args: &[Arg], launch: Launch) -> Launch {
     }
 }
 
-/// The REPL of `bun repl`, `deno repl` and a bare `deno`.
+/// Returns the REPL of `bun repl`, `deno repl` and a bare `deno`.
 ///
 /// It reads its input under a POSIX shell. Under cmd and PowerShell it does
 /// only when it is handed one (`input`): something piped into it or a file
@@ -207,7 +208,7 @@ pub(super) fn repl(unit: &Unit, input: InterpreterInput) -> Launch {
     }
 }
 
-/// What `bun` and `deno` start, as a line for cmd reads it.
+/// Returns what `bun` and `deno` start, as a line for cmd reads it.
 ///
 /// cmd reads what they start as the other shells do: a package runner, a delete
 /// tool, an npm specifier, `bun run name`, the shell script of `bun exec`. A
@@ -249,7 +250,7 @@ pub(super) fn bun_evals(text: &str) -> bool {
         || bun_inline(text)
 }
 
-/// What `bun` runs, by the guard's options and bun's own subcommand.
+/// Returns what `bun` runs, by the guard's options and bun's own subcommand.
 ///
 /// The subcommand is the first word that does not start with a dash.
 pub(super) fn bun_launch(unit: &Unit, input: InterpreterInput) -> Launch {
@@ -283,7 +284,7 @@ pub(super) fn bun_launch(unit: &Unit, input: InterpreterInput) -> Launch {
     }
 }
 
-/// What the subcommand of `bun` at `first` does.
+/// Returns what the subcommand of `bun` at `first` does.
 pub(super) fn bun_subcommand(unit: &Unit, first: usize, input: InterpreterInput) -> Launch {
     let args = unit.args.as_slice();
     // `bun "$F"`: a dynamic script, or subcommand.
@@ -355,7 +356,7 @@ pub(super) fn is_file(arg: &Arg, shell: Shell) -> bool {
     })
 }
 
-/// What `deno` launches.
+/// Returns what `deno` launches.
 ///
 /// - `deno eval` and `deno repl` run code given inline or read from the
 ///   input. So do `deno` alone and a script read from its input
@@ -436,7 +437,7 @@ pub(super) fn deno_launch(unit: &Unit, input: InterpreterInput) -> Launch {
 pub(super) const DENO_SUBCOMMAND_VALUES: [&str; 5] =
     ["--port", "--host", "--filter", "--reporter", "--junit-path"];
 
-/// What a word that starts with a dash is, among deno's module subcommands'
+/// Returns what a word that starts with a dash is, among deno's module subcommands'
 /// options.
 ///
 /// Those are the subcommands that run modules.
@@ -457,7 +458,7 @@ pub(super) fn data_url(spec: &str) -> bool {
         .is_some_and(|scheme| scheme.eq_ignore_ascii_case("data:"))
 }
 
-/// What the modules `deno test` and `deno bench` are given do.
+/// Returns what the modules `deno test` and `deno bench` are given do.
 ///
 /// The modules are the words that are not options, before a `--`. One deno
 /// fetches is a download, and one in a `data:` URL is not read. Files are their
@@ -485,7 +486,7 @@ pub(super) fn deno_modules(args: &[Arg]) -> Launch {
     Launch::Itself
 }
 
-/// What deno's options load before the script, when the line does not show it.
+/// Returns what deno's options load before the script, when the line does not show it.
 ///
 /// The options in `args` are read up to a `--`:
 /// - a module that `--preload` (`--import`, `--require`) or `--eval-file`
@@ -540,7 +541,7 @@ pub(super) fn deno_loads(args: &[Arg]) -> Option<Launch> {
 /// The options of `deno task` that take the next word.
 pub(super) const DENO_TASK_VALUES: [&str; 5] = ["--cwd", "-c", "--config", "-f", "--filter"];
 
-/// What `deno run` does with the script at `at`.
+/// Returns what `deno run` does with the script at `at`.
 ///
 /// - Its input is read as code.
 /// - An npm specifier is a package whose program runs.

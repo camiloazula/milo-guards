@@ -50,7 +50,7 @@ pub(super) fn sudo(args: &[Arg]) -> Launch {
     in_folder(folder, runs(args, Some(after_assignments(args, start))))
 }
 
-/// The files `sudo -e` edits, as `sudoedit` edits its operands.
+/// Returns the files `sudo -e` edits, as `sudoedit` edits its operands.
 ///
 /// The option may be `--edit`, or a bundle holding `e` too. The files are every
 /// word after its options. It is `None` when it is not told to edit. Its

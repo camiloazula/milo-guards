@@ -29,8 +29,10 @@ fn every_case_holds() {
     common::cases::check("here_documents");
 }
 
-/// A quoted delimiter is read through its closing quote, whatever it holds:
-/// `<<'E;F'` is `E;F`.
+/// Checks that a quoted delimiter is read through its closing quote, whatever
+/// it holds.
+///
+/// So `<<'E;F'` is `E;F`.
 ///
 /// Read short, it leaves the rest of the quote open. The body then copies
 /// everything after it, so a backslash-newline in the lines below is never
@@ -64,7 +66,7 @@ fn a_quoted_delimiter_with_an_operator_or_space_is_read_whole() {
     check(Shell::Posix, &posix(), &[], &rows);
 }
 
-/// A body of operator characters is counted before the parse, and the line is
+/// Checks that a body of operator characters, counted before the parse, is
 /// unreadable.
 ///
 /// The bash grammar reads `\||` repeated as a pipeline of thousands of stages
@@ -110,8 +112,9 @@ fn a_body_of_escaped_operators_is_unreadable_for_the_count_of_its_pipes() {
     assert!(counted > 60, "{counted}");
 }
 
-/// The count that stops them reads a body as a literal, as the shell does,
-/// unless the grammar reads it as code.
+/// Checks that the count stopping them reads a body as a literal, as shells do.
+///
+/// The body is code only when the grammar reads it as code.
 ///
 /// So a long body of the same characters that starts with a line of text is
 /// safe.
@@ -124,8 +127,9 @@ fn a_long_body_of_operators_that_starts_with_text_is_a_literal() {
     }
 }
 
-/// A LaTeX file written through `<<'EOF'` starts with a backslash, so its body
-/// is counted as code.
+/// Checks that a LaTeX body written through `<<'EOF'` is counted as code.
+///
+/// Its body starts with a backslash.
 ///
 /// A row of it ends in `\\` and a line break. That line break is a real one and
 /// ends the pipeline, so the pipes of each row are counted for the row. After
@@ -147,8 +151,7 @@ fn a_latex_body_whose_rows_end_in_two_backslashes_is_safe() {
     }
 }
 
-/// A `|`, `<` or `>` that a backslash escapes is not the start of `|&`, `<&` or
-/// `>&`.
+/// Checks that an escaped `|`, `<` or `>` does not start `|&`, `<&` or `>&`.
 ///
 /// So the `&` after it ends the pipeline and runs it in the background. A line
 /// of such pipelines of 20 stages is as safe as one of plain pipelines. The

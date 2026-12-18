@@ -81,7 +81,7 @@ impl Arg {
         matches!(self, Self::Unknown(_) | Self::Template { .. })
     }
 
-    /// The value, or the source text of what is dynamic.
+    /// Returns the value, or the source text of what is dynamic.
     pub(crate) fn text(&self) -> &str {
         match self {
             Self::Known(text) | Self::Unknown(text) => text,

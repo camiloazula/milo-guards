@@ -3,8 +3,9 @@
 use super::super::filled;
 use super::calls_and_names::names;
 
-/// `count` folders, each the folder searched spelled its own way and ending
-/// in `//`, each followed by a space.
+/// Returns `count` folders, each followed by a space.
+///
+/// Each is the folder searched, spelled its own way and ending in `//`.
 pub fn distinct_folders(count: usize) -> String {
     (0..count)
         .map(|at| format!("s{at}/..// "))
@@ -12,7 +13,7 @@ pub fn distinct_folders(count: usize) -> String {
         .concat()
 }
 
-/// A line of a shape, and how it is made for a size.
+/// Returns a line of a shape, and how it is made for a size.
 pub type Shape = (&'static str, fn(usize) -> String);
 
 /// `find` expressions of about a size that delete `.git/HEAD` below the folder
@@ -87,14 +88,15 @@ pub const FIND_EXPRESSIONS: [Shape; 11] = [
     }),
 ];
 
-/// `unit` repeated after `head` to fill `size` bytes, or no `unit` when
-/// `head` fills it already.
+/// Returns `unit` repeated after `head` to fill `size` bytes.
+///
+/// There is no `unit` when `head` fills it already.
 pub fn after(head: &str, unit: &str, size: usize) -> String {
     let count = size.saturating_sub(head.len()) / unit.len();
     format!("{head}{}", unit.repeat(count))
 }
 
-/// PowerShell lines that set a command's name many times, then use it.
+/// Returns PowerShell lines that set a command's name many times, then use it.
 ///
 /// Each row is the head that sets it, the use repeated after it ([`after`]),
 /// and whether the line is risky. Every command may run any of the targets the
@@ -119,7 +121,7 @@ pub fn names_set_many_times() -> [(String, &'static str, bool); 4] {
     ]
 }
 
-/// A copy into a long pattern of `part` folders (`a*/`, `**/`) inside the
+/// Returns a copy into a long pattern of `part` folders (`a*/`, `**/`) inside the
 /// workspace.
 ///
 /// It is about `size` bytes and ends in `last`. Each part may be where a place
@@ -134,8 +136,9 @@ pub fn long_pattern_copy(size: usize, part: &str, last: &str) -> String {
     )
 }
 
-/// What a here-document body, and the words of a line, are made of in the
-/// shapes of [`operator_run`].
+/// The parts of the shapes of [`operator_run`].
+///
+/// They are what a here-document body, and the words of a line, are made of.
 ///
 /// They are runs of the operator characters of a pipeline, escaped and not. The
 /// bash grammar reads them as a pipeline of thousands of stages ending in an
@@ -146,8 +149,7 @@ pub fn long_pattern_copy(size: usize, part: &str, last: &str) -> String {
 ///   line that starts with the delimiter does not.
 pub const OPERATOR_RUNS: [&str; 5] = ["\\||", "\\|\\||", "\\;a|", "\\&a|", "a|"];
 
-/// What holds the run in each shape of [`operator_run`]: the head and the tail
-/// around it.
+/// The head and the tail that hold the run in each shape of [`operator_run`].
 ///
 /// The first holders are:
 /// - a here-document with a quoted delimiter;
@@ -189,7 +191,7 @@ pub const OPERATOR_HOLDERS: [(&str, &str); 19] = [
     ("echo \"$(cat <<'MILOEOF'\nMILOEOF ", "\nMILOEOF\n)\""),
 ];
 
-/// The text `unit` repeated between the head and the tail of `holder` to fill
+/// Returns `unit` repeated between the head and the tail of `holder`, filling
 /// `size` bytes.
 ///
 /// That is a shape of [`OPERATOR_RUNS`] in one of [`OPERATOR_HOLDERS`].
@@ -204,8 +206,9 @@ pub fn operator_run(holder: (&str, &str), unit: &str, size: usize) -> String {
     )
 }
 
-/// Whether the grammar reads the run of [`operator_run`] in `holder` as code,
-/// so the count of pipes stops it.
+/// Whether the grammar reads the run of [`operator_run`] in `holder` as code.
+///
+/// Then the count of pipes stops it.
 ///
 /// It does not where the run is the body of a here-document that starts with
 /// it, and `unit` does not start with a backslash. There, `a|` repeated is
@@ -214,8 +217,9 @@ pub fn operator_run_is_code(holder: (&str, &str), unit: &str) -> bool {
     unit.starts_with('\\') || !holder.0.ends_with('\n')
 }
 
-/// The rows of a LaTeX body, in each of the shapes (`head`, `row`, `tail`) of
-/// [`latex_rows`].
+/// The rows of a LaTeX body, in each shape of [`latex_rows`].
+///
+/// Each shape is a `head`, a `row` and a `tail`.
 ///
 /// The rows end in `\\` and a line break. They hold the pipes of an absolute
 /// value, `|x|` and `\|x\|`. A pipeline of the grammar's reading would count
@@ -238,19 +242,22 @@ pub const LATEX_ROWS: [(&str, &str, &str); 3] = [
     ),
 ];
 
-/// `row` repeated between `head` and `tail` to fill `size` bytes (a sample
-/// of [`LATEX_ROWS`]).
+/// Returns `row` repeated between `head` and `tail` to fill `size` bytes.
+///
+/// The sample is one of [`LATEX_ROWS`].
 pub fn latex_rows(sample: (&str, &str, &str), size: usize) -> String {
     let (head, row, tail) = sample;
     format!("{head}{}{tail}", filled(row, size, head.len() + tail.len()))
 }
 
-/// An `&` after a character that a backslash escapes, which is not a
-/// redirect with it: `\|&`, `\>&` and `\<&`.
+/// An `&` after an escaped character, which does not make a redirect with it.
+///
+/// The forms are `\|&`, `\>&` and `\<&`.
 pub const ESCAPED_REDIRECTS: [&str; 3] = ["\\|&", "\\>&", "\\<&"];
 
-/// The lines of a trap that sets variables Ruby loads code through, with
-/// commands after it.
+/// Returns the lines of a trap that sets variables Ruby loads code through.
+///
+/// Commands come after the trap.
 ///
 /// Read naively, these take time in the square of their length. Each row is a
 /// name and a line of about `size` bytes. The rows are:
@@ -283,8 +290,10 @@ pub fn loader_trap_runs(size: usize) -> [(&'static str, String); 3] {
     ]
 }
 
-/// The patterns of `rspec -P` of about `size` bytes, each with its name, and
-/// each only known when it runs.
+/// Returns the patterns of `rspec -P` of about `size` bytes, each with its
+/// name.
+///
+/// Each pattern is dynamic.
 ///
 /// Read naively, they take more time and memory than the line is long. That
 /// happens when each brace group is copied into every one of its alternatives

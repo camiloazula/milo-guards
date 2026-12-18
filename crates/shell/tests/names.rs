@@ -1,15 +1,18 @@
-//! A rule's wire name never changes once a caller uses it, whatever the
-//! variant is called in code. That `ALL` lists each rule once, names are unique
-//! and `snake_case`, and `from_name` reads them back is core's one test of
-//! `RuleName`.
+//! A rule's wire name never changes once a caller uses it.
+//!
+//! That holds whatever the variant is called in code. Core's one test of
+//! `RuleName` checks the rest: `ALL` lists each rule once, names are unique and
+//! `snake_case`, and `from_name` reads them back.
 
 use milo_guards_core::check_all_lists_every_variant;
 use milo_guards_core::testing::check_rule_names;
 use milo_guards_core::RuleName;
 use milo_guards_shell::Rule;
 
-/// The wire name each rule must have. The match has no fallback arm, so a
-/// rule added to the enum fails to compile here until it is given its name.
+/// Returns the wire name each rule must have.
+///
+/// The match has no fallback arm. So a rule added to the enum fails to compile
+/// here until it is given its name.
 fn expected(rule: Rule) -> &'static str {
     match rule {
         Rule::Delete => "delete",

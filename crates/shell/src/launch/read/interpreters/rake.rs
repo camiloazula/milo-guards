@@ -16,7 +16,7 @@ pub(crate) enum RubyTask {
     Rake,
 }
 
-/// The `rails` or `rake` that `key` and `args` start, with its arguments.
+/// Returns the `rails` or `rake` that `key` and `args` start, with its arguments.
 ///
 /// These start one:
 /// - `rails` and `rake` themselves;
@@ -138,7 +138,7 @@ pub(super) const RAKE_FLAG: [&str; 18] = [
     "help",
 ];
 
-/// The long option of rake that `name` stands for.
+/// Returns the long option of rake that `name` stands for.
 ///
 /// `name` may be written whole, or as a start of a name only one option has
 /// (`--execute-p` is `--execute-print`), as `OptionParser` reads it. It is
@@ -238,7 +238,7 @@ struct RakeReading<'a> {
 }
 
 impl RakeReading<'_> {
-    /// The value an option that may have one takes.
+    /// Returns the value an option that may have one takes.
     ///
     /// It is the next word, when that does not start with a dash.
     fn placed(&mut self) -> Option<Arg> {
@@ -356,7 +356,7 @@ impl RakeReading<'_> {
     }
 }
 
-/// What `rake` runs.
+/// Returns what `rake` runs.
 ///
 /// `rake -e CODE` runs Ruby code. Its kin are `--execute`, `-p`,
 /// `--execute-print`, `-E` and `--execute-continue`, with the code joined or
@@ -387,7 +387,7 @@ pub(crate) fn rake(args: &[Arg]) -> Launch {
     )
 }
 
-/// The value of a `LOCATION=…` argument, the name in any case.
+/// Returns the value of a `LOCATION=…` argument, the name in any case.
 ///
 /// Windows reads the names of its variables so.
 pub(super) fn location_argument(text: &str) -> Option<&str> {
@@ -410,7 +410,7 @@ pub(super) fn names_template(args: &[Arg]) -> bool {
     })
 }
 
-/// What a template task of rake or rails runs from `LOCATION`.
+/// Returns what a template task of rake or rails runs from `LOCATION`.
 ///
 /// `rake rails:template LOCATION=URL` and `rails app:template LOCATION=URL` run
 /// the template at `LOCATION`. It is a download when it is a URL, and code the
@@ -425,7 +425,7 @@ pub(super) fn template(args: &[Arg]) -> Option<Launch> {
     })
 }
 
-/// What a template task runs when `LOCATION` comes from the environment.
+/// Returns what a template task runs when `LOCATION` comes from the environment.
 ///
 /// `rake app:template` and `rails app:template` read `LOCATION` from the
 /// environment too, when no argument gives it. That is the launch of the
@@ -445,7 +445,7 @@ pub(crate) fn template_from(args: &[Arg], location: Option<&Arg>) -> Option<Laun
     })
 }
 
-/// The launch of a template at `location`.
+/// Returns the launch of a template at `location`.
 pub(super) fn template_at(location: &str) -> Launch {
     if fetched(location) && !location.starts_with("jsr:") {
         Launch::Downloaded
@@ -484,7 +484,7 @@ pub(super) const RAILS_COMMANDS: [&str; 24] = [
     "-h",
 ];
 
-/// The arguments rake reads in a line of `key`.
+/// Returns the arguments rake reads in a line of `key`.
 ///
 /// They are its own, and those `rails` hands it for a command that is not
 /// Rails' own.
@@ -518,7 +518,7 @@ pub(super) const RAILS_NAMESPACED: [&str; 8] = [
     "db:system:change",
 ];
 
-/// What `rails` runs.
+/// Returns what `rails` runs.
 ///
 /// `rails runner CODE` (`r`) and `rails console` (`c`) run Ruby, with the
 /// application loaded first: code the guard does not read. The command `rails
@@ -541,7 +541,7 @@ pub(crate) fn rails(args: &[Arg]) -> Launch {
     }
 }
 
-/// The file `rails new` (and `rails plugin new`) reads its options from.
+/// Returns the file `rails new` (and `rails plugin new`) reads its options from.
 ///
 /// It is named by `--rc FILE` or `--rc=FILE`. Its options may name a template
 /// to run.
@@ -569,7 +569,7 @@ pub(crate) fn rails_rc(key: &str, args: &[Arg]) -> Option<Arg> {
     None
 }
 
-/// The template `rails new` is given with `-m`, `-mURL`, `--template URL` or
+/// Returns the template `rails new` is given with `-m`, `-mURL`, `--template URL` or
 /// `--template=URL`.
 pub(super) fn rails_template(args: &[Arg]) -> Option<Launch> {
     let mut iter = args.iter();

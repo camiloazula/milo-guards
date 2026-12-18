@@ -137,7 +137,7 @@ fn stand_in(text: &str, blanks: Blanks) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
-/// A PowerShell text as the grammar is handed it.
+/// Returns a PowerShell text as the grammar is handed it.
 ///
 /// Some characters past U+FFFF have low 16 bits that Microsoft's table
 /// classes as a space, such as U+13000, whose low bits are U+3000. Each is
@@ -158,7 +158,7 @@ pub(crate) fn powershell_stand_in(text: &str) -> Cow<'_, str> {
     )
 }
 
-/// A space a library may class as one.
+/// Whether a library may class `c` as a space.
 ///
 /// That is Unicode's white space, the control characters of ASCII, and the few
 /// some tables count too (U+180E, U+200B to U+200F, U+2060, U+FEFF).
@@ -178,7 +178,7 @@ pub(crate) fn holds_control_blank(text: &str) -> bool {
     text.bytes().any(|byte| matches!(byte, 0x1c..=0x1f))
 }
 
-/// A character that some C library reads as a space or a blank.
+/// Whether some C library reads `c` as a space or a blank.
 ///
 /// These are:
 /// - Unicode's white space past ASCII: U+0085, U+00A0, U+1680, U+2000 to

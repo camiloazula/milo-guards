@@ -148,8 +148,9 @@ fn the_longest_chains_are_read_on_a_small_stack() {
     assert!(read.is_ok());
 }
 
-/// Source with a stream operator on each line, written into a file by a
-/// here-document or a PowerShell here-string.
+/// Returns source with a stream operator on each line, written into a file.
+///
+/// A here-document or a PowerShell here-string writes it.
 pub(crate) fn cpp_lines() -> String {
     let mut lines = String::new();
     for n in 1..=130 {

@@ -314,7 +314,7 @@ impl PosixWalker<'_> {
         self.exported_pair(name, &args[at + 1..], op);
     }
 
-    /// Where the name is among the words of fish's `set`, after its options.
+    /// Returns where the name is among the words of fish's `set`, after its options.
     ///
     /// It comes with whether the `set` sets or appends. The answer is `None`
     /// when the `set` exports nothing.
@@ -600,7 +600,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// What an append adds in the shell the line is read in.
+    /// Returns what an append adds in the shell the line is read in.
     ///
     /// It adds a word of a list in fish, and text elsewhere.
     fn appended(&self) -> Appended {

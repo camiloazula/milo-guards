@@ -91,7 +91,7 @@ impl PosixWalker<'_> {
         })
     }
 
-    /// The operands of a chain of assignments in `(( ))`, in order.
+    /// Collects the operands of a chain of assignments in `(( ))`, in order.
     ///
     /// Each is the text it is written in.
     ///

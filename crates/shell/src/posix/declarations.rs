@@ -37,7 +37,7 @@ impl PosixWalker<'_> {
         self.children(node, stage, level);
     }
 
-    /// The variables `unset` takes out (see [`Self::forget`]).
+    /// Forgets the variables `unset` takes out (see [`Self::forget`]).
     pub(super) fn forget_unset(&mut self, node: Node<'_>) {
         let mut cursor = node.walk();
         let names: Vec<Arg> = node
@@ -68,7 +68,7 @@ impl PosixWalker<'_> {
         self.declares_after(&effects);
     }
 
-    /// What the declaration `node` does to the variables it names (see
+    /// Returns what the declaration `node` does to the variables it names (see
     /// [`effects_of_declaration`]).
     pub(super) fn declaration_effects(&self, node: Node<'_>) -> Declared {
         let Some(keyword) = node.child(0).filter(|keyword| !keyword.is_named()) else {
@@ -198,7 +198,7 @@ impl PosixWalker<'_> {
         declaration_fails(unit::text(&keyword, self.source), &options)
     }
 
-    /// The reading of the declaration for [`Self::declaration_node`].
+    /// Reads the declaration for [`Self::declaration_node`].
     pub(super) fn declaration_read(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         if self.cut_children(node) {
             self.split.read_as_two(Some(node.kind()));

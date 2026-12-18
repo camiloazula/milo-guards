@@ -534,7 +534,7 @@ impl Split {
         self.cds.unit_places.push(at);
     }
 
-    /// One past the last unit that may call a function the line defines.
+    /// Returns one past the last unit that may call a function the line defines.
     ///
     /// A unit may call such a function when its program is:
     /// - named as a function the line defines (any, since one may call

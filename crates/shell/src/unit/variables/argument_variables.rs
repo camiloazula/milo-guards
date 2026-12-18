@@ -205,7 +205,7 @@ impl PartialEq for ArgumentVariables {
 }
 
 impl ArgumentVariables {
-    /// How many values the list holds.
+    /// Returns how many values the list holds.
     pub(crate) fn len(&self) -> usize {
         self.0.as_ref().map_or(0, |value| value.len)
     }
@@ -289,13 +289,13 @@ impl ArgumentVariables {
         }
     }
 
-    /// Each value with its name, the last noted first.
+    /// Returns each value with its name, the last noted first.
     pub(crate) fn newest_first(&self) -> impl Iterator<Item = (&String, &Arg)> {
         self.newest_sure_first()
             .map(|given| (given.name, given.value))
     }
 
-    /// Each value with its name and whether the line surely gave it.
+    /// Returns each value with its name and whether the line surely gave it.
     ///
     /// The last noted comes first.
     pub(crate) fn newest_sure_first(&self) -> impl Iterator<Item = GivenValue<'_>> {
@@ -303,7 +303,7 @@ impl ArgumentVariables {
             .map(ArgumentVariable::given)
     }
 
-    /// Each value as [`Self::newest_sure_first`] gives it, with its overflow
+    /// Returns each value as [`Self::newest_sure_first`] gives it, with its overflow
     /// bits ([`OVERFLOW_MAIN`], [`OVERFLOW_OTHER`]).
     ///
     /// The bits say which classes of names the line set more of than are noted,
@@ -313,7 +313,7 @@ impl ArgumentVariables {
             .map(|value| (&value.name, &value.value, value.overflow))
     }
 
-    /// The value the line last gave a variable that loads a library first.
+    /// Returns the value the line last gave a variable that loads a library first.
     ///
     /// Such a variable makes a program load a library first. It is given if
     /// that value loads one (see [`crate::launch::loads_library`]).
@@ -330,7 +330,7 @@ impl ArgumentVariables {
         Some(&found.value)
     }
 
-    /// The values of the variables Ruby's tools read for every program.
+    /// Returns the values of the variables Ruby's tools read for every program.
     ///
     /// They are in the order the line gave them.
     ///
@@ -353,7 +353,7 @@ impl ArgumentVariables {
         values
     }
 
-    /// The values of the variables that name a command a program runs.
+    /// Returns the values of the variables that name a command a program runs.
     ///
     /// They come with their names, the last noted first (see
     /// [`crate::launch::is_command_variable`]).
@@ -372,8 +372,8 @@ impl ArgumentVariables {
             .map(|value| (&value.name, &value.value))
     }
 
-    /// The values of the variables git reads config from, as
-    /// [`Self::newest_sure_first`] gives them (see [`git_config_variable`]).
+    /// Returns the values of the variables git reads config from, newest sure
+    /// first (see [`git_config_variable`]).
     ///
     /// Only those values are followed.
     pub(crate) fn git_config_newest_sure_first(&self) -> impl Iterator<Item = GivenValue<'_>> {
@@ -388,7 +388,7 @@ impl ArgumentVariables {
             .map(ArgumentVariable::given)
     }
 
-    /// The last `most` values of [`SETTINGS_VARIABLES`], in the order given.
+    /// Returns the last `most` values of [`SETTINGS_VARIABLES`], in the order given.
     ///
     /// It also says whether there were more. The order is the one the line gave
     /// them in.
@@ -413,7 +413,7 @@ impl ArgumentVariables {
         (values, over)
     }
 
-    /// Each value with its name, in the order the line gave them.
+    /// Returns each value with its name, in the order the line gave them.
     pub(crate) fn iter(&self) -> std::vec::IntoIter<(&String, &Arg)> {
         let mut values: Vec<(&String, &Arg)> = self.newest_first().collect();
         values.reverse();

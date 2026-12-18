@@ -1,5 +1,4 @@
-//! `explain`: the line as the rules saw it, unit by unit, and the tree it
-//! prints.
+//! `explain`: the line as the rules saw it, unit by unit, and its printed tree.
 //!
 //! Each unit shows its program, wrappers, depth, shell, arguments as written
 //! and resolved, folder, wildcards and findings. The line shows its redirects

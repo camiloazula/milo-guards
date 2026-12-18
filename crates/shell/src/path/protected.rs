@@ -20,7 +20,7 @@ pub(crate) enum Replaces {
 }
 
 impl ShellResolver {
-    /// The words for `arg` when it is a file a tool runs on its own.
+    /// Returns the words for `arg` when it is a file a tool runs itself.
     ///
     /// The file is in a workspace folder at any depth (`.envrc`,
     /// `.github/workflows/ci.yml`). With `Replaces::Below`, it is one a
@@ -80,7 +80,7 @@ impl ShellResolver {
         }
     }
 
-    /// The caller's words for a protected path a program can reach in `arg`.
+    /// Returns the caller's words for a protected path a program can reach in `arg`.
     ///
     /// The program picks the files it changes in the folder `arg` itself: a
     /// search, a patch, an archive or a recursive copy. It runs from `dir`.
@@ -101,7 +101,7 @@ impl ShellResolver {
         self.holds_protected_of(within(dir, arg, shell).known()?, shell, hidden)
     }
 
-    /// The words of a protected path that a program can reach in a dynamic
+    /// Returns the words of a protected path a program can reach in a dynamic
     /// folder.
     ///
     /// The program changes files in that folder (see
@@ -110,7 +110,7 @@ impl ShellResolver {
         self.core.any_protected()
     }
 
-    /// The workspace folder that holds `arg`, run from `dir`, or is it.
+    /// Returns the workspace folder that holds `arg`, run from `dir`, or is it.
     ///
     /// That is the top of the work tree git works at from there (see
     /// `ShellResolver::workspace_of`). The answer is `None` when it is in none,

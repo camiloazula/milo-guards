@@ -366,7 +366,7 @@ fn read_parallel(args: &[Arg], mode: ParallelMode) -> Launch {
     }
 }
 
-/// The values that the `words` after a separator (`:::`) give the jobs.
+/// Returns the values that the `words` after a separator (`:::`) give the jobs.
 ///
 /// Each is trimmed as `trim` says.
 fn source_values(words: &[Arg], trim: &str) -> Vec<JobValue> {
@@ -381,7 +381,7 @@ fn source_values(words: &[Arg], trim: &str) -> Vec<JobValue> {
         .collect()
 }
 
-/// What a job of `command` reads from the input it is handed.
+/// Returns what a job of `command` reads from the input it is handed.
 ///
 /// This is when its program, read with its own words, reads what to run
 /// from its input or cannot be read. A shell reads its commands, and an
@@ -435,8 +435,8 @@ fn job_reads(
     reads_input(program, &rest)
 }
 
-/// What the program `name`, given `args`, reads from its input when it is
-/// handed one.
+/// Returns what the program `name`, given `args`, reads from an input it is
+/// handed.
 ///
 /// A shell (or `powershell`) reads commands, and an interpreter reads code.
 /// That holds when it is read as reading its input, or cannot be read. A word
@@ -490,7 +490,7 @@ fn reads(launch: &Launch) -> bool {
     }
 }
 
-/// The launch of `command` run with the values of `sources`, as [`read`]
+/// Returns the launch of `command` run with the values of `sources`, as [`read`]
 /// reads it.
 fn run(
     command: &[Arg],
@@ -556,7 +556,7 @@ fn run(
     }
 }
 
-/// The script of the `jobs`' lines.
+/// Returns the script of the `jobs`' lines.
 ///
 /// Each line is the command `template` filled with its values (see [`fill`]).
 ///
@@ -585,7 +585,7 @@ fn jobs_script(
     ))
 }
 
-/// The lines that run when there is no command.
+/// Returns the lines that run when there is no command.
 ///
 /// Each job's values are its line, run as they are. Lines read from the input
 /// are run as a shell runs its input.
@@ -642,7 +642,7 @@ fn plain(command: &[Arg], options: &ParallelOptions) -> bool {
     })
 }
 
-/// The options before the command, read as `parallel` reads them.
+/// Returns the options before the command, read as `parallel` reads them.
 ///
 /// Short letters may be bundled, and a long option may be given by an
 /// unambiguous start of its name. It is `None` for an option that changes how
@@ -781,7 +781,7 @@ fn read_short_bundle(
     Some(())
 }
 
-/// The long option that `name` stands for.
+/// Returns the long option that `name` stands for.
 ///
 /// It is its own name, or the one it is an unambiguous start of. `--replace` is
 /// `-i`'s long name, read apart.
@@ -806,7 +806,7 @@ fn long_name(name: &str) -> Option<&'static str> {
     }
 }
 
-/// The replacement string an option names, or `None` when it cannot be one.
+/// Returns the replacement string an option names, or `None` when it cannot be one.
 ///
 /// It is `None` for an empty one, which would stand everywhere. It is also
 /// `None` for one longer than [`MAX_REPLACE`], which would be looked for at

@@ -201,7 +201,7 @@ impl ZipEnv {
         }
     }
 
-    /// The options `zip` reads before its own, from every value a variable may hold.
+    /// Returns the options `zip` reads before its own, from every value a variable may hold.
     ///
     /// `ZIP` counts unless every `ZIPOPT` the line may give is a value of words
     /// it knows. With no such value, or with a dynamic value, which may be

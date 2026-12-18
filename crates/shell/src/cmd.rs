@@ -51,7 +51,7 @@ pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
     split.end_located_text();
 }
 
-/// The edit that put a line break at the end of `text`, to make `ended`.
+/// Returns the edit that put a line break at the end of `text`, making `ended`.
 fn ended_at(text: &str, ended: &str) -> Vec<crate::located::Edit> {
     if ended.len() > text.len() {
         vec![crate::located::Edit {
@@ -368,7 +368,7 @@ impl CmdWalker<'_> {
         }
     }
 
-    /// A command, or a `call`.
+    /// Walks a command, or a `call`.
     ///
     /// An arm of [`Self::walk`], kept out of its frame, which nests as deep as
     /// the tree.
@@ -437,7 +437,7 @@ impl CmdWalker<'_> {
         self.split.list_end(list);
     }
 
-    /// A redirected statement.
+    /// Walks a redirected statement.
     ///
     /// An arm of [`Self::walk`], kept out of its frame, which nests as deep as
     /// the tree.
@@ -498,7 +498,7 @@ impl CmdWalker<'_> {
         self.redirected = outer_redirected;
     }
 
-    /// A `for` loop.
+    /// Walks a `for` loop.
     ///
     /// An arm of [`Self::walk`], kept out of its frame, which nests as deep as
     /// the tree.
@@ -553,8 +553,9 @@ impl CmdWalker<'_> {
         }
     }
 
-    /// The stages of `node`, numbered from `first` in `pipeline`, and the
-    /// number after the last.
+    /// Walks the stages of `node`, numbered from `first` in `pipeline`.
+    ///
+    /// The answer is the number after the last stage.
     ///
     /// The grammar nests `a | b | c` as `(a | b) | c`: the inner pipe is part
     /// of the same pipeline.
@@ -587,7 +588,7 @@ impl CmdWalker<'_> {
         }
     }
 
-    /// A `( … )` block.
+    /// Walks a `( … )` block.
     ///
     /// An arm of [`Self::walk`], kept out of its frame, which nests as deep as
     /// the tree.
@@ -842,7 +843,7 @@ impl CmdWalker<'_> {
     }
 }
 
-/// The pieces of a command's first word and the pieces after it.
+/// Returns the pieces of a command's first word and the pieces after it.
 ///
 /// The grammar ends a command's name where cmd does not. So
 /// `C:\Windows\System32\cmd.exe` is `C` given `:\Windows…`, and `r^d` is `r`
@@ -918,7 +919,7 @@ impl CmdProgram {
     }
 }
 
-/// Where the arguments after a command's name are in the source, as one
+/// Returns where the arguments after a command's name are in the source, as one
 /// stretch.
 ///
 /// The stretch is what is left of the first word, then the `after` pieces.

@@ -108,7 +108,7 @@ impl Placing {
         }
     }
 
-    /// A fresh one for the same line, for a read of it again.
+    /// Returns a fresh one for the same line, for a read of it again.
     pub(crate) fn again(&self) -> Self {
         Self {
             line: self.line,
@@ -117,7 +117,7 @@ impl Placing {
         }
     }
 
-    /// The part being read now: the line, when nothing is.
+    /// Returns the part being read now: the line, when nothing is.
     fn here(&self) -> Here {
         match self.heres.last() {
             Some(here) => Here {
@@ -137,7 +137,7 @@ impl Placing {
         self.texts.last().map(|text| &text.map)
     }
 
-    /// Where `text`, handed to a grammar, is.
+    /// Returns where `text`, handed to a grammar, is.
     ///
     /// - A part of the text being read, by where it is in memory.
     /// - What the unit that runs it gives it (see [`Self::launched`]).
@@ -159,7 +159,7 @@ impl Placing {
         Map::whole(len, self.here().range)
     }
 
-    /// The map of `text`, a script or code the unit being launched hands on.
+    /// Returns the map of `text`, a script or code the unit being launched hands on.
     ///
     /// It comes from the words its launcher says it was made of (see
     /// [`From`]). It maps to one of:
@@ -236,7 +236,7 @@ fn is_joined(words: &[(String, Option<usize>)], text: &str) -> bool {
 }
 
 impl Map {
-    /// A text made of `words` joined by a space.
+    /// Returns a text made of `words` joined by a space.
     ///
     /// Each word is placed as a whole at its word of `spots`. Each space is
     /// placed at what is between the two words.

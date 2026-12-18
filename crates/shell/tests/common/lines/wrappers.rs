@@ -4,8 +4,10 @@ use super::super::{filled, posix, windows};
 use super::calls_and_names::chain;
 use milo_guards_shell::{Paths, Shell};
 
-/// A delete of a name of `[` with no `]` after it, in each shell: the
-/// shell, the head and the tail around the brackets, and the paths.
+/// Returns a delete of a name of `[` with no `]` after it, per shell.
+///
+/// Each row holds the shell, the head and the tail around the brackets, and the
+/// paths.
 pub fn open_bracket_shapes() -> [(Shell, &'static str, &'static str, Paths); 4] {
     [
         (Shell::PowerShell, "Remove-Item -Recurse '", "'", windows()),
@@ -15,13 +17,14 @@ pub fn open_bracket_shapes() -> [(Shell, &'static str, &'static str, Paths); 4] 
     ]
 }
 
-/// The line of a shape of [`open_bracket_shapes`] of about `size` bytes.
+/// Returns the line of a shape of [`open_bracket_shapes`] of about `size` bytes.
 pub fn open_brackets(head: &str, tail: &str, size: usize) -> String {
     format!("{head}{}{tail}", filled("[", size, head.len() + tail.len()))
 }
 
-/// 130 loops around `echo a; …`, a delete of hidden names and `dotglob`
-/// turned on, of about `size` bytes.
+/// Returns 130 loops around `echo a; …`, of about `size` bytes.
+///
+/// The line also deletes hidden names and turns `dotglob` on.
 pub fn dotglob_loops(size: usize) -> String {
     let (open, close) = ("while x; do ".repeat(130), "done; ".repeat(130));
     let tail = "rm -rf *git; shopt -s dotglob; ";
@@ -29,7 +32,7 @@ pub fn dotglob_loops(size: usize) -> String {
     format!("{open}{}{tail}{close}", filled("echo a; ", size, slack))
 }
 
-/// `rm -f x` in a `trap "$(…)"` in another, 26 levels deep.
+/// Returns `rm -f x` in a `trap "$(…)"` in another, 26 levels deep.
 pub fn deep_traps() -> String {
     let mut deep = "rm -f x".to_string();
     for _ in 0..26 {
@@ -38,8 +41,9 @@ pub fn deep_traps() -> String {
     deep
 }
 
-/// `echo aaa…` in a `trap "$(…)"` in another, 12 levels deep, of about
-/// `size` bytes: the word takes what the levels leave.
+/// Returns `echo aaa…` in a `trap "$(…)"` in another, 12 levels deep.
+///
+/// The line is about `size` bytes. The word takes what the levels leave.
 pub fn wide_traps(size: usize) -> String {
     let wrap = |word: &str| {
         let mut wide = format!("echo {word}");
@@ -51,18 +55,20 @@ pub fn wide_traps(size: usize) -> String {
     wrap(&filled("a", size, wrap("").len()))
 }
 
-/// The two package runner groups that each lead to another `bun`: one read
-/// two ways, one read one way.
+/// The two package runner groups that each lead to another `bun`.
+///
+/// One is read two ways, one is read one way.
 pub const PACKAGE_RUNNERS: [&str; 2] = ["bun -F x --package run ", "bun -F x run "];
 
-/// The option on before, or after in a loop that may come round: the head
-/// and the tail around `ls a#b; …` and a delete.
+/// The head and the tail around `ls a#b; …` and a delete.
+///
+/// The option is on before, or after in a loop that may come round.
 pub const EXTENDED_GLOB: [(&str, &str); 2] = [
     ("setopt extendedglob; ", ""),
     ("while x; do ", "setopt extendedglob; done"),
 ];
 
-/// A wrapper given its folder or its options many times.
+/// Returns a wrapper given its folder or its options many times.
 ///
 /// Each row is the shell, the head, the part repeated, the tail, and the paths.
 /// The wrapper `env -S` reads its string again as env's own arguments, each
@@ -103,8 +109,9 @@ pub fn wrapper_shapes() -> Vec<(Shell, (&'static str, &'static str, &'static str
         .collect()
 }
 
-/// An alias of `rm -f a …` used with words `x -rf /etc; …`, of about `size`
-/// bytes: half the line is the alias, half its uses.
+/// Returns an alias of `rm -f a …` used with words `x -rf /etc; …`.
+///
+/// The line is about `size` bytes. Half the line is the alias, half its uses.
 pub fn long_alias(size: usize) -> String {
     let value = filled("rm -f a ", size / 2, 0);
     let head = format!("alias x='{value}'; ");
@@ -112,8 +119,10 @@ pub fn long_alias(size: usize) -> String {
     format!("{head}{uses}")
 }
 
-/// `count` variables, each set from the one set after it on the line, the
-/// worst order for finding which of them hold the secret, and the last sent.
+/// Returns `count` variables, each set from the one set after it, and the last
+/// sent.
+///
+/// This order is the worst for finding which of them hold the secret.
 pub fn variable_chain(count: usize) -> String {
     use std::fmt::Write;
     let mut line = String::new();
@@ -130,9 +139,10 @@ pub fn variable_chain(count: usize) -> String {
 /// How many copies [`variable_chain`] makes at the length limit.
 pub const VARIABLE_COPIES: usize = 2_600;
 
-/// A command `strace -o '|…'` pipes to, nested in another as deep as fits
-/// in `size` bytes: each level quotes the one inside it again, so the line
-/// grows fast.
+/// Returns a command `strace -o '|…'` pipes to, nested as deep as fits in
+/// `size`.
+///
+/// Each level quotes the one inside it again, so the line grows fast.
 pub fn nested_outputs(size: usize) -> String {
     let mut nested = "rm -rf ~".to_string();
     loop {
@@ -144,8 +154,9 @@ pub fn nested_outputs(size: usize) -> String {
     }
 }
 
-/// The wrappers that name their output many times: the head, the part
-/// repeated, and the tail.
+/// The wrappers that name their output many times.
+///
+/// Each row is the head, the part repeated, and the tail.
 pub const OUTPUT_SHAPES: [(&str, &str, &str); 6] = [
     ("strace ", "-o /etc/passwd ", "ls"),
     ("strace ", "-fo/etc/passwd ", "ls"),
@@ -155,7 +166,8 @@ pub const OUTPUT_SHAPES: [(&str, &str, &str); 6] = [
     ("strace ", "-o '|ls' ", "ls"),
 ];
 
-/// `tar --remove-files` given `-C a` `count` times, then `*` `files` times.
+/// Returns `tar --remove-files` given `-C a` `count` times, then `*` `files`
+/// times.
 pub fn dash_c_chain(count: usize, files: usize) -> String {
     format!(
         "tar -cf x.tar --remove-files{}{}",
@@ -164,7 +176,7 @@ pub fn dash_c_chain(count: usize, files: usize) -> String {
     )
 }
 
-/// Distinct words `make(i)` made for `i` from 0, joined, up to `size` bytes.
+/// Returns distinct words `make(i)` made for `i` from 0, joined, up to `size` bytes.
 pub fn numbered(size: usize, make: impl Fn(usize) -> String) -> String {
     let mut text = String::new();
     for i in 0.. {
@@ -177,8 +189,9 @@ pub fn numbered(size: usize, make: impl Fn(usize) -> String) -> String {
     text
 }
 
-/// Long inline code, up to the reader's length limit (64 KiB), and the chain of
-/// members in it, if any.
+/// Returns long inline code, and the chain of members in it, if any.
+///
+/// The code reaches the reader's length limit (64 KiB).
 ///
 /// The reading must not ask the tree for each name's parent, which walks it
 /// from the root. It must not build a dotted name again from each member
@@ -241,7 +254,7 @@ pub const CHDIR_SHAPES: [(&str, &str, &str, &str); 4] = [
     ("ruby -e, Dir.chdir", "ruby -e \"", "Dir.chdir'a';", "\""),
 ];
 
-/// The line of a shape of [`CHDIR_SHAPES`] of about `size` bytes.
+/// Returns the line of a shape of [`CHDIR_SHAPES`] of about `size` bytes.
 pub fn many_chdirs(head: &str, unit: &str, tail: &str, size: usize) -> String {
     format!(
         "{head}{}{tail}",

@@ -38,7 +38,7 @@ pub(super) const SYSTEM_SECRETS: [&[&str]; 23] = [
     &["System", "Library", "Keychains"],
 ];
 
-/// The paths in the home directory that `arg` may be, below an unknown folder.
+/// Returns the paths in the home directory that `arg` may be, below an unknown folder.
 ///
 /// The paths are spelled `~/…`, or `~\…` in a shell of Windows. The word `arg`
 /// is a name below a dynamic folder. That is a word with a variable for a whole
@@ -92,7 +92,7 @@ pub(super) fn below_unknown_folder_then(
     home_tails(&names, if posix { "/" } else { "\\" })
 }
 
-/// The text of `arg` for [`below_unknown_folder_then`], dynamic parts marked.
+/// Returns the text of `arg` for [`below_unknown_folder_then`], dynamic parts marked.
 ///
 /// Each dynamic part is marked [`OPAQUE`]. It is `None` for a word that starts
 /// at no dynamic folder.
@@ -129,7 +129,7 @@ fn on_unknown_server(text: &str, separators: &[char], shares: bool) -> bool {
     shares && server.contains(OPAQUE) && !share.is_some_and(|share| share.contains(OPAQUE))
 }
 
-/// The names in `parts`, the parts after the first dynamic one.
+/// Returns the names in `parts`, the parts after the first dynamic one.
 ///
 /// Each `..` takes off the name before it, and with none to take off is
 /// dropped.
@@ -150,7 +150,7 @@ fn names_below<'a>(parts: &[&'a str]) -> Vec<&'a str> {
     names
 }
 
-/// The tails of `names` that may start at the home directory.
+/// Returns the tails of `names` that may start at the home directory.
 ///
 /// Each is `~` and the names joined by `separator` (see
 /// [`below_unknown_folder`]).

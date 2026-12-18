@@ -7,7 +7,7 @@ use crate::arg::{could_be, may_be_option, may_split, Arg};
 use crate::path::within;
 use crate::Shell;
 
-/// The folder `unzip` unpacks into.
+/// Returns the folder `unzip` unpacks into.
 ///
 /// It is `-d dir` (`-ddir`, in a bundle such as `-od dir`), or the working
 /// directory. Listing, testing and unpacking to the screen write nothing.
@@ -115,7 +115,7 @@ impl Zip {
     }
 }
 
-/// What `zip` is asked to do.
+/// Returns what `zip` is asked to do.
 ///
 /// Its members are the operands after the archive's name, and the names it
 /// reads from its input (`-@`).
@@ -220,7 +220,7 @@ impl<'a> ZipReader<'a> {
         }
     }
 
-    /// An argument that is no option: an operand, or a name in a list.
+    /// Reads an argument that is no option: an operand, or a name in a list.
     fn operand(&mut self, arg: &Arg) {
         // A lone `@` ends a list and is no operand.
         if self.list.is_some() && arg.known() == Some("@") {
@@ -239,7 +239,8 @@ impl<'a> ZipReader<'a> {
         }
     }
 
-    /// An option, long or a bundle of short ones, or the `--` that ends them.
+    /// Reads an option, long or a bundle of short ones, or the `--` ending
+    /// them.
     fn option(&mut self, text: &str) {
         self.list = None;
         if text == "--" {
@@ -251,7 +252,7 @@ impl<'a> ZipReader<'a> {
         }
     }
 
-    /// The next argument, taken as the value of an option.
+    /// Returns the next argument, taken as the value of an option.
     fn value(&mut self, attached: Option<&str>) -> Option<Arg> {
         match attached {
             Some(value) => Some(Arg::Known(value.to_string())),
@@ -259,7 +260,7 @@ impl<'a> ZipReader<'a> {
         }
     }
 
-    /// A long option, `long` without its dashes.
+    /// Reads a long option, `long` without its dashes.
     fn long_option(&mut self, long: &str) {
         let (name, attached) = match long.split_once('=') {
             Some((name, value)) => (name, Some(value)),
@@ -299,7 +300,7 @@ impl<'a> ZipReader<'a> {
         }
     }
 
-    /// A bundle of short options, `letters` without its dash.
+    /// Reads a bundle of short options, `letters` without its dash.
     fn short_options(&mut self, letters: &str) {
         self.sources.shows |= letters == "sf";
         let mut before = None;
@@ -335,7 +336,7 @@ impl<'a> ZipReader<'a> {
         }
     }
 
-    /// What one option letter does, and how it takes a value.
+    /// Returns what one option letter does, and how it takes a value.
     ///
     /// `rest` is the bundle after it, and `after_f` says whether `F` came
     /// before it. A value stands in the next argument when nothing follows the
@@ -407,7 +408,7 @@ impl<'a> ZipReader<'a> {
         takes
     }
 
-    /// What the arguments came to: the archive written, and the members.
+    /// Returns what the arguments came to: the archive written, and the members.
     fn finish(mut self, unread: bool) -> Zip {
         // The archive it writes is its first operand, unless it only shows
         // one.
@@ -443,8 +444,8 @@ impl<'a> ZipReader<'a> {
     }
 }
 
-/// The files `zip` adds: the `operands`, or what the patterns of `-i`
-/// pick under each.
+/// Returns the files `zip` adds: the `operands`, or what `-i` patterns pick
+/// under each.
 fn members_of(operands: Vec<Arg>, included: Vec<Arg>, shell: Shell) -> Vec<Arg> {
     if operands.is_empty() {
         included
@@ -484,7 +485,7 @@ fn pairs_fit(operands: &[Arg], patterns: &[Arg]) -> bool {
     pairs <= ZIP_PAIRS_LIMIT && joined <= ZIP_PAIRS_BYTES
 }
 
-/// The readable start of an argument, as far as it is text.
+/// Returns the readable start of an argument, as far as it is text.
 ///
 /// For a known argument it is the value. For a dynamic one it is the text as
 /// written (`-p"$PASS"` starts with `-p`).

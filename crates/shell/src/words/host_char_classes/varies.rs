@@ -273,7 +273,7 @@ impl VariesScan {
         false
     }
 
-    /// The delimiter's line ends the body, which ends at `end`.
+    /// Ends the body at `end`, as the delimiter's line does.
     fn end_body(&mut self, base: usize, end: usize) {
         self.stack.truncate(base);
         self.body = None;
@@ -366,7 +366,7 @@ impl VariesScan {
         Ok(starts)
     }
 
-    /// The word that starts here.
+    /// Reads the word that starts here.
     ///
     /// A name and a `=` make an assignment. A character past ASCII in the name
     /// makes zsh read one where bash runs a command.
@@ -385,8 +385,8 @@ impl VariesScan {
         }
     }
 
-    /// What a character does to the stack and the position where commands
-    /// are read.
+    /// Applies what a character does to the stack and the position where
+    /// commands are read.
     #[allow(clippy::too_many_lines, reason = "a table of characters, one arm each")]
     fn code_char(&mut self, c: char, context: Posix) -> Result<(), Stop> {
         let arith = self.stack.last().is_some_and(|frame| frame.arith);
@@ -582,7 +582,7 @@ pub(super) struct ReadDelimiter {
     pub(super) wide: bool,
 }
 
-/// The delimiter of a here-document that starts at `start` in `chars`.
+/// Returns the delimiter of a here-document that starts at `start` in `chars`.
 ///
 /// Its quotes and backslashes are taken off. The answer also says where it
 /// ends: at an ASCII space or one of `;&|<>()`, as the grammar reads it. The

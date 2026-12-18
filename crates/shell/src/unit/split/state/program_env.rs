@@ -104,7 +104,7 @@ pub(crate) struct ProgramEnv {
 ///
 /// It also holds the values the walkers note in it as the line sets them.
 impl ProgramEnv {
-    /// The values `NODE_OPTIONS` holds for the program being added.
+    /// Returns the values `NODE_OPTIONS` holds for the program being added.
     pub(in crate::unit) fn node_options(&self) -> &NodeOptions {
         &self.node_options
     }
@@ -119,7 +119,7 @@ impl ProgramEnv {
         self.node_options.extend(values);
     }
 
-    /// The values `PYTHONPATH` holds for the program being added.
+    /// Returns the values `PYTHONPATH` holds for the program being added.
     pub(in crate::unit) fn python_path(&self) -> &[Arg] {
         &self.python_path
     }
@@ -134,7 +134,7 @@ impl ProgramEnv {
         self.python_path.extend(values);
     }
 
-    /// What `ZIPOPT` and `ZIP` hold for the program being added.
+    /// Returns what `ZIPOPT` and `ZIP` hold for the program being added.
     pub(in crate::unit) fn zip_env(&self) -> &ZipEnv {
         &self.zip_env
     }
@@ -166,14 +166,14 @@ impl ProgramEnv {
         self.zip_env.export(name, source);
     }
 
-    /// The values of the [`read_as_arguments`] variables for the program
+    /// Returns the values of the [`read_as_arguments`] variables for the program
     /// being added.
     pub(in crate::unit) fn argument_variables(&self) -> &ArgumentVariables {
         &self.argument_variables
     }
 
-    /// How many assignments and wrappers hand the program being added an
-    /// environment of its own.
+    /// Counts the assignments and wrappers giving the program being added its
+    /// own environment.
     pub(in crate::unit) fn own_environments(&self) -> usize {
         self.own_environments
     }
@@ -205,7 +205,7 @@ impl ProgramEnv {
         self.assigned_earlier |= set;
     }
 
-    /// The files `BASH_ENV` has been set to anywhere in the line.
+    /// Returns the files `BASH_ENV` has been set to anywhere in the line.
     pub(in crate::unit) fn startup(&self) -> &[Startup] {
         &self.startup
     }
@@ -241,7 +241,7 @@ impl ProgramEnv {
         }
     }
 
-    /// The values the line gave Ruby's code-loading variables after its first
+    /// Returns the values the line gave Ruby's code-loading variables after its first
     /// ones.
     ///
     /// These are the variables Ruby loads code through. The values are those
@@ -419,7 +419,7 @@ impl ProgramEnv {
         }
     }
 
-    /// How many values each of the lists above holds now.
+    /// Returns how many values each of the lists above holds now.
     ///
     /// This tells the ones a script sets (see [`Self::carry_since`]).
     pub(in crate::unit) fn variables_mark(&self) -> VariablesMark {
@@ -534,7 +534,7 @@ impl Split {
             .append_zip_variable(name, value, names, certainty);
     }
 
-    /// The values of the [`read_as_arguments`] variables for the program being added.
+    /// Returns the values of the [`read_as_arguments`] variables for the program being added.
     pub(crate) fn argument_variables(&self) -> &ArgumentVariables {
         self.program_env.argument_variables()
     }
@@ -583,7 +583,7 @@ impl Split {
         self.program_env.leave_variables(mark);
     }
 
-    /// The values `NODE_OPTIONS` holds for the program being added.
+    /// Returns the values `NODE_OPTIONS` holds for the program being added.
     pub(crate) fn node_options(&self) -> &NodeOptions {
         self.program_env.node_options()
     }
@@ -613,12 +613,12 @@ impl Split {
         self.program_env.note_ruby_pwd_word(value, source);
     }
 
-    /// How many assignments and wrappers give the program being added its own environment.
+    /// Returns how many assignments and wrappers give the program being added its own environment.
     pub(crate) fn own_environments(&self) -> usize {
         self.program_env.own_environments()
     }
 
-    /// The values `PYTHONPATH` holds for the program being added.
+    /// Returns the values `PYTHONPATH` holds for the program being added.
     pub(crate) fn python_path(&self) -> &[Arg] {
         self.program_env.python_path()
     }
@@ -640,17 +640,17 @@ impl Split {
         self.program_env.starts_elsewhere();
     }
 
-    /// The files `BASH_ENV` has been set to anywhere in the line.
+    /// Returns the files `BASH_ENV` has been set to anywhere in the line.
     pub(crate) fn startup_files(&self) -> &[Startup] {
         self.program_env.startup()
     }
 
-    /// A mark of the values noted so far, for [`Split::carry_variables_since`].
+    /// Returns a mark of the values noted so far, for [`Split::carry_variables_since`].
     pub(crate) fn variables_mark(&self) -> VariablesMark {
         self.program_env.variables_mark()
     }
 
-    /// What `ZIPOPT` and `ZIP` hold for the program being added.
+    /// Returns what `ZIPOPT` and `ZIP` hold for the program being added.
     pub(crate) fn zip_env(&self) -> &ZipEnv {
         self.program_env.zip_env()
     }

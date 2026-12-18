@@ -53,14 +53,14 @@ pub(crate) struct Variables {
 }
 
 impl Variables {
-    /// What a POSIX line sets its variables to.
+    /// Returns what a POSIX line sets its variables to.
     ///
     /// It is for the places bash reads a value again as code.
     pub(in crate::unit) fn values(&self) -> &crate::variable_values::Values {
         &self.values
     }
 
-    /// What a POSIX line sets its variables to, to note values in.
+    /// Returns what a POSIX line sets its variables to, to note values in.
     ///
     /// The POSIX walk notes each value as it reads it.
     pub(in crate::unit) fn values_mut(&mut self) -> &mut crate::variable_values::Values {
@@ -132,7 +132,7 @@ impl Variables {
             .is_some_and(|attributes| attributes.reference)
     }
 
-    /// The attributes the line gave `name`, or a dynamic variable that may be
+    /// Returns the attributes the line gave `name`, or a dynamic variable that may be
     /// it.
     fn attributes_of(&self, name: &str) -> Option<Attributes> {
         match (self.attributes.get(name), self.attributes.get("")) {
@@ -141,7 +141,7 @@ impl Variables {
         }
     }
 
-    /// The values an assignment of `value`, written `source`, may give `name`.
+    /// Returns the values an assignment of `value`, written `source`, may give `name`.
     ///
     /// The value as written stays one it may hold. The attributes of the
     /// variable may make others of it:
@@ -212,7 +212,7 @@ impl Variables {
 
 /// What the rest of the crate may read and change of the group `variables`.
 impl Split {
-    /// The values an assignment of `value`, written `source`, may give `name`.
+    /// Returns the values an assignment of `value`, written `source`, may give `name`.
     pub(crate) fn attributed_values(&self, name: &str, value: Arg, source: &str) -> Vec<Arg> {
         self.variables.attributed(name, value, source)
     }
@@ -267,12 +267,12 @@ impl Split {
         self.variables.reassign(name);
     }
 
-    /// What a POSIX line sets its variables to.
+    /// Returns what a POSIX line sets its variables to.
     pub(crate) fn variable_values(&self) -> &crate::variable_values::Values {
         self.variables.values()
     }
 
-    /// What a POSIX line sets its variables to, for the walk to add to.
+    /// Returns what a POSIX line sets its variables to, for the walk to add to.
     pub(crate) fn variable_values_mut(&mut self) -> &mut crate::variable_values::Values {
         self.variables.values_mut()
     }

@@ -83,7 +83,7 @@ pub(super) struct Context<'a> {
     pub(super) entered: RefCell<HashMap<PlaceKey, Place>>,
 }
 
-/// Where `target` lands, a folder that a `cd` from `scope`'s folder goes into.
+/// Returns where `target` lands, a folder that a `cd` from `scope`'s folder goes into.
 ///
 /// It is asked once for each (see [`Context::entered`]).
 pub(super) fn entered(
@@ -289,7 +289,7 @@ pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> OptionK
     effect
 }
 
-/// An argument, and the values inside it.
+/// Returns an argument, and the values inside it.
 ///
 /// The values are what follows the first `=` or `:`, and what is attached to a
 /// short option (`-Ovalue`).
@@ -309,7 +309,7 @@ fn values(text: &str) -> impl Iterator<Item = &str> {
     .flatten()
 }
 
-/// The PowerShell cmdlets whose path parameters take pipeline input.
+/// Whether `key` is a PowerShell cmdlet whose path parameters take pipeline input.
 pub(crate) fn binds_pipeline(key: &str) -> bool {
     matches!(
         key,
@@ -472,7 +472,7 @@ fn fed_by_listing(unit: &Unit, context: &Context<'_>, handed: Handed) -> bool {
 
 // The path arguments of each reader.
 
-/// The places a program opens to show or pass on what is in them.
+/// Returns the places a program opens to show or pass on what is in them.
 ///
 /// This is for the programs that [`path_args`] does not know, because
 /// `effect` does not call them reads-only. The answer is `None` for any
@@ -521,7 +521,7 @@ pub(crate) fn extra_paths<'a>(unit: &'a Unit, key: &str) -> Option<Vec<Cow<'a, A
     Some(paths_of(args, spec).places)
 }
 
-/// The places `openssl` reads, by the options that name them.
+/// Returns the places `openssl` reads, by the options that name them.
 ///
 /// They are the file after `-in`, `-inkey`, `-key`, `-keyfile`, `-cert`,
 /// `-certfile`, `-CAfile` and `-passin file:`. Its options have one dash.
@@ -548,7 +548,7 @@ pub(crate) fn openssl_paths(args: &[Arg]) -> Vec<Cow<'_, Arg>> {
     paths
 }
 
-/// What the operands of a `git` command name that it reads.
+/// Returns what the operands of a `git` command name that it reads.
 ///
 /// It is what [`path_args`] gives, without the folder `-C` names, which git
 /// only looks in.
@@ -571,7 +571,7 @@ pub(crate) fn git_reads(args: &[Arg]) -> Vec<Cow<'_, Arg>> {
         .collect()
 }
 
-/// The arguments of a program that are places.
+/// Returns the arguments of a program that are places.
 ///
 /// They are its operands, and the values of the options that take a file.
 /// A valued option may take something that is not a place, or a pattern.
@@ -624,7 +624,7 @@ fn paths_of<'a>(args: &'a [Arg], spec: &OperandSpec) -> Opened<'a> {
     }
 }
 
-/// A known text as an argument that is a place.
+/// Returns a known text as an argument that is a place.
 fn known_place<'a>(text: &str) -> Cow<'a, Arg> {
     Cow::Owned(Arg::Known(text.to_string()))
 }
@@ -724,7 +724,7 @@ fn bundle_paths<'a>(
     given
 }
 
-/// A PowerShell bare word with its quotes taken off as PowerShell takes them.
+/// Returns a PowerShell bare word with its quotes taken off as PowerShell takes them.
 ///
 /// So `--contents="\\evil\s"` reaches the program as `--contents=\\evil\s`. A
 /// doubled quote inside quotes of its kind is one. A backtick escapes the next
@@ -755,7 +755,7 @@ pub(super) fn unquoted(text: &str) -> String {
     }
 }
 
-/// What an option takes from the next word, as a place to judge.
+/// Returns what an option takes from the next word, as a place to judge.
 ///
 /// It takes nothing when the word is data that is known or quoted, unless
 /// it is the value of an option that names a file ([`NextWordValue::File`]).

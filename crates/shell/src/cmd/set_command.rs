@@ -156,7 +156,7 @@ impl CmdWalker<'_> {
         true
     }
 
-    /// The value a `set` gives a variable, as an argument.
+    /// Returns the value a `set` gives a variable, as an argument.
     ///
     /// The variable is one that cmd or a program it starts reads.
     fn written_value(&self, children: &[Node<'_>], source: &str, terraform: Option<&str>) -> Arg {
@@ -266,7 +266,7 @@ struct SetTarget {
 }
 
 impl SetTarget {
-    /// What the variable `name` is read for.
+    /// Returns what the variable `name` is read for.
     ///
     /// The answer is `None` when the guard does not read it at all.
     fn of(name: &str) -> Option<Self> {
@@ -287,7 +287,7 @@ impl SetTarget {
     }
 }
 
-/// The names `set /a` gives a value to (`set /a a=1, BASH_ENV+=2`).
+/// Returns the names `set /a` gives a value to (`set /a a=1, BASH_ENV+=2`).
 ///
 /// A name is before each `=` of an assignment, or of an operator and `=`, in
 /// each part between commas. It is taken without the quotes and the switch it

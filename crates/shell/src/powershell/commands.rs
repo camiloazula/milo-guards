@@ -15,7 +15,7 @@ use crate::unit::{Arg, RunsIn, Stage};
 use crate::{unit, Shell};
 
 impl PowerShellWalker<'_> {
-    /// The units `node` runs, as their keys.
+    /// Returns the units `node` runs, as their keys.
     ///
     /// The units are the program it names, and each command an alias the line
     /// sets may make that name run instead (see [`Self::readings`]). The keys
@@ -128,7 +128,7 @@ impl PowerShellWalker<'_> {
         positional.get(place).is_some_and(|block| !block)
     }
 
-    /// What the grammar says of an argument.
+    /// Returns what the grammar says of an argument.
     ///
     /// It says whether it is a block written out or a splat, and whether it
     /// follows a comma.
@@ -168,7 +168,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// The variables a command's arguments read (see [`variables`]).
+    /// Returns the variables a command's arguments read (see [`variables`]).
     ///
     /// The cmdlet `Get-Variable` prints what the variables it names hold, so
     /// it reads them too. Given no name, or a wildcard, it prints every
@@ -253,7 +253,7 @@ impl PowerShellWalker<'_> {
     }
 }
 
-/// The parameters of the `Register-*Event` cmdlet `key` given by position.
+/// Returns the parameters of the `Register-*Event` cmdlet `key` given by position.
 ///
 /// They are in order, each by its names. The action is the last.
 fn event_slots(key: &str) -> &'static [&'static [&'static str]] {
@@ -279,7 +279,7 @@ enum CmdletTakes {
     Other,
 }
 
-/// What a `Register-*Event` parameter `name` takes the next value as.
+/// Returns what a `Register-*Event` parameter `name` takes the next value as.
 ///
 /// The positional parameters are `slots`. A positional one it names is marked
 /// in `bound`. The answer is `None` when it takes no value the guard knows of.

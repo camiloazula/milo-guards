@@ -28,7 +28,7 @@ fn every_case_holds() {
     common::cases::check("powershell_items");
 }
 
-/// The registry key at the end of a list of thousands of paths is still
+/// Checks that the registry key ending a list of thousands of paths is still
 /// judged.
 #[test]
 fn clear_item_judges_the_last_path_of_a_long_list() {

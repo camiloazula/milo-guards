@@ -166,7 +166,7 @@ impl Split {
         unsure | forced
     }
 
-    /// The folder `unit`'s `cd` goes to, `moved`, as its shell reads it.
+    /// Returns the folder `unit`'s `cd` goes to, `moved`, as its shell reads it.
     ///
     /// That takes in cmd's drive switches, a `cdable_vars` name and a `CDPATH`
     /// search.

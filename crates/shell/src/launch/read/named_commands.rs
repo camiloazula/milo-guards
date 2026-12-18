@@ -69,7 +69,7 @@ pub(in crate::launch) fn besides(launched: Launch, shell: Shell, mut lines: Vec<
     }
 }
 
-/// The shell the program of `unit` runs what `through` says through.
+/// Returns the shell the program of `unit` runs what `through` says through.
 fn shell_of(through: Through, unit: &Unit) -> Shell {
     match (through, unit.shell) {
         (Through::System, Shell::PowerShell | Shell::Cmd) => Shell::Cmd,
@@ -157,7 +157,7 @@ fn opens_in_editor(key: &str, args: &[Arg]) -> bool {
     })
 }
 
-/// The commands the program `key` of `unit` runs that the line names.
+/// Returns the commands the program `key` of `unit` runs that the line names.
 ///
 /// Each comes with whether a variable named it. The answer also gives the shell
 /// the program hands them to.
@@ -212,7 +212,7 @@ pub(in crate::launch) fn commands(key: &str, unit: &Unit) -> NamedCommands {
     }
 }
 
-/// The commands the options of the program `key` of `unit` name.
+/// Returns the commands the options of the program `key` of `unit` name.
 ///
 /// A program that hands them to a shell of its own says so in `through`. The
 /// libraries its options load go in `libraries`.
@@ -246,7 +246,7 @@ fn option_commands(
     }
 }
 
-/// The program name `key` stands for as [`VARIABLES`] keys it.
+/// Returns the program name `key` stands for as [`VARIABLES`] keys it.
 ///
 /// So `sudo -e` runs the editor `sudoedit` runs. A Ruby tool that opens an
 /// editor runs the editor of Ruby's tools.
@@ -264,7 +264,7 @@ fn editing_key<'a>(key: &'a str, unit: &Unit) -> &'a str {
     }
 }
 
-/// The values the line gives the `variables` that the program `key` reads.
+/// Returns the values the line gives the `variables` that the program `key` reads.
 ///
 /// They come newest first, each with how it is read. `too_many` is set past the
 /// bounds.
@@ -300,7 +300,7 @@ fn given_values<'u>(
     given
 }
 
-/// The command line a value of `kind` is:
+/// Returns the command line a value of `kind` is:
 ///
 /// - A line is as it is.
 /// - A program is a line of that one word.
@@ -320,7 +320,7 @@ fn read_value(value: &Arg, kind: CommandValueKind) -> Arg {
     }
 }
 
-/// The values of an option, before a `--`, as a `getopt`-style program gives them.
+/// Returns the values of an option, before a `--`, as a `getopt`-style program gives them.
 ///
 /// - For `letter`: `-x VALUE` and `-xVALUE`, also at the end of a bundle
 ///   (`-ix VALUE`).

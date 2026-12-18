@@ -81,7 +81,7 @@ impl Tri {
         }
     }
 
-    /// The answer of a test asked of several spellings of one place.
+    /// Returns the answer of a test asked of several spellings of one place.
     fn all(answers: impl Iterator<Item = Self>) -> Self {
         let (mut any_true, mut any_false) = (false, false);
         for answer in answers {
@@ -259,7 +259,7 @@ impl Search {
         }
     }
 
-    /// What the search does below each of `starts`.
+    /// Returns what the search does below each of `starts`.
     pub(super) fn reach_all(&self, starts: &[Arg]) -> Vec<FolderReach> {
         if self.whole {
             return vec![FolderReach::Whole; starts.len()];
@@ -325,8 +325,8 @@ impl Search {
         self.walk(Subject::Named(name), None).hands_on
     }
 
-    /// What the search does below a folder whose `.git` is spelled in each of
-    /// `git`.
+    /// Returns what the search does below a folder whose `.git` is spelled as
+    /// `git` says.
     ///
     /// `git` is `None` when the folder is dynamic, or no test asks.
     fn reach(&self, git: Option<&[String]>) -> FolderReach {
@@ -359,7 +359,7 @@ impl Search {
         walk
     }
 
-    /// The answer of the node `at` for `place`.
+    /// Returns the answer of the node `at` for `place`.
     ///
     /// It notes in `walk` what the node may run. `reached` says whether the
     /// node is sure to be reached.
@@ -416,7 +416,7 @@ impl Search {
         }
     }
 
-    /// The answer of the nodes `parts`, all of which hold.
+    /// Returns the answer of the nodes `parts`, all of which hold.
     ///
     /// Each is reached only while those before it hold (see [`Self::eval`]).
     fn all(
@@ -443,7 +443,7 @@ impl Search {
         answer
     }
 
-    /// The answer of the nodes `parts`, any of which holds.
+    /// Returns the answer of the nodes `parts`, any of which holds.
     ///
     /// Each is reached only while those before it do not (see [`Self::eval`]).
     fn any(
@@ -471,7 +471,7 @@ impl Search {
     }
 }
 
-/// The ways a search of `start` spells the path of `.git` inside it.
+/// Returns the ways a search of `start` spells the path of `.git` inside it.
 ///
 /// GNU find drops the trailing `/` of a folder (`./` gives `./.git`). BSD and
 /// macOS find keep it (`.//.git`).
@@ -488,12 +488,12 @@ fn git_spellings(start: &str) -> Vec<String> {
     spellings
 }
 
-/// The path of the `.git` folder inside `start`.
+/// Returns the path of the `.git` folder inside `start`.
 pub(super) fn git_inside(start: &str) -> String {
     format!("{}/.git", start.trim_end_matches('/'))
 }
 
-/// The answer of a `-path` test for `place`, below a folder.
+/// Returns the answer of a `-path` test for `place`, below a folder.
 ///
 /// The folder's `.git` is spelled in each of `git`.
 fn path_answer(place: SearchTarget, raw: &str, read: &str, fold: bool, git: &[String]) -> Tri {
@@ -571,7 +571,7 @@ fn matches(read: &str, subject: &str, fold: bool) -> bool {
     }
 }
 
-/// The answer of a pattern for one name or path.
+/// Returns the answer of a pattern for one name or path.
 ///
 /// It is sure when the pattern is read exactly.
 fn matching(raw: &str, read: &str, subject: &str, fold: bool) -> Tri {
@@ -584,7 +584,7 @@ fn matching(raw: &str, read: &str, subject: &str, fold: bool) -> Tri {
     }
 }
 
-/// The answer of a name test for a file known by its name alone.
+/// Returns the answer of a name test for a file known by its name alone.
 ///
 /// A file system that ignores case may store the file in any case. The
 /// `-iname` test compares without case, as `find` does, and is sure when it
@@ -603,7 +603,7 @@ fn named_answer(raw: &str, read: &str, name: &str, fold: bool) -> Tri {
     }
 }
 
-/// A pattern as `find`'s matching (`fnmatch`) reads it.
+/// Returns a pattern as `find`'s matching (`fnmatch`) reads it.
 ///
 /// A backslash makes the next character itself. So `\*` is a star, and `\H` is
 /// `H`. A backslash before a backslash is read as any character, wider than it

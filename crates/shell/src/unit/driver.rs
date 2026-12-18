@@ -154,7 +154,7 @@ impl Split {
         }
     }
 
-    /// What [`Self::note_grammar`] kept: `None` when the line itself was
+    /// Returns what [`Self::note_grammar`] kept: `None` when the line itself was
     /// never handed to its grammar.
     #[cfg(feature = "__testing")]
     pub(crate) fn grammar(&self) -> Option<Parsed> {
@@ -311,7 +311,7 @@ pub(crate) fn within_limits(split: &mut Split, text: &str, depth: usize) -> bool
     depth == 0 || read_again(split, text, "starts too many scripts to read")
 }
 
-/// Why the caller's line, run by `shell`, reads another way than its text.
+/// Returns why the caller's line, run by `shell`, reads another way than its text.
 ///
 /// Two kinds of character do this:
 /// - a NUL, in any shell. No program can be handed one in an argument, and
@@ -574,7 +574,7 @@ pub(crate) fn for_each_node_until<'tree>(
     }
 }
 
-/// The source text of `node`.
+/// Returns the source text of `node`.
 pub(crate) fn text<'s>(node: &tree_sitter::Node<'_>, source: &'s str) -> &'s str {
     source.get(node.byte_range()).unwrap_or_default()
 }

@@ -76,8 +76,8 @@ pub(super) fn define_aliases(split: &mut Split, shell_at: usize, shell: Shell, d
     }
 }
 
-/// The words in front of a command after which zsh and bash still expand
-/// aliases.
+/// Whether zsh and bash still expand aliases after the command's front words
+/// `wrappers`.
 ///
 /// The words are `time` (and `!`, which is no wrapper), and zsh's `nocorrect`.
 /// Behind any other (`sudo x`, `env x`, `command x`, `builtin x`, `noglob x`)
@@ -93,7 +93,7 @@ pub(super) fn expands_alias(wrappers: &[String]) -> bool {
 /// The count follows the aliases its value's last command names in turn.
 pub(super) const MAX_ALIAS_READINGS: usize = 16;
 
-/// What a use of a line-defined alias runs, when the use has its own words.
+/// Returns what a use of a line-defined alias with its own words runs.
 ///
 /// It is read as the shell expands it: the last command of the alias's
 /// value, with the use's words after its own. So `alias x='rm -rf'; x /etc`
@@ -160,7 +160,7 @@ pub(super) fn alias_readings(split: &mut Split, unit: &Unit) -> Option<Vec<Unit>
     Some(readings)
 }
 
-/// The alias `current` uses, by name, with the commands of its value.
+/// Returns the alias `current` uses, by name, with the commands of its value.
 ///
 /// The commands are `None` for a value the guard does not read. The answer
 /// is `None` when it uses no alias, or one the expansion has already gone
@@ -181,7 +181,7 @@ fn alias_of(
     Some((name.to_string(), commands))
 }
 
-/// The last command of an alias's value, with a use's words after its own.
+/// Returns the last command of an alias's value, with a use's words after its own.
 ///
 /// `last` is that command, and `used` is a use of the alias. It runs where the
 /// use is.
@@ -204,7 +204,7 @@ pub(super) fn joined(used: &Unit, last: &Unit) -> Unit {
     unit
 }
 
-/// When `unit` is a use of an alias with words, add it and its readings.
+/// Adds `unit` and its readings when it is a use of an alias with words.
 ///
 /// See [`alias_readings`]. The use itself, by its name, is a call of the
 /// alias's value, placed where it is made. Each reading is judged as a

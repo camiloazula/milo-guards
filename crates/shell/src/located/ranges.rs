@@ -23,17 +23,17 @@ impl KeptRanges {
         self.0.is_some()
     }
 
-    /// What the walk keeps, when it keeps anything.
+    /// Returns what the walk keeps, when it keeps anything.
     pub(crate) fn as_deref(&self) -> Option<&Placing> {
         self.0.as_deref()
     }
 
-    /// What the walk keeps, when it keeps anything (as [`Self::as_deref`]).
+    /// Returns what the walk keeps, when it keeps anything (as [`Self::as_deref`]).
     pub(crate) fn as_ref(&self) -> Option<&Placing> {
         self.0.as_deref()
     }
 
-    /// What the walk keeps, to change, when it keeps anything.
+    /// Returns what the walk keeps, to change, when it keeps anything.
     pub(crate) fn as_deref_mut(&mut self) -> Option<&mut Placing> {
         self.0.as_deref_mut()
     }
@@ -99,7 +99,7 @@ impl KeptRanges {
         }
     }
 
-    /// The text [`Self::begin_text`] began is read.
+    /// Marks the text [`Self::begin_text`] began as read.
     #[inline(never)]
     pub(crate) fn end_text(&mut self) {
         if let Some(placing) = self.as_deref_mut() {
@@ -135,7 +135,7 @@ impl KeptRanges {
         });
     }
 
-    /// The command [`Self::enter_command`] began is read.
+    /// Marks the command [`Self::enter_command`] began as read.
     #[inline(never)]
     pub(crate) fn leave_command(&mut self) {
         if let Some(placing) = self.as_deref_mut() {
@@ -145,7 +145,7 @@ impl KeptRanges {
         }
     }
 
-    /// The script or code `Split::launch` named is read.
+    /// Marks the script or code `Split::launch` named as read.
     #[inline(never)]
     pub(crate) fn launch_done(&mut self) {
         if let Some(placing) = self.as_deref_mut() {
@@ -180,7 +180,7 @@ impl KeptRanges {
         });
     }
 
-    /// The code [`Self::enter_code`] began is read.
+    /// Marks the code [`Self::enter_code`] began as read.
     #[inline(never)]
     #[cfg_attr(
         not(feature = "inline"),
@@ -278,15 +278,15 @@ impl KeptRanges {
         }
     }
 
-    /// Where the walk is now, for a unit, a redirect or a finding read
+    /// Returns where the walk is now, for a unit, redirect or finding read
     /// here.
     #[inline(never)]
     pub(crate) fn placed_here(&self) -> LinePart {
         Uncompared(self.as_deref().map(|placing| Rc::new(placing.here())))
     }
 
-    /// The units at `units` take their input or their output from a
-    /// redirect read now.
+    /// Notes that the units at `units` take input or output from a redirect
+    /// read now.
     ///
     /// Each is placed so that it holds the redirect, as a command holds its
     /// own. In `true && nc h 1 < f`, the `nc` is in `nc h 1 < f`. This is

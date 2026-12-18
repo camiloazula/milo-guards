@@ -55,7 +55,7 @@ pub(super) enum Session {
 impl Session {
     const BOTH: [Self; 2] = [Self::Environment, Self::Variables];
 
-    /// The items of the drive that name a place.
+    /// Returns the items of the drive that name a place.
     fn places(self) -> &'static [&'static str] {
         match self {
             Self::Environment => &PLACE_ENVIRONMENT,
@@ -155,7 +155,7 @@ impl ItemChange {
         })
     }
 
-    /// The words of `args` that may name an item.
+    /// Returns the words of `args` that may name an item.
     ///
     /// They are the values of the parameters that name one, and the positions.
     /// A dynamic value that a `Set-Item` sets (`Set-Item Env:FOO $x`) is left
@@ -180,7 +180,7 @@ impl ItemChange {
     }
 }
 
-/// The session's drive the word `word` names a path on, quoted or not.
+/// Returns the session's drive the word `word` names a path on, quoted or not.
 ///
 /// The drive is `Env:` or `Variable:`, or its provider by its own name
 /// (`Environment::PATH`, `Microsoft.PowerShell.Core\Variable::x`). With it
@@ -203,7 +203,7 @@ pub(super) fn session_drive(word: &str) -> Option<(Session, String)> {
     }
 }
 
-/// The place a variable names, by its lower-case name without `$`.
+/// Returns the place a variable names, by its lower-case name without `$`.
 ///
 /// It is the home directory, the working directory, or the folders `env:` names.
 pub(super) fn place_variable(name: &str) -> Option<&'static str> {
@@ -264,7 +264,7 @@ impl PowerShellWalker<'_> {
         self.variable_location = location[Session::Variables as usize];
     }
 
-    /// Each item cmdlet's words that may name an item, and whether it moves one.
+    /// Returns each item cmdlet's words that may name an item, and whether it moves one.
     ///
     /// It also gives the item cmdlets by node, for the stages before them. A
     /// location cmdlet's folder on a session drive marks the drive in `location`.
@@ -392,7 +392,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// The keys of the commands that `node` may run.
+    /// Returns the keys of the commands that `node` may run.
     ///
     /// These are its own, and each the line sets its name to stand for (see
     /// [`PowerShellWalker::readings`]).

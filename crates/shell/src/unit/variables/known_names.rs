@@ -167,7 +167,7 @@ pub(crate) const SETTINGS_VARIABLES: [&str; 16] = [
     "APPDATA",
 ];
 
-/// The value `value` of `name`, as a word the shell may have left as is.
+/// Returns `value`, the value of `name`, as a word the shell may leave as is.
 ///
 /// When `name` is one of [`SETTINGS_VARIABLES`], a `~` it starts with is a
 /// folder of that name where the program runs (`./~/x`). So a value from the
@@ -190,8 +190,9 @@ pub(crate) fn literal_settings_tilde(name: &str, value: &str) -> Arg {
 /// reads is dynamic.
 pub(crate) const MOST_SETTINGS_VALUES: usize = 16;
 
-/// The name a program reads, when `name` is one of [`read_as_arguments`]'s
-/// written in any case.
+/// Returns the name a program reads for `name`, one of [`read_as_arguments`]'s.
+///
+/// The name may be written in any case.
 ///
 /// Windows reads the names of variables in any case. Examples:
 ///

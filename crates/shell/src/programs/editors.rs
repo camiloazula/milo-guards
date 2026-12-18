@@ -241,7 +241,7 @@ fn takes_value(line: &mut Line<'_>, letter: char, rest: &str) -> bool {
     }
 }
 
-/// An ex command given as an argument.
+/// Returns an ex command given as an argument.
 ///
 /// It is the command's text, or the argument when it is dynamic.
 fn command(arg: &Arg) -> Result<&str, &Arg> {

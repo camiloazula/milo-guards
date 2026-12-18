@@ -104,7 +104,7 @@ pub(super) fn add_itself(split: &mut Split, unit: Unit, key: &str, depth: usize)
     split.nest(execs, at..at + 1);
 }
 
-/// The unit a package runner runs in place of `unit`.
+/// Returns the unit a package runner runs in place of `unit`.
 ///
 /// The runner is `key`, and `launch` replaced it by `replacement`.
 pub(super) fn replaced(split: &mut Split, unit: &Unit, key: &str, replacement: Unit) -> Unit {
@@ -295,7 +295,7 @@ fn hand_environment(split: &mut Split, key: &str, unit: &Unit, start: usize) {
     }
 }
 
-/// What `unit` runs, after noting what it hands that program.
+/// Returns what `unit` runs, after noting what it hands that program.
 ///
 /// The unit is a wrapper `key` that runs the program at `start` with the
 /// arguments after it (`sudo rm -rf x`, `env X=1 cmd`).
@@ -347,7 +347,7 @@ pub(super) fn runs_after(
     unit
 }
 
-/// What `unit` runs, after noting what it hands that program.
+/// Returns what `unit` runs, after noting what it hands that program.
 ///
 /// The unit is a wrapper `key` that runs the program at `start` with what it
 /// reads on its input (`xargs rm`). Each item it reads takes the place of the

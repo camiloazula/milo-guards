@@ -119,7 +119,7 @@ pub(in crate::unit::split) struct LoopEnd {
 }
 
 impl Locations {
-    /// The folder the `cd`s read so far moved the line to.
+    /// Returns the folder the `cd`s read so far moved the line to.
     pub(in crate::unit) fn directory(&self) -> Dir {
         self.dir.clone()
     }
@@ -196,7 +196,7 @@ impl Locations {
         self.elsewhere = kept;
     }
 
-    /// Each of `folders` once, and not where the walk has the line.
+    /// Returns each of `folders` once, and not where the walk has the line.
     ///
     /// Two spellings of a folder whose `..` fold to the same one are one
     /// folder, as a `cd` folds them (`a/..` is where `a` is). That is not so
@@ -225,7 +225,7 @@ impl Locations {
             .collect()
     }
 
-    /// The shell whose spelling of a folder [`folder_key`] folds.
+    /// Returns the shell whose spelling of a folder [`folder_key`] folds.
     ///
     /// It is `None` when a `cd` may have followed a link physically (see
     /// `Split::moved_to`).
@@ -234,7 +234,7 @@ impl Locations {
             .filter(|shell| *shell != Shell::Posix || !(self.pwd.physical || self.pwd.climbed))
     }
 
-    /// How many folders the line is still in that wrappers started programs in.
+    /// Returns how many folders the line is still in that wrappers started programs in.
     ///
     /// The count is given to `Split::leave_folders`.
     pub(in crate::unit) fn folders_mark(&self) -> usize {
@@ -253,7 +253,8 @@ impl Locations {
         self.last_cd_stayed.clear();
     }
 
-    /// The other folders the line may be in now, besides where the walk has it.
+    /// Returns the other folders the line may be in now, besides the walk's
+    /// one.
     ///
     /// They are what [`Unit::others`] says for a unit added now.
     pub(in crate::unit::split) fn others(&self) -> Vec<Dir> {
@@ -265,7 +266,7 @@ impl Locations {
         )
     }
 
-    /// Every folder the line may be in now.
+    /// Returns every folder the line may be in now.
     ///
     /// That is where the walk has it, then the others (see
     /// [`Locations::elsewhere`]).
@@ -275,8 +276,9 @@ impl Locations {
             .collect()
     }
 
-    /// Where the line is now, with the other folders it may be in (see
-    /// [`Unit::others`]).
+    /// Returns where the line is now, with the other folders it may be in.
+    ///
+    /// See [`Unit::others`].
     ///
     /// This is where a redirect on the last command of a list opens, when
     /// that command does not move the line. The list itself may have stopped
@@ -289,7 +291,7 @@ impl Locations {
 
 /// What the rest of the crate may read and change of the group `locations`.
 impl Split {
-    /// The folder the `cd`s read so far moved the line to.
+    /// Returns the folder the `cd`s read so far moved the line to.
     pub(crate) fn current_dir(&self) -> Dir {
         self.locations.directory()
     }
@@ -309,12 +311,12 @@ impl Split {
         self.locations.statement();
     }
 
-    /// Where the line is now, with the other folders it may be in.
+    /// Returns where the line is now, with the other folders it may be in.
     pub(crate) fn opens_now(&self) -> OpensFrom {
         self.locations.opens_now()
     }
 
-    /// How many wrapper folders the line is in, for `Split::leave_folders`.
+    /// Returns how many wrapper folders the line is in, for `Split::leave_folders`.
     pub(crate) fn wrapper_folders_mark(&self) -> usize {
         self.locations.folders_mark()
     }

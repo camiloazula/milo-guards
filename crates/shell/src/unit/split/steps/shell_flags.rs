@@ -64,7 +64,7 @@ impl Split {
         }
     }
 
-    /// After the walk, judge bodies with the option on if the line ever set it.
+    /// Judges bodies with the option on, after the walk, if the line ever set it.
     ///
     /// A function body or a loop may run after the line has turned the option
     /// on. So what they hold is judged with it on.

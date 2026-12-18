@@ -10,7 +10,7 @@ use super::{shell_word, JobValue, MAX_JOBS, MAX_SOURCES, TOO_LONG, UNREAD};
 /// once.
 pub(super) type ParallelJob<'a> = Vec<Vec<&'a JobValue>>;
 
-/// Every job: one value from each source, each source in turn.
+/// Returns every job: one value from each source, each source in turn.
 ///
 /// It is `None` past [`MAX_JOBS`] or [`MAX_SOURCES`].
 pub(super) fn jobs(sources: &[Vec<JobValue>]) -> Option<Vec<ParallelJob<'_>>> {
@@ -42,7 +42,7 @@ pub(super) fn jobs(sources: &[Vec<JobValue>]) -> Option<Vec<ParallelJob<'_>>> {
     Some(jobs)
 }
 
-/// The line one job runs.
+/// Returns the line one job runs.
 ///
 /// It is the command's `words` with each replacement string replaced by its
 /// values, quoted. When there is none, the values come after the words. Each
@@ -90,7 +90,7 @@ pub(super) fn fill(
     Ok(filling.line)
 }
 
-/// The words of `values`, each through `transform`, as shell words.
+/// Returns the words of `values`, each through `transform`, as shell words.
 ///
 /// A dynamic value is `"$1"`.
 fn job_words(values: &[&JobValue], transform: &str) -> String {
@@ -121,7 +121,7 @@ struct Filling<'j> {
 }
 
 impl Filling<'_> {
-    /// Every value of the job, each through `transform`.
+    /// Returns every value of the job, each through `transform`.
     fn all(&self, transform: &str) -> String {
         let every: Vec<&JobValue> = self.job.iter().flatten().copied().collect();
         job_words(&every, transform)
@@ -197,7 +197,7 @@ impl Filling<'_> {
     }
 }
 
-/// A replacement string at the start of `text`, other than the whole value.
+/// Returns a replacement string at the start of `text`, other than the whole value.
 ///
 /// The strings are `{.}`, `{/}`, `{//}`, `{/.}`, `{#}` and `{%}`, each also
 /// with a source's number in front (`{1}`, `{2.}`). It gives its number, its
@@ -223,7 +223,7 @@ fn token(text: &str) -> Option<(Option<usize>, &str, &str)> {
     }
 }
 
-/// A value with the spaces on the sides `--trim` names taken off.
+/// Returns a value with the spaces on the sides `--trim` names taken off.
 pub(super) fn trimmed<'a>(value: &'a str, sides: &str) -> &'a str {
     let value = if sides.contains('l') {
         value.trim_start_matches([' ', '\t'])
@@ -237,7 +237,7 @@ pub(super) fn trimmed<'a>(value: &'a str, sides: &str) -> &'a str {
     }
 }
 
-/// A value as a replacement string gives it.
+/// Returns a value as a replacement string gives it.
 ///
 /// `{.}` gives it without its extension, `{/}` its last part, `{//}` its
 /// folder, and `{/.}` its last part without the extension.
@@ -259,12 +259,12 @@ fn without_extension(value: &str) -> &str {
     }
 }
 
-/// What follows the last `/` of `value`.
+/// Returns what follows the last `/` of `value`.
 fn basename(value: &str) -> &str {
     value.rsplit('/').next().unwrap_or(value)
 }
 
-/// The folder `value` is in, as Perl's `dirname` gives it.
+/// Returns the folder `value` is in, as Perl's `dirname` gives it.
 fn dirname(value: &str) -> String {
     let trimmed = value.trim_end_matches('/');
     if trimmed.is_empty() {

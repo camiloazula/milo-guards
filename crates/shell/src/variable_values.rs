@@ -107,13 +107,13 @@ impl Splits {
         ifs.map_or_else(|| matches!(c, ' ' | '\t' | '\n'), |set| set.contains(c))
     }
 
-    /// The values of `IFS` an expansion is read split at: the default, then
+    /// Returns the values of `IFS` an expansion is split at: the default, then
     /// each text.
     pub(crate) fn sets(&self) -> impl Iterator<Item = Option<&str>> {
         std::iter::once(None).chain(self.texts.iter().map(|text| Some(text.as_str())))
     }
 
-    /// The most words `value` splits into, at any of [`Self::sets`].
+    /// Returns the most words `value` splits into, at any of [`Self::sets`].
     pub(crate) fn most_fields(&self, value: &str) -> usize {
         self.sets()
             .map(|ifs| value.split(|c| Self::splits_at(ifs, c)).count())
@@ -283,7 +283,7 @@ impl Values {
         }
     }
 
-    /// What an unquoted expansion is split at, as the line sets `IFS`.
+    /// Returns what an unquoted expansion is split at, as the line sets `IFS`.
     pub(crate) fn splits(&self) -> Rc<Splits> {
         Rc::new(self.ifs.clone())
     }
@@ -352,7 +352,7 @@ impl Values {
         }
     }
 
-    /// The value `name+=value` gives `name`.
+    /// Returns the value `name+=value` gives `name`.
     ///
     /// That is the texts the line set it to so far, then `value`.
     ///
@@ -382,7 +382,7 @@ impl Values {
         self.set.is_empty()
     }
 
-    /// What a word that expands `name` may come to.
+    /// Returns what a word that expands `name` may come to.
     ///
     /// It is the texts the line set it to, as the entry holds them. It is
     /// also the values the line makes of other variables, each with the
@@ -608,7 +608,7 @@ impl Values {
             .map_or_else(Vec::new, |entry| entry.names.clone())
     }
 
-    /// What a read by arithmetic of `name` runs, following the variables its
+    /// Returns what a read by arithmetic of `name` runs, following the variables its
     /// values name.
     fn follow(&mut self, name: &str) -> Rc<Followed> {
         if let Some(found) = self.followed.get(name) {
@@ -671,8 +671,7 @@ pub(crate) struct Defaulted<'a> {
     pub(crate) variable: bool,
 }
 
-/// What `text`, one `${…}` written whole, is if it gives a word for a
-/// variable.
+/// Returns what `text`, one whole `${…}`, is if it gives a word for a variable.
 ///
 /// It must name a variable, and give a word where the variable has no value
 /// (or has one). The forms are `${x:-w}`, `${x-w}`, `${x:=w}`, `${x=w}`,
@@ -707,7 +706,7 @@ pub(crate) fn holds_code(text: &str) -> bool {
     text.contains("$(") || text.contains("${") || text.contains('`')
 }
 
-/// The variables `text`, an arithmetic expression, names.
+/// Returns the variables `text`, an arithmetic expression, names.
 ///
 /// A name counts when it does not start a number (`0x1f`, `16#ff`) and is not
 /// assigned to (`x=1`, but `x==1` and `x+=1` read it). It is read loosely. A
@@ -747,7 +746,7 @@ pub(crate) fn names(text: &str) -> Vec<String> {
     found
 }
 
-/// The variables named inside the brackets of `text` (`a[i+1]` names `i`).
+/// Returns the variables named inside the brackets of `text` (`a[i+1]` names `i`).
 fn index_names(text: &str) -> Vec<String> {
     let mut depth = 0_usize;
     let mut inside = String::new();
@@ -783,7 +782,7 @@ fn run(split: &mut Split, text: &str, depth: usize) {
     }
 }
 
-/// Arithmetic reads the variables `names` at `site`.
+/// Notes that arithmetic reads the variables `names` at `site`.
 ///
 /// Each value is an expression, and the code in it runs.
 pub(crate) fn arithmetic(split: &mut Split, names: &[String], site: &str, depth: usize) {
@@ -819,7 +818,7 @@ pub(crate) fn indirect(split: &mut Split, name: &str, site: &str, depth: usize) 
     arithmetic(split, &indexes, site, depth);
 }
 
-/// A read of a reference, `r` after `declare -n r=value`.
+/// Notes a read of a reference, `r` after `declare -n r=value`.
 ///
 /// The variable the value names is read, and its subscript is read as
 /// arithmetic.

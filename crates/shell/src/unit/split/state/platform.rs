@@ -59,7 +59,7 @@ impl Platform {
         self.mounted_start
     }
 
-    /// The words the line writes with one `/`.
+    /// Returns the words the line writes with one `/`.
     ///
     /// Git Bash hands such a word to a Windows program as a path.
     pub(in crate::unit) fn slashed(&self) -> &HashSet<String> {
@@ -99,7 +99,7 @@ impl Split {
         self.platform.on_windows()
     }
 
-    /// The words the line writes with one `/`, which Git Bash turns into paths.
+    /// Returns the words the line writes with one `/`, which Git Bash turns into paths.
     pub(crate) fn slashed_words(&self) -> &HashSet<String> {
         self.platform.slashed()
     }
