@@ -41,7 +41,11 @@ pub fn parse(file: &str, source: &str) -> Result<Vec<Record>, Vec<String>> {
     for (index, line) in source.split('\n').enumerate() {
         let origin = format!("{file}:{}", index + 1);
         match record(line) {
-            Ok(Some((words, text))) => records.push(Record { origin, words, text }),
+            Ok(Some((words, text))) => records.push(Record {
+                origin,
+                words,
+                text,
+            }),
             Ok(None) => {}
             Err(why) => refused.push(format!("{origin}: {why}")),
         }
