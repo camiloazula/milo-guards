@@ -24,7 +24,7 @@ fn every_case_holds() {
     common::cases::check("package_runners");
 }
 
-/// Rows `<runner> <option> v <program line>`, one per option.
+/// Returns rows `<runner> <option> v <program line>`, one per option.
 fn with_each(runner: &str, options: &[&str], line: &str, rule: Rule) -> Vec<(String, Rule)> {
     options
         .iter()

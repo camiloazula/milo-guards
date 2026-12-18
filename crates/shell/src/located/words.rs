@@ -64,7 +64,7 @@ pub(crate) struct Words {
 pub(crate) struct Uncompared<T>(pub(crate) T);
 
 impl<T> PartialEq for Uncompared<T> {
-    /// Always equal: the value is no part of what is compared.
+    /// Returns `true` always: the value is no part of what is compared.
     fn eq(&self, _: &Self) -> bool {
         true
     }

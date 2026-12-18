@@ -1,4 +1,4 @@
-//! `read_secret`: a read of a key or a credential.
+//! Tests `read_secret`: a read of a key or a credential.
 //!
 //! It is found through every program the guard knows opens a file, a `<`
 //! redirect, a listing piped into a reader, and a folder read all the way down.

@@ -731,8 +731,8 @@ fn cmd_recursive(args: &[Arg]) -> bool {
 
 /// Whether the reader goes below the folders it names.
 ///
-/// It is shallow only when the table marks it so for the flags it is given. That
-/// is `cat` and the readers of files, `ls` and `diff`, a PowerShell listing
+/// It is shallow only when the table marks it so for the flags it is given. The
+/// shallow readers are `cat` and the readers of files, `ls` and `diff`, a PowerShell listing
 /// without recursion, and `grep` with no recursive flag. Everything else is
 /// deep, a reader added later included.
 fn deep(unit: &Unit, key: &str) -> bool {

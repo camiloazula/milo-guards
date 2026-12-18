@@ -41,7 +41,7 @@ const NONE: Ceilings = Ceilings {
 
 /// The ceilings of each test or tool folder.
 ///
-/// Every ceiling is 0 but the shell's, which only go down.
+/// Every ceiling is 0.
 const CEILINGS: [(&str, Ceilings); 13] = [
     ("crates/code/tests", NONE),
     ("crates/core/tests", NONE),
@@ -49,17 +49,8 @@ const CEILINGS: [(&str, Ceilings); 13] = [
     ("crates/guards/tests", NONE),
     ("crates/script/tests", NONE),
     ("crates/secrets/tests", NONE),
-    ("crates/shell/examples", Ceilings { long: 1, ..NONE }),
-    (
-        "crates/shell/tests",
-        Ceilings {
-            long: 198,
-            run_on: 12,
-            verbless: 44,
-            imperative: 10,
-            noun_phrase: 180,
-        },
-    ),
+    ("crates/shell/examples", NONE),
+    ("crates/shell/tests", NONE),
     ("crates/url/tests", NONE),
     ("tools/fuzz", NONE),
     ("tools/grammar-check", NONE),

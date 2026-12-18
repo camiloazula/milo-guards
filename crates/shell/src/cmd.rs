@@ -389,7 +389,7 @@ impl CmdWalker<'_> {
         self.split.leave_located_command();
     }
 
-    /// Commands joined by `&&` and `||`.
+    /// Walks commands joined by `&&` and `||`.
     ///
     /// An arm of [`Self::walk`], kept out of its frame, which nests as deep as
     /// the tree.

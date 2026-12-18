@@ -326,7 +326,7 @@ pub(crate) fn binds_pipeline(key: &str) -> bool {
     )
 }
 
-/// Programs that print or test their arguments and open none of them.
+/// Whether the program prints or tests its arguments and opens none of them.
 pub(super) fn takes_no_paths(shell: Shell, key: &str) -> bool {
     match shell {
         Shell::Posix => matches!(

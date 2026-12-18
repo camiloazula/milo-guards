@@ -377,7 +377,7 @@ fn spawners(call: &ProgramCall<'_>) -> Option<Launch> {
     }
 }
 
-/// Tracers, runners in a guest or with secrets, and similar tools.
+/// Reads tracers, runners in a guest or with secrets, and similar tools.
 ///
 /// Each runs the program after its own options.
 fn tool_runners(call: &ProgramCall<'_>) -> Option<Launch> {
@@ -513,7 +513,7 @@ fn command_starts(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// Sandboxes and fakers, which map the file system or the clock.
+/// Reads sandboxes and fakers, which map the file system or the clock.
 ///
 /// They do so for the program they run.
 fn sandboxes(call: &ProgramCall<'_>) -> Option<Launch> {
@@ -727,7 +727,7 @@ fn windows_starts(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// Windows' console hosts and runners, from any shell of Windows.
+/// Reads Windows' console hosts and runners, from any shell of Windows.
 ///
 /// They hand the command after their own options on.
 fn windows_launchers(call: &ProgramCall<'_>) -> Option<Launch> {

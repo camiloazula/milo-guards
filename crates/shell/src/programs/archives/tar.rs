@@ -611,7 +611,7 @@ fn names_compressor(value: &Arg) -> bool {
     COMPRESSORS.contains(&name)
 }
 
-/// Members read from a list the line does not show.
+/// Returns the members read from a list the line does not show.
 pub(crate) fn from_list() -> Arg {
     Arg::Unknown("<files from a list>".to_string())
 }

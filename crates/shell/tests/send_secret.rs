@@ -1,5 +1,6 @@
-//! `send_secret`: a key, a credential, an `.env` file or the environment sent
-//! off the machine.
+//! Tests `send_secret`: a secret sent off the machine.
+//!
+//! The secret is a key, a credential, an `.env` file or the environment.
 //!
 //! The tests cover:
 //! - uploads from a file, and copies to another machine;

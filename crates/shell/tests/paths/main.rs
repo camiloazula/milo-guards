@@ -1,4 +1,4 @@
-//! `effect_paths`: the absolute paths a reads-only line reads.
+//! Tests `effect_paths`: the absolute paths a reads-only line reads.
 //!
 //! It comes from the same reading as `effect`. Each row names the list for a
 //! line. A line that does not only read has none. Every case of every case file

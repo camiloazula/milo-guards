@@ -114,7 +114,7 @@ impl FindParser<'_> {
         Ok(value)
     }
 
-    /// Parts joined by `,`.
+    /// Parses parts joined by `,`.
     pub(super) fn comma(&mut self) -> Result<usize, UnreadExpression> {
         let mut parts = vec![self.or()?];
         while self.peek() == Some(",") {
@@ -128,7 +128,7 @@ impl FindParser<'_> {
         })
     }
 
-    /// Parts joined by `-o`.
+    /// Parses parts joined by `-o`.
     fn or(&mut self) -> Result<usize, UnreadExpression> {
         let mut parts = vec![self.and()?];
         while matches!(self.peek(), Some("-o" | "-or")) {
@@ -142,7 +142,7 @@ impl FindParser<'_> {
         })
     }
 
-    /// Parts joined by `-a`, or set side by side.
+    /// Parses parts joined by `-a`, or set side by side.
     fn and(&mut self) -> Result<usize, UnreadExpression> {
         let mut parts = vec![self.unary()?];
         loop {

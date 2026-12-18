@@ -114,7 +114,9 @@ fn every_case_holds() {
     common::cases::check("startup");
 }
 
-/// Lines that write `path` in a POSIX shell, each a way to write a file.
+/// Returns lines that write `path` in a POSIX shell.
+///
+/// Each is a way to write a file.
 fn posix_writers(path: &str) -> Vec<String> {
     [
         "echo x > {}",

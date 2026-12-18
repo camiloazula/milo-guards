@@ -252,7 +252,7 @@ fn padded_numbers(count: usize, each: usize) -> String {
         .join(" ")
 }
 
-/// Lines of wrappers, runners and archivers that build their command, each long.
+/// Returns lines of wrappers, runners and archivers that build their command, each long.
 #[allow(clippy::too_many_lines, reason = "a table of lines, one row each")]
 fn wrapper_rows() -> Vec<String> {
     vec![

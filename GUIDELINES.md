@@ -234,12 +234,11 @@ crates depend on each other and how that is enforced is in
     and "Words", does not count as a verb.
 
   A summary that opens with a code span or a link is left to the count of
-  summaries with no verb. Every crate's two counts are 0, but the shell's
-  count of noun phrases, which only goes down.
+  summaries with no verb. Every crate's two counts are 0.
 - **The summary rules hold in tests and tools too.** The test keeps the five
   summary counts for each crate's `tests` and `examples`. It keeps them for
   each package under `tools/` too.
-  Every count is 0 but the shell's, which only go down.
+  Every count is 0.
 - **One idea per sentence, 30 words at most.**
   `tools/repo-check/tests/comment_style/` counts the sentences over 30
   words in each crate, and every crate's count is 0. A sentence with a
@@ -265,8 +264,8 @@ crates depend on each other and how that is enforced is in
   when" points back at the sentence before, so the reader reads that one
   twice. Write "The cwd is the folder it starts in", not "That is the folder
   it starts in". The same test counts these sentences in each crate and in
-  each test or tool folder. Every count is 0 but the shell's, which only go
-  down. On a page, such a sentence is a compressed one.
+  each test or tool folder. Every count is 0. On a page, such a sentence is
+  a compressed one.
 - **Frozen files keep their code, not their docs.** A frozen file holds a
   hand-written quote or heredoc lexer, whose code is never changed:
   - `crates/code/src/pre_parse_scan/` and every file under it;

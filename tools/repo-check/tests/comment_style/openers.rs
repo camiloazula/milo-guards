@@ -15,7 +15,7 @@ const OPENINGS: [&str; 2] = ["That is", "It is when"];
 
 /// The most sentences opening with "That is" or "It is when" each crate may hold.
 ///
-/// Every ceiling is 0 but the shell's, which only goes down.
+/// Every ceiling is 0.
 const OPENER_CEILINGS: [(&str, usize); 8] = [
     ("code", 0),
     ("core", 0),
@@ -23,13 +23,13 @@ const OPENER_CEILINGS: [(&str, usize); 8] = [
     ("guards", 0),
     ("script", 0),
     ("secrets", 0),
-    ("shell", 307),
+    ("shell", 0),
     ("url", 0),
 ];
 
 /// The most such sentences each test or tool folder may hold.
 ///
-/// Every ceiling is 0 but the shell's, which only goes down.
+/// Every ceiling is 0.
 const TEST_AND_TOOL_OPENER_CEILINGS: [(&str, usize); 13] = [
     ("crates/code/tests", 0),
     ("crates/core/tests", 0),
@@ -38,7 +38,7 @@ const TEST_AND_TOOL_OPENER_CEILINGS: [(&str, usize); 13] = [
     ("crates/script/tests", 0),
     ("crates/secrets/tests", 0),
     ("crates/shell/examples", 0),
-    ("crates/shell/tests", 24),
+    ("crates/shell/tests", 0),
     ("crates/url/tests", 0),
     ("tools/fuzz", 0),
     ("tools/grammar-check", 0),

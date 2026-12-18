@@ -198,7 +198,7 @@ pub const CMD_CHAINS: [Shape; 3] = [
     }),
 ];
 
-/// [`CMD_CHAINS`], but each `rem.` joins the line after it.
+/// Holds the lines of [`CMD_CHAINS`], but each `rem.` joins the line after it.
 ///
 /// That line is a command of its own, a statement for each.
 pub const CMD_JOINED_LINES: Shape = ("`rem. ^<LF>x<LF>` lines", |size| {

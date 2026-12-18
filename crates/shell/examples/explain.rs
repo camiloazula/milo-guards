@@ -1,5 +1,7 @@
-//! Prints how the shell guard reads a line: every program it runs, where its
-//! arguments land, and what each found.
+//! Prints how the shell guard reads a line.
+//!
+//! It shows every program the line runs, where its arguments land, and what
+//! each found.
 //!
 //! ```text
 //! cargo run -p milo-guards-shell --example explain -- \

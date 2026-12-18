@@ -201,7 +201,7 @@ pub(crate) fn scripts_under(
     line
 }
 
-/// Lines at the worst case of the shared budget.
+/// Returns lines at the worst case of the shared budget.
 ///
 /// They are `scripts` shells in shells, each inside as many levels as the whole
 /// still reads. Each is inside about 400 over `scripts + 1` levels, the most

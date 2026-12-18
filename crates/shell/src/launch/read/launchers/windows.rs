@@ -100,7 +100,7 @@ const WT_MOVES: [&str; 9] = [
     "fp",
 ];
 
-/// Windows Terminal, `wt [OPTIONS] [SUBCOMMAND [OPTIONS] [COMMAND…]] [; …]`.
+/// Reads Windows Terminal, `wt [OPTIONS] [SUBCOMMAND [OPTIONS] [COMMAND…]] [; …]`.
 ///
 /// Each `new-tab` (`nt`) and `split-pane` (`sp`) runs the command line
 /// after its options. So do the commands written with neither, as a new

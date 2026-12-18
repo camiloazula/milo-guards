@@ -15,7 +15,7 @@ use super::{count_of, packages, root, source_folder};
 /// The most function doc comments each crate may hold whose summary is a noun phrase.
 ///
 /// [`noun_phrase_summaries`] says which doc comments those are. Every
-/// ceiling is 0 but the shell's, which only goes down.
+/// ceiling is 0.
 const NOUN_PHRASE_CEILINGS: [(&str, usize); 8] = [
     ("code", 0),
     ("core", 0),
@@ -23,7 +23,7 @@ const NOUN_PHRASE_CEILINGS: [(&str, usize); 8] = [
     ("guards", 0),
     ("script", 0),
     ("secrets", 0),
-    ("shell", 1530),
+    ("shell", 0),
     ("url", 0),
 ];
 

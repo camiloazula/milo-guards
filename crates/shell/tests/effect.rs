@@ -1,4 +1,4 @@
-//! `effect`: whether a line only reads, changes something, or cannot be told.
+//! Tests `effect`: whether a line only reads, changes something, or cannot be told.
 //!
 //! The answer is independent of `judge`'s, except that a line `judge` flags is
 //! never reads-only. Every case of every case file is held to that. Where a

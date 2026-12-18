@@ -206,8 +206,9 @@ fn here_documents_at_the_bounds_fit_a_small_stack() {
         .unwrap();
 }
 
-/// Lines with brace lists at the bounds of their expansion, each within the
-/// length limit.
+/// Returns lines with brace lists at the bounds of their expansion.
+///
+/// Each is within the length limit.
 ///
 /// They are lists nested in one word, to the most it spells out and past it.
 /// They also include a word of as many lists as the length limit allows, and a
