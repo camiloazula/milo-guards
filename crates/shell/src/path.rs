@@ -55,26 +55,29 @@ pub(crate) use self::within::{listed, within, ListingShape};
 
 /// Where and how a unit's paths are read.
 ///
-/// It holds the folder an earlier `cd` moved to, and whether the unit's
-/// wildcards match hidden names.
+/// It holds the folder an earlier `cd` moved to, and whether dotglob is on.
+///
+/// Dotglob, here and in the rest of the crate, means a wildcard may match a
+/// leading dot. Core's `hidden` arguments carry the same bool.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Scope<'a> {
     pub(crate) dir: Option<&'a Arg>,
-    pub(crate) hidden: bool,
+    pub(crate) dotglob: bool,
 }
 
-/// The `hidden` argument of core's `glob::matches` that lets a wildcard match a leading dot.
+/// The dotglob value under which a wildcard matches a leading dot.
 ///
-/// PowerShell, cmd and `find` match a leading dot so.
-pub(crate) const WILDCARD_MATCHES_DOT: bool = true;
+/// It is passed as core's `hidden` argument. PowerShell, cmd and `find` match
+/// a leading dot so.
+pub(crate) const DOTGLOB_ON: bool = true;
 
-/// The `hidden` argument of core's `glob::matches` for the POSIX rule.
+/// The dotglob value for the POSIX rule, passed as core's `hidden` argument.
 ///
 /// Under it only a literal `.` at the start of a pattern matches a leading dot.
-pub(crate) const WILDCARD_SKIPS_DOT: bool = false;
+pub(crate) const DOTGLOB_OFF: bool = false;
 
-/// How `shell` spells paths: a POSIX shell's are POSIX ones, the others'
-/// are Windows ones.
+/// Returns how `shell` spells paths: POSIX for a POSIX shell, Windows for the
+/// others.
 fn flavour(shell: Shell) -> Flavour {
     if shell == Shell::Posix {
         Flavour::Posix
@@ -103,7 +106,8 @@ pub(crate) struct ShellResolver {
     /// Whether a plain relative path (see [`plain_relative`]) is the agent's
     /// own.
     ///
-    /// It is when the working directory is in a workspace that holds no key.
+    /// It is the agent's own when the working folder is in a workspace that
+    /// holds no key.
     clear: Clear,
     /// Whether the caller names any secret (`Paths::secrets`) or protects any
     /// path.
@@ -114,12 +118,12 @@ pub(crate) struct ShellResolver {
     named: bool,
     /// Whether the caller names a link (`Paths::links`).
     ///
-    /// It also says whether the caller names one with a wildcard or a brace in
+    /// It also tells whether the caller names one with a wildcard or a brace in
     /// its name.
     linked: Linked,
-    /// The drive the working directory is on, upper case.
+    /// The drive the working folder is on, upper case.
     ///
-    /// It is `None` when the working directory is on no drive.
+    /// It is `None` when the working folder is on no drive.
     cwd_drive: Option<char>,
     /// Whether the caller names the root of Git Bash or Cygwin as a drive
     /// mount.
@@ -142,7 +146,7 @@ pub(crate) struct ShellResolver {
 /// directory can be a secret.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Clear {
-    /// No: the working directory is in a workspace that holds no key.
+    /// No: the working folder is in a workspace that holds no key.
     Yes,
     /// Only a path the caller named counts.
     ///
@@ -180,7 +184,7 @@ enum LocateMode<'a> {
 struct PlacedKey {
     text: String,
     shell: Shell,
-    hidden: bool,
+    dotglob: bool,
     holding: Hold,
 }
 
@@ -223,12 +227,12 @@ pub(crate) enum Links {
 impl ShellResolver {
     /// Whether the paths describe a Windows machine.
     ///
-    /// There a list of folders is split at `;`, whatever the shell of the line.
+    /// There a list of folders is split at `;`, whatever shell reads the line.
     pub(crate) fn windows_machine(&self) -> bool {
         self.core.flavour() == Flavour::Windows
     }
 
-    /// What follows `~name` in `text`, when `name` is the caller's own user.
+    /// Returns what follows `~name` in `text`, when `name` is the caller's own user.
     ///
     /// The caller gave that user's home directory.
     ///
@@ -312,7 +316,7 @@ impl ShellResolver {
         }
     }
 
-    /// Where a PowerShell path on a drive the line makes lands.
+    /// Returns where a PowerShell path on a drive the line makes lands.
     ///
     /// It lands in the registry for a registry drive. For any other drive it is
     /// dynamic, since a file system drive's root is not followed. Once the line
@@ -344,7 +348,7 @@ impl ShellResolver {
         self.paths = Some(paths.clone());
     }
 
-    /// The workspace folders, as spelled, when kept.
+    /// Returns the workspace folders, as spelled, when kept.
     pub(crate) fn workspaces(&self) -> Vec<String> {
         self.paths.as_ref().map_or_else(Vec::new, |paths| {
             paths
@@ -416,7 +420,7 @@ impl ShellResolver {
         &self,
         arg: &Arg,
         shell: Shell,
-        hidden: bool,
+        dotglob: bool,
         reads: PathReads,
     ) -> bool {
         let deep = reads == PathReads::Folder;
@@ -438,43 +442,43 @@ impl ShellResolver {
             if let Some((qualifier, rest)) = text.split_once("::") {
                 let provider = qualifier.rsplit('\\').next().unwrap_or(qualifier);
                 return provider.eq_ignore_ascii_case("filesystem")
-                    && self.reaches_secret(&Arg::Known(rest.to_string()), shell, hidden, reads);
+                    && self.reaches_secret(&Arg::Known(rest.to_string()), shell, dotglob, reads);
             }
         }
         match start(text, shell) {
             PathStart::Plain => {
                 self.core
-                    .reaches_secret(Spelling::Plain(text), flavour, hidden, deep)
+                    .reaches_secret(Spelling::Plain(text), flavour, dotglob, deep)
             }
             PathStart::Home(rest) => {
                 self.core
-                    .reaches_secret(Spelling::Home(rest), flavour, hidden, deep)
+                    .reaches_secret(Spelling::Home(rest), flavour, dotglob, deep)
             }
             PathStart::Temp(rest) => {
                 self.core
-                    .reaches_secret(Spelling::Home(&in_temp(rest)), flavour, hidden, deep)
+                    .reaches_secret(Spelling::Home(&in_temp(rest)), flavour, dotglob, deep)
             }
             PathStart::Provider(..) => false,
             PathStart::DriveRelative(letter, rest) => {
                 self.on_cwd_drive(letter, rest).is_some_and(|rest| {
                     self.core
-                        .reaches_secret(Spelling::Plain(rest), flavour, hidden, deep)
+                        .reaches_secret(Spelling::Plain(rest), flavour, dotglob, deep)
                 })
             }
             PathStart::Unknown => true,
         }
     }
 
-    /// The shell whose spelling `text` is read in.
+    /// Returns the shell whose spelling `text` is read in.
     ///
-    /// On a Windows machine, with the working directory on a drive, some
+    /// On a Windows machine, with the working folder on a drive, some
     /// POSIX words are the Windows path:
     /// - a word that starts with a drive and a separator (`C:/Users/me`,
     ///   `C:\Users\me`);
     /// - a word that starts with the prefix of the device namespace or of a
     ///   long path (a disk, a volume, a share).
     ///
-    /// Git Bash, MSYS2 and Cygwin open it so, and hand it on so to a Windows
+    /// Git Bash, MSYS2 and Cygwin open it so, and pass it on so to a Windows
     /// program. It is read as cmd reads a path, since it is one of Windows'.
     /// Any other text is read as `shell` reads it.
     fn spelling_shell(&self, text: &str, shell: Shell) -> Shell {
@@ -490,7 +494,7 @@ impl ShellResolver {
         }
     }
 
-    /// The shell whose spelling `arg`, written from `dir`, is read in.
+    /// Returns the shell whose spelling `arg`, written from `dir`, is read in.
     ///
     /// See [`spelling_shell`](Self::spelling_shell). It is the path's own shell. For a
     /// relative path it is the folder's, which the path is joined to.
@@ -506,17 +510,17 @@ impl ShellResolver {
             .map_or(shell, |dir| self.spelling_shell(dir, shell))
     }
 
-    /// The path `rest` names on `letter`'s drive, from the working directory.
+    /// Returns the path `rest` names on `letter`'s drive, from the working folder.
     ///
-    /// This works only when the working directory is on that drive.
+    /// This works only when the working folder is on that drive.
     ///
-    /// It is `None` on any other drive, whose own working directory is not
+    /// It is `None` on any other drive, whose own working folder is not
     /// known.
     fn on_cwd_drive<'a>(&self, letter: char, rest: &'a str) -> Option<&'a str> {
         (self.cwd_drive == Some(letter.to_ascii_uppercase())).then_some(rest)
     }
 
-    /// A key for the single file `arg` names from `dir`.
+    /// Returns a key for the single file `arg` names from `dir`.
     ///
     /// It is `None` when `arg` is not one definite file: a device, a wildcard,
     /// a brace list, or unknown.
@@ -565,7 +569,7 @@ impl ShellResolver {
         dir: Option<&Arg>,
         arg: &Arg,
         shell: Shell,
-        hidden: bool,
+        dotglob: bool,
         links: Links,
     ) -> Option<Cow<'static, str>> {
         let shell = self.spelling_shell_of(dir, arg, shell);
@@ -582,7 +586,7 @@ impl ShellResolver {
             matches!(place, Place::Home { .. } | Place::Top(TopKind::DiskRoot))
                 .then(|| place.into_words())
         };
-        if let Some(words) = holds(self.place_of(text, shell, hidden, Hold::Whole)) {
+        if let Some(words) = holds(self.place_of(text, shell, dotglob, Hold::Whole)) {
             return Some(words);
         }
         // A folder that holds a link the caller named holds what the link
@@ -604,12 +608,12 @@ impl ShellResolver {
             _ => return None,
         };
         self.core
-            .places(spelling, Flavour::Posix, hidden)
+            .places(spelling, Flavour::Posix, dotglob)
             .into_iter()
             .find_map(holds)
     }
 
-    /// The words for where a named link at or below `arg` lands.
+    /// Returns the words for where a named link at or below `arg` lands.
     ///
     /// The link is one the caller named, and `arg` is written from `dir`. This
     /// is for a tool that follows the links it meets (see
@@ -660,7 +664,7 @@ impl ShellResolver {
     }
 }
 
-/// The home directory names that `arg`, written from an unknown `dir`, may be.
+/// Returns the home directory names that `arg`, written from an unknown `dir`, may be.
 ///
 /// `arg` is a plain relative name (see [`plain_relative`]), one that climbs
 /// with `..` included. `dir` is a dynamic folder, and may be in the home
@@ -716,7 +720,7 @@ pub(crate) fn in_unknown_folders(
         .collect()
 }
 
-/// Whether a path is only a name or a few, from the working directory.
+/// Whether a path is only a name or a few, from the working folder.
 ///
 /// It holds plain characters: no `..`, no `~`, no drive, no variable, no root.
 /// In a workspace that holds no key it lands in the workspace.
@@ -747,15 +751,16 @@ fn plain_relative(text: &str, shell: Shell) -> bool {
             || text.split('/').all(|part| {
                 !(part.starts_with('.')
                     && glob::has_wildcard(part)
-                    && glob::matches(part, "..", Flavour::Posix, WILDCARD_SKIPS_DOT))
+                    && glob::matches(part, "..", Flavour::Posix, DOTGLOB_OFF))
             }))
 }
 
-/// A Windows path with what makes its name unreadable taken off each part.
+/// Returns a Windows path with what makes its name unreadable taken off each part.
 ///
-/// That is a stream (`id_rsa::$DATA`, `id_rsa:x`, `.ssh::$INDEX_ALLOCATION`),
-/// and the dots and spaces Windows drops from the end of a name. A drive's
-/// own colon stays. It is `None` when nothing is taken off.
+/// What is taken off is a stream (`id_rsa::$DATA`, `id_rsa:x`,
+/// `.ssh::$INDEX_ALLOCATION`), and the dots and spaces Windows drops from the
+/// end of a name. A drive's own colon stays. It is `None` when nothing is taken
+/// off.
 fn without_streams(text: &str) -> Option<String> {
     let mut changed = false;
     let parts: Vec<&str> = text

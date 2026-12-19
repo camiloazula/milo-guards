@@ -47,8 +47,8 @@ pub(super) struct Shape {
     pub listing: bool,
     /// Cannot be a dynamic script block.
     ///
-    /// That is text, a number, a word, a block written out, or a table of
-    /// them. It is also a variable the line sets to one (see
+    /// Such a value is text, a number, a word, a block written out, or a table
+    /// of them. It is also a variable the line sets to one (see
     /// [`super::variables::Variables::inert`]).
     pub plain: bool,
 }
@@ -67,7 +67,7 @@ pub(super) fn written(node: Node<'_>) -> bool {
     super::is_script_block(unwrap(node))
 }
 
-/// What an expression holds inside the nodes the grammar wraps it in.
+/// Returns what an expression holds inside the nodes the grammar wraps it in.
 ///
 /// Each of those nodes has one child.
 pub(super) fn unwrap(node: Node<'_>) -> Node<'_> {
@@ -81,7 +81,7 @@ pub(super) fn unwrap(node: Node<'_>) -> Node<'_> {
     node
 }
 
-/// The name of a parameter (`-Action`, `-Action:`), in lower case.
+/// Returns the name of a parameter (`-Action`, `-Action:`), in lower case.
 fn parameter(arg: &Arg) -> Option<String> {
     let name = arg.known()?.strip_prefix('-')?;
     name.starts_with(|c: char| c.is_ascii_alphabetic())
@@ -202,7 +202,7 @@ impl<'i, 'a> BlockArgs<'i, 'a> {
         given
     }
 
-    /// A parameter that takes a block, and its value.
+    /// Reads a parameter that takes a block, and its value.
     fn block_parameter(
         &mut self,
         name: String,
@@ -220,7 +220,7 @@ impl<'i, 'a> BlockArgs<'i, 'a> {
         }
     }
 
-    /// A parameter that takes a value that is not a block, and its value.
+    /// Reads a parameter that takes a value that is not a block, and its value.
     ///
     /// A parameter written with a colon (`-Confirm:$false`) takes the
     /// argument after it, whatever its name.
@@ -261,7 +261,7 @@ impl<'i, 'a> BlockArgs<'i, 'a> {
 
     /// Whether the arguments by position may hold a dynamic block.
     ///
-    /// That is as the cmdlet takes them.
+    /// The cmdlet decides which arguments those are.
     fn positional_unread(
         &self,
         cmdlet: &Cmdlet,
@@ -307,7 +307,7 @@ impl<'i, 'a> BlockArgs<'i, 'a> {
         }
     }
 
-    /// The member a `ForEach-Object` calls, and its arguments.
+    /// Takes the member a `ForEach-Object` calls, and its arguments.
     ///
     /// They are the first word and the rest by position, or what `-MemberName`
     /// left.
@@ -322,7 +322,7 @@ impl<'i, 'a> BlockArgs<'i, 'a> {
         }
     }
 
-    /// Says what the arguments leave unknown.
+    /// Reports what the arguments leave unknown.
     fn report(&self, split: &mut Split, cmdlet: &Cmdlet, splat: bool, command: &str) {
         if self.unread {
             split.problem(
@@ -353,8 +353,8 @@ impl<'i, 'a> BlockArgs<'i, 'a> {
     }
 }
 
-/// A property given to `Sort-Object`, `Select-Object` and the like, by name or
-/// by position.
+/// Reads a property given to `Sort-Object`, `Select-Object` and others, by
+/// name or by position.
 ///
 /// It is a name, or a block it runs on each item. The block is written out, or
 /// in a calculated property (`@{e={ … }}`). One that may be a dynamic block
@@ -413,7 +413,7 @@ fn properties(
     }
 }
 
-/// The rest of a list an argument starts.
+/// Returns the rest of a list an argument starts.
 ///
 /// It is the arguments the walk joins to it (`Name, Length`). It is also the
 /// one after a word the grammar reads with its comma: in `Name, @{e=$b}`,
@@ -550,7 +550,7 @@ impl<'a> Members<'a> {
 
     /// Takes the parameter `name` and its value.
     ///
-    /// The answer says whether it is one the cmdlet knows.
+    /// The answer tells whether it is one the cmdlet knows.
     fn named(
         &mut self,
         name: &str,
@@ -818,7 +818,7 @@ pub(super) fn plain_default(key: Node<'_>, source: &str) -> bool {
     })
 }
 
-/// The item an assignment to an item sets (`$x['key'] = …`): its index.
+/// Returns the item an assignment to an item sets (`$x['key'] = …`): its index.
 pub(super) fn assigned_key(left: Node<'_>) -> Option<Node<'_>> {
     let mut left = left;
     if left.kind() == node_kinds::LEFT_ASSIGNMENT_EXPRESSION {
@@ -831,7 +831,7 @@ pub(super) fn assigned_key(left: Node<'_>) -> Option<Node<'_>> {
     left.named_child(1)
 }
 
-/// A member name without the quotes it was written in, in lower case.
+/// Returns a member name without the quotes it was written in, in lower case.
 pub(super) fn bare(name: &str) -> String {
     name.trim_matches(['\'', '"']).to_ascii_lowercase()
 }

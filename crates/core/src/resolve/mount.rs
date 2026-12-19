@@ -56,7 +56,7 @@ impl Budget {
         self.out.load(Ordering::Relaxed)
     }
 
-    /// How much is left.
+    /// Returns how much is left.
     #[cfg(any(feature = "__testing", test))]
     pub(super) fn left(&self) -> usize {
         self.left.load(Ordering::Relaxed)
@@ -95,7 +95,7 @@ struct MountNode {
 ///
 /// There is one tree from each root a POSIX `/` is read on.
 ///
-/// The roots are the POSIX root and, on Windows, the working directory's
+/// The roots are the POSIX root and, on Windows, the working folder's
 /// drive. Git Bash's `/` is in the folder it is installed in, which the
 /// guard reads as the root of that drive.
 #[derive(Debug, Clone, Default)]
@@ -125,7 +125,7 @@ pub(super) struct Pattern<'a> {
 }
 
 impl Mounts {
-    /// The tree of `folders`, each on the POSIX root and on `slash`.
+    /// Returns the tree of `folders`, each on the POSIX root and on `slash`.
     ///
     /// The root a POSIX `/` is read on is `slash`. Only an absolute POSIX path
     /// names a folder (see [`folder`]); any other names none.
@@ -156,10 +156,10 @@ impl Mounts {
         !self.roots.is_empty()
     }
 
-    /// The folder `loc` as one more mount's folder.
+    /// Adds the folder `loc` as one more mount's folder.
     ///
-    /// That is where a mount's folder lands through the links the caller names,
-    /// on each root a POSIX `/` is read on.
+    /// It notes where a mount's folder lands through the links the caller
+    /// names, on each root a POSIX `/` is read on.
     pub(super) fn add(&mut self, loc: &Loc, slash: &Root) {
         self.folders.push(loc.clone());
         for root in [Root::Unix, slash.clone()] {
@@ -171,18 +171,18 @@ impl Mounts {
         }
     }
 
-    /// Each mount's folder, on the POSIX root.
+    /// Returns each mount's folder, on the POSIX root.
     pub(super) fn folders(&self) -> &[Loc] {
         &self.folders
     }
 
-    /// The node of `root`, for a walk that follows the tree itself (see
+    /// Returns the node of `root`, for a walk that follows the tree itself (see
     /// `land`).
     pub(super) fn root_node(&self, root: &Root) -> Option<usize> {
         self.root(root)
     }
 
-    /// The node below `node` that `name` is, on `root`.
+    /// Returns the node below `node` that `name` is, on `root`.
     pub(super) fn child_node(
         &self,
         node: usize,
@@ -198,7 +198,7 @@ impl Mounts {
         self.nodes[node].mount
     }
 
-    /// The name and node of each node below `node`.
+    /// Returns the name and node of each node below `node`.
     ///
     /// It is for a walk that matches a pattern against the tree itself.
     pub(super) fn children_of(&self, node: usize) -> impl Iterator<Item = (&str, usize)> + '_ {
@@ -215,7 +215,7 @@ impl Mounts {
         self.node_of(folder, budget).is_some()
     }
 
-    /// The node of `loc`, made with every name above it as needed.
+    /// Returns the node of `loc`, made with every name above it as needed.
     fn insert(&mut self, loc: &Loc) -> usize {
         let mut at = if let Some(node) = self.root(&loc.root) {
             node
@@ -239,7 +239,7 @@ impl Mounts {
         at
     }
 
-    /// The node of a root, when anything is below it.
+    /// Returns the node of a root, when anything is below it.
     fn root(&self, root: &Root) -> Option<usize> {
         self.roots
             .iter()
@@ -247,7 +247,7 @@ impl Mounts {
             .map(|(_, node)| *node)
     }
 
-    /// What a name is looked up by on `root`.
+    /// Returns what a name is looked up by on `root`.
     ///
     /// It is the name itself where names compare with case. Where they do
     /// not, it is folded by the widest fold, in either canonical spelling.
@@ -262,7 +262,7 @@ impl Mounts {
         canonical::decomposed(name).into_iter().map(fold).collect()
     }
 
-    /// The node below `node` that `name` is, on `root`.
+    /// Returns the node below `node` that `name` is, on `root`.
     ///
     /// It is found by its key, and on Windows by its 8.3 short name too
     /// (`PROGRA~1` for `Program Files`). Each name below is counted against
@@ -284,7 +284,7 @@ impl Mounts {
         None
     }
 
-    /// The node of `loc`, from its root: `None` when it has none.
+    /// Returns the node of `loc`, from its root: `None` when it has none.
     fn node_of(&self, loc: &Loc, budget: &Budget) -> Option<usize> {
         let mut at = self.root(&loc.root);
         for part in &loc.parts {
@@ -293,7 +293,7 @@ impl Mounts {
         at
     }
 
-    /// Where `raw` lands: its parts walked in order from its root.
+    /// Returns where `raw` lands: its parts walked in order from its root.
     ///
     /// Each `..` is kept where it was written.
     ///
@@ -315,7 +315,7 @@ impl Mounts {
             .flatten()
     }
 
-    /// Every place `raw` lands (see [`land`](Self::land)).
+    /// Returns every place `raw` lands (see [`land`](Self::land)).
     ///
     /// One mount's folder may be below another's (`/mnt` and `/mnt/c`). Then
     /// a folder of one letter in the first is both its drive and the way to
@@ -345,7 +345,7 @@ impl Mounts {
         found
     }
 
-    /// One walk of `parts` from where `walk` is.
+    /// Returns one walk of `parts` from where `walk` is.
     ///
     /// A folder that is both a drive and the way to another mount starts
     /// another walk. Each such walk is put in `more`.
@@ -403,7 +403,7 @@ impl Mounts {
         Some(())
     }
 
-    /// The drive `part` names, if it is a letter at a mount.
+    /// Returns the drive `part` names, if it is a letter at a mount.
     ///
     /// The mount is node `at`, on the root a POSIX path is read on.
     fn drive_at(&self, walk: &MountWalk, at: Option<usize>, part: &str) -> Option<DriveAt> {
@@ -452,7 +452,7 @@ impl Mounts {
         other
     }
 
-    /// The readings of a pattern that can pick a drive under a mount.
+    /// Returns the readings of a pattern that can pick a drive under a mount.
     ///
     /// The pattern's parts are `tail`. They start in the folder `folder`,
     /// already landed.
@@ -631,7 +631,7 @@ struct DriveAt {
     letter: char,
 }
 
-/// The folder a drive mount names, an absolute POSIX path.
+/// Returns the folder a drive mount names, an absolute POSIX path.
 ///
 /// Its empty and `.` parts are dropped, and each `..` is applied (`//mnt/./` is
 /// `/mnt`). Any other spelling (empty, relative, from `~`, a Windows path)
@@ -643,7 +643,7 @@ pub(super) fn folder(text: &str) -> Option<Loc> {
     })
 }
 
-/// The names of the folder a drive mount names, from the root.
+/// Returns the names of the folder a drive mount names, from the root.
 ///
 /// It reads them as [`folder`] does: `//mnt/./` is `["mnt"]`, and `/` is none.
 /// It is `None` when the spelling names no folder.
@@ -664,7 +664,7 @@ pub(crate) fn folder_parts(text: &str) -> Option<Vec<String>> {
     Some(parts)
 }
 
-/// The drive a folder name of one letter is, in capitals.
+/// Returns the drive a folder name of one letter is, in capitals.
 pub(super) fn letter(part: &str) -> Option<char> {
     let mut chars = part.chars();
     let letter = chars.next().filter(char::is_ascii_alphabetic)?;

@@ -59,7 +59,7 @@ pub(crate) fn within(dir: Option<&Arg>, path: &Arg, shell: Shell) -> Arg {
         || (shell == Shell::PowerShell
             && (text.contains("::") || qualifier(text, shell).is_some()));
     if absolute {
-        // A path on a drive's own working directory (`C:x`) is not where a
+        // A path on a drive's own working folder (`C:x`) is not where a
         // `cd` on another drive, or this one, left it.
         if matches!(start(text, shell), PathStart::DriveRelative(..)) {
             return Arg::Unknown(text.clone());
@@ -67,7 +67,7 @@ pub(crate) fn within(dir: Option<&Arg>, path: &Arg, shell: Shell) -> Arg {
         return path.clone();
     }
     match dir {
-        // After `cd C:` a path is on the drive's working directory (`C:x`),
+        // After `cd C:` a path is on the drive's working folder (`C:x`),
         // not at the drive's root (`C:/x`).
         Arg::Known(dir) if shell != Shell::Posix && drive_of(dir).is_some() && dir.len() == 2 => {
             Arg::Known(format!("{dir}{text}"))
@@ -85,8 +85,8 @@ pub(super) fn home(text: &str) -> bool {
 
 /// Whether the PowerShell folder `dir` is on the file system.
 ///
-/// It is when it is on a disk, or on no drive at all. A provider drive, a
-/// provider path, and a dynamic place are not.
+/// It is on the file system when it is on a disk, or on no drive at all. A
+/// provider drive, a provider path, and a dynamic place are not.
 pub(super) fn file_system_folder(dir: &Arg) -> bool {
     match root_of(dir) {
         Root::Plain | Root::Share(_) => true,
@@ -119,7 +119,7 @@ pub(super) enum Root {
     Unknown,
 }
 
-/// The drive the folder `dir` is on.
+/// Returns the drive the folder `dir` is on.
 pub(super) fn root_of(dir: &Arg) -> Root {
     match dir {
         Arg::Known(dir) => root_of_text(dir),
@@ -147,7 +147,7 @@ pub(super) fn root_of_text(dir: &str) -> Root {
     }
 }
 
-/// The root of a folder spelled from two separators.
+/// Returns the root of a folder spelled from two separators.
 ///
 /// - A share (`\\server\share\x`, `\\?\UNC\server\share\x`) is its own root.
 /// - A long path to a drive (`\\?\C:\x`) has that drive's root.
@@ -189,7 +189,7 @@ pub(super) fn share_root(dir: &str) -> Option<Root> {
     Some(share.map_or(Root::Unknown, Root::Share))
 }
 
-/// How a listing hands on what it finds, as [`listed`] reads it.
+/// How a listing passes on what it finds, as [`listed`] reads it.
 #[derive(Clone, Copy)]
 pub(crate) struct ListingShape {
     /// The listing is narrowed to files inside its folders (a filter or
@@ -197,24 +197,24 @@ pub(crate) struct ListingShape {
     pub(crate) filtered: bool,
     /// The listing goes through every folder below the ones it is given.
     pub(crate) recurses: bool,
-    /// Whether the listing hands on everything in a folder, the folder itself
+    /// Whether the listing passes on everything in a folder, the folder itself
     /// too.
     ///
-    /// `Get-Item` does not: it hands on the item as itself.
+    /// `Get-Item` does not: it passes on the item as itself.
     pub(crate) whole: bool,
 }
 
-/// What a listing of `text` hands on, as paths the resolver reads.
+/// Returns what a listing of `text` passes on, as paths the resolver reads.
 ///
-/// - A pattern is handed on as written. So the resolver judges it as it
+/// - A pattern is passed on as written. So the resolver judges it as it
 ///   would judge a delete of it: `..` applied, then what it can match. With
-///   `recurses` it is also handed on as what it finds at any depth below the
+///   `recurses` it is also passed on as what it finds at any depth below the
 ///   folder it starts in. Its last part then matches in every folder below
 ///   (`Get-ChildItem *.yaml -Recurse`).
 /// - A filtered listing hands files inside its folder.
 /// - A folder listed whole (`.`, `~`) hands everything in it: the folder
 ///   itself and what it holds (see [`WHOLE`]). The exception is an item
-///   handed on as itself (`Get-Item`, not `whole`).
+///   passed on as itself (`Get-Item`, not `whole`).
 pub(crate) fn listed(text: &str, found: ListingShape) -> Vec<String> {
     let ListingShape {
         filtered,

@@ -24,14 +24,14 @@ mod common;
 use common::cases::{self, format, parse, Case, Expect};
 use milo_guards_script::{Language, Protected, Rule, Secret};
 
-/// The cases of `source`, which must be read.
+/// Returns the cases of `source`, which must be read.
 fn read(source: &str) -> Vec<Case> {
     let cases = parse("t.cases", source);
     assert!(cases.is_ok(), "refused: {cases:?}");
     cases.unwrap_or_default()
 }
 
-/// Why `source` is refused, or empty when it is read.
+/// Returns why `source` is refused, or empty when it is read.
 ///
 /// An empty reason fails the test's own check of what it holds.
 fn refused(source: &str) -> String {
@@ -304,7 +304,9 @@ fn no_case_repeats_another_across_files() {
     assert!(repeats.is_empty(), "{}", repeats.join("\n"));
 }
 
-/// Every rule is found by some case in each language, so no rule goes untested.
+/// Checks that some case in each language finds every rule.
+///
+/// So no rule goes untested.
 ///
 /// The one exception is `run_downloaded` in Python. Its reader finds no code
 /// downloaded: a module is a file, and a download it runs is code it does not
@@ -339,7 +341,7 @@ fn every_rule_has_cases_in_each_language() {
     assert!(missing.is_empty(), "no case finds {}", missing.join(", "));
 }
 
-/// Every case of every case file, one to a line.
+/// Checks every case of every case file, one to a line.
 ///
 /// A line holds, tab separated: where the case is, the language, the paths, the
 /// answer, and the code as Rust writes a string.

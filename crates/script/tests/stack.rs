@@ -24,10 +24,10 @@ use milo_guards_script::{judge, MAX_LEN};
 
 /// The most stack a reading may take.
 ///
-/// That is a thread of 1 MiB in an optimized build, as a caller runs it. A
-/// debug build, whose frames are larger, gets 2 MiB: the most measured there is
-/// 1.73 MiB, under a shell line. The instrumented build of `just coverage` gets
-/// 4 MiB.
+/// The bound is a thread of 1 MiB in an optimized build, as a caller runs it. A
+/// debug build, whose frames are larger, gets 2 MiB: the most measured there is 1.73
+/// MiB, under a shell line. The instrumented build of `just coverage` gets 4
+/// MiB.
 const STACK: usize = if cfg!(coverage) {
     4 << 20
 } else if cfg!(debug_assertions) {
@@ -36,7 +36,7 @@ const STACK: usize = if cfg!(coverage) {
     1 << 20
 };
 
-/// Code at the bounds of the reader's scan before a parse.
+/// Returns code at the bounds of the reader's scan before a parse.
 ///
 /// Each is within the length limit, as `(python, code)`.
 ///
@@ -119,7 +119,7 @@ fn at_the_bounds() -> Vec<(bool, String)> {
     ]
 }
 
-/// Ruby at the bounds of the reader's scan before a parse.
+/// Returns Ruby at the bounds of the reader's scan before a parse.
 ///
 /// Each is within the length limit.
 ///
@@ -225,8 +225,8 @@ fn judging_at_the_bounds_fits_a_small_stack() {
         .unwrap();
 }
 
-/// Ruby that takes tree-sitter-ruby's scanner to the assertion that aborts the
-/// process.
+/// Returns Ruby that takes tree-sitter-ruby's scanner to the assertion that
+/// aborts the process.
 ///
 /// Each holds a heredoc's word longer than the scanner holds. Each comes after
 /// a context that a scan before a parse could misread:

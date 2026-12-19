@@ -1,6 +1,6 @@
 //! The costliest shapes at the length limit, read within 256 MB of peak memory.
 //!
-//! That is the bar `MAX_LEN` was chosen for, with a quarter of a second and no
+//! This is the bar `MAX_LEN` was chosen for, with a quarter of a second and no
 //! stack abort on a thread of 1 MiB.
 //!
 //! The workspace forbids `unsafe`, so the test writes no counting allocator. It
@@ -35,7 +35,7 @@ mod common;
 /// The most memory, in kilobytes, the readings may bring the process to.
 const MOST_KB: usize = 256 * 1000;
 
-/// The kilobytes of the peak the text of `/proc/self/status` says.
+/// Returns the kilobytes of the peak the text of `/proc/self/status` says.
 fn peak_kb(status: &str) -> Option<usize> {
     status
         .lines()

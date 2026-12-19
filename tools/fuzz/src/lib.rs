@@ -1,5 +1,6 @@
-//! Fuzz targets for every entry point of the guards, and the runner that seeds
-//! and runs them.
+//! Holds fuzz targets for every entry point of the guards.
+//!
+//! It also holds the runner that seeds and runs them.
 //!
 //! See `just fuzz`, and docs/maintainers.md.
 //!

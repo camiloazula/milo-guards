@@ -74,7 +74,7 @@ pub enum Flavour {
 }
 
 impl Flavour {
-    /// The characters a path is split at.
+    /// Returns the characters a path is split at.
     #[must_use]
     pub fn separators(self) -> &'static [char] {
         match self {
@@ -98,7 +98,7 @@ pub(crate) enum Dots {
 /// A path as the caller spells it out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Spelling<'a> {
-    /// A path as written: absolute, or relative to the working directory.
+    /// A path as written: absolute, or relative to the working folder.
     Plain(&'a str),
     /// The part of a path below the home directory (`.ssh/id_rsa` for
     /// `~/.ssh/id_rsa`).
@@ -181,7 +181,7 @@ impl Loc {
         self.parts.len() == other.parts.len() && self.holds(other)
     }
 
-    /// A string that is the same for two paths that name the same file.
+    /// Returns a string that is the same for two paths that name the same file.
     ///
     /// It is for matching a script a line both writes and runs.
     fn key(&self) -> String {
@@ -202,8 +202,9 @@ impl Loc {
         format!("{root}|{parts}")
     }
 
-    /// The path as text, as the system it is on writes it: `/a/b`, `C:\a\b`,
-    /// `\\server\share\a`.
+    /// Returns the path as text, as the system it is on writes it.
+    ///
+    /// Examples are `/a/b`, `C:\a\b` and `\\server\share\a`.
     fn render(&self) -> String {
         let (root, separator) = match &self.root {
             Root::Unix => ("/".to_string(), "/"),
@@ -261,7 +262,7 @@ impl Loc {
         self
     }
 
-    /// An absolute directory as the caller passed it.
+    /// Returns an absolute directory as the caller passed it.
     fn absolute(text: &str) -> Self {
         if let Some((root, rest)) = windows_root(text) {
             return Self::of_root(root).walk(rest, Flavour::Windows);
@@ -269,7 +270,7 @@ impl Loc {
         Self::of_root(Root::Unix).walk(text, Flavour::Posix)
     }
 
-    /// What macOS names the root and the data volume by.
+    /// Returns what macOS names the root and the data volume by.
     ///
     /// The data volume is also mounted at `/System/Volumes/Data`. The boot
     /// volume is linked at `/Volumes/<its name>`, and the data volume at
@@ -282,11 +283,11 @@ impl Loc {
     /// there).
     ///
     /// Everything that fails closed when it matches too much looks a path up
-    /// with the links dropped, on every system. That is the home
-    /// directories, the secrets and protected paths. The workspace and the
-    /// temporary folders do so only on a Mac, where they are links.
-    /// Elsewhere the paths do not exist, and matching them would make a path
-    /// that creates folders look inside the workspace.
+    /// with the links dropped, on every system. These are the home directories,
+    /// the secrets and protected paths. The workspace and the temporary folders
+    /// do so only on a Mac, where they are links. Elsewhere the paths do not
+    /// exist, and matching them would make a path that creates folders look
+    /// inside the workspace.
     fn firm(mut self) -> Self {
         while let Some(link) = self.link() {
             self.parts.drain(..link);
@@ -294,7 +295,7 @@ impl Loc {
         self
     }
 
-    /// How many leading parts are one of the links.
+    /// Returns how many leading parts are one of the links.
     fn link(&self) -> Option<usize> {
         if !matches!(self.root, Root::Unix) {
             return None;
@@ -312,12 +313,14 @@ impl Loc {
             .map(|link| link.len())
     }
 
-    /// This location with the links dropped, or `None` when it has none.
+    /// Returns this location with the links dropped, or `None` when it has
+    /// none.
     fn stripped(&self) -> Option<Self> {
         self.link().map(|_| self.clone().firm())
     }
 
-    /// The other spelling a protected path or a named secret is looked up by.
+    /// Returns the other spelling a protected path or a named secret is looked
+    /// up by.
     ///
     /// The path is already [`firm`](Self::firm).
     ///
@@ -483,7 +486,7 @@ struct Cut {
     lent: bool,
 }
 
-/// Whether a path written from the working directory can be a secret (see
+/// Whether a path written from the working folder can be a secret (see
 /// [`Resolver::cwd_is_clear`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CwdClear {
@@ -520,7 +523,7 @@ struct NamedPlace {
 /// Judges paths against the caller's directories.
 #[derive(Debug, Clone)]
 pub struct Resolver {
-    /// The working directory as the caller spelled it.
+    /// The working folder as the caller spelled it.
     ///
     /// A path is walked from it, and lands where `mount` says.
     cwd: Loc,
@@ -567,8 +570,9 @@ pub struct Resolver {
     sensitive: Vec<SensitivePlace>,
     /// The folders whose entries are users' home directories.
     ///
-    /// That is the one holding this home directory, and the places systems keep
-    /// them (`/home`, `/Users`, `C:\Users`), whatever this user's own home is.
+    /// They are the one holding this home directory, and the places systems
+    /// keep them (`/home`, `/Users`, `C:\Users`), whatever this user's own home
+    /// is.
     neighbours: Vec<Loc>,
     /// The root user's home directory.
     root_homes: Vec<Loc>,
@@ -577,14 +581,14 @@ pub struct Resolver {
     /// Each path the caller named a secret (`Paths::secrets`).
     secrets: Vec<NamedPlace>,
     system: Vec<Loc>,
-    /// Whether the working directory is in a clear workspace folder.
+    /// Whether the working folder is in a clear workspace folder.
     ///
     /// A clear folder holds no sensitive place, and is not the kernel's. See
     /// [`Resolver::cwd_is_clear`] and [`Resolver::cwd_is_clear_but_for_named`].
     cwd_clear: CwdClear,
     /// Whether a protected or a named path holds a wildcard character.
     ///
-    /// That is a `[`, a `*` or a `?`.
+    /// A wildcard character is a `[`, a `*` or a `?`.
     ///
     /// A pattern part spelled out may be such a name (see
     /// [`named_matches`]). Without one a part is read as a pattern only,
@@ -592,7 +596,7 @@ pub struct Resolver {
     wild_names: bool,
 }
 
-/// The path `text` as `path` is spelled, from another text.
+/// Returns the path `text` as `path` is spelled, from another text.
 fn respell<'b>(path: Spelling<'_>, text: &'b str) -> Spelling<'b> {
     match path {
         Spelling::Plain(_) => Spelling::Plain(text),

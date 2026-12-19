@@ -13,7 +13,7 @@ fn a_mounted_drive_is_placed_where_the_drive_lands() {
     common::cases::check("drives");
 }
 
-/// What acts on a name reads a mount's folder a pattern picks as `place` does.
+/// Checks that a pattern picks a mount's folder for a name as `place` does.
 ///
 /// A wildcard picks a folder whose name starts with a dot only with `dotglob`.
 #[test]

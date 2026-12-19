@@ -1,5 +1,6 @@
-//! A path the code builds from names is judged as the path it builds. The
-//! cases are in `tests/cases/built_paths.cases`.
+//! A path the code builds from names is judged as the path it builds.
+//!
+//! The cases are in `tests/cases/built_paths.cases`.
 
 use crate::common;
 

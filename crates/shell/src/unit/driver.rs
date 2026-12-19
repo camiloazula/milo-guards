@@ -11,7 +11,7 @@ use super::split::{
     Autocd, CmdState, ExtendedGlob, Platform, PowerShellState, ShellOptions, Split,
 };
 use super::{Arg, Unit};
-use crate::located::{KeptRanges, Placing};
+use crate::located::{FindingRanges, KeptRanges};
 use crate::{Purpose, Rule, Shell};
 
 /// Where a line runs: the drives of its folders, and whether they are mounted.
@@ -19,7 +19,7 @@ use crate::{Purpose, Rule, Shell};
 /// The default is a host with no drives, as on Linux or macOS.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Host {
-    /// The drive the working directory is on, as `C` in `C:\work`.
+    /// The drive the working folder is on, as `C` in `C:\work`.
     pub(crate) cwd_drive: Option<char>,
     /// The drive home is on.
     pub(crate) home_drive: Option<char>,
@@ -34,7 +34,7 @@ pub(crate) fn split(command: &str, shell: Shell, purpose: Purpose) -> Split {
 
 /// Splits `command` into units, as it runs on `host`.
 ///
-/// The purpose says whether the line is also read for the effect stage, or
+/// The purpose tells whether the line is also read for the effect stage, or
 /// keeps where each part of it is, for [`crate::locate`].
 ///
 /// The line is read in up to three passes:
@@ -61,7 +61,7 @@ pub(crate) fn split_on(command: &str, shell: Shell, host: Host, purpose: Purpose
     {
         split.grammar = first;
     }
-    split.hide_bodies();
+    split.turn_dotglob_on_in_bodies();
     split.settle_later_actions();
     split.settle_bodies();
     split.settle_functions();
@@ -74,7 +74,7 @@ pub(crate) fn split_on(command: &str, shell: Shell, host: Host, purpose: Purpose
 fn first_pass(command: &str, shell: Shell, host: Host, purpose: Purpose) -> Split {
     let mut split = Split::default();
     if purpose == Purpose::Locate {
-        split.placing = KeptRanges(Some(Box::new(Placing::new(command.len()))));
+        split.ranges = KeptRanges(Some(Box::new(FindingRanges::new(command.len()))));
     }
     start(&mut split, LineDrives::Unread, host);
     split.work.line_len = command.len();
@@ -122,7 +122,7 @@ impl Split {
     /// The `tree` is the grammar's first reading of a script `depth` levels
     /// deep. It is kept only when it is the line itself (depth 0) and the first
     /// reading of it. Only the `__testing` feature keeps it, for
-    /// `testing::grammar`. Without it this does nothing. It says whether this
+    /// `testing::grammar`. Without it this does nothing. It tells whether this
     /// call kept it (always `false` without the feature).
     pub(crate) fn note_grammar(&mut self, depth: usize, tree: &tree_sitter::Tree) -> bool {
         #[cfg(feature = "__testing")]
@@ -154,7 +154,7 @@ impl Split {
         }
     }
 
-    /// What [`Self::note_grammar`] kept: `None` when the line itself was
+    /// Returns what [`Self::note_grammar`] kept: `None` when the line itself was
     /// never handed to its grammar.
     #[cfg(feature = "__testing")]
     pub(crate) fn grammar(&self) -> Option<Parsed> {
@@ -200,7 +200,7 @@ pub(super) fn sets_environment(unit: &Unit) -> bool {
     })
 }
 
-/// Whether a read of the line knows the PowerShell drives it makes.
+/// Whether a pass over the line knows the PowerShell drives it makes.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum LineDrives {
     /// The first read, which finds them.
@@ -209,18 +209,18 @@ pub(super) enum LineDrives {
     Known,
 }
 
-/// Starts `split` afresh for a read of the line on `host`.
+/// Starts `split` afresh for a pass over the line on `host`.
 ///
-/// `drives` says whether the read knows the drives the line makes. This is
+/// `drives` tells whether the read knows the drives the line makes. This is
 /// a function of its own, as [`start_again_extended`] is. So the `Split` it
 /// builds is not held on the stack while [`split`] reads the line. The walk
 /// of a deeply nested line needs all of it.
 #[inline(never)]
 pub(super) fn start(split: &mut Split, drives: LineDrives, host: Host) {
-    let placing = split
-        .placing
+    let ranges = split
+        .ranges
         .as_deref()
-        .map(|placing| Box::new(placing.again()));
+        .map(|ranges| Box::new(ranges.again()));
     *split = Split {
         cmd: CmdState {
             current: host.cwd_drive,
@@ -236,12 +236,12 @@ pub(super) fn start(split: &mut Split, drives: LineDrives, host: Host) {
             psdrive: drives == LineDrives::Known,
             ..PowerShellState::default()
         },
-        placing: KeptRanges(placing),
+        ranges: KeptRanges(ranges),
         ..Split::default()
     };
 }
 
-/// Clears `split` for a second read of the line, keeping what it was started with.
+/// Clears `split` for a second pass over the line, keeping what it was started with.
 ///
 /// The second read turns on whichever of these the line turns on:
 /// - `extendedglob`, for the words of its function bodies and loops;
@@ -281,19 +281,19 @@ fn start_again_extended(split: &mut Split) {
         ..Split::default()
     };
     let effect = split.effect_only.on;
-    let placing = split
-        .placing
+    let ranges = split
+        .ranges
         .as_deref()
-        .map(|placing| Box::new(placing.again()));
+        .map(|ranges| Box::new(ranges.again()));
     *split = fresh;
     split.effect_only.on = effect;
-    split.placing = KeptRanges(placing);
+    split.ranges = KeptRanges(ranges);
 }
 
 /// Whether `text`, a script or inline code `depth` levels deep, may be read.
 ///
 /// It must not be nested too deeply, nor be too long. It must not be the one
-/// that takes the line past the budget of nested text. A finding says why
+/// that takes the line past the budget of nested text. A finding tells why
 /// when not.
 pub(crate) fn within_limits(split: &mut Split, text: &str, depth: usize) -> bool {
     if depth > MAX_DEPTH {
@@ -311,7 +311,7 @@ pub(crate) fn within_limits(split: &mut Split, text: &str, depth: usize) -> bool
     depth == 0 || read_again(split, text, "starts too many scripts to read")
 }
 
-/// Why the caller's line, run by `shell`, reads another way than its text.
+/// Returns why the caller's line, run by `shell`, reads another way than its text.
 ///
 /// Two kinds of character do this:
 /// - a NUL, in any shell. No program can be handed one in an argument, and
@@ -403,7 +403,7 @@ pub(crate) fn read_variable_command(split: &mut Split, cost: usize) -> bool {
     true
 }
 
-/// Where a script runs, which says whether what it does to the line stays.
+/// Where a script runs, which tells whether what it does to the line stays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RunsIn {
     /// In this shell, as `eval`'s script does: what it does to the working
@@ -419,7 +419,7 @@ pub(crate) fn script(split: &mut Split, text: &str, shell: Shell, depth: usize) 
     script_in(split, text, shell, depth, RunsIn::OwnProcess);
 }
 
-/// Reads a script as [`script`] does, run where `runs` says.
+/// Reads a script as [`script`] does, run where `runs` sets.
 pub(crate) fn script_in(split: &mut Split, text: &str, shell: Shell, depth: usize, runs: RunsIn) {
     let here = runs == RunsIn::ThisShell;
     if !may_read_script(split, text, shell, depth) {
@@ -553,7 +553,7 @@ pub(crate) fn for_each_node<'tree>(
 
 /// Visits the nodes under `root`, without recursion.
 ///
-/// It goes into the children of a node only when `visit` says so.
+/// It goes into the children of a node only when `visit` allows it.
 pub(crate) fn for_each_node_until<'tree>(
     root: tree_sitter::Node<'tree>,
     mut visit: impl FnMut(tree_sitter::Node<'tree>) -> bool,
@@ -574,7 +574,7 @@ pub(crate) fn for_each_node_until<'tree>(
     }
 }
 
-/// The source text of `node`.
+/// Returns the source text of `node`.
 pub(crate) fn text<'s>(node: &tree_sitter::Node<'_>, source: &'s str) -> &'s str {
     source.get(node.byte_range()).unwrap_or_default()
 }

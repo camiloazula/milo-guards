@@ -1,5 +1,6 @@
-//! What the runners of the guards that judge on `Paths` share, over the case
-//! format of `cases.rs`.
+//! Holds what the runners of the guards that judge on `Paths` share.
+//!
+//! They share the case format of `cases.rs`.
 //!
 //! The `cases` module is beside this one. This module shares the reading of a
 //! rule's wire name, of the words of an answer, and of a `paths` line. It also
@@ -26,7 +27,7 @@ use milo_guards_core::{Link, Paths, Protected, RuleName, Secret};
 
 use crate::cases::{declaration, read, repeated, NamedKind, Record, Word};
 
-/// The comma-separated items of `value`, none of them empty.
+/// Returns the comma-separated items of `value`, none of them empty.
 pub fn list(value: &str) -> Result<Vec<&str>, String> {
     let items: Vec<&str> = value.split(',').collect();
     if items.iter().any(|item| item.is_empty()) {
@@ -35,7 +36,7 @@ pub fn list(value: &str) -> Result<Vec<&str>, String> {
     Ok(items)
 }
 
-/// The rule of a wire name, among `all` the guard's rules.
+/// Returns the rule of a wire name, among `all` the guard's rules.
 pub fn rule<R: RuleName>(all: &[R], name: &str) -> Result<R, String> {
     all.iter()
         .copied()
@@ -43,7 +44,7 @@ pub fn rule<R: RuleName>(all: &[R], name: &str) -> Result<R, String> {
         .ok_or_else(|| format!("an unknown rule `{name}`"))
 }
 
-/// The rules of a comma-separated list of wire names.
+/// Returns the rules of a comma-separated list of wire names.
 pub fn rules<R: RuleName>(all: &[R], value: &str) -> Result<Vec<R>, String> {
     list(value)?
         .into_iter()
@@ -51,7 +52,8 @@ pub fn rules<R: RuleName>(all: &[R], value: &str) -> Result<Vec<R>, String> {
         .collect()
 }
 
-/// The groups of a comma-separated list of `/`-joined wire names (`finds=`).
+/// Returns the groups of a comma-separated list of `/`-joined wire names
+/// (`finds=`).
 pub fn rule_groups<R: RuleName>(all: &[R], value: &str) -> Result<Vec<Vec<R>>, String> {
     list(value)?
         .iter()
@@ -59,13 +61,14 @@ pub fn rule_groups<R: RuleName>(all: &[R], value: &str) -> Result<Vec<Vec<R>>, S
         .collect()
 }
 
-/// Whether an answer names one rule: it has a `first`, or its `finds` is
-/// one group of one rule.
+/// Whether an answer names one rule.
+///
+/// It does when it has a `first`, or its `finds` is one group of one rule.
 pub fn names_one_rule<R>(first: Option<R>, finds: &[Vec<R>]) -> bool {
     first.is_some() || (finds.len() == 1 && finds[0].len() == 1)
 }
 
-/// The answer the words of a case give, or every refusal.
+/// Returns the answer the words of a case give, or every refusal.
 ///
 /// Each word is added to a default `E` by `add`, as a name and its value. A
 /// name given twice is refused. The whole is held to `whole`.
@@ -102,8 +105,9 @@ pub fn answer_of<E: Default>(
     }
 }
 
-/// The `Paths` a `paths` line declares, with the name it gives them, built
-/// from `words` and the `machines` declared so far.
+/// Returns the `Paths` a `paths` line declares, with the name it gives them.
+///
+/// They are built from `words` and the `machines` declared so far.
 pub fn declared_paths(
     words: &[Word],
     machines: &HashMap<String, Paths>,
@@ -147,7 +151,8 @@ pub fn declared_paths(
     Ok((declared.name, paths))
 }
 
-/// The cases of `records`, each case line read by a guard's runner with `case`.
+/// Returns the cases of `records`, each case line read by a guard's runner with
+/// `case`.
 ///
 /// The runner is given the record, its text, and the machines declared so far.
 /// A `paths` line declares a machine, added to `machines`. These are refused:
@@ -192,8 +197,9 @@ pub fn cases_of<C, K: Eq + Hash>(
     }
 }
 
-/// The cases of the file named `name`, read by `cases`; every refusal fails
-/// the test.
+/// Returns the cases of the file named `name`, read by `cases`.
+///
+/// Every refusal fails the test.
 pub fn load_cases<C>(
     name: &str,
     cases: impl FnOnce(&[Record]) -> Result<Vec<C>, Vec<String>>,

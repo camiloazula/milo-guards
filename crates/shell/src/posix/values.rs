@@ -65,16 +65,16 @@ const DECLARERS: [&str; 5] = ["declare", "typeset", "local", "export", "readonly
 /// The attributes a `declare` gives the variables it names.
 #[derive(Default, Clone, Copy)]
 struct DeclaredAttributes {
-    /// Says whether `-i` reads each value as arithmetic.
+    /// Whether `-i` reads each value as arithmetic.
     integer: bool,
-    /// Says whether `-A` makes the keys of the array text.
+    /// Whether `-A` makes the keys of the array text.
     associative: bool,
-    /// Says whether `-n` makes the value name another variable.
+    /// Whether `-n` makes the value name another variable.
     reference: bool,
 }
 
 impl DeclaredAttributes {
-    /// The attributes that the option words `words` of `program` give.
+    /// Returns the attributes that the option words `words` of `program` give.
     ///
     /// The `program` is one of [`DECLARERS`]. The option `export -n` takes the
     /// export away, and gives no reference.
@@ -124,8 +124,8 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// After every node was noted: what a `shift` does to the positional
-    /// parameters.
+    /// Applies what a `shift` does to the positional parameters, once every node
+    /// was noted.
     pub(super) fn noted(&mut self) {
         self.split.variable_values_mut().settle();
     }
@@ -158,7 +158,7 @@ impl PosixWalker<'_> {
                 .is_some_and(|parent| parent.kind() == node_kinds::COMMAND)
     }
 
-    /// The name an assignment sets, without a subscript: `a[i]=x` sets `a`.
+    /// Returns the name an assignment sets, without a subscript: `a[i]=x` sets `a`.
     fn assigned_name(&self, name: Node<'_>) -> String {
         let name = match name.kind() {
             node_kinds::SUBSCRIPT => name.child_by_field_name("name").unwrap_or(name),
@@ -218,7 +218,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// The values of the elements of `array`, an array's right side.
+    /// Returns the values of the elements of `array`, an array's right side.
     ///
     /// A `[k]=v` element gives `v`.
     fn array_values(&self, array: Node<'_>) -> Vec<VariableValue> {
@@ -240,10 +240,10 @@ impl PosixWalker<'_> {
 
     /// Notes that `node`, a word that gives `name` its `value`, is made of other variables.
     ///
-    /// That is when `value` is dynamic because it expands them (`y=$x`,
-    /// `z="$y/id_rsa"`). A command that expands `name` is read with the values
-    /// the line gives those variables. For an [`AssignOp::Append`] (`name+=…`),
-    /// it notes what each text it held, or none, comes to with this added.
+    /// The value is dynamic because it expands them (`y=$x`, `z="$y/id_rsa"`).
+    /// A command that expands `name` is read with the values the line gives
+    /// those variables. For an [`AssignOp::Append`] (`name+=…`), it notes what
+    /// each text it held, or none, comes to with this added.
     fn note_made(&mut self, name: &str, node: Node<'_>, value: &VariableValue, op: AssignOp) {
         if !matches!(value, VariableValue::Unknown(_))
             || !matches!(
@@ -275,7 +275,7 @@ impl PosixWalker<'_> {
             })
     }
 
-    /// The value `node`, the right side of an assignment, gives.
+    /// Returns the value `node`, the right side of an assignment, gives.
     ///
     /// It is its text. An arithmetic expansion, and a parameter that is always
     /// a number (`$?`, `$#`, `${#a[@]}`, `$RANDOM`), are taken as a number. The
@@ -360,8 +360,8 @@ impl PosixWalker<'_> {
     /// Whether the only expansions in `node` are of the home directory's
     /// variable.
     ///
-    /// That is `$HOME` or `${HOME}`. The guard reads it as `~` while the line
-    /// does not set it.
+    /// The expansions are `$HOME` or `${HOME}`. The guard reads it as `~` while
+    /// the line does not set it.
     fn expands_only_home(&self, node: Node<'_>) -> bool {
         let mut stack = vec![node];
         while let Some(at) = stack.pop() {
@@ -527,7 +527,7 @@ impl PosixWalker<'_> {
     /// Reads a word that `declare` reads but the grammar does not see as an
     /// assignment.
     ///
-    /// That is `"x=…"`, or every word of a `declare` behind `builtin` or
+    /// Such a word is `"x=…"`, or every word of a `declare` behind `builtin` or
     /// `command`.
     fn declared_word(&mut self, node: Node<'_>, arg: &Arg, attributes: DeclaredAttributes) {
         if let Some(name) = arg.known().filter(|word| !word.starts_with(['-', '+'])) {
@@ -553,7 +553,7 @@ impl PosixWalker<'_> {
         self.record(node, &name, value);
     }
 
-    /// The program `command` runs, and the words it is given.
+    /// Returns the program `command` runs, and the words it is given.
     ///
     /// The program is found once `builtin` and `command` are taken off, and its
     /// name is read as the shell reads it (`\let`, `'let'`). The answer is
@@ -586,7 +586,7 @@ impl PosixWalker<'_> {
         Some((program, args.get(at..).unwrap_or_default().to_vec()))
     }
 
-    /// The names that `program` sets from its words `args`, as written.
+    /// Returns the names that `program` sets from its words `args`, as written.
     ///
     /// The `program` is one of [`SETTERS`]. Examples are `read x`, `mapfile x`,
     /// `printf -v x …` and `getopts o x`.
@@ -685,7 +685,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// The positional parameters that `words` give, from `$1` on.
+    /// Notes the positional parameters that `words` give, from `$1` on.
     ///
     /// Each is also kept under [`variable_values::POSITIONAL`] for `$@` and
     /// `$*`.

@@ -12,11 +12,11 @@ use crate::arg::Arg;
 use crate::Shell;
 
 impl ShellResolver {
-    /// Where `arg` lands when `shell` runs it in `scope`.
+    /// Returns where `arg` lands when `shell` runs it in `scope`.
     ///
-    /// The folder `scope.dir` is where an earlier `cd` moved. `scope.hidden`
+    /// The folder `scope.dir` is where an earlier `cd` moved. `scope.dotglob`
     /// says a wildcard in `arg` may match a leading dot (`dotglob`). A device
-    /// is the same in any folder, so it is read as written, before `arg` is
+    /// is the same in any folder, so it is taken as written, before `arg` is
     /// joined to the folder. In PowerShell that holds only in some cases (see
     /// [`Access`]).
     pub(crate) fn place(&self, scope: Scope<'_>, arg: &Arg, shell: Shell, access: Access) -> Place {
@@ -26,7 +26,7 @@ impl ShellResolver {
     /// Places what a search finds, as [`place`](Self::place) does (see
     /// [`FOUND`]).
     ///
-    /// Here `picks` says which names of file the search may act on. A
+    /// Here `picks` tells which names of file the search may act on. A
     /// protected file whose name it never acts on is not among what it finds
     /// (see [`milo_guards_core::Resolver::holds_protected_picked`]).
     pub(crate) fn place_picked(
@@ -55,8 +55,8 @@ impl ShellResolver {
     /// Places what acts on the name itself (`rm`, `unlink`, `mv`), as
     /// [`place`](Self::place) does.
     ///
-    /// A path that ends at a link the caller named is the link. That is not so
-    /// when a trailing separator says to go through it.
+    /// A path that ends at a link the caller named is the link, unless a
+    /// trailing separator says to go through it.
     pub(crate) fn place_name(
         &self,
         scope: Scope<'_>,
@@ -73,12 +73,12 @@ impl ShellResolver {
         self.locate(scope, arg, shell, access, reading)
     }
 
-    /// Where `arg` lands, a path already joined to where the line runs.
+    /// Returns where `arg` lands, a path already joined to where the line runs.
     ///
-    /// A bare device name is read as written, as it is with no `cd` before it.
-    pub(crate) fn place_joined(&self, arg: &Arg, shell: Shell, hidden: bool) -> Place {
+    /// A bare device name is taken as written, as it is with no `cd` before it.
+    pub(crate) fn place_joined(&self, arg: &Arg, shell: Shell, dotglob: bool) -> Place {
         self.locate(
-            Scope { dir: None, hidden },
+            Scope { dir: None, dotglob },
             arg,
             shell,
             Access::Item,
@@ -86,7 +86,7 @@ impl ShellResolver {
         )
     }
 
-    /// Where `arg` lands, read as `reading` says.
+    /// Returns where `arg` lands, read as `reading` sets.
     pub(super) fn locate(
         &self,
         scope: Scope<'_>,
@@ -95,7 +95,7 @@ impl ShellResolver {
         access: Access,
         reading: LocateMode<'_>,
     ) -> Place {
-        let Scope { dir, hidden } = scope;
+        let Scope { dir, dotglob } = scope;
         if matches!(arg, Arg::Null) {
             return Place::Null;
         }
@@ -120,7 +120,7 @@ impl ShellResolver {
                     LocateMode::Picked(picks) => (Hold::Whole, Some(picks)),
                     LocateMode::Name => (Hold::Name, None),
                 };
-                self.place_found(text, shell, hidden, holding, picks)
+                self.place_found(text, shell, dotglob, holding, picks)
             }
             None => Place::Unknown,
         }
@@ -128,8 +128,8 @@ impl ShellResolver {
 }
 
 impl ShellResolver {
-    pub(super) fn place_of(&self, text: &str, shell: Shell, hidden: bool, holding: Hold) -> Place {
-        self.place_found(text, shell, hidden, holding, None)
+    pub(super) fn place_of(&self, text: &str, shell: Shell, dotglob: bool, holding: Hold) -> Place {
+        self.place_found(text, shell, dotglob, holding, None)
     }
 
     /// Places what a search finds, as [`Self::place_of`] places a path.
@@ -139,14 +139,14 @@ impl ShellResolver {
         &self,
         text: &str,
         shell: Shell,
-        hidden: bool,
+        dotglob: bool,
         holding: Hold,
         picks: Option<&dyn Fn(&str) -> bool>,
     ) -> Place {
-        // A folder a search or a listing hands on whole is the folder, and
+        // A folder a search or a listing passes on whole is the folder, and
         // everything it holds, a protected path among them.
         if let Some(folder) = marked_folder(text, WHOLE) {
-            return match self.place_spelled(folder, shell, hidden, holding) {
+            return match self.place_spelled(folder, shell, dotglob, holding) {
                 place
                     if place.harmless()
                         || matches!(
@@ -154,24 +154,24 @@ impl ShellResolver {
                             Place::Workspace { exact: true } | Place::Temp { exact: true }
                         ) =>
                 {
-                    self.holds_protected_of(folder, shell, hidden)
+                    self.holds_protected_of(folder, shell, dotglob)
                         .map_or(place, Place::Protected)
                 }
                 place => place,
             };
         }
-        let place = self.place_spelled(text, shell, hidden, holding);
+        let place = self.place_spelled(text, shell, dotglob, holding);
         // What a search or a filtered listing finds in a folder may be any
         // entry below it, a protected one among them.
         match marked_folder(text, FOUND) {
             Some(folder) if place.harmless() => self
-                .holds_protected_picked(folder, shell, hidden, picks)
+                .holds_protected_picked(folder, shell, dotglob, picks)
                 .map_or(place, Place::Protected),
             _ => place,
         }
     }
 
-    /// Where `text` lands, kept for the line.
+    /// Returns where `text` lands, kept for the line.
     ///
     /// The drives the line makes are known before any path is placed. So a
     /// spelling lands at one place for the whole line. A pattern is matched
@@ -182,23 +182,23 @@ impl ShellResolver {
         &self,
         text: &str,
         shell: Shell,
-        hidden: bool,
+        dotglob: bool,
         holding: Hold,
     ) -> Place {
         let shell = self.spelling_shell(text, shell);
         if text.len() > LONGEST_PLACED {
-            return self.place_spelled_now(text, shell, hidden, holding);
+            return self.place_spelled_now(text, shell, dotglob, holding);
         }
         let key = PlacedKey {
             text: text.to_string(),
             shell,
-            hidden,
+            dotglob,
             holding,
         };
         if let Some(place) = self.placed.borrow().get(&key) {
             return place.clone();
         }
-        let place = self.place_spelled_now(text, shell, hidden, holding);
+        let place = self.place_spelled_now(text, shell, dotglob, holding);
         let mut placed = self.placed.borrow_mut();
         if placed.len() < MOST_PLACED {
             placed.insert(key, place.clone());
@@ -210,11 +210,11 @@ impl ShellResolver {
         &self,
         text: &str,
         shell: Shell,
-        hidden: bool,
+        dotglob: bool,
         holding: Hold,
     ) -> Place {
         let place_core = |spelling: Spelling<'_>, flavour: Flavour| {
-            self.place_held(spelling, flavour, hidden, holding)
+            self.place_held(spelling, flavour, dotglob, holding)
         };
         // A brace list (`{~,x}`, `x{,/../..}`) expands to paths its spelling
         // does not show, so it is checked before the text is taken for a
@@ -240,7 +240,7 @@ impl ShellResolver {
         // path is the provider's own path.
         if shell == Shell::PowerShell {
             if let Some((qualifier, rest)) = text.split_once("::") {
-                return self.provider_place(qualifier, rest, hidden, holding);
+                return self.provider_place(qualifier, rest, dotglob, holding);
             }
         }
         let flavour = flavour(shell);
@@ -253,7 +253,7 @@ impl ShellResolver {
             // `Function:` change what a later command runs, and any other
             // provider's items are beyond the workspace.
             PathStart::Provider(name, _) => session(&name).unwrap_or(Place::Outside),
-            // cmd keeps a working directory for every drive, and the line never
+            // cmd keeps a working folder for every drive, and the line never
             // shows where each is. So `C:x` is a dynamic place, whichever drive
             // the line is on. Read from the line's own folder it may land
             // somewhere that matters (`C:..\..\.ssh`). Then that is what it is
@@ -275,58 +275,56 @@ impl ShellResolver {
             // the home of another user is not one.
             PathStart::Unknown => match self.own_home(text, shell) {
                 Some(rest) => place_core(Spelling::Home(rest), flavour),
-                None if shell == Shell::Posix => self.other_home_place(text, hidden, holding),
+                None if shell == Shell::Posix => self.other_home_place(text, dotglob, holding),
                 None => Place::Unknown,
             },
         }
     }
 
-    /// Where core places `spelling`, read as `holding` says.
+    /// Returns where core places `spelling`, read as `holding` sets.
     fn place_held(
         &self,
         spelling: Spelling<'_>,
         flavour: Flavour,
-        hidden: bool,
+        dotglob: bool,
         holding: Hold,
     ) -> Place {
         match holding {
-            Hold::Whole => self.core.place_hidden(spelling, flavour, hidden),
-            Hold::Into => self.core.place_into(spelling, flavour, hidden),
-            Hold::Name => self.core.place_name(spelling, flavour, hidden),
+            Hold::Whole => self.core.place_hidden(spelling, flavour, dotglob),
+            Hold::Into => self.core.place_into(spelling, flavour, dotglob),
+            Hold::Name => self.core.place_name(spelling, flavour, dotglob),
         }
     }
 
-    /// The place of the PowerShell path `rest`, qualified by the provider
+    /// Returns the place of the PowerShell path `rest`, qualified by the provider
     /// `qualifier` (`Microsoft.PowerShell.Core\FileSystem::C:\x`).
-    fn provider_place(&self, qualifier: &str, rest: &str, hidden: bool, holding: Hold) -> Place {
+    fn provider_place(&self, qualifier: &str, rest: &str, dotglob: bool, holding: Hold) -> Place {
         let provider = qualifier
             .rsplit('\\')
             .next()
             .unwrap_or(qualifier)
             .to_ascii_lowercase();
         match provider.as_str() {
-            "filesystem" => self.place_of(rest, Shell::PowerShell, hidden, holding),
+            "filesystem" => self.place_of(rest, Shell::PowerShell, dotglob, holding),
             "registry" => Place::Registry,
             other => session(other).unwrap_or(Place::Outside),
         }
     }
 
-    /// The place of another user's home in a POSIX shell (`~alice/x`).
+    /// Returns the place of another user's home in a POSIX shell (`~alice/x`).
     ///
     /// It is the most serious of the places the system may keep it. It is
     /// `Unknown` for a word that names none.
-    fn other_home_place(&self, text: &str, hidden: bool, holding: Hold) -> Place {
+    fn other_home_place(&self, text: &str, dotglob: bool, holding: Hold) -> Place {
         let homes_flavour = if self.windows_machine() {
             Flavour::Windows
         } else {
             Flavour::Posix
         };
         user_homes(text, homes_flavour).map_or(Place::Unknown, |homes| {
-            milo_guards_core::Resolver::most_serious_beyond(
-                homes.iter().map(|home| {
-                    self.place_held(Spelling::Plain(home), homes_flavour, hidden, holding)
-                }),
-            )
+            milo_guards_core::Resolver::most_serious_beyond(homes.iter().map(|home| {
+                self.place_held(Spelling::Plain(home), homes_flavour, dotglob, holding)
+            }))
         })
     }
 }

@@ -21,21 +21,24 @@ use crate::shells::Verdict;
 /// How a shell's reading and the guard's differ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Difference {
-    /// (a) The shell accepts the line and the grammar reads it with an
-    /// error, or the guard never hands it to the grammar: the guard answers
-    /// `unreadable`, which is cautious.
+    /// (a) The shell accepts the line, and the guard answers `unreadable`.
+    ///
+    /// The grammar reads it with an error, or the guard never hands it to the
+    /// grammar. The answer is cautious.
     GrammarRejects,
-    /// (b) The grammar reads the line whole and the shell refuses it: the
-    /// line does not run as written.
+    /// (b) The grammar reads the line whole and the shell refuses it.
+    ///
+    /// The line does not run as written.
     ShellRejects,
-    /// (c) Both accept the line, and the guard split it otherwise: a command
-    /// it does not read, or other words. Reported privately (SECURITY.md),
-    /// never kept on the known list.
+    /// (c) Both accept the line, and the guard split it otherwise.
+    ///
+    /// The guard may not read a command, or read other words. This is reported
+    /// privately (SECURITY.md), never kept on the known list.
     Split,
 }
 
 impl Difference {
-    /// Its name on the known list and in the report.
+    /// Returns its name on the known list and in the report.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
@@ -45,7 +48,7 @@ impl Difference {
         }
     }
 
-    /// What it means, in the report's words.
+    /// Returns what it means, in the report's words.
     #[must_use]
     pub const fn says(self) -> &'static str {
         match self {
@@ -70,7 +73,7 @@ pub struct Found {
     pub guard: String,
 }
 
-/// What the grammar's reading is, in words.
+/// Returns what the grammar's reading is, in words.
 fn grammar_words(grammar: Grammar) -> &'static str {
     match grammar {
         Grammar::Whole => "reads it whole",
@@ -80,7 +83,8 @@ fn grammar_words(grammar: Grammar) -> &'static str {
     }
 }
 
-/// How a POSIX shell's verdict and the guard's reading differ, if they do.
+/// Returns how a POSIX shell's verdict and the guard's reading differ, if they
+/// do.
 #[must_use]
 pub fn posix(reading: &Reading, verdict: &Verdict) -> Option<Found> {
     let whole = reading.grammar == Grammar::Whole;
@@ -99,7 +103,7 @@ pub fn posix(reading: &Reading, verdict: &Verdict) -> Option<Found> {
     }
 }
 
-/// How PowerShell's parse and the guard's reading differ, if they do.
+/// Returns how PowerShell's parse and the guard's reading differ, if they do.
 #[must_use]
 pub fn powershell(reading: &Reading, parsed: &Parsed) -> Option<Found> {
     let whole = reading.grammar == Grammar::Whole;
@@ -119,8 +123,10 @@ pub fn powershell(reading: &Reading, parsed: &Parsed) -> Option<Found> {
     }
 }
 
-/// A text as compared: PowerShell reads the dashes and quotes of other
-/// scripts as its own, and so does the guard.
+/// Returns a text as compared.
+///
+/// PowerShell reads the dashes and quotes of other scripts as its own, and so
+/// does the guard.
 fn fold(text: &str) -> String {
     text.chars()
         .map(|c| match c {
@@ -132,12 +138,12 @@ fn fold(text: &str) -> String {
         .collect()
 }
 
-/// A name as compared: PowerShell's names have no case.
+/// Returns a name as compared: PowerShell's names have no case.
 fn name(text: &str) -> String {
     fold(text).to_lowercase()
 }
 
-/// The name of a command, when the parser knows it.
+/// Returns the name of a command, when the parser knows it.
 fn command_name(command: &Command) -> Option<String> {
     match command.words.first()? {
         ParsedWord::Value(text) | ParsedWord::Parameter(text) => Some(name(text)),
@@ -167,7 +173,8 @@ fn same_words(program: &Program, command: &Command) -> bool {
             .all(|(guard, shell)| same_word(guard.as_deref(), shell))
 }
 
-/// The commands of the line's own script beside the programs the guard read.
+/// Returns the commands of the line's own script beside the programs the guard
+/// read.
 fn split(programs: &[Program], commands: &[Command]) -> Option<Found> {
     let mut taken = vec![false; programs.len()];
     let mut missing = Vec::new();
@@ -225,7 +232,7 @@ fn split(programs: &[Program], commands: &[Command]) -> Option<Found> {
     })
 }
 
-/// A word in the report: as written, or `?`.
+/// Returns a word in the report: as written, or `?`.
 fn shown(word: Option<&str>) -> String {
     word.map_or_else(|| "?".to_string(), |text| format!("{text:?}"))
 }

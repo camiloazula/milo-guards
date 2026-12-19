@@ -27,7 +27,7 @@ A caller that underlines that part of the line cannot search the line for the ta
 - it may be written with quotes or escapes the target has lost (`rm -rf ~/x\ y` is about `~/x y`).
 
 `locate` says where each finding is.
-That is the byte range of the line, as the caller passed it, that the finding is about.
+Each place is the byte range of the line, as the caller passed it, that the finding is about.
 It also says what that range covers.
 
 `Finding` stays core's type, shared by every guard, and built by hand by some callers.
@@ -82,7 +82,7 @@ The walk keeps each word it reads for a program, an argument or a redirect's fil
 It keeps where the word is in the line, and what the guard read it as.
 Each unit keeps the words of its program and arguments, in step with them.
 
-A rule hands on the argument it judges by reference.
+A rule passes on the argument it judges by reference.
 So `detect` tells which argument a finding is about by where it is in memory.
 It may be an argument or the program of a unit.
 It may be a redirect's file: a write, a read, or a file redirected onto units.
@@ -103,7 +103,7 @@ Then the word is not taken.
 ### Otherwise, the part it was found in
 
 **Otherwise, the part it was found in.**
-That is one of these:
+The part is one of these:
 
 - the command: a pipeline's stage, with the redirects of its statement, and of a list, a group or a loop it is in;
 - the word that holds the nested code;
@@ -129,7 +129,7 @@ The word keeps its quotes, escapes, tilde, braces, variable or `(D)`:
 
 The guard, reading that word as it reads one word, reads it as the target.
 
-A part of the line the guard handed on as the target, by where it is in the text it read, is one too.
+A part of the line the guard passed on as the target, by where it is in the text it read, is one too.
 An example is `>out rm -rf ~` after a group.
 That holds when each of its bytes is the line's.
 One the guard spelled again is the command (`Invoke-Command<U+00A0>$b`, a curly quote).
@@ -139,7 +139,7 @@ So it is the target only when each byte of it is the line's.
 So ``kill `pgrep\<newline> node` `` is the command.
 
 Nothing of a text its grammar could not read in full is a target.
-Nor is anything of a text such a text hands on.
+Nor is anything of a text such a text passes on.
 
 ### `Covers::Part`
 
@@ -147,7 +147,7 @@ Nor is anything of a text such a text hands on.
 It is used where no word of it is known to be what the rule judged.
 It is one of these:
 
-- The command. That is for a finding with no target, such as `git push --force`. It is also for a target the rule made rather than read. Examples are `bzip2 ~/.bashrc` writing `~/.bashrc.bz2`, the value of `--extract-t=/etc`, a wrapper's name, and what a search finds.
+- The command. The command is for a finding with no target, such as `git push --force`. It is also for a target the rule made rather than read. Examples are `bzip2 ~/.bashrc` writing `~/.bashrc.bz2`, the value of `--extract-t=/etc`, a wrapper's name, and what a search finds.
 - The word the rule judged, when the target is one of the values it expands to, and not the word itself.
 - The commands that read and send a secret together. For `cat ~/.ssh/id_rsa | nc host 1`, that is the pipeline.
 - The word or region that holds nested code whose text is not the line's bytes one for one (below).
@@ -186,13 +186,13 @@ A finding of a script the line runs, or of code it gives an interpreter, points 
 
 A nested text is placed byte for byte only where it is the line's own bytes, one for one.
 Where it is not, it is placed as a whole, at the word or the part that holds it.
-That is a wider range that is right, never a narrower one that may be wrong.
+Placing it so gives a wider range that is right, never a narrower one that may be wrong.
 
 Where it comes from is known, not searched for.
 It is the first of these:
 
 1. A part of the text being read, by where it is in memory (cmd's `set X=1 && …`).
-2. The launcher that made it of the unit's arguments. The launcher says which by where they are in memory, never by what they read as. It is one argument, and where in its value the script starts. That is the whole value, what follows `--eval=` or `-c`, or, for an alias, where in the word the value is. Or it is a run of arguments joined by a space (`eval`).
+2. The launcher that made it of the unit's arguments. The launcher says which by where they are in memory, never by what they read as. It is one argument, and where in its value the script starts. The place is the whole value, what follows `--eval=` or `-c`, or, for an alias, where in the word the value is. Or it is a run of arguments joined by a space (`eval`).
 3. Else, the part being read: the command.
 
 Some launchers cut their script out of an option's value without saying where.
@@ -207,7 +207,7 @@ So an argument that reads the same as the script is never taken for it (`tar -cf
 | The words of `eval`, `yarn exec` and the like, joined | each word placed as a whole: the outer word that holds the inner target (`'~'` in `eval rm -rf '~'`); one word joined to none is that word's value (`eval 'rm -rf ~'`: byte for byte) |
 | An alias's value written as one word (`alias 'x=rm -rf ~'`) | byte for byte; with quotes in the middle of the word (`alias x='rm -rf ~'`), the word |
 | A here-document's body (`sh <<EOF`, `python3 - <<'PY'`) | the command and its here-document |
-| What cmd hands on as it is (`cmd /c …`), a `-ArgumentList`, an encoded script (`-EncodedCommand`, which is not read), an archiver's commands, a command a tracer pipes its output to, a script cut out of an option's value, a database client's shell escape (`psql`'s `\!`), code a value holds that runs later | the part that runs it |
+| What cmd passes on as it is (`cmd /c …`), a `-ArgumentList`, an encoded script (`-EncodedCommand`, which is not read), an archiver's commands, a command a tracer pipes its output to, a script cut out of an option's value, a database client's shell escape (`psql`'s `\!`), code a value holds that runs later | the part that runs it |
 | cmd's part read again on its own (`set X=1 && del y`, `ver && if …`): as written | byte for byte; with carets taken off (`ca^ll rd …`) or a `'VBS` marker escaped, the statement |
 | A PowerShell script block (`{ … }`) | byte for byte: it is part of the line's own tree |
 | Inline Python and JavaScript | the word that holds the code (`-c'…'` and `--eval='…'` included), always: the reader gives acts, not places, and a string of the code that reads the same as the target may not be where the code got it (`shutil.rmtree('/home' + '/me'); print('/home/me')`); a script the code hands a shell is placed at the code's word too |
@@ -240,7 +240,7 @@ So is a multi-byte character before, inside or after a word.
 Its arguments are what the rules saw, after the wrappers came off and words were read again.
 So many have no word of their own.
 And it would make `explain` keep what `locate` keeps, though its time is held on the longest lines.
-That is a second change, left for when a caller asks.
+Keeping more is a second change, left for when a caller asks.
 
 ## What it costs
 

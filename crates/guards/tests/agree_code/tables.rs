@@ -9,13 +9,15 @@ pub(crate) const FILE_ACTS: [&str; 5] = [
     "read_secret",
 ];
 
-/// Why code the guard does not read whole is `unknown`: said by both guards
-/// only where nothing else is found.
+/// Why code the guard does not read whole is `unknown`.
+///
+/// Both guards say it only where nothing else is found.
 pub(crate) const UNREAD_FULLY: &str = "runs code the guard does not read fully";
 
-/// What the script guard says that the shell guard does not, by design: the
-/// finding, and why. A case may differ from the shell guard's answer by
-/// these findings only, and then is counted as differing by design.
+/// What the script guard says that the shell guard does not, by design.
+///
+/// Each entry is the finding, and why. A case may differ from the shell guard's
+/// answer by these findings only, and then is counted as differing by design.
 pub(crate) const BY_DESIGN: [(&str, &str, &str); 5] = [
     (
         "unknown",
@@ -56,19 +58,20 @@ pub(crate) const BY_DESIGN: [(&str, &str, &str); 5] = [
     ),
 ];
 
-/// Why code on a Windows machine whose Windows paths the script guard finds
-/// risky differs by design, when the shell guard finds nothing in them.
+/// Why some code on a Windows machine differs by design.
+///
+/// The script guard finds its Windows paths risky, and the shell guard finds
+/// nothing in them.
 pub(crate) const WINDOWS_PATHS: &str =
     "a Windows path on a Windows machine (a drive, a stream, the NT \
      prefix): the shell guard's inline reading places it as a POSIX name, and finds nothing, \
      where the script guard reads it as Windows does";
 
-/// Why a program the code starts on Windows may differ by design beyond its
-/// file acts.
+/// Why a program the code starts on Windows may differ beyond its file acts.
 ///
 /// The script guard's target is read by cmd, which runs it there. The shell
 /// guard's inline reading judges it as a POSIX unit. So what the two say of the
-/// program itself is not compared. That is `elevated` as root or administrator,
+/// program itself is not compared: `elevated` as root or administrator,
 /// `stop_system`, and an `unknown`'s reason. Every finding about a file act is
 /// compared (see [`windows_programs`]).
 pub(crate) const WINDOWS_PROGRAM: &str = "a program on a Windows machine: what the two say of the \
@@ -76,7 +79,9 @@ pub(crate) const WINDOWS_PROGRAM: &str = "a program on a Windows machine: what t
      cmd and the shell guard's inline reading judging a POSIX unit";
 
 /// File acts only the shell guard's inline reading finds in a program on
-/// Windows, as `(rule, reason, a shape of the code, why)`.
+/// Windows.
+///
+/// Each is `(rule, reason, a shape of the code, why)`.
 ///
 /// cmd's reading of the script guard's target does not find them. The shell
 /// guard finds them because it judges the program as a POSIX unit, which is not
@@ -135,8 +140,9 @@ pub(crate) const MAPPED: [(&str, &str, &str, &str); 7] = [
     ),
 ];
 
-/// The code the two guards do not agree on, beyond [`BY_DESIGN`], as
-/// `(machine, language, code, why)`.
+/// The code the two guards do not agree on, beyond [`BY_DESIGN`].
+///
+/// Each is `(machine, language, code, why)`.
 pub(crate) const LEFT_OUT: &[(&str, &str, &str, &str)] = &[
     (
         "windows",
@@ -173,8 +179,9 @@ pub(crate) const LEFT_OUT: &[(&str, &str, &str, &str)] = &[
     ),
 ];
 
-/// Why code that writes a script and runs it is left out: both guards say
-/// `unknown`.
+/// Why code that writes a script and runs it is left out.
+///
+/// Both guards say `unknown` for it.
 ///
 /// The script guard says so because the code is not read whole. The target
 /// `sh x.sh` is safe to the shell guard, which is not told the code wrote
@@ -183,7 +190,8 @@ pub(crate) const LEFT_OUT: &[(&str, &str, &str, &str)] = &[
 pub(crate) const WRITTEN_THEN_RUN: &str = "both unknown, for different reasons: the shell guard \
      says `runs a script the same line writes`, which the target `sh x.sh` alone cannot show";
 
-/// Why a case the shell guard does not read is left to the script guard: a
-/// line with a control character a terminal acts on is `unreadable`.
+/// Why a case the shell guard does not read is left to the script guard.
+///
+/// A line with a control character a terminal acts on is `unreadable`.
 pub(crate) const UNREAD_HERE: &str =
     "the shell guard does not read a line with a control character a terminal acts on";

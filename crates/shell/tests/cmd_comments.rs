@@ -1,7 +1,8 @@
-//! Which text cmd's grammar reads as a comment cmd itself skips: the `rem`
-//! command, or `::` at the start of a statement. Any other comment the
-//! grammar reads is text cmd runs, read as the command it is or judged
-//! unreadable.
+//! Which text cmd's grammar reads as a comment that cmd itself skips.
+//!
+//! Those comments are the `rem` command, and `::` at the start of a statement.
+//! Any other comment the grammar reads is text cmd runs. It is read as the
+//! command it is, or judged unreadable.
 //!
 //! The lines and their answers are in `tests/cases/cmd_comments.cases`; the
 //! time long lines with the `'VBS` marker take is in `tests/timing/`.

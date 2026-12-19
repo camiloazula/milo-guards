@@ -1,4 +1,5 @@
 //! Code that starts a program says the command line, for the shell guard.
+//!
 //! The cases are in `tests/cases/run_program.cases`.
 
 use crate::common;
@@ -8,9 +9,10 @@ fn a_program_the_code_starts_is_run_program_with_its_command_line() {
     common::cases::check("run_program");
 }
 
-/// A program run from a dynamic directory is run from a dynamic word.
+/// Checks that a program run from a dynamic directory is run from a dynamic
+/// word.
 ///
-/// That is the second finding, which a case line cannot name.
+/// This is the second finding, which a case line cannot name.
 #[test]
 fn a_program_run_from_a_directory_only_known_when_it_runs_moves_to_an_unknown_word() {
     use milo_guards_script::{judge, Language, Rule};

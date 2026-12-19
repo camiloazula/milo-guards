@@ -1,6 +1,6 @@
 //! What a literal in the code stands for.
 //!
-//! That is environment names, modes, signals and the modules a load names.
+//! These are environment names, modes, signals and the modules a load names.
 
 use crate::arg::Arg;
 use crate::source::shorten;
@@ -31,8 +31,8 @@ pub(crate) const LOADING: [&str; 17] = [
 
 /// Whether the variable `name` is one a caller judges.
 ///
-/// That is one of [`LOADING`], or one of a family that loads code (`LD_*`,
-/// `DYLD_*`, `PYTHON*`, `NODE_*`, `BASH_FUNC_*`, `GIT_*`).
+/// Such a variable is one of [`LOADING`], or one of a family that loads code
+/// (`LD_*`, `DYLD_*`, `PYTHON*`, `NODE_*`, `BASH_FUNC_*`, `GIT_*`).
 pub(crate) fn judged_variable(name: &str) -> bool {
     let name = name.to_ascii_uppercase();
     LOADING.contains(&name.as_str())
@@ -93,9 +93,10 @@ pub(crate) fn join(base: &str, next: &str) -> String {
     }
 }
 
-/// The directory an environment variable names, where one is known.
+/// Returns the directory an environment variable names, where one is known.
 ///
-/// That is the home directory, the working directory, or the temporary one.
+/// The known ones are the home folder, the working folder, and the temporary
+/// one.
 pub(crate) fn environment(name: &str) -> Option<String> {
     match name {
         "HOME" | "USERPROFILE" => Some("~".to_string()),
@@ -105,8 +106,8 @@ pub(crate) fn environment(name: &str) -> Option<String> {
     }
 }
 
-/// An integer literal as the octal digits `chmod` takes: `0o755`, `0755`,
-/// `493`, `0x1ED`.
+/// Returns an integer literal as the octal digits `chmod` takes: `0o755`,
+/// `0755`, `493`, `0x1ED`.
 pub(crate) fn mode(literal: &str) -> Option<String> {
     let text = literal.replace('_', "");
     let lower = text.to_ascii_lowercase();
@@ -124,7 +125,7 @@ pub(crate) fn mode(literal: &str) -> Option<String> {
     number.ok().map(|number| format!("{number:o}"))
 }
 
-/// The process id a literal gives, as the decimal text `kill` takes.
+/// Returns the process id a literal gives, as the decimal text `kill` takes.
 ///
 /// The literal may be `9`, `-1`, `(-1)`, `0x1`, `- 1` or `1_0`. It is `None`
 /// for a dynamic value, and for a float. It is `None` too for a number with a
@@ -157,8 +158,8 @@ pub(crate) fn pid(literal: &str) -> Option<String> {
     Some(if negative { -number } else { number }.to_string())
 }
 
-/// What `os.kill(PID, …)` and `process.kill(PID, …)` do: the `kill` command
-/// with that process id.
+/// Returns what `os.kill(PID, …)` and `process.kill(PID, …)` do: the `kill`
+/// command with that process id.
 ///
 /// A dynamic process id may be every process (`-1`) or the first (`1`). So it
 /// comes back as code the reader does not follow.
@@ -204,12 +205,13 @@ pub(crate) enum Foreign {
     Downloaded,
     /// From a file outside the workspace.
     ///
-    /// That is an absolute path, a `file:` URL, or one that goes up from where
-    /// the code runs (`../x.js`).
+    /// Such a file has an absolute path, a `file:` URL, or a path that goes up
+    /// from where the code runs (`../x.js`).
     Outside,
 }
 
-/// Where the module `specifier` is loaded from, if not the workspace's own.
+/// Returns where the module `specifier` is loaded from, if not the workspace's
+/// own.
 ///
 /// The workspace's own is a file of it (a relative `./x.js`) or a package it
 /// installed (`fs`, `node:fs`, `lodash`). The specifier is read as the URL
@@ -254,20 +256,22 @@ pub fn is_data_url(specifier: &str) -> bool {
 
 /// Whether the module `specifier` is loaded from outside the workspace.
 ///
-/// It is when it comes from the network (`https:`, `http:`), or from a
-/// registry that downloads it (`jsr:`, `npm:`). It is also when it comes from
-/// a file that is not the workspace's own. That is an absolute path, one in
-/// the home directory, a `file:` URL, or one that goes up from where the code
-/// runs. A relative `./x.js` and an installed package (`fs`, `node:fs`,
-/// `lodash`) are not. The reader finds code that loads one as an
-/// [`Act::Downloaded`] or an [`Act::Loads`]. This gives the same answer for a
-/// specifier a caller meets outside the code, such as a `--import` option.
+/// A module comes from outside when it comes from the network (`https:`,
+/// `http:`), or from a registry that downloads it (`jsr:`, `npm:`). It also
+/// does when it comes from a file that is not the workspace's own. Such a file
+/// has an absolute path, one in the home folder, a `file:` URL, or one that
+/// goes up from where the code runs. A relative `./x.js` and an installed
+/// package (`fs`, `node:fs`, `lodash`) are not. The reader finds code that
+/// loads one as an [`Act::Downloaded`] or an [`Act::Loads`]. This gives the
+/// same answer for a specifier a caller meets outside the code, such as a
+/// `--import` option.
 #[must_use]
 pub fn is_foreign_module(specifier: &str) -> bool {
     foreign_module(specifier).is_some()
 }
 
-/// What loading the module `specifier` does when it is not the workspace's own.
+/// Returns what loading the module `specifier` does when it is not the
+/// workspace's own.
 ///
 /// It is downloaded and run, or it is a file outside the workspace.
 pub(crate) fn loads(specifier: &str, code: &str) -> Option<Act> {

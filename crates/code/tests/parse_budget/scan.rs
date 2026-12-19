@@ -354,7 +354,7 @@ pub(super) fn what_a_comment_holds_cancels_nothing_counted_before_it() {
     }
 }
 
-/// A literal of `count` elements made by `element`, then a delete.
+/// Returns a literal of `count` elements made by `element`, then a delete.
 ///
 /// It is between `open` and `close`, after `head`. A delete of `/home/me`
 /// follows it.

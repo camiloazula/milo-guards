@@ -97,7 +97,7 @@ const UPLOADS_DATA: [&str; 15] = [
     "sendmailasync",
 ];
 
-/// The id in `[System.Diagnostics.Process]::GetProcessById(1234)`.
+/// Returns the id in `[System.Diagnostics.Process]::GetProcessById(1234)`.
 ///
 /// The text must be exactly that call, or the same with the namespace left out.
 /// The id must be written out in digits.
@@ -114,7 +114,7 @@ pub(super) fn process_by_id(text: &str) -> Option<String> {
     (!id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit())).then(|| id.to_string())
 }
 
-/// The arguments of a method call, each unwrapped.
+/// Returns the arguments of a method call, each unwrapped.
 ///
 /// Each is unwrapped from the chain of one-child nodes the grammar wraps it in.
 /// The `children` are the call's parts.
@@ -158,7 +158,7 @@ fn names_type(literal: Node<'_>, source: &str, full: &str) -> bool {
             .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
 }
 
-/// What a .NET method does to files or the system, by its lower-case name.
+/// Returns what a .NET method does to files or the system, by its lower-case name.
 ///
 /// The `object` is the lower-case text it is called on, empty when it is not
 /// known. Some methods count only on a type that touches the file system,
@@ -230,7 +230,7 @@ struct CallUnits {
 }
 
 impl CallUnits {
-    /// A PowerShell unit that runs `program` with `args`.
+    /// Returns a PowerShell unit that runs `program` with `args`.
     fn unit(&self, program: &str, args: Vec<Arg>) -> Unit {
         let mut unit = Unit::new(
             Shell::PowerShell,
@@ -267,7 +267,7 @@ impl PowerShellWalker<'_> {
 
     /// Whether the object of a method call is a network stream.
     ///
-    /// That is a stream opened in it, or a variable set from one.
+    /// The object is a stream opened in it, or a variable set from one.
     fn is_stream(&self, object: Node<'_>) -> bool {
         if object.kind() == node_kinds::VARIABLE {
             return variable_name(unit::text(&object, self.source))
@@ -276,7 +276,7 @@ impl PowerShellWalker<'_> {
         self.opens_stream(object)
     }
 
-    /// The arguments a method call is given, as the guard reads each.
+    /// Returns the arguments a method call is given, as the guard reads each.
     ///
     /// The `children` are the call's parts.
     fn call_arguments(&self, children: &[Node<'_>]) -> Vec<Arg> {
@@ -286,7 +286,7 @@ impl PowerShellWalker<'_> {
             .collect()
     }
 
-    /// A .NET call that reads a secret or sends what it is given.
+    /// Judges a .NET call that reads a secret or sends what it is given.
     ///
     /// It is judged as the cmdlet that does the same:
     ///
@@ -368,8 +368,8 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// The type a static method is called on, as the first of `children` writes
-    /// it.
+    /// Returns the type a static method is called on, as `children` writes it
+    /// first.
     ///
     /// For example, `[IO.File]` is `io.file`. It is empty when it is no type.
     fn static_type(&self, children: &[Node<'_>]) -> String {
@@ -384,7 +384,7 @@ impl PowerShellWalker<'_> {
             .unwrap_or_default()
     }
 
-    /// The `Invoke-RestMethod` parameter that the arguments of `method` are
+    /// Returns the `Invoke-RestMethod` parameter that the arguments of `method` are
     /// sent as.
     ///
     /// It is given when the method uploads: a file or a body.
@@ -411,12 +411,12 @@ impl PowerShellWalker<'_> {
     ///   that file. Examples are `$entry.ExtractToFile(path)` and
     ///   `[IO.Compression.ZipFileExtensions]::ExtractToFile($e, path)`.
     ///
-    /// The target is the second argument of a static call (`::`), which
-    /// takes the archive or the entry first. It is the first argument of a
-    /// call on the object (`.`). The operator, not the object, tells them
-    /// apart. That is because a type may be held in a variable
-    /// (`$t::ExtractToDirectory(…)`) or in parentheses. When the operator
-    /// cannot be read, both of the first two arguments are judged.
+    /// The target is the second argument of a static call (`::`), which takes
+    /// the archive or the entry first. It is the first argument of a call on
+    /// the object (`.`). The operator, not the object, tells them apart,
+    /// because a type may be held in a variable (`$t::ExtractToDirectory(…)`)
+    /// or in parentheses. When the operator cannot be read, both of the first
+    /// two arguments are judged.
     fn unpack_call(
         &mut self,
         node: Node<'_>,
@@ -459,7 +459,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// A .NET call that writes an archive is judged as `Compress-Archive`.
+    /// Judges a .NET call that writes an archive as `Compress-Archive`.
     ///
     /// - `CreateFromDirectory` reads the folder its first argument names and
     ///   writes its second. Examples are
@@ -516,7 +516,7 @@ impl PowerShellWalker<'_> {
         call.judged
     }
 
-    /// The parts of a .NET call that writes an archive.
+    /// Returns the parts of a .NET call that writes an archive.
     ///
     /// See [`Self::archive_call`]. The answer is `None` when it is no such
     /// call.
@@ -655,9 +655,9 @@ impl PowerShellWalker<'_> {
         sends
     }
 
-    /// Says what dynamic thing a call reaches.
+    /// Reports the dynamic thing a call reaches.
     ///
-    /// That is a member of the session, a hook named as text, or a block
+    /// The thing is a member of the session, a hook named as text, or a block
     /// `.Where` or `.ForEach` is given.
     fn unread_members(&mut self, node: Node<'_>, method: &str, children: &[Node<'_>]) {
         // A member of the session reached by a way the guard cannot name
@@ -699,7 +699,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// For `$t::Create(…)`: whether the type is dynamic, and may be
+    /// Whether the type of `$t::Create(…)` is dynamic, and so may be
     /// `[scriptblock]`.
     fn unknown_type(&self, node: Node<'_>, children: &[Node<'_>]) -> bool {
         let mut cursor = node.walk();

@@ -10,14 +10,17 @@
 //! ceiling fails. A pull request that shortens a page lowers its ceiling to
 //! the new count, so the limit only goes down.
 //!
-//! Three more checks hold the pages to the guidelines:
+//! Four more checks hold the pages to the guidelines:
 //! - A design page over [`LONG_PAGE_LINES`] lines has a "Read this first"
 //!   section, as CONTRIBUTING.md promises.
 //! - No page names a review, which is history. Each use of the word that
 //!   [`REVIEW_ALLOWED`] lists is a process or a GitHub object instead.
 //! - No page holds more compressed sentences than its ceiling in
 //!   [`COMPRESSED_CEILINGS`]. A compressed sentence is a link followed by at
-//!   most five words, or a sentence that holds "is that one".
+//!   most five words, a sentence that holds "is that one", or one that opens
+//!   with "That is" or "It is when".
+//! - No table cell holds more than [`MOST_CELL_WORDS`] words. A longer cell
+//!   is prose, and goes below its table.
 //!
 //! Sentences are cut as `comment_style/main.rs` cuts comment sentences:
 //!
@@ -43,8 +46,9 @@ use std::path::{Path, PathBuf};
 /// The most words a sentence of a page has before it is too long.
 const MOST_WORDS: usize = 30;
 
-/// The pages that may hold long sentences, each with how many, by its path from
-/// the repository's root.
+/// The pages that may hold long sentences, each with how many.
+///
+/// Each page is named by its path from the repository's root.
 ///
 /// Every other page holds none. Lower a ceiling when a change brings its count
 /// down.
@@ -53,8 +57,9 @@ const MOST_WORDS: usize = 30;
 /// the licence writes it: one sentence of 34 words.
 const CEILINGS: [(&str, usize); 1] = [("README.md", 1)];
 
-/// The Markdown files at the root and in `docs/` that are not read, each
-/// with why.
+/// The Markdown files at the root and in `docs/` that are not read.
+///
+/// Each comes with why.
 const NOT_READ: [(&str, &str); 3] = [
     (
         "CHANGELOG.md",
@@ -70,13 +75,13 @@ const NOT_READ: [(&str, &str); 3] = [
     ),
 ];
 
-/// The repository's root, two folders above this crate.
+/// Returns the repository's root, two folders above this crate.
 fn root() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     root.canonicalize().unwrap_or(root)
 }
 
-/// Every `.md` file in `dir`, and below it when `deep` is set.
+/// Returns every `.md` file in `dir`, and below it when `deep` is set.
 fn markdown_in(dir: &Path, deep: bool, found: &mut Vec<PathBuf>) -> Result<(), String> {
     let entries = fs::read_dir(dir).map_err(|e| format!("cannot list {}: {e}", dir.display()))?;
     for entry in entries {
@@ -96,8 +101,9 @@ fn markdown_in(dir: &Path, deep: bool, found: &mut Vec<PathBuf>) -> Result<(), S
     Ok(())
 }
 
-/// The pages this test reads, each by its path from the root with `/` for
-/// separators, sorted.
+/// Returns the pages this test reads, sorted.
+///
+/// Each is named by its path from the root, with `/` for separators.
 fn pages(root: &Path) -> Result<Vec<(String, PathBuf)>, String> {
     let mut files = Vec::new();
     markdown_in(root, false, &mut files)?;
@@ -124,7 +130,7 @@ fn is_html(body: &str) -> bool {
     body.starts_with('<')
 }
 
-/// The text of each run of prose lines in `page`.
+/// Returns the text of each run of prose lines in `page`.
 ///
 /// A blank line ends a run. A list item starts one, and a heading is one. Table
 /// rows, HTML lines and the lines of a fenced block are left out.
@@ -173,8 +179,9 @@ fn starts_a_case(body: &str) -> bool {
     numbered || ["- ", "* ", "+ "].iter().any(|mark| body.starts_with(mark))
 }
 
-/// The sentences of `text`, cut after `.`, `?` or `!` when a space and a
-/// capital letter follow.
+/// Returns the sentences of `text`.
+///
+/// A sentence ends at `.`, `?` or `!` when a space and a capital letter follow.
 fn sentences(text: &str) -> Vec<&str> {
     let bytes = text.as_bytes();
     let mut found = Vec::new();
@@ -191,7 +198,7 @@ fn sentences(text: &str) -> Vec<&str> {
     found
 }
 
-/// How many sentences of `page`'s prose are over [`MOST_WORDS`] words.
+/// Returns how many sentences of `page`'s prose are over [`MOST_WORDS`] words.
 fn long_sentences(page: &str) -> usize {
     prose_runs(page)
         .iter()
@@ -306,12 +313,14 @@ const LONG_PAGE_LINES: usize = 800;
 /// The heading of the section that tells a newcomer what to read first.
 const READ_THIS_FIRST: &str = "## Read this first";
 
-/// The words of a review, which a page never names: a page says what a thing
-/// is, not which review found it.
+/// The words of a review, which a page never names.
+///
+/// A page says what a thing is, not which review found it.
 const REVIEW_WORDS: [&str; 5] = ["review", "reviews", "reviewed", "reviewer", "reviewers"];
 
-/// The uses of a review word a page may hold, each a phrase of one page with
-/// why it is not history.
+/// The uses of a review word a page may hold.
+///
+/// Each is a phrase of one page, with why it is not history.
 ///
 /// A use is allowed when its sentence holds the phrase, white space and line
 /// breaks as one space.
@@ -368,13 +377,15 @@ const COMPRESSED_CEILINGS: [(&str, usize); 0] = [];
 /// compressed.
 const MOST_LINK_WORDS: usize = 6;
 
-/// Whether `page`, a design page by its path from the root, is long enough
-/// to need a "Read this first" section.
+/// Whether `page` is long enough to need a "Read this first" section.
+///
+/// The page is a design page, by its path from the root.
 fn needs_read_this_first(name: &str, page: &str) -> bool {
     name.starts_with("docs/design/") && page.lines().count() > LONG_PAGE_LINES
 }
 
-/// The review words in `page`'s prose that no phrase of `allowed` covers.
+/// Returns the review words in `page`'s prose that no phrase of `allowed`
+/// covers.
 fn review_words(page: &str, allowed: &[&str]) -> Vec<String> {
     let mut found = Vec::new();
     for run in prose_runs(page) {
@@ -401,6 +412,8 @@ fn review_words(page: &str, allowed: &[&str]) -> Vec<String> {
 ///   to the page that explains a rule, is navigation, not a sentence.
 /// - It holds "is that one", but not between quotes, as a page that names
 ///   the check quotes it.
+/// - It opens with "That is" or "It is when", which name no subject. A list
+///   item's mark is read past.
 ///
 /// A link reference definition, `[name]: target`, is not a sentence.
 fn is_compressed(sentence: &str) -> bool {
@@ -412,10 +425,18 @@ fn is_compressed(sentence: &str) -> bool {
         && sentence.split_whitespace().count() <= MOST_LINK_WORDS;
     let lower = sentence.to_lowercase();
     let points_back = lower.contains("is that one") && !lower.contains("\"is that one\"");
-    short_link || points_back
+    let text = sentence.trim_start();
+    let text = ["- ", "* ", "+ "]
+        .iter()
+        .find_map(|mark| text.strip_prefix(mark))
+        .unwrap_or(text);
+    let no_subject = ["That is ", "That is,", "It is when "]
+        .iter()
+        .any(|opener| text.starts_with(opener));
+    short_link || points_back || no_subject
 }
 
-/// How many sentences of `page`'s prose are compressed.
+/// Returns how many sentences of `page`'s prose are compressed.
 fn compressed_sentences(page: &str) -> usize {
     prose_runs(page)
         .iter()
@@ -542,4 +563,71 @@ fn a_short_sentence_that_opens_with_a_link_or_points_back_is_compressed() {
     assert!(!is_compressed(
         "A sentence that points back with \"is that one\"."
     ));
+    assert!(is_compressed("That is the folder it starts in."));
+    assert!(is_compressed("- It is when the path goes up."));
+    assert!(!is_compressed("That one is the folder it starts in."));
+}
+
+/// The most words a table cell holds before it is prose.
+const MOST_CELL_WORDS: usize = 60;
+
+/// Returns the line and words of each table cell of `page` that is too long.
+///
+/// A cell is too long past [`MOST_CELL_WORDS`] words.
+///
+/// A cell is the text between two `|` of a row. An escaped `\|` does not
+/// end one.
+fn long_cells(page: &str) -> Vec<(usize, usize)> {
+    let mut found = Vec::new();
+    for (index, line) in page.lines().enumerate() {
+        let row = line.trim();
+        if !row.starts_with('|') {
+            continue;
+        }
+        let mut previous = ' ';
+        let mut cell = String::new();
+        for c in row.chars().skip(1) {
+            if c == '|' && previous != '\\' {
+                let words = cell.split_whitespace().count();
+                if words > MOST_CELL_WORDS {
+                    found.push((index + 1, words));
+                }
+                cell.clear();
+            } else {
+                cell.push(c);
+            }
+            previous = c;
+        }
+    }
+    found
+}
+
+#[test]
+fn no_table_cell_holds_more_words_than_its_limit() -> Result<(), String> {
+    let mut problems = Vec::new();
+    for (name, file) in pages(&root())? {
+        let page = fs::read_to_string(&file)
+            .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+        for (line, words) in long_cells(&page) {
+            problems.push(format!(
+                "{name}:{line} has a table cell of {words} words, over \
+                 {MOST_CELL_WORDS}: move the detail into prose below the table"
+            ));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    Ok(())
+}
+
+#[test]
+fn a_cell_over_the_limit_is_found_and_an_escaped_bar_does_not_end_one() {
+    let long = "word ".repeat(MOST_CELL_WORDS + 1);
+    let page = format!("| a | b |\n| --- | --- |\n| x | {long}|\n");
+    assert_eq!(long_cells(&page), vec![(3, MOST_CELL_WORDS + 1)]);
+    let half = "word ".repeat(MOST_CELL_WORDS / 2 + 1);
+    let escaped = format!("| {half}\\| {half}|\n");
+    assert_eq!(long_cells(&escaped).len(), 1);
+    let split = format!("| {half}| {half}|\n");
+    assert!(long_cells(&split).is_empty());
+    assert!(long_cells(&format!("{long}\n")).is_empty());
 }

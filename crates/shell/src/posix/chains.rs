@@ -87,11 +87,11 @@ impl PosixWalker<'_> {
         };
         let value = inner.strip_prefix(":=").or_else(|| inner.strip_prefix('='));
         value.is_some_and(|value| {
-            dotglob::assigns_hiding(&Arg::Unknown(format!("{}={value}", dotglob::GLOBIGNORE)))
+            dotglob::assigns_dotglob(&Arg::Unknown(format!("{}={value}", dotglob::GLOBIGNORE)))
         })
     }
 
-    /// The operands of a chain of assignments in `(( ))`, in order.
+    /// Collects the operands of a chain of assignments in `(( ))`, in order.
     ///
     /// Each is the text it is written in.
     ///

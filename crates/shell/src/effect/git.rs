@@ -9,7 +9,7 @@
 use std::borrow::Cow;
 
 use super::operands::inert;
-use super::OptionKind;
+use super::RawEffect;
 use crate::arg::dashed;
 use crate::unit::Arg;
 
@@ -396,13 +396,13 @@ impl Opts {
 /// What reading a subcommand's arguments found: its effect, and the places it
 /// names.
 pub(super) struct GitArgsEffect<'a> {
-    pub(super) effect: OptionKind,
+    pub(super) effect: RawEffect,
     pub(super) paths: Vec<Cow<'a, Arg>>,
     /// The operands that are not options: revisions and pathspecs.
     pub(super) operands: Vec<&'a Arg>,
 }
 
-/// The arguments of `subcommand`, when it is one that only reads.
+/// Returns the arguments of `subcommand`, when it is one that only reads.
 ///
 /// The option `--output` writes a file. A dynamic operand could be an option,
 /// so it is `Unknown`. An operand that is known is a revision or a pathspec,
@@ -452,7 +452,7 @@ struct GitScan<'a> {
     /// An option that writes (`--output`).
     changes: bool,
     unknown: bool,
-    /// Says whether `--no-index` makes the operands places.
+    /// Whether `--no-index` makes the operands places.
     no_index: bool,
     paths: Vec<Cow<'a, Arg>>,
     operands: Vec<&'a Arg>,
@@ -477,7 +477,7 @@ impl<'a> GitScan<'a> {
         iter.next().is_some_and(|next| dashed(next) || !inert(next))
     }
 
-    /// A long option, with the value it holds or takes.
+    /// Reads a long option, with the value it holds or takes.
     ///
     /// `long` is what follows its `--`.
     fn long(&mut self, arg: &'a Arg, long: &str, tail: bool, iter: &mut std::slice::Iter<'a, Arg>) {
@@ -508,7 +508,7 @@ impl<'a> GitScan<'a> {
         }
     }
 
-    /// A bundle of short options (`bundle` is what follows its `-`).
+    /// Reads a bundle of short options (`bundle` is what follows its `-`).
     fn bundle(
         &mut self,
         arg: &'a Arg,
@@ -555,11 +555,11 @@ impl<'a> GitScan<'a> {
                 .extend(self.operands.iter().copied().map(Cow::Borrowed));
         }
         let effect = if self.changes {
-            OptionKind::Changes
+            RawEffect::Changes
         } else if self.unknown {
-            OptionKind::Unknown
+            RawEffect::Unknown
         } else {
-            OptionKind::Reads
+            RawEffect::Reads
         };
         GitArgsEffect {
             effect,

@@ -72,7 +72,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The folder `git clone` or `git init` copies into the new repository.
+    /// Judges the folder `git clone` or `git init` copies into the new repository.
     ///
     /// Its hooks come with it, and git runs them at the end of a clone and at
     /// a later commit. The folder is the first of these:
@@ -161,7 +161,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The files `git -c include.path=…` reads config from.
+    /// Judges the files `git -c include.path=…` reads config from.
     ///
     /// The same holds for `includeIf.<condition>.path`, in any case, and for
     /// both given through the environment.
@@ -214,7 +214,7 @@ impl Checker<'_> {
 
 /// Returns whether a git config `key=value` makes git run a command.
 ///
-/// That is an alias body starting `!`, or a key whose value git executes.
+/// It does with an alias body starting `!`, or a key whose value git executes.
 pub(super) fn config_executes(config: &str) -> bool {
     let Some((key, value)) = config.split_once('=') else {
         return false;
@@ -247,16 +247,16 @@ fn is_config_reader(text: &str) -> bool {
     )
 }
 
-/// What a `git config KEY VALUE` is when it sets a key git runs.
+/// Returns what a `git config KEY VALUE` is when it sets a key git runs.
 ///
 /// git runs that key's value.
 ///
 /// `git config set KEY VALUE` (git 2.46) counts too. Such a key is an alias that
 /// runs a command, or a program git calls. The other subcommands, the options that
-/// read, and a key alone only read. A dynamic argument keeps its place. Such a key
+/// read, and a key alone only read. A dynamic argument keeps its position. Such a key
 /// may be any key. Such a value is judged by its key, as the known form is for a
 /// key git runs the value of, and as `-c` is for any other (see [`harmless_key`]).
-/// A dynamic option may be one that reads, and is read as none.
+/// A dynamic option may be one that reads, and is taken as none.
 pub(super) fn config_set(rest: &[Arg], shell: Shell) -> Option<(Rule, &'static str)> {
     if rest.iter().filter_map(Arg::known).any(is_config_reader) {
         return None;
@@ -547,7 +547,7 @@ fn template_variable(unit: &Unit) -> TemplateVariable<'_> {
     found
 }
 
-/// The value of the last `--template` a `git clone` or `git init` is given.
+/// Returns the value of the last `--template` a `git clone` or `git init` is given.
 ///
 /// It comes with the word that gives it. Any prefix of the option counts
 /// (`--templ=`). The value is joined with `=`, or is the word after. An empty
@@ -634,7 +634,7 @@ fn parameters(text: &str) -> Option<Vec<String>> {
     }
 }
 
-/// One single-quoted word at the start of `text`, and what follows it.
+/// Returns one single-quoted word at the start of `text`, and what follows it.
 ///
 /// The word is read as git's `sq_dequote` reads it.
 fn quoted(text: &str) -> Option<(String, &str)> {

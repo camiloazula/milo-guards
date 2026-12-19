@@ -18,7 +18,7 @@ pub(crate) enum Language {
     Perl,
 }
 
-/// Code given with a flag is not read.
+/// Notes that code given with a flag is not read.
 ///
 /// The line is `unknown`, unless it has a finding of its own.
 pub(crate) fn apply_all(
@@ -31,12 +31,12 @@ pub(crate) fn apply_all(
     split.unread_code(code.pieces.first().map_or("", Arg::text));
 }
 
-/// Code an interpreter takes from its input is not read either.
+/// Notes that code an interpreter takes from its input is not read either.
 pub(crate) fn apply_input(split: &mut Split, _language: Language, code: &str, _depth: usize) {
     split.unread_code(code);
 }
 
-/// Every module an option loads counts as a `data:` URL, one not read.
+/// Whether a module an option loads is a `data:` URL: always, as none is read.
 ///
 /// Without the reader, nothing tells a `data:` URL that runs where it is
 /// written from any other module. So the line is `unknown`, as node loading
@@ -45,6 +45,8 @@ pub(crate) fn is_data_url(_specifier: &str) -> bool {
     true
 }
 
+/// Whether a module is from outside the workspace: always, as none is read.
+///
 /// Nothing tells a module the workspace owns from one outside it, or one
 /// downloaded.
 ///

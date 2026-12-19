@@ -15,8 +15,8 @@ pub(super) enum Through {
     Posix,
     /// With the system's shell.
     ///
-    /// That is `sh` on a POSIX line, and `cmd` on a Windows one (PowerShell's
-    /// or cmd's).
+    /// The system's shell is `sh` on a POSIX line, and `cmd` on a Windows one
+    /// (PowerShell's or cmd's).
     System,
 }
 
@@ -31,7 +31,7 @@ pub(super) enum CommandValueKind {
     Program,
     /// Marks `less`'s input preprocessor, a command line after a mark.
     ///
-    /// The mark is the `|`, `||` or `-` that says how less reads its output
+    /// The mark is the `|`, `||` or `-` that tells how less reads its output
     /// (`LESSOPEN='|lesspipe %s'`).
     Preprocessor,
 }
@@ -274,7 +274,7 @@ pub(super) const VARIABLES: &[Programs] = &[
 /// `DYLD_INSERT_LIBRARIES`. A search path (`LD_LIBRARY_PATH`) is not one.
 pub(super) const LIBRARIES: [&str; 3] = ["LD_PRELOAD", "LD_AUDIT", "DYLD_INSERT_LIBRARIES"];
 
-/// The library the line tells the program of `unit` to load first.
+/// Returns the library the line tells the program of `unit` to load first.
 ///
 /// It is set in one of [`LIBRARIES`]. It is the value as written, or as the
 /// line spells it when it is dynamic. An empty value loads none.
@@ -286,7 +286,7 @@ pub(crate) fn loaded_library(unit: &Unit) -> Option<String> {
 
 /// Whether setting `name` to `value` makes the line's programs load a library.
 ///
-/// They load it first. That is when `name` is one of [`LIBRARIES`], and the
+/// They load it first. It does when `name` is one of [`LIBRARIES`], and the
 /// value is not empty, or `Arg::Null`.
 pub(crate) fn loads_library(name: &str, value: &Arg) -> bool {
     LIBRARIES.contains(&name)
@@ -294,7 +294,7 @@ pub(crate) fn loads_library(name: &str, value: &Arg) -> bool {
         && value.known().is_none_or(|text| !text.trim().is_empty())
 }
 
-/// The variable of [`VARIABLES`] that `name` is, written in any case.
+/// Returns the variable of [`VARIABLES`] that `name` is, written in any case.
 ///
 /// Windows reads the names of variables so. The answer is the one a program
 /// reads.
@@ -315,7 +315,7 @@ pub(crate) fn is_command_variable(name: &str) -> bool {
     command_variable(name) == Some(name) || cargo_target_variable(name).is_some()
 }
 
-/// What the value of a cargo variable naming a target's program is.
+/// Returns what the value of a cargo variable naming a target's program is.
 ///
 /// The variable names the target by its triple. `CARGO_TARGET_<TRIPLE>_RUNNER`
 /// runs what cargo built, and `CARGO_TARGET_<TRIPLE>_LINKER` links it.

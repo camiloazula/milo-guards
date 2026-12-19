@@ -1,5 +1,6 @@
-//! Each layer of the room (`src/room.rs`), held on its own, with programs that
-//! are not shells and no line at all.
+//! Checks each layer of the room (`src/room.rs`) on its own.
+//!
+//! The checks use programs that are not shells, and no line at all.
 //!
 //! The tests show:
 //! - the environment a program is started with is the room's and nothing else;
@@ -26,7 +27,7 @@ use std::time::Duration;
 
 use grammar_check::room::{Failure, Finished, Limits, Room, Start, LOCALE};
 
-/// A room in a folder of the test's own.
+/// Returns a room in a folder of the test's own.
 fn room(name: &str) -> (PathBuf, Room) {
     let folder = std::env::temp_dir().join(format!(
         "grammar-check-room-{name}-{}",

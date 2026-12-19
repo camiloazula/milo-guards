@@ -25,7 +25,7 @@ const PER_ACT: usize = MAX_PLACES * (MAX_PLACES + 1);
 /// The most bytes of code run inside code that the guard reads.
 const MAX_NESTED_READ: usize = 4 * MAX_LEN;
 
-/// `os.chdir('a')` repeated `count` times, then a delete.
+/// Returns `os.chdir('a')` repeated `count` times, then a delete.
 fn chdirs(count: usize) -> String {
     format!(
         "import os\n{}os.remove('/home/me/x')\n",
@@ -84,7 +84,7 @@ fn many_acts_are_each_judged_a_bounded_number_of_times() {
 /// The name of a long folder.
 const LONG: &str = "d";
 
-/// Nine moves to a long folder, named once, then `count` deletes.
+/// Returns nine moves to a long folder, named once, then `count` deletes.
 ///
 /// The code is within the length limit, and the folder it moves to is not.
 fn long_moves(count: usize) -> String {
@@ -131,7 +131,7 @@ fn the_bytes_of_paths_joined_for_an_act_are_bounded() {
     const { assert!(9 * 501 > MAX_JOINED) };
 }
 
-/// The rules of the code's answer.
+/// Returns the rules of the code's answer.
 fn rules_of(code: &str) -> Vec<Rule> {
     work(Language::Python, code, &posix())
         .answer
@@ -141,7 +141,7 @@ fn rules_of(code: &str) -> Vec<Rule> {
         .collect()
 }
 
-/// The reasons of the code's `delete` findings.
+/// Returns the reasons of the code's `delete` findings.
 fn deletes(code: &str) -> Vec<String> {
     work(Language::Python, code, &posix())
         .answer
@@ -232,7 +232,7 @@ fn the_bytes_joined_are_counted_again_for_each_act() {
     assert!(deletes(&code).is_empty(), "{:?}", rules_of(&code));
 }
 
-/// `unit` repeated between `head` and `tail` to fill `size` bytes.
+/// Returns `unit` repeated between `head` and `tail` to fill `size` bytes.
 fn fit(head: &str, unit: &str, tail: &str, size: usize) -> String {
     let count = (size - head.len() - tail.len()) / unit.len();
     format!("{head}{}{tail}", unit.repeat(count))
@@ -370,7 +370,8 @@ const READ_WHOLE: [(&str, Language, &str, &str, &str, bool); 6] = [
     ),
 ];
 
-/// The bounds of the one budget the readings of code of `len` bytes share.
+/// Checks the bounds of the one budget the readings of code of `len` bytes
+/// share.
 ///
 /// They are written out as the reader's `tests/parse_budget.rs` writes them.
 /// Each comes with how far a count may go past it before that is seen.
@@ -621,7 +622,7 @@ fn the_acts_judged_are_counted_one_by_one() {
     assert_eq!(cost.judged, 3, "{cost:?}");
 }
 
-/// The bytes of paths joined for `code`, which holds one act.
+/// Returns the bytes of paths joined for `code`, which holds one act.
 fn joined(code: &str) -> usize {
     work(Language::Python, code, &posix()).joined_bytes
 }
@@ -660,7 +661,7 @@ fn the_bytes_joined_for_an_act_stop_at_the_bound() {
     );
 }
 
-/// Code that runs code that runs a comment of `inner` bytes.
+/// Returns code that runs code that runs a comment of `inner` bytes.
 ///
 /// The first runs inside the code, and the second inside the first. The second
 /// is `pad` bytes longer than the first holds.
@@ -697,8 +698,10 @@ fn code_inside_code_is_read_up_to_the_bound_and_no_further() {
     assert_eq!(unreadable, [TOO_MUCH], "{unreadable:?}");
 }
 
-/// Code nested three deep that runs a comment of `inner` bytes and deletes a
-/// file.
+/// Returns code nested three deep that runs a comment of `inner` bytes, then
+/// deletes.
+///
+/// The delete is of a file.
 ///
 /// Each level is inside the one before.
 fn three_deep(inner: usize) -> String {
@@ -744,7 +747,8 @@ fn three_deep_at_the_bound(inner: usize, judged: usize) {
     );
 }
 
-/// `code` run inside `levels` nested calls of `exec`, then a delete of a file.
+/// Returns `code` run inside `levels` nested calls of `exec`, then a delete of
+/// a file.
 fn inside(levels: usize, code: &str) -> String {
     let mut nested = code.to_string();
     for _ in 0..levels {

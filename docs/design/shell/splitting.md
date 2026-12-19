@@ -52,7 +52,7 @@ So `cmd /c --% "rd /s /q C:\Users\me"` is a `delete`.
 
 What follows a `|` after `--%` is read as a script of its own, not as the next stage of the pipeline.
 
-### Arguments PowerShell does not hand on
+### Arguments PowerShell does not pass on
 
 PowerShell does not hand a native program these at all:
 
@@ -96,7 +96,7 @@ So a line is also written with the letters of each number in its code in lower c
 - But a `$( … )` in a double-quoted string is code, followed to the `)` that closes it (`-like "*$(Get-Date -f yyyy)*"`).
 
 A line the scan cannot follow is left whole, for the grammar to fail on.
-That is a here-string, a quote or a `$( … )` that does not end, or a `$( … )` nested more than 64 deep.
+Such a line is a here-string, a quote or a `$( … )` that does not end, or a `$( … )` nested more than 64 deep.
 
 So `Where-Object { $_.Length -gt 1MB }` is read as `-gt 1mb`.
 
@@ -113,7 +113,7 @@ The file glued to it, or the next argument, is the file it writes.
 So `echo x 1> ..\x.txt` is an `overwrite`.
 
 The grammar may lex a word glued to the `>` as a parameter (`git log --format=%h>..\x.txt`).
-That is read the same way, with the part before the `>` kept as the parameter.
+Such a word is judged the same way, with the part before the `>` kept as the parameter.
 
 A `1>` followed by a parameter (`git reset 1> --hard`) is `unknown`.
 The guard keeps the parameter an argument, and cannot tell whether it is the file.
@@ -168,7 +168,7 @@ It is read both with the character that ends the name (`.bat`) and without it (`
 So `call.rd /s /q C:\Windows` is the `delete` of `rd`.
 
 A `for` found so (`for.exe`) may have a next word that starts neither a loop variable (`%`) nor an option (`/`).
-That is checked with that character, and without it.
+The guard checks such a word with that character, and without it.
 If the rest of the word is one piece the line shows whole, that is a syntax error.
 cmd refuses it, and it runs nothing.
 But `for.;%%i in …` may start a loop variable after the delimiters.
@@ -289,7 +289,7 @@ A name no variable has stays in a command line as it is.
 
 Those variables are not defined with command extensions off.
 So some lines read them as an ordinary one.
-That is a line that holds `/e:` before anything but `on`, or `/y`, in any shell, a `cmd` launch among it.
+Such a line is a line that holds `/e:` before anything but `on`, or `/y`, in any shell, a `cmd` launch among it.
 
 A line cannot say whether the cmd it is run in has them off, which the registry sets.
 So a caret before a part of one that is nothing is read both ways, even after `/e:on`.
@@ -310,7 +310,7 @@ So the guard reads past the whole run, not its first part.
 Whether any other name is defined the line does not say.
 And a pair that is not one moves where the next starts.
 So a line is `unknown` when one reading finds a quote, a caret or an operator the other does not.
-That is on top of what is found in it read the other way.
+The answer comes on top of what is found in it read the other way.
 These do so:
 
 - a name or a replacement with one in it (`%CD:"=%`, `%X:a=& rd x%`);
@@ -342,7 +342,7 @@ A `,`, `;` or `=` ends such a first word as a space does.
 So `ca^ll,rd …` and `call call,rd …` are `call rd …`.
 
 A command the guard still reads as the program `call`, `if` or `for` is `unreadable`.
-That is one spelled some way the guard does not split again (`call^,rd …`).
+Such a command is one spelled some way the guard does not split again (`call^,rd …`).
 A `call` of a label (`call:sub`) runs no program.
 
 Each text split again counts against the line's budget of nested script text.
@@ -368,7 +368,7 @@ Only the trusted ones judge nothing.
 The batch grammar's `comment` token reads more as a comment running to the end of the line.
 All of it is text cmd runs:
 
-- any line with `'VBS` after a space or a tab. That is a marker for files that are also VBScript. To cmd it is one more argument, so `rd /s /q C:\ 'VBS` deletes the root of the disk;
+- any line with `'VBS` after a space or a tab. The marker is a marker for files that are also VBScript. To cmd it is one more argument, so `rd /s /q C:\ 'VBS` deletes the root of the disk;
 - `%#…#%`, a variable to cmd;
 - `<#`, a redirect from a file named `#`;
 - a `:` that `::` does not start;
@@ -464,7 +464,7 @@ A line can switch that off, and then `*git` takes `.git`:
 - a non-empty `GLOBIGNORE`, since bash turns `dotglob` on for it.
 
 Once a POSIX line has turned one on, every later pattern in that shell is judged as core judges a PowerShell or cmd wildcard.
-That is, it can match a leading dot (see [Core](../core.md)).
+So it can match a leading dot (see [Core](../core.md)).
 Each unit and each redirect carries the flag, like the folder a `cd` moved to.
 
 ### On
@@ -634,7 +634,7 @@ But an `eval` that is a stage of a pipeline runs in a subshell.
 It can turn the option on, but not off.
 
 An on switch in any pipeline stage reaches the units after it.
-That is conservative, since zsh runs the last stage in the current shell.
+Reaching them is conservative, since zsh runs the last stage in the current shell.
 So `setopt globdots | cat; rm -rf *git` is risky.
 
 ### Bodies
@@ -696,7 +696,7 @@ That costs only a word that names nothing.
 - a zsh started with `-o extendedglob`, `--extendedglob` or `--extended-glob`.
 
 The opposite switches turn it off, where the line is sure to run them in this shell.
-That is as for zsh's `globdots` (see Hidden names).
+It works as for zsh's `globdots` (see Hidden names).
 It reaches as far.
 A subshell, or a script in a process of its own, gives it back as it was.
 
@@ -706,14 +706,14 @@ A subshell, or a script in a process of its own, gives it back as it was.
 So the line may be run either way.
 A command with a word the option reads another way is judged twice.
 It is judged with the word as written, and with it as zsh reads it, and the riskier counts.
-That is a fork, as for `bun`.
+Judging it twice is a fork, as for `bun`.
 It counts against the same 32 forks per line, past which the line is unreadable.
 
 So `curl -F f=@~/.aws/credentials` is still the send of a key.
 zsh reads that word as `f=@` but not `/.aws/credentials`.
 
 A redirect target zsh reads another way is opened both ways too (`echo x > .gi#t/config`).
-A listing piped on hands on what each reading lists.
+A listing piped on passes on what each reading lists.
 So `ls -d .gi#t | xargs rm -rf` deletes `.git`.
 Every listing at the stage before the delete is read, not only the first.
 
@@ -734,7 +734,7 @@ A single `#` on plain characters that start a name may leave them out.
 So a dot after them starts the name.
 So `x#.git` matches `.git` and `x.git`.
 It is read as two patterns, `.git` and `*.git`, each judged.
-That is a third reading, one more fork.
+It is a third reading, one more fork.
 
 A wildcard or a bracket that starts a name never takes its dot, even repeated.
 So `[x]#.git` is not `.git`, and it reads as `*`.

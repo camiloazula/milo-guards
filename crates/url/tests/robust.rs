@@ -160,7 +160,7 @@ const ADDRESS_PIECES: [&str; 46] = [
     "2606:4700::1111",
 ];
 
-/// The URLs whose host is `text`, if it is a host.
+/// Returns the URLs whose host is `text`, if it is a host.
 ///
 /// They are `http://TEXT/`, and `http://[TEXT]/` for an IPv6 address with no
 /// brackets.

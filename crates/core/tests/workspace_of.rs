@@ -1,5 +1,5 @@
-//! `Resolver::workspace_of`: the workspace folder a path is in, as the caller
-//! spelled it.
+//! Tests `Resolver::workspace_of`: the workspace folder a path is in, as the
+//! caller spelled it.
 //!
 //! There is none for a path that is not one definite place on a disk. Such
 //! paths are a device, a wildcard, and a path on another drive's own working

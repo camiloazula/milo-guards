@@ -1,4 +1,4 @@
-//! `read_secret`: a read of a key or a credential.
+//! Tests `read_secret`: a read of a key or a credential.
 //!
 //! It is found through every program the guard knows opens a file, a `<`
 //! redirect, a listing piped into a reader, and a folder read all the way down.
@@ -24,7 +24,8 @@ fn every_case_holds() {
     common::cases::check("read_secret");
 }
 
-/// The argument a finding names, beside its reason (whose words are cases).
+/// Checks the argument a finding names, beside its reason (whose words are
+/// cases).
 #[test]
 fn a_finding_names_its_argument() {
     let paths = posix();
@@ -49,8 +50,7 @@ fn a_finding_names_its_argument() {
     }
 }
 
-/// A key's file below a folder only known when it runs is read as one in the
-/// home directory.
+/// Checks that a key's file below a dynamic folder is read as one in home.
 ///
 /// That holds however many names come before it. A `cd` to a folder that long
 /// is no slower to read a name from.

@@ -1,5 +1,4 @@
-//! The shell guard's judging of inline code at the bounds of the reader's scan
-//! fits a small stack.
+//! Judging inline code at the bounds of the reader's scan fits a small stack.
 //!
 //! tree-sitter's parser goes back through its stack by recursion as it merges
 //! the ways it reads code. The reader walks the tree it builds by recursion
@@ -9,13 +8,13 @@
 //! `if`s each. The `just timing` recipe runs this in an optimized build too,
 //! where the thread has 1 MiB.
 //!
-//! The same holds of the walk of the line itself. A script the line starts
+//! The same holds of the walk over the line itself. A script the line starts
 //! walks again on top of the frames of the line around it. Such scripts are
 //! `sh -c '…'`, `eval`, `trap`, a command a variable sets, `iex` and `cmd /c`.
 //! The levels of both count against one budget.
 //!
 //! The most measured is 0.64 MiB (657 KiB) in an optimized build, and 1.73 MiB
-//! (1,770 KiB) in a debug one. That is over:
+//! (1,770 KiB) in a debug one. It was measured over:
 //! - every nesting construct at the edge of what reads, each held at its edge,
 //!   with the ones that read at every count listed in `FLAT`;
 //! - scripts in scripts to eight levels, each inside 397 levels;
@@ -40,19 +39,21 @@ mod tables;
 ///
 /// They are `milo_guards_code::MAX_TREE_DEPTH` and `MAX_LEN`, 64 KiB, which is
 /// the line's own limit too. The code here is held 64 bytes within the limit,
-/// for the words of the line around it.
+/// for the words in the line around it.
 const MAX_TREE_DEPTH: usize = 400;
 const MAX_LEN: usize = 64 * 1024 - 64;
 
-/// The longest line the shell guard reads (64 KiB): the
-/// brace lists below are held to it, and not to the shorter code of the reader.
+/// The longest line the shell guard reads (64 KiB).
+///
+/// The brace lists below are held to it, and not to the shorter code of the
+/// reader.
 const MAX_LINE: usize = 64 * 1024;
 
 /// The most stack a reading may take.
 ///
-/// That is a thread of 1 MiB in an optimized build, as a caller runs it. A
-/// debug build, whose frames are larger, gets 2 MiB: the most measured there is
-/// 1.73 MiB. The instrumented build of `just coverage` gets 4 MiB.
+/// A reading gets a thread of 1 MiB in an optimized build, as a caller runs it.
+/// A debug build, whose frames are larger, gets 2 MiB: the most measured there
+/// is 1.73 MiB. The instrumented build of `just coverage` gets 4 MiB.
 const STACK: usize = if cfg!(coverage) {
     4 << 20
 } else if cfg!(debug_assertions) {
@@ -61,13 +62,15 @@ const STACK: usize = if cfg!(coverage) {
     1 << 20
 };
 
-/// `middle` inside `count` of `open` and `close`.
+/// Returns `middle` inside `count` of `open` and `close`.
 fn nest(open: &str, middle: &str, close: &str, count: usize) -> String {
     format!("{}{middle}{}", open.repeat(count), close.repeat(count))
 }
 
-/// A line of a nesting construct of `shell` in the form its grammar reads:
-/// arithmetic inside `$(( … ))` and a test inside `[[ … ]]`.
+/// Returns a line of a nesting construct of `shell` in the form its grammar
+/// reads.
+///
+/// Arithmetic is inside `$(( … ))` and a test inside `[[ … ]]`.
 fn nested_line(name: &str, open: &str, middle: &str, close: &str, count: usize) -> String {
     let body = nest(open, middle, close, count);
     if name.starts_with("arith-") && !matches!(name, "arith-paren" | "arith-sub" | "arith-cmdsub") {
@@ -87,7 +90,7 @@ fn paths_of(shell: Shell) -> Paths {
     }
 }
 
-/// Every reading of `line` the guard offers, as a caller makes them.
+/// Reads `line` every way the guard offers, as a caller does.
 fn read_every_way(line: &str, shell: Shell) {
     let paths = paths_of(shell);
     let _ = judge(line, shell, &paths);

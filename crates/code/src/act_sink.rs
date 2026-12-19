@@ -8,7 +8,7 @@ use crate::{Act, Collapsed, Reading};
 /// It adds the acts it finds to the [`Reading`]. It keeps the paths of the
 /// dynamic words in a [`Collapsed`].
 pub(crate) trait ActSink {
-    /// The reading the acts go to, and the paths kept as unknown.
+    /// Returns the reading the acts go to, and the paths kept as unknown.
     fn sink(&mut self) -> (&mut Reading, &mut Collapsed);
 
     /// Adds `act`, if there is one, to the reading.

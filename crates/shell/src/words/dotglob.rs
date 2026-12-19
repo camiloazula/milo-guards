@@ -41,12 +41,12 @@ impl Change {
         Self { bash, zsh }
     }
 
-    /// Returns a change that sets zsh's flag, as `zsh_on` says.
+    /// Returns a change that sets zsh's flag, as `zsh_on` sets.
     const fn zsh(on: bool) -> Self {
         Self::new(None, Some(on))
     }
 
-    /// Both changes at once, on winning for each flag.
+    /// Combines both changes, with "on" winning for each flag.
     fn and(self, other: Self) -> Self {
         fn flag(a: Option<bool>, b: Option<bool>) -> Option<bool> {
             match (a, b) {
@@ -59,8 +59,8 @@ impl Change {
     }
 }
 
-/// Returns `change` with one more result folded in.
-fn fold(change: Option<Change>, one: Change) -> Change {
+/// Returns `change` with one more result merged in.
+fn merge_change(change: Option<Change>, one: Change) -> Change {
     change.map_or(one, |change| change.and(one))
 }
 
@@ -108,7 +108,7 @@ pub(crate) fn in_shell(wrappers: &[String], flag: DotglobOption) -> bool {
 ///
 /// It does for a `GLOBIGNORE` that is not known to be empty. It does for a
 /// `BASHOPTS` that lists `dotglob` or is not known.
-pub(crate) fn hides(name: &str, value: Option<&Arg>) -> bool {
+pub(crate) fn turns_dotglob_on(name: &str, value: Option<&Arg>) -> bool {
     match (name, value) {
         (GLOBIGNORE, value) => value.is_some_and(|value| value.known() != Some("")),
         (BASHOPTS, Some(Arg::Known(list))) => list.split(':').any(|name| name == "dotglob"),
@@ -120,7 +120,7 @@ pub(crate) fn hides(name: &str, value: Option<&Arg>) -> bool {
 /// Whether a `NAME=value` assignment argument switches the option on.
 ///
 /// The assignment is an argument of `env`, `export`, `declare` or `let`.
-pub(crate) fn assigns_hiding(arg: &Arg) -> bool {
+pub(crate) fn assigns_dotglob(arg: &Arg) -> bool {
     let text = match arg {
         Arg::Known(text) => text.as_str(),
         // The source text, quotes and all.
@@ -140,7 +140,7 @@ pub(crate) fn assigns_hiding(arg: &Arg) -> bool {
             Arg::Unknown(value.to_string())
         }
     };
-    hides(name, Some(&value))
+    turns_dotglob_on(name, Some(&value))
 }
 
 /// Whether an argument of `let` gives `GLOBIGNORE` a value.
@@ -154,7 +154,7 @@ pub(crate) fn assigns_hiding(arg: &Arg) -> bool {
 /// Each counts in any of the comma-separated parts of the argument, or
 /// inside another one's value (`x=GLOBIGNORE++`, `x=GLOBIGNORE=1`). An empty
 /// variable is 0 for each, so the result is a number and never empty.
-pub(crate) fn arithmetic_hides(arg: &Arg) -> bool {
+pub(crate) fn arithmetic_turns_dotglob_on(arg: &Arg) -> bool {
     let text = match arg {
         Arg::Known(text) => text.as_str(),
         Arg::Unknown(_) | Arg::Template { .. } => arg.text().trim_matches(['"', '\'']),
@@ -208,7 +208,7 @@ fn step(chars: &[char], from: usize, side: Side) -> bool {
 
 /// Whether the `=` at `at` in `chars` gives `name` a value.
 ///
-/// That is an assignment, alone or after an operator, not a comparison. A
+/// It does for an assignment, alone or after an operator, not a comparison. A
 /// subscript after the name (`GLOBIGNORE[0]`, its first element) is skipped.
 fn assigns(chars: &[char], name: &[char], at: usize) -> bool {
     let previous = at.checked_sub(1).map(|before| chars[before]);
@@ -254,7 +254,7 @@ enum Side {
     Left,
 }
 
-/// What the builtin `key` does to the option when run with `args`.
+/// Returns what the builtin `key` does to the option when run with `args`.
 ///
 /// `shopt` is bash's, and `setopt`, `unsetopt` and `set` are zsh's. A dynamic
 /// name is taken to switch both on. `source` and `.` run a file the guard
@@ -270,7 +270,7 @@ pub(crate) fn change(key: &str, args: &[Arg]) -> Option<Change> {
     }
 }
 
-/// zsh's reading of an option name.
+/// Returns zsh's reading of an option name.
 ///
 /// It is `Some(true)` for `globdots` or `dotglob` in any case and with any
 /// underscores, and `Some(false)` for the `no` forms.
@@ -401,7 +401,7 @@ fn options(args: &[Arg], turn: Turn) -> Option<Change> {
             },
             None => Change::BOTH_ON,
         };
-        change = Some(fold(change, one));
+        change = Some(merge_change(change, one));
     }
     change
 }
@@ -427,7 +427,7 @@ fn set(args: &[Arg]) -> Option<Change> {
             continue;
         }
         if text.contains('4') {
-            change = Some(fold(change, Change::zsh(sign == '-')));
+            change = Some(merge_change(change, Change::zsh(sign == '-')));
         }
         if !text.contains('o') {
             continue;
@@ -440,7 +440,7 @@ fn set(args: &[Arg]) -> Option<Change> {
             Some(None) => Change::BOTH_ON,
             None => continue,
         };
-        change = Some(fold(change, one));
+        change = Some(merge_change(change, one));
     }
     change
 }
@@ -592,18 +592,39 @@ mod tests {
 
     #[test]
     fn globignore_and_bashopts_are_set_by_a_value_that_can_be_a_name() {
-        assert!(hides(GLOBIGNORE, Some(&Arg::Known("x".to_string()))));
-        assert!(hides(GLOBIGNORE, Some(&Arg::Unknown("$x".to_string()))));
-        assert!(!hides(GLOBIGNORE, Some(&Arg::Known(String::new()))));
-        assert!(!hides(GLOBIGNORE, None));
-        assert!(hides(BASHOPTS, Some(&Arg::Known("dotglob".to_string()))));
-        assert!(hides(
+        assert!(turns_dotglob_on(
+            GLOBIGNORE,
+            Some(&Arg::Known("x".to_string()))
+        ));
+        assert!(turns_dotglob_on(
+            GLOBIGNORE,
+            Some(&Arg::Unknown("$x".to_string()))
+        ));
+        assert!(!turns_dotglob_on(
+            GLOBIGNORE,
+            Some(&Arg::Known(String::new()))
+        ));
+        assert!(!turns_dotglob_on(GLOBIGNORE, None));
+        assert!(turns_dotglob_on(
+            BASHOPTS,
+            Some(&Arg::Known("dotglob".to_string()))
+        ));
+        assert!(turns_dotglob_on(
             BASHOPTS,
             Some(&Arg::Known("extglob:dotglob".to_string()))
         ));
-        assert!(hides(BASHOPTS, Some(&Arg::Unknown("$x".to_string()))));
-        assert!(!hides(BASHOPTS, Some(&Arg::Known("extglob".to_string()))));
-        assert!(!hides("PATH", Some(&Arg::Known("x".to_string()))));
+        assert!(turns_dotglob_on(
+            BASHOPTS,
+            Some(&Arg::Unknown("$x".to_string()))
+        ));
+        assert!(!turns_dotglob_on(
+            BASHOPTS,
+            Some(&Arg::Known("extglob".to_string()))
+        ));
+        assert!(!turns_dotglob_on(
+            "PATH",
+            Some(&Arg::Known("x".to_string()))
+        ));
         for (arg, want) in [
             (Arg::Known("GLOBIGNORE=x".to_string()), true),
             (Arg::Known("GLOBIGNORE=".to_string()), false),
@@ -616,7 +637,7 @@ mod tests {
             (Arg::Unknown("\"GLOBIGNORE=\"".to_string()), false),
             (Arg::Input, false),
         ] {
-            assert_eq!(assigns_hiding(&arg), want, "{arg:?}");
+            assert_eq!(assigns_dotglob(&arg), want, "{arg:?}");
         }
     }
 
@@ -673,7 +694,7 @@ mod tests {
 
     /// Checks that `nocorrect` counts only in front.
     ///
-    /// That is alone, or after a leading `time` or `nocorrect`.
+    /// In front means alone, or after a leading `time` or `nocorrect`.
     ///
     /// After `noglob`, `-` or `builtin` zsh fails to find it.
     #[test]
@@ -710,7 +731,7 @@ mod tests {
         }
     }
 
-    /// zsh's `command` looks up programs only; bash's runs the builtin.
+    /// Checks that zsh's `command` looks up programs only, while bash's runs the builtin.
     #[test]
     fn command_runs_the_builtin_in_bash_only() {
         let wrappers = vec!["command".to_string()];

@@ -41,8 +41,8 @@ submit a change. How the code is organised, and the rules it follows, are in
 
 ### Your first hour
 
-The repository is large: the shell guard alone is over 120,000 lines, and
-the design pages over 20,000. You need only a few of them to start. Read
+The repository is large: the shell guard's source alone is about 140,000
+lines, and the design pages about 24,000. You need only a few of them to start. Read
 these in order:
 
 1. [README.md](README.md): what the guards do, and how a caller uses them.
@@ -495,7 +495,7 @@ How to read it:
   not a file. The note only says where a file of that name would be. The
   rules decide which arguments are paths.
 - **No "as a path"** means the argument is an option (`-rf`), a dynamic
-  value (`$X`), or what a pipeline hands on.
+  value (`$X`), or what a pipeline passes on.
 - **findings** under a unit are what the rules found in it. Findings at the
   end, outside any unit, are about the line itself: a part that cannot be
   read, or a limit hit.
@@ -516,7 +516,7 @@ the case file of what it checks.
 must stay safe. The everyday answers are a larger set: about three thousand
 lines of what coding agents run all day. Each has the answer the shell guard
 gives it today, safe or not. They measure two things:
-- how often the guard asks about a harmless line. That is the false-alarm
+- how often the guard asks about a harmless line. The measure is the false-alarm
   share: the lines it finds anything in.
 - what a release changes in what the guard answers.
 
@@ -543,7 +543,7 @@ The set has two parts, and two recipes read it.
   - It holds every line the templates make, in their order, under a comment
     for each group.
   - Each line is `SHELL safe | LINE`, or
-    `SHELL rules=… first=… reason="…" | LINE`. That is every rule found, in
+    `SHELL rules=… first=… reason="…" | LINE`. The second form holds every rule found, in
     order, and the reason of the first.
   - It is written by `just everyday-record`, never by hand. That recipe
     sets `MILO_EVERYDAY_RECORD=1`. Without it, the test that writes the
@@ -616,7 +616,7 @@ before and after.
 - A new rule comes with cases of safe and risky lines
   ([GUIDELINES.md](GUIDELINES.md), [Case files](#case-files)), and a rule's
   wire name never changes once a caller uses it.
-- A fix adds a case line, not Rust. That is the line that was judged wrong,
+- A fix adds a case line, not Rust. The case line is the line that was judged wrong,
   and the answer it must get, in the case file of what it checks
   ([Case files](#case-files)). It writes Rust only for what a case file
   cannot hold.

@@ -1,6 +1,6 @@
 //! What the tests share.
 //!
-//! That is:
+//! They are:
 //! - values that match each provider's published format and are obviously fake,
 //!   one sample per row of the guard's table;
 //! - in [`cases`], the runner of the case files in `tests/cases`, which hold
@@ -17,7 +17,7 @@ pub mod hostile;
 
 use milo_guards_secrets::{find_spans, Rule};
 
-/// `length` characters made by repeating `seed`.
+/// Returns `length` characters made by repeating `seed`.
 pub fn fill(seed: &str, length: usize) -> String {
     seed.chars().cycle().take(length).collect()
 }
@@ -46,14 +46,14 @@ pub fn covered(text: &str, secret: &str) -> Result<(), String> {
     ))
 }
 
-/// A row: the text, and the secret in it that must be found whole.
+/// Checks a row: the text, and the secret in it that must be found whole.
 pub fn p(bad: &mut Vec<String>, label: &str, text: &str, secret: &str) {
     if let Err(why) = covered(text, secret) {
         bad.push(format!("{label}: {why}"));
     }
 }
 
-/// The rows `p` found wrong, all of them in one message.
+/// Checks that no row `p` found wrong, naming all of them in one message.
 pub fn nothing_wrong(bad: &[String]) {
     assert!(
         bad.is_empty(),
@@ -63,7 +63,8 @@ pub fn nothing_wrong(bad: &[String]) {
     );
 }
 
-/// `text` as unpadded base64url, the way a Discord bot token writes its id.
+/// Returns `text` as unpadded base64url, the way a Discord bot token writes its
+/// id.
 pub fn base64url(text: &str) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     let mut out = String::new();
@@ -81,12 +82,12 @@ pub fn base64url(text: &str) -> String {
     out
 }
 
-/// A Discord bot token made from a user id, with a fake age and signature.
+/// Returns a Discord bot token made from a user id, a fake age and signature.
 pub fn token(id: &str) -> String {
     format!("{}.GaBcDe.{}", base64url(id), fill("FakeDiscordTok_-9", 38))
 }
 
-/// The Discord bot token of the rows that test where a token begins and ends.
+/// Returns the Discord bot token of the rows that test where a token ends.
 ///
 /// It is the base64url of `id`, a timestamp, and an HMAC with a `_` and a `-`
 /// at its end. It is joined here from its parts. So no token-shaped literal
@@ -127,7 +128,7 @@ fn sample(rule: Rule, reason: &'static str, before: &str, secret: String, after:
     }
 }
 
-/// A block of private key of the given kind, with a body of base64 lines.
+/// Returns a private key block of the given kind, with a body of base64 lines.
 pub fn pem(kind: &str) -> String {
     let body = (0..4)
         .map(|n| fill(&format!("FakeKeyBody{n}+/"), 64))
@@ -136,7 +137,8 @@ pub fn pem(kind: &str) -> String {
     format!("-----BEGIN {kind}-----\n{body}\n-----END {kind}-----")
 }
 
-/// Every row of the table with a text that must hold exactly its secret.
+/// Returns every row of the table with a text that must hold exactly its
+/// secret.
 #[allow(clippy::too_many_lines, reason = "a table of rules, one row each")]
 pub fn samples() -> Vec<Sample> {
     use Rule::{

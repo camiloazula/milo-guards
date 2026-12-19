@@ -23,9 +23,8 @@
 //!
 //! A long folder kept after a `cd` must be held once, shared by the commands
 //! after it. With a `cd` to 32 KB and 8,100 commands, a copy in each command
-//! takes 286 MB. That is 100 times the line without the folder. Shared, the
-//! line takes about 17 MB. `src/unit/tests.rs` counts the copies in every
-//! build.
+//! takes 286 MB, 100 times the line without the folder. Shared, the line takes
+//! about 17 MB. `src/unit/tests.rs` counts the copies in every build.
 //!
 //! `explain` must also write the folder once, and so must the tree it prints. A
 //! copy for each command takes 420 MB, and 687 MB with the tree's 269 MB of
@@ -64,7 +63,7 @@ use milo_guards_shell::{explain, judge, Shell};
 /// The most memory, in kilobytes, the readings may bring the process to.
 const MOST_KB: usize = 256 * 1000;
 
-/// The kilobytes of the peak the text of `/proc/self/status` says.
+/// Returns the kilobytes of the peak the text of `/proc/self/status` says.
 fn peak_kb(status: &str) -> Option<usize> {
     status
         .lines()
@@ -73,7 +72,7 @@ fn peak_kb(status: &str) -> Option<usize> {
         .and_then(|number| number.trim().parse().ok())
 }
 
-/// The peak, in kilobytes, of the memory the process holds while `line` is
+/// Returns the peak, in kilobytes, of the memory the process holds while `line` is
 /// read.
 ///
 /// The reading runs on a thread of 1 MiB, as a caller's may. Where the system
@@ -84,8 +83,10 @@ fn peak_reading(line: String, paths: &Paths, before: usize) -> usize {
     })
 }
 
-/// The peak, in kilobytes, of the memory the process holds while a thread of
-/// 1 MiB runs `read` on `line`, or `before` where the system does not say.
+/// Measures the peak memory, in kilobytes, while a 1 MiB thread runs `read` on
+/// `line`.
+///
+/// The answer is `before` where the system does not say.
 #[allow(
     clippy::disallowed_types,
     reason = "the readings run on a thread of 1 MiB, as a caller's may"
@@ -180,7 +181,7 @@ fn the_costliest_shapes_at_the_length_limit_stay_within_256_mb() {
     }
 }
 
-/// The most memory, in kilobytes, a line with a long folder after a `cd` may
+/// The most memory, in kilobytes, a line with a long folder after `cd` may
 /// take.
 ///
 /// It measures 17 MB. A copy of the folder in every command would take 286 MB.

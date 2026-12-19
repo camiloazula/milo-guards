@@ -20,10 +20,10 @@ use milo_guards_code::{parses, read, understand, Act, MAX_LEN, MAX_TREE_DEPTH};
 
 /// The most stack a reading may take.
 ///
-/// That is a thread of 1 MiB in an optimized build, as a caller runs it. A
-/// debug build, whose frames are larger, gets 2 MiB: the most measured there is
-/// 1.73 MiB, under a shell line. The instrumented build of `just coverage` gets
-/// 4 MiB.
+/// The bound is a thread of 1 MiB in an optimized build, as a caller runs it. A
+/// debug build, whose frames are larger, gets 2 MiB: the most measured there is 1.73
+/// MiB, under a shell line. The instrumented build of `just coverage` gets 4
+/// MiB.
 const STACK: usize = if cfg!(coverage) {
     4 << 20
 } else if cfg!(debug_assertions) {
@@ -32,7 +32,7 @@ const STACK: usize = if cfg!(coverage) {
     1 << 20
 };
 
-/// Code at the bounds of the reader's scan before a parse.
+/// Returns code at the bounds of the reader's scan before a parse.
 ///
 /// Each is within the length limit, as `(python, code)`.
 ///
@@ -127,7 +127,7 @@ fn at_the_bounds() -> Vec<(bool, String)> {
     ]
 }
 
-/// Ruby at the bounds of the reader's scan before a parse.
+/// Returns Ruby at the bounds of the reader's scan before a parse.
 ///
 /// Each is within the length limit.
 ///
@@ -212,7 +212,7 @@ fn ruby_at_the_bounds() -> Vec<String> {
     ]
 }
 
-/// Perl at the bounds of the reader's scan before a parse.
+/// Returns Perl at the bounds of the reader's scan before a parse.
 ///
 /// Each is within the length limit, and each is parsed.
 ///
@@ -294,7 +294,7 @@ fn readings_at_the_bounds_fit_a_small_stack() {
         .unwrap();
 }
 
-/// Valid code with a delete after it, which one scan bound alone stops.
+/// Returns valid code with a delete after it, which one scan bound alone stops.
 ///
 /// Each is JavaScript or Python. It gives whether it is Python, and the code.
 fn javascript_and_python_shapes() -> Vec<(bool, String)> {
@@ -355,7 +355,7 @@ fn javascript_and_python_shapes() -> Vec<(bool, String)> {
     ]
 }
 
-/// Ruby code, each past one bound alone.
+/// Returns Ruby code, each past one bound alone.
 fn ruby_one_bound() -> Vec<String> {
     // Ruby, each row past one bound alone.
     //
@@ -402,7 +402,7 @@ fn ruby_one_bound() -> Vec<String> {
     ]
 }
 
-/// Perl code, each past one bound alone.
+/// Returns Perl code, each past one bound alone.
 fn perl_one_bound() -> Vec<String> {
     // Perl, each row past one bound alone, and not parsed.
     //
@@ -493,8 +493,8 @@ fn code_only_one_bound_stops_is_not_read() {
         .unwrap();
 }
 
-/// Ruby that takes tree-sitter-ruby's scanner to the assertion that aborts the
-/// process.
+/// Returns Ruby that takes tree-sitter-ruby's scanner to the assertion that
+/// aborts the process.
 ///
 /// Each holds a heredoc's word longer than the scanner holds. Each comes after
 /// a context that a scan before a parse could misread:

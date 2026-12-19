@@ -9,7 +9,7 @@ use crate::{Paths, Place};
 use std::sync::Arc;
 
 impl Resolver {
-    /// The work of placing `path` once, and the place.
+    /// Returns the work of placing `path` once, and the place.
     ///
     /// See `testing::mount_work`. It is what [`place`](Self::place) spends of a
     /// fresh resolver's budget.
@@ -23,7 +23,7 @@ impl Resolver {
         }
     }
 
-    /// The work of placing `path` once (see `testing::link_work`).
+    /// Returns the work of placing `path` once (see `testing::link_work`).
     ///
     /// It is what [`place`](Self::place) spends of a fresh budget, and how
     /// many places it reads the path as. It also says whether the tree of
@@ -55,7 +55,7 @@ impl Resolver {
         }
     }
 
-    /// The work each call of `place` on one resolver spends, in turn.
+    /// Returns the work each call of `place` on one resolver spends, in turn.
     ///
     /// The budget is the resolver's, shared by every question asked of it.
     pub(crate) fn work_of_each(
@@ -74,8 +74,8 @@ impl Resolver {
         (work, places)
     }
 
-    /// The work each call of `picks_secret` on one resolver spends, and its
-    /// words.
+    /// Returns the work each call of `picks_secret` on one resolver spends, and
+    /// its words.
     ///
     /// The calls are made in turn. The budget is the resolver's, shared by
     /// every question asked of it.

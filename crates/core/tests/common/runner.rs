@@ -61,17 +61,17 @@ use format::{Record, Word};
 use milo_guards_core::spelling::network;
 use milo_guards_core::{Flavour, Paths, Place, Resolver, Sensitivity, Spelling};
 
-/// A POSIX machine: the workspace in the home directory.
+/// Returns a POSIX machine: the workspace in the home directory.
 pub fn posix() -> Paths {
     Paths::new("/home/me/work/repo", "/home/me", ["/home/me/work/repo"])
 }
 
-/// A macOS machine: home under `/Users`.
+/// Returns a macOS machine: home under `/Users`.
 pub fn macos() -> Paths {
     Paths::new("/Users/me/dev/repo", "/Users/me", ["/Users/me/dev/repo"])
 }
 
-/// A Windows machine.
+/// Returns a Windows machine.
 pub fn windows() -> Paths {
     Paths::new(
         r"C:\Users\me\dev\repo",
@@ -134,7 +134,8 @@ pub struct Case {
 }
 
 impl Case {
-    /// The words before the answer, and the answer, as a case file writes them.
+    /// Returns the words before the answer, and the answer, as a case file
+    /// writes them.
     ///
     /// They come in a fixed order.
     pub fn spelled(&self) -> String {
@@ -155,7 +156,7 @@ impl Case {
     }
 }
 
-/// A place as a case file writes it.
+/// Returns a place as a case file writes it.
 pub fn place_name(place: Place) -> String {
     match place {
         Place::Inside => "inside".to_string(),
@@ -204,7 +205,7 @@ fn is_place(value: &str) -> bool {
     }
 }
 
-/// What `ask` answers for `case`, as a case file writes it.
+/// Returns what `ask` answers for `case`, as a case file writes it.
 pub fn answer(case: &Case, ask: &str) -> String {
     let resolver = Resolver::new(&case.paths);
     let spelled = if case.home {
@@ -245,7 +246,7 @@ pub fn answer(case: &Case, ask: &str) -> String {
     }
 }
 
-/// Every case of the file named `name`, checked.
+/// Checks every case of the file named `name`.
 ///
 /// A missing file, a refused line and a wrong case each fail the test, named by
 /// file and line.
@@ -253,12 +254,13 @@ pub fn check(name: &str) {
     guard_runner::check_cases(name, cases, wrong);
 }
 
-/// The cases of the file named `name`; every refusal fails the test.
+/// Returns the cases of the file named `name`; every refusal fails the test.
 pub fn load(name: &str) -> Vec<Case> {
     guard_runner::load_cases(name, cases)
 }
 
-/// The cases of `source`, the text of the file `file`, or every refusal.
+/// Returns the cases of `source`, the text of the file `file`, or every
+/// refusal.
 pub fn parse(file: &str, source: &str) -> Result<Vec<Case>, Vec<String>> {
     format::parse(file, source).and_then(|records| cases(&records))
 }
@@ -274,7 +276,7 @@ pub type Key = (
     BTreeMap<&'static str, String>,
 );
 
-/// The key a repeated case shares with the first.
+/// Returns the key a repeated case shares with the first.
 pub fn key(case: &Case) -> Key {
     (
         case.flavour == Flavour::Windows,
@@ -285,7 +287,7 @@ pub fn key(case: &Case) -> Key {
     )
 }
 
-/// One line for a case, its fields tab separated.
+/// Returns one line for a case, its fields tab separated.
 ///
 /// The fields are where it is, the flavour, the paths, the answer, and the path
 /// as Rust writes a string.
@@ -300,7 +302,7 @@ pub fn dumped(case: &Case) -> String {
     )
 }
 
-/// What is wrong with `case`: one message for each answer it misses.
+/// Returns what is wrong with `case`: one message for each answer it misses.
 pub fn wrong(case: &Case) -> Vec<String> {
     case.expect
         .iter()
@@ -316,7 +318,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
         .collect()
 }
 
-/// The cases of `records`, or every refusal.
+/// Returns the cases of `records`, or every refusal.
 ///
 /// A refusal is an unknown word or field, a malformed answer, an unknown
 /// machine, or a repeated case.
@@ -343,7 +345,7 @@ fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
     )
 }
 
-/// The case its words make, its place in the file and its path still empty.
+/// Returns the case its words make, with its place and path still empty.
 fn case(words: &[Word], machines: &HashMap<String, Paths>) -> Result<Case, Vec<String>> {
     let Some(Word::Bare(head)) = words.first() else {
         return Err(vec!["a case starts with its flavour".to_string()]);
@@ -404,7 +406,7 @@ fn case(words: &[Word], machines: &HashMap<String, Paths>) -> Result<Case, Vec<S
     }
 }
 
-/// `case` with the word `name` (and its `value`) added.
+/// Returns `case` with the word `name` (and its `value`) added.
 fn add(case: &mut Case, name: &str, value: Option<&str>) -> Result<(), String> {
     match (name, value) {
         ("home", None) => case.home = true,

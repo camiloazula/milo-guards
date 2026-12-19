@@ -129,7 +129,7 @@ pub(super) struct RubyLexer<'t> {
 }
 
 impl<'t> RubyLexer<'t> {
-    /// A lexer at the start of `code`.
+    /// Returns a lexer at the start of `code`.
     pub(super) fn new(code: &'t str) -> Self {
         Self {
             code,
@@ -212,7 +212,8 @@ impl<'t> RubyLexer<'t> {
 
     /// Runs the step of what the code lays out.
     ///
-    /// That is where a line starts, where a line ends, a blank or a comment.
+    /// It lays out where a line starts, where a line ends, a blank or a
+    /// comment.
     fn layout(&mut self, byte: u8) -> RubyFlow {
         if self.line.start {
             self.line.start = false;
@@ -255,8 +256,10 @@ impl<'t> RubyLexer<'t> {
         }
     }
 
-    /// A line starts: a `=begin` comment to its `=end`, and `__END__`, which
-    /// ends the code.
+    /// Reads the start of a line.
+    ///
+    /// A line may start a `=begin` comment that runs to its `=end`, or hold
+    /// `__END__`, which ends the code.
     fn at_line_start(&mut self) -> RubyFlow {
         let text = self.text;
         let at = self.at;

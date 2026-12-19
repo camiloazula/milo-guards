@@ -3,13 +3,13 @@
 //! A registry key is `SystemSettings`, as `Remove-Item` on it is. An item
 //! beyond the workspace is a delete or an overwrite. The tests also cover:
 //! - every path of a list, and every positional, counts;
-//! - what `Get-Item` or a listing hands on down a pipeline is the item, and a
-//!   listing that shows hidden files hands those on too;
+//! - what `Get-Item` or a listing passes on down a pipeline is the item, and a
+//!   listing that shows hidden files passes those on too;
 //! - a `-LiteralPath` alias, a splat, a common parameter or a switch never
 //!   hides which argument is the item;
 //! - `Start-Process` reads its program under every alias of `-FilePath`;
 //! - a write cmdlet reads its parameters by its own names, and `--` ends them;
-//! - a stage that only narrows hands on what the stage before lists;
+//! - a stage that only narrows passes on what the stage before lists;
 //! - `Remove-Item`'s own `-Include` narrows a wildcard;
 //! - cmd's renames are not provider paths.
 //!
@@ -28,7 +28,7 @@ fn every_case_holds() {
     common::cases::check("powershell_items");
 }
 
-/// The registry key at the end of a list of thousands of paths is still
+/// Checks that the registry key ending a list of thousands of paths is still
 /// judged.
 #[test]
 fn clear_item_judges_the_last_path_of_a_long_list() {

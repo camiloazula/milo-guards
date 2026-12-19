@@ -79,8 +79,9 @@ impl<'s> PythonReader<'s> {
         parse_budget::text(&node, self.src)
     }
 
-    /// What a name stands for in this code: what `import` bound it to, or
-    /// itself.
+    /// Returns what a name stands for in this code.
+    ///
+    /// It is what `import` bound it to, or the name itself.
     pub(super) fn resolve(&self, name: &str) -> String {
         self.cache
             .aliases
@@ -147,7 +148,8 @@ impl<'s> PythonReader<'s> {
         shares
     }
 
-    /// The text of `node` in `src`, which is not the code this reader holds.
+    /// Returns the text of `node` in `src`, which is not the code this reader
+    /// holds.
     pub(super) fn text_of<'a>(&self, node: Node<'_>, src: &'a str) -> &'a str {
         parse_budget::text(&node, src)
     }
@@ -288,7 +290,8 @@ impl<'s> PythonReader<'s> {
     /// Whether `name`, a dotted name the reader found, is one it reads calls
     /// by.
     ///
-    /// That is a call it knows, or a module or one of its members.
+    /// Such a name is a call the reader knows, or a module or one of its
+    /// members.
     pub(super) fn followed(&self, name: &str) -> bool {
         let rebased = rebase(name);
         let first = rebased.split('.').next().unwrap_or(&rebased);

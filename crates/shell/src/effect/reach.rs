@@ -5,7 +5,7 @@
 //! - what its file operands name;
 //! - the source of each `<` redirect;
 //! - the folder a lister lists;
-//! - the working directory, when a reader with no file operand reads it
+//! - the working folder, when a reader with no file operand reads it
 //!   without being told (`ls`, `rg TODO`, `git status`).
 //!
 //! The module `effect` already places each of the first two to judge them.
@@ -22,7 +22,7 @@
 //! Some readers go below the folders they name: a recursive search, or a
 //! listing of every name. Such a reader reaches whatever is below them, so
 //! it is deep. A deep read of a folder that holds a secret is `Beyond`. A
-//! reader is shallow only when its table entry says so for the flags it is
+//! reader is shallow only when its table entry marks it so for the flags it is
 //! given. Anything recursive or unknown is deep. A wildcard is judged by
 //! what it can pick.
 
@@ -31,7 +31,7 @@ use milo_guards_core::Sensitivity;
 
 use super::operands::{takes_no_paths, Context, Opened};
 use super::paths::Landed;
-use super::OptionKind;
+use super::RawEffect;
 use crate::arg::{shape, FlagShape};
 use crate::path::{self, PathReads, Place};
 use crate::unit::{moves_to, Arg, Unit};
@@ -43,11 +43,11 @@ use self::flags::{only_listed, DU, FD, FIND, GREP, LS, RG};
 
 /// How a unit reads the places it names.
 ///
-/// It says whether its wildcards match a leading dot, whether it goes below the
+/// It tells whether its wildcards match a leading dot, whether it goes below the
 /// folders it names, and how it walks them.
 #[derive(Debug, Default, Clone, Copy)]
 pub(super) struct Manner {
-    pub(super) hidden: bool,
+    pub(super) dotglob: bool,
     pub(super) deep: bool,
     pub(super) walk: FolderWalk,
     /// Whether a deep read opens what it finds through the links it meets.
@@ -57,7 +57,7 @@ pub(super) struct Manner {
 }
 
 impl Manner {
-    /// The same unit, reading only what a place names and nothing below it.
+    /// Returns the same unit, reading only what a place names and nothing below it.
     pub(super) fn shallow(self) -> Self {
         Self {
             deep: false,
@@ -83,7 +83,7 @@ pub(super) enum FolderWalk {
     Follows,
 }
 
-/// How `unit`, a reader known as `key`, reads.
+/// Returns how `unit`, a reader known as `key`, reads.
 pub(super) fn how(unit: &Unit, key: &str, paths: bool) -> Manner {
     let deep = deep(unit, key);
     let walk = match () {
@@ -94,7 +94,7 @@ pub(super) fn how(unit: &Unit, key: &str, paths: bool) -> Manner {
         () => FolderWalk::Stays,
     };
     Manner {
-        hidden: unit.standing.hidden,
+        dotglob: unit.standing.dotglob,
         deep,
         walk,
         follows: deep && follows_links(unit, key),
@@ -111,7 +111,7 @@ enum PathForm {
 }
 
 impl PathForm {
-    /// The form [`PathForm::JoinedToFolder`] when `joined`, else
+    /// Returns the form [`PathForm::JoinedToFolder`] when `joined`, else
     /// [`PathForm::Whole`].
     fn joined_if(joined: bool) -> Self {
         if joined {
@@ -142,7 +142,7 @@ impl Context<'_> {
     /// Records a read of `from` that lands at `place`.
     ///
     /// The path `from` is already joined to where the line runs. Its `form`
-    /// says whether `from` is the folder a `cd` moved to with a relative
+    /// tells whether `from` is the folder a `cd` moved to with a relative
     /// operand after it, or a path the line wrote out whole.
     fn record(&self, shell: Shell, from: &Arg, form: PathForm, place: Place, how: Manner) {
         // Once a read is beyond the workspace the answer is settled, unless
@@ -194,8 +194,9 @@ impl Context<'_> {
 
     /// Whether what `from` reaches past its own place may be a secret.
     ///
-    /// That is a link it follows, what a pattern can pick, or what a deep read
-    /// goes below. The flag `pattern` says whether `from` holds a wildcard.
+    /// What it reaches is a link it follows, what a pattern can pick, or what a
+    /// deep read goes below. The flag `pattern` tells whether `from` holds a
+    /// wildcard.
     fn reaches_secret_within(&self, shell: Shell, from: &Arg, pattern: bool, how: Manner) -> bool {
         // What a pattern can pick, and what a deep read goes below, may be a
         // secret that the place of the folder does not say.
@@ -206,7 +207,7 @@ impl Context<'_> {
                     .reaches_secret(
                     from,
                     shell,
-                    how.hidden,
+                    how.dotglob,
                     if how.deep {
                         PathReads::Folder
                     } else {
@@ -221,7 +222,7 @@ impl Context<'_> {
                 && self.resolver.reaches_secret(
                     &Arg::Known(path::pattern_folder(from.text())),
                     shell,
-                    how.hidden,
+                    how.dotglob,
                     PathReads::Folder,
                 ))
     }
@@ -270,7 +271,7 @@ impl Context<'_> {
         }
     }
 
-    /// How many leading bytes of `text` the shell has already applied the
+    /// Returns how many leading bytes of `text` the shell has already applied the
     /// `..` of.
     ///
     /// The path `text` is joined to where the line runs. There is one answer
@@ -321,7 +322,7 @@ impl Context<'_> {
     }
 
     /// Records a read of the text `text`, written from where `unit` runs.
-    fn land_text(&self, unit: &Unit, text: &str, how: Manner) -> OptionKind {
+    fn land_text(&self, unit: &Unit, text: &str, how: Manner) -> RawEffect {
         let from = path::within(
             unit.dir.as_deref(),
             &Arg::Known(text.to_string()),
@@ -335,8 +336,8 @@ impl Context<'_> {
     ///
     /// The `form` is as in [`record`](Self::record). It records the place the
     /// path lands, or `Unknown` when that cannot be said.
-    fn land_arg(&self, shell: Shell, from: &Arg, form: PathForm, how: Manner) -> OptionKind {
-        let mut place = self.resolver.place_joined(from, shell, how.hidden);
+    fn land_arg(&self, shell: Shell, from: &Arg, form: PathForm, how: Manner) -> RawEffect {
+        let mut place = self.resolver.place_joined(from, shell, how.dotglob);
         // Another user's home is read as the places it may be. But it is not
         // one that can be named as a path, so it stays dynamic.
         if from
@@ -347,9 +348,9 @@ impl Context<'_> {
         }
         self.record(shell, from, form, place.clone(), how);
         if matches!(place, Place::Unknown) {
-            OptionKind::Unknown
+            RawEffect::Unknown
         } else {
-            OptionKind::Reads
+            RawEffect::Reads
         }
     }
 }
@@ -395,7 +396,7 @@ fn dots_before_a_part(text: &str, shell: Shell) -> bool {
     false
 }
 
-/// The place a read of `text` opens on disk, and for a pattern what follows.
+/// Returns the place a read of `text` opens on disk, and a pattern's rest.
 ///
 /// For a path it is the path itself. For a pattern it is the fixed folder the
 /// pattern expands in (`src` for `src/*.rs`, `.` when no folder is written).
@@ -426,11 +427,11 @@ fn folder_read(text: &str, shell: Shell) -> (String, Option<String>) {
         && body.as_bytes()[0].is_ascii_alphabetic()
         && body.as_bytes()[1] == b':';
     let folder = match body[if drive { 2 } else { 0 }..].chars().next() {
-        // `C:\*` expands in `C:\`, not in the drive's own working directory.
+        // `C:\*` expands in `C:\`, not in the drive's own working folder.
         Some(separator @ ('/' | '\\')) if drive && folder.len() == 2 => {
             format!("{folder}{separator}")
         }
-        // `C:*` is the working directory of the drive.
+        // `C:*` is the working folder of the drive.
         _ if drive && folder == "." => body[..2].to_string(),
         _ => folder,
     };
@@ -453,7 +454,7 @@ fn folder_read(text: &str, shell: Shell) -> (String, Option<String>) {
     (format!("{prefix}{folder}"), Some(rest.to_string()))
 }
 
-/// The characters that separate the parts of a path for `shell`.
+/// Returns the characters that separate the parts of a path for `shell`.
 fn flavour_separators(shell: Shell) -> &'static [char] {
     if shell == Shell::Posix {
         &['/']
@@ -462,13 +463,13 @@ fn flavour_separators(shell: Shell) -> &'static [char] {
     }
 }
 
-/// What `unit`, a reader of its operands, also reads.
+/// Returns what `unit`, a reader of its operands, also reads.
 ///
-/// - The working directory, when nothing tells it where to look.
+/// - The working folder, when nothing tells it where to look.
 /// - The repository, for `git`.
 /// - What its arguments name that the table does not call a place.
 ///
-/// The answer is `Unknown` when the working directory itself is not known,
+/// The answer is `Unknown` when the working folder itself is not known,
 /// after a `cd` the guard cannot follow.
 pub(super) fn reads(
     unit: &Unit,
@@ -476,12 +477,12 @@ pub(super) fn reads(
     opened: &Opened<'_>,
     how: Manner,
     context: &Context<'_>,
-) -> OptionKind {
+) -> RawEffect {
     // A `cd` reads its target, which `judge_unit` placed.
     if moves_to(unit).is_some() {
-        return OptionKind::Reads;
+        return RawEffect::Reads;
     }
-    let mut kind = OptionKind::Reads;
+    let mut kind = RawEffect::Reads;
     if key == "git" {
         // `git -C a -C b` reads the repository at `a/b`: each folder is
         // relative to the one before it, and an absolute one starts over.
@@ -536,11 +537,11 @@ pub(super) fn reads(
     kind
 }
 
-/// What `git` reads in its revisions and pathspecs: paths in the work tree.
+/// Notes what `git` reads in its revisions and pathspecs: paths in the work tree.
 ///
-/// Some are relative to the repository's root, not to the working directory
+/// Some are relative to the repository's root, not to the working folder
 /// (`:/x`, `:(top)x`, `:x`, `REV:x`). The guard does not know where the root
-/// is. So they are judged from the working directory and from each workspace
+/// is. So they are judged from the working folder and from each workspace
 /// folder, and a read beyond either wins.
 fn git_paths(unit: &Unit, opened: &Opened<'_>, how: Manner, context: &Context<'_>) {
     let shallow = how.shallow();
@@ -628,7 +629,7 @@ fn git_path(text: &str) -> GitPath<'_> {
     }
 }
 
-/// Whether the reader reads the working directory without being told to.
+/// Whether the reader reads the working folder without being told to.
 ///
 /// Every reader that is not known to read only its operands or its input
 /// does, when it is given no operand to read.
@@ -730,8 +731,8 @@ fn cmd_recursive(args: &[Arg]) -> bool {
 
 /// Whether the reader goes below the folders it names.
 ///
-/// It is shallow only when the table says so for the flags it is given. That
-/// is `cat` and the readers of files, `ls` and `diff`, a PowerShell listing
+/// It is shallow only when the table marks it so for the flags it is given. The
+/// shallow readers are `cat` and the readers of files, `ls` and `diff`, a PowerShell listing
 /// without recursion, and `grep` with no recursive flag. Everything else is
 /// deep, a reader added later included.
 fn deep(unit: &Unit, key: &str) -> bool {

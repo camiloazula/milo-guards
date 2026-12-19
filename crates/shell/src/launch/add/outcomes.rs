@@ -104,7 +104,7 @@ pub(super) fn add_itself(split: &mut Split, unit: Unit, key: &str, depth: usize)
     split.nest(execs, at..at + 1);
 }
 
-/// The unit a package runner runs in place of `unit`.
+/// Returns the unit a package runner runs in place of `unit`.
 ///
 /// The runner is `key`, and `launch` replaced it by `replacement`.
 pub(super) fn replaced(split: &mut Split, unit: &Unit, key: &str, replacement: Unit) -> Unit {
@@ -295,7 +295,7 @@ fn hand_environment(split: &mut Split, key: &str, unit: &Unit, start: usize) {
     }
 }
 
-/// What `unit` runs, after noting what it hands that program.
+/// Returns what `unit` runs, after noting what it hands that program.
 ///
 /// The unit is a wrapper `key` that runs the program at `start` with the
 /// arguments after it (`sudo rm -rf x`, `env X=1 cmd`).
@@ -347,7 +347,7 @@ pub(super) fn runs_after(
     unit
 }
 
-/// What `unit` runs, after noting what it hands that program.
+/// Returns what `unit` runs, after noting what it hands that program.
 ///
 /// The unit is a wrapper `key` that runs the program at `start` with what it
 /// reads on its input (`xargs rm`). Each item it reads takes the place of the
@@ -451,7 +451,7 @@ pub(super) fn run_commands(split: &mut Split, unit: Unit, given: GivenCommands, 
             split.move_unknown("the folder it runs in");
         }
         let first = split.next_unit();
-        // Placed at the command: the archiver's arguments say what it
+        // Placed at the command: the archiver's arguments tell what it
         // runs, not where in them it is.
         split.launch_done();
         unit::script_in(split, &text, shell, depth + 1, RunsIn::OwnProcess);
@@ -463,7 +463,7 @@ pub(super) fn run_commands(split: &mut Split, unit: Unit, given: GivenCommands, 
     }
 }
 
-/// Says what the options of the wrapper `key` do.
+/// Tells what the options of the wrapper `key` do.
 ///
 /// They are the arguments before the program at `start`. `time -o FILE` writes,
 /// and an option the guard does not know is not read. This is for `effect`

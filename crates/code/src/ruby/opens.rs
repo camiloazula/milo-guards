@@ -144,7 +144,7 @@ impl RubyReader<'_, '_> {
         })
     }
 
-    /// The mode `chmod` is given: octal for a number.
+    /// Returns the mode `chmod` is given: octal for a number.
     pub(super) fn mode_of(&mut self, node: Node<'_>) -> Arg {
         let text = self.text(node).to_string();
         if node.kind() == node_kinds::INTEGER {
@@ -158,7 +158,7 @@ impl RubyReader<'_, '_> {
         }
     }
 
-    /// A call of a `Pathname`'s method.
+    /// Reads a call of a `Pathname`'s method.
     pub(super) fn pathname_call(
         &mut self,
         call: Node<'_>,
@@ -210,7 +210,8 @@ impl RubyReader<'_, '_> {
         }
     }
 
-    /// A `Pathname`'s method `name` given one argument, for the path `here`.
+    /// Reads a `Pathname`'s method `name` given one argument, for the path
+    /// `here`.
     ///
     /// A rename moves `here` to it. A link (`make_symlink`, `make_link`) links
     /// `here` to it. A `chmod` gives `here` it as a mode.

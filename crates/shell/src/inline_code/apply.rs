@@ -16,7 +16,7 @@ use crate::launch;
 use crate::unit::{self, Arg, Split, Unit};
 use crate::{Finding, Rule, Shell};
 
-/// A value of the code as the shell's rules take an argument.
+/// Returns a value of the code as the shell's rules take an argument.
 fn arg(value: reader::Arg) -> Arg {
     match value {
         reader::Arg::Known(text) => Arg::Known(text),
@@ -31,7 +31,7 @@ fn arg(value: reader::Arg) -> Arg {
     }
 }
 
-/// The work the reader may do for the line.
+/// Returns the work the reader may do for the line.
 ///
 /// Every reading of its code, and of the code inside that code, draws from
 /// the one budget. The budget is made for the line's length at its first
@@ -55,7 +55,7 @@ pub(crate) fn apply_all(
     start_code(split, code, depth);
     let pieces = decoded_pieces(split, code);
     for (at, piece) in pieces.iter().enumerate() {
-        // What each piece does is placed at the word it is in.
+        // What each piece does is located at the word it is in.
         let source = code.sources.get(at).copied().unwrap_or_default();
         split.launch(unit, source);
         match piece {
@@ -68,14 +68,14 @@ pub(crate) fn apply_all(
         }
     }
     let read = whole_reading(split, language, code, &pieces);
-    // What the code as a whole comes to is placed at its first piece.
+    // What the code as a whole comes to is located at its first piece.
     split.launch(unit, code.sources.first().copied().unwrap_or_default());
     match read {
         WholeReading::No => split.unread_code(pieces.first().map_or("", Arg::text)),
         // JRuby reads the settings of the folder it runs in the same way.
-        // Python code looks in the folder it runs in first, for an import,
-        // a traceback or a codec. So it is only read whole there when that
-        // folder is the workspace's. That is judged with the directories.
+        // Python code looks in the folder it runs in first, for an import, a
+        // traceback or a codec. So it is only read whole there when that folder
+        // is the workspace's. The directories decide that.
         WholeReading::LoadsFromFolder => split.imports(pieces.first().map_or("", Arg::text)),
         WholeReading::Yes => split.reads_later(pieces.first().map_or("", Arg::text)),
     }
@@ -84,7 +84,7 @@ pub(crate) fn apply_all(
 
 /// Notes what the interpreter is told before its code.
 ///
-/// That is the directory it runs in, which the split moves to, and code it
+/// It is told the folder it runs in, which the split moves to, and code it
 /// reads from its input.
 fn start_code(split: &mut Split, code: &Code, depth: usize) {
     match &code.dir {
@@ -105,7 +105,7 @@ fn start_code(split: &mut Split, code: &Code, depth: usize) {
     }
 }
 
-/// The pieces of `code`.
+/// Returns the pieces of `code`.
 ///
 /// Code in an ANSI-C word is the text it decodes to, where the shell decodes
 /// it.
@@ -197,7 +197,7 @@ enum CodeStart {
 ///
 /// The code runs `depth` levels deep.
 ///
-/// The `start` says whether the code starts in a dynamic directory. Then it is
+/// The `start` tells whether the code starts in a dynamic directory. Then it is
 /// a piece of nested code run after a `chdir` the reader cannot place.
 fn apply(split: &mut Split, language: Language, code: &str, depth: usize, start: CodeStart) {
     if !unit::within_limits(split, code, depth) {
@@ -207,7 +207,7 @@ fn apply(split: &mut Split, language: Language, code: &str, depth: usize, start:
         split.problem(Rule::Unreadable, TOO_DEEP, None);
         return;
     }
-    // What the code does is placed at the word that holds it.
+    // What the code does is located at the word that holds it.
     split.enter_located_code();
     read_code(split, language, code, depth, start);
     split.leave_located_code();
@@ -277,7 +277,7 @@ fn changes_directory(budget: &Budget, language: Language, code: &str, depth: usi
 /// The most places code is judged from: past it, from none known.
 const MAX_PLACES: usize = 12;
 
-/// Where the code may be when it runs an act.
+/// Returns where the code may be when it runs an act.
 ///
 /// Each place is the `cd`s that lead there from where the code starts. When
 /// the code never changes directory, it is just the start: one place, no
@@ -320,7 +320,7 @@ enum NestedChdir {
     Maybe,
 }
 
-/// The places of [`places`], for the code's `chdir` targets.
+/// Returns the places of [`places`], for the code's `chdir` targets.
 ///
 /// They also depend on whether `nested` code may change directory.
 fn placed(targets: &[Arg], nested: NestedChdir) -> Vec<Vec<Arg>> {
@@ -377,7 +377,7 @@ fn built(targets: usize) {
 ///
 /// The act is added as the shell command that does the same.
 ///
-/// The `start` says whether the code is in a dynamic directory. A path that
+/// The `start` tells whether the code is in a dynamic directory. A path that
 /// counts from there is dynamic too. So is a program or script run from there.
 /// So each is `unknown`. A delete or a write is judged as the shell judges one
 /// from such a place. A path of its own that is absolute or in the home
@@ -526,7 +526,7 @@ fn run_program(split: &mut Split, words: Vec<reader::Arg>, depth: usize, start: 
 ///
 /// The start was in one ([`CodeStart::Unplaced`]) or was not.
 ///
-/// - An absolute folder places it.
+/// - An absolute folder locates it.
 /// - One below where it was, or above it (`..`), keeps it where it was.
 /// - A dynamic one leaves it unplaced.
 fn after(start: CodeStart, dirs: &[Arg]) -> CodeStart {
@@ -537,7 +537,7 @@ fn after(start: CodeStart, dirs: &[Arg]) -> CodeStart {
     })
 }
 
-/// A `~` path the code reads also names a file in the working directory.
+/// Returns the working-folder file that a `~` path the code reads also names.
 ///
 /// Python and JavaScript do not expand a `~`, so `open('~/x')` opens `./~/x`.
 /// The path is read as the home directory's too (`os.path.expanduser` gives the
@@ -547,7 +547,7 @@ fn literal_tilde(path: &Arg) -> Option<Arg> {
     Some(Arg::Known(format!("./{text}")))
 }
 
-/// Why a read of `path` is `unknown`, if it is.
+/// Returns why a read of `path` is `unknown`, if it is.
 ///
 /// The path may be dynamic, or known in part. Or it counts from a dynamic
 /// folder ([`CodeStart::Unplaced`]). A path of the home directory, or an
@@ -605,7 +605,7 @@ fn opened(
         Some(at) => {
             split.note_loose_read(before + at, finding);
         }
-        // The program was not added as itself: nothing says what the file is.
+        // The program was not added as itself: nothing tells what the file is.
         None => split.add_finding(finding),
     }
 }
@@ -623,7 +623,7 @@ fn run(split: &mut Split, program: &str, args: Vec<Arg>, depth: usize) {
 mod tests {
     use super::*;
 
-    /// The targets the places of `count` `chdir`s to `target` hold, built.
+    /// Returns the targets the places of `count` `chdir`s to `target` hold, built.
     fn built_for(count: usize, target: &str) -> (usize, usize) {
         BUILT.with(|built| built.set(0));
         let targets = vec![Arg::Known(target.to_string()); count];
@@ -631,7 +631,7 @@ mod tests {
         (places.len(), BUILT.with(std::cell::Cell::get))
     }
 
-    /// The places of many `chdir`s are counted before they are built.
+    /// Checks that the places of many `chdir`s are counted before they are built.
     ///
     /// Each run of targets holds those before it. So building them all would
     /// take the square of the `chdir`s in memory. Six are twelve places,
@@ -654,7 +654,7 @@ mod tests {
         assert_eq!(BUILT.with(std::cell::Cell::get), 0);
     }
 
-    /// The reader holds code to the shell's limits, and shows code the same.
+    /// Checks that the reader holds code to the shell's limits, and shows code the same.
     ///
     /// It holds code to the limits the shell holds a line to, and its length
     /// to the same one. It shows the start of code the way the shell does.

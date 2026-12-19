@@ -17,7 +17,7 @@ use milo_guards_core::Flavour;
 /// The [`path`](Self::path) is absolute, as the system opens it, with every
 /// `..` kept where the line wrote it. It is the place to look at on the
 /// disk. Resolve it part by part, a `..` climbing from where the link before
-/// it led. The field [`how`](Self::how) says what else the program reaches
+/// it led. The field [`how`](Self::how) tells what else the program reaches
 /// from it.
 ///
 /// Two are compared and ordered by the path first, then by how. The path is
@@ -97,13 +97,13 @@ impl Ord for PartsPath {
 
 /// Whether `text` is spelled as a Windows path.
 ///
-/// It is when it starts with a drive or a backslash.
+/// Such a path starts with a drive or a backslash.
 fn windows_spelled(text: &str) -> bool {
     let bytes = text.as_bytes();
     matches!(bytes, [letter, b':', ..] if letter.is_ascii_alphabetic()) || text.starts_with('\\')
 }
 
-/// Returns the flavour of `text` and its parts, split as [`PartsPath`] says.
+/// Returns the flavour of `text` and its parts, split as [`PartsPath`] gives.
 fn parts(text: &str) -> (Flavour, impl Iterator<Item = &str>) {
     let flavour = if windows_spelled(text) {
         Flavour::Windows
@@ -121,7 +121,7 @@ fn parts(text: &str) -> (Flavour, impl Iterator<Item = &str>) {
     (flavour, parts)
 }
 
-/// The order of two paths by their parts (see [`PartsPath`]).
+/// Returns the order of two paths by their parts (see [`PartsPath`]).
 ///
 /// A POSIX path comes before a Windows one. Then they are compared part by
 /// part.
@@ -145,7 +145,7 @@ fn hash_parts<H: Hasher>(path: &Path, state: &mut H) {
     }
 }
 
-/// How a program reads a [`ReadPath`], which says what a caller checks on
+/// How a program reads a [`ReadPath`], which tells what a caller checks on
 /// the disk.
 ///
 /// This enum is exhaustive on purpose. A way of reading the caller does not
@@ -165,8 +165,8 @@ pub enum How {
     /// pattern is the folder, a separator and this:
     ///
     /// - `src/*/x.rs` is `src` and `*/x.rs`;
-    /// - `*.rs` is the working directory and `*.rs`;
-    /// - `.a*/x` is the working directory and `.a*/x`, the leading dot kept.
+    /// - `*.rs` is the working folder and `*.rs`;
+    /// - `.a*/x` is the working folder and `.a*/x`, the leading dot kept.
     ///
     /// The caller expands the pattern on disk the way the shell does. A
     /// wildcard may match a leading dot, so match it, to be safe. The caller
@@ -207,7 +207,7 @@ pub(super) struct Landed {
     /// How many leading bytes of `text` had their `..` applied by the shell
     /// itself.
     ///
-    /// That is done by a `cd`. So that part is made absolute by spelling, and a
+    /// A `cd` applies them. So that part is made absolute by spelling, and a
     /// `..` after it is kept. A read is recorded once per way the shell can
     /// have gone. The way `0` is the one where the shell kept every `..`.
     pub(super) folded: usize,
@@ -276,13 +276,13 @@ pub(super) fn resolve(
     paths
 }
 
-/// The absolute path a read opens.
+/// Returns the absolute path a read opens.
 ///
 /// Every `..` is kept where it was written, except those the shell itself
 /// applied (`read.folded`). A program opens `link/../x` by following `link`
 /// first.
 fn opened(read: &Landed, resolver: &ShellResolver) -> Option<PathBuf> {
-    // A folder a search hands on whole is read as the folder.
+    // A folder a search passes on whole is read as the folder.
     let text = read.text.as_str();
     let (text, shell) = (crate::path::whole_folder(text).unwrap_or(text), read.shell);
     match read.folded {

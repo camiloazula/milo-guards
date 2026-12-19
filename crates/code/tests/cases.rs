@@ -23,14 +23,14 @@ mod common;
 
 use common::cases::{self, format, parse, Case, What};
 
-/// The cases of `source`, which must be read.
+/// Returns the cases of `source`, which must be read.
 fn read(source: &str) -> Vec<Case> {
     let cases = parse("t.cases", source);
     assert!(cases.is_ok(), "refused: {cases:?}");
     cases.unwrap_or_default()
 }
 
-/// Why `source` is refused, or empty when it is read.
+/// Returns why `source` is refused, or empty when it is read.
 ///
 /// An empty reason fails the test's own check of what it holds.
 fn refused(source: &str) -> String {
@@ -252,7 +252,7 @@ fn no_case_repeats_another_across_files() {
     assert!(repeats.is_empty(), "{}", repeats.join("\n"));
 }
 
-/// Every case of every case file, one to a line.
+/// Checks every case of every case file, one to a line.
 ///
 /// A line holds, tab separated: where the case is, what it reads, the answer,
 /// and the code as Rust writes a string.

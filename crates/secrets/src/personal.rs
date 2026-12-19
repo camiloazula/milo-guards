@@ -13,7 +13,7 @@ fn digits(text: &str) -> Vec<u32> {
         .collect()
 }
 
-/// A US social security number: `AAA-GG-SSSS`.
+/// Whether `candidate` is a US social security number: `AAA-GG-SSSS`.
 ///
 /// The area is not `000`, `666` or `9xx`. The group is not `00`, and the
 /// serial is not `0000`. No dash or digit joins it to a longer number.
@@ -35,7 +35,7 @@ pub(crate) fn is_ssn(candidate: &Candidate<'_>) -> bool {
         && serial != "0000"
 }
 
-/// A UK national insurance number.
+/// Whether `candidate` is a UK national insurance number.
 ///
 /// It is two letters that are not one of the prefixes never issued, six digits,
 /// and a letter from A to D.
@@ -47,7 +47,7 @@ pub(crate) fn is_nino(candidate: &Candidate<'_>) -> bool {
     )
 }
 
-/// A Brazilian CPF: nine digits and two check digits.
+/// Whether `candidate` is a Brazilian CPF: nine digits and two check digits.
 pub(crate) fn is_cpf(candidate: &Candidate<'_>) -> bool {
     let digits = digits(candidate.secret);
     if digits.len() != 11 || digits.iter().all(|&d| d == digits[0]) {
@@ -70,7 +70,7 @@ pub(crate) fn is_cpf(candidate: &Candidate<'_>) -> bool {
         && check(&[11, 10, 9, 8, 7, 6, 5, 4, 3, 2]) == digits[10]
 }
 
-/// An email address that someone could have.
+/// Whether `candidate` is an email address that someone could have.
 ///
 /// It is not a name reserved for examples (RFC 2606). It is not the `@2x` of
 /// an image's file name, nor the `git@github.com` of a remote written
@@ -139,7 +139,7 @@ fn in_url_authority(text: &str, start: usize) -> bool {
         })
 }
 
-/// A phone number in the international form.
+/// Whether `candidate` is a phone number in the international form.
 ///
 /// It is `+`, a country code and the number: nine to fifteen digits, or eight
 /// when written in groups. It is not a piece of a longer token.

@@ -1,5 +1,6 @@
-//! Where a shell is started, and how: the layers that keep a line from running
-//! even if no-exec mode failed.
+//! Says where a shell is started, and how.
+//!
+//! The layers keep a line from running even if no-exec mode failed.
 //!
 //! Every shell this tool starts is started by [`Room::start`], and only there:
 //!
@@ -110,18 +111,21 @@ pub struct Start<'a> {
     pub env: Vec<(&'static str, OsString)>,
     /// What its standard input is given before it is closed.
     pub stdin: &'a [u8],
-    /// Whether its home must stay empty: a POSIX shell's must, PowerShell
-    /// keeps caches of its own there.
+    /// Whether its home must stay empty.
+    ///
+    /// A POSIX shell's must, and PowerShell keeps caches of its own there.
     pub home_stays_empty: bool,
-    /// Whether it must print nothing on its standard output: a POSIX shell
-    /// in no-exec mode never does.
+    /// Whether it must print nothing on its standard output.
+    ///
+    /// A POSIX shell in no-exec mode never does.
     pub silent: bool,
     /// How long it may run and how much it may print.
     pub limits: Limits,
 }
 
-/// The locale every shell reads its line in: UTF-8, as an agent's terminal
-/// is, and the same on every machine.
+/// The locale every shell reads its line in.
+///
+/// It is UTF-8, as an agent's terminal is, and the same on every machine.
 pub const LOCALE: &str = "C.UTF-8";
 
 /// Held while a program is started, by every thread of the tool.
@@ -136,7 +140,7 @@ pub const LOCALE: &str = "C.UTF-8";
 /// So holding this across it is enough.
 static STARTING: Mutex<()> = Mutex::new(());
 
-/// The tool's process id, for the names of the folders it makes.
+/// Returns the tool's process id, for the names of the folders it makes.
 #[must_use]
 pub fn id() -> u32 {
     std::process::id()
@@ -148,8 +152,10 @@ pub fn end(code: i32) -> ! {
     std::process::exit(code)
 }
 
-/// Makes the FIFO `path` with `/usr/bin/mkfifo`, for the tests that show a
-/// shell opens no file a line names, and returns whether it was made.
+/// Makes the FIFO `path` with `/usr/bin/mkfifo`, and returns whether it was
+/// made.
+///
+/// The tests use it to show that a shell opens no file a line names.
 pub fn make_fifo(path: &Path) -> bool {
     let _starting = STARTING
         .lock()
@@ -162,8 +168,9 @@ pub fn make_fifo(path: &Path) -> bool {
         .is_ok_and(|status| status.success())
 }
 
-/// Whether this process can read under `/Users` on macOS, which the sandbox of
-/// `just grammars` refuses.
+/// Whether this process can read under `/Users` on macOS.
+///
+/// The sandbox of `just grammars` refuses it.
 ///
 /// If it can, nothing but the room's layers stands between a line and the
 /// machine. Then the tool does not start a shell unless told to
@@ -175,8 +182,10 @@ pub fn unsandboxed_on_macos() -> bool {
 }
 
 impl Room {
-    /// Makes a room at `root`, which must not exist yet: its own folder and
-    /// the empty folders a shell is started with.
+    /// Makes a room at `root`, which must not exist yet.
+    ///
+    /// The room is its own folder and the empty folders a shell is started
+    /// with.
     pub fn new(root: &Path) -> io::Result<Self> {
         fs::create_dir(root)?;
         // Absolute: `HOME` and the rest are read by the shell from its own
@@ -196,45 +205,50 @@ impl Room {
         Ok(room)
     }
 
-    /// The room's own folder.
+    /// Returns the room's own folder.
     #[must_use]
     pub fn root(&self) -> &Path {
         &self.root
     }
 
-    /// The folder the room keeps what it hands a shell as a file: a batch of
-    /// lines for PowerShell, each encoded, never a line as written.
+    /// Returns the folder where the room keeps what it hands a shell as a file.
+    ///
+    /// It holds a batch of lines for PowerShell, each encoded, never a line as
+    /// written.
     #[must_use]
     pub fn input(&self) -> &Path {
         &self.input
     }
 
-    /// The empty folder a shell runs in.
+    /// Returns the empty folder a shell runs in.
     #[must_use]
     pub fn work(&self) -> &Path {
         &self.work
     }
 
-    /// The empty folder that is `TMPDIR`.
+    /// Returns the empty folder that is `TMPDIR`.
     #[must_use]
     pub fn tmp(&self) -> &Path {
         &self.tmp
     }
 
-    /// The empty folder that is `HOME`.
+    /// Returns the empty folder that is `HOME`.
     #[must_use]
     pub fn home(&self) -> &Path {
         &self.home
     }
 
-    /// The empty folder that is `PATH`, and `PSModulePath` for PowerShell.
+    /// Returns the empty folder that is `PATH`, and `PSModulePath` for
+    /// PowerShell.
     #[must_use]
     pub fn bin(&self) -> &Path {
         &self.bin
     }
 
-    /// Starts `start.program` in this room with every layer, gives it
-    /// `start.stdin`, waits for it within its limits, and checks the room.
+    /// Starts `start.program` in this room with every layer, and checks the
+    /// room.
+    ///
+    /// It gives the program `start.stdin`, and waits for it within its limits.
     pub fn start(&self, start: &Start<'_>) -> Result<Finished, Failure> {
         let mut command = Command::new(start.program);
         command
@@ -323,7 +337,8 @@ impl Room {
         })
     }
 
-    /// The room after a shell ended: every folder that must stay empty is.
+    /// Checks the room after a shell ended: every folder that must stay empty
+    /// is.
     fn check(&self, start: &Start<'_>) -> Result<(), Failure> {
         let mut watched = vec![&self.work, &self.bin];
         if start.home_stays_empty {
@@ -350,6 +365,7 @@ impl Room {
 }
 
 /// Waits for `child` to end, for at most about `patience`, and kills it past that.
+///
 /// It sleeps between looks and counts them, and reads no clock.
 fn wait_within(child: &mut std::process::Child, patience: Duration) -> Result<ExitStatus, Failure> {
     // A parse takes a few milliseconds: look often at first, then less.
@@ -383,8 +399,9 @@ fn stderr_reader(stderr: std::process::ChildStderr) -> Box<dyn Read + Send> {
     Box::new(stderr)
 }
 
-/// Up to `cap` bytes of `reader`, and the rest read and dropped: a shell
-/// that prints more ends as it would, not killed by a closed pipe.
+/// Reads up to `cap` bytes of `reader`, and reads and drops the rest.
+///
+/// So a shell that prints more ends as it would, not killed by a closed pipe.
 fn capped(reader: &mut dyn Read, cap: usize) -> Vec<u8> {
     let mut read = Vec::new();
     let _ = reader
@@ -394,8 +411,8 @@ fn capped(reader: &mut dyn Read, cap: usize) -> Vec<u8> {
     read
 }
 
-/// The `sandbox-exec` profile `just grammars` runs the tool and its tests under
-/// on macOS.
+/// Returns the `sandbox-exec` profile `just grammars` runs the tool and its
+/// tests under on macOS.
 ///
 /// It allows:
 /// - no network;

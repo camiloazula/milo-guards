@@ -16,13 +16,13 @@ use crate::{Place, Sensitivity};
 const USER: &str = "\u{0}user";
 
 impl Resolver {
-    /// The words of a key or a credential that a pattern can pick.
+    /// Returns the words of a key or a credential that a pattern can pick.
     ///
     /// So `~/.s*/id_rsa` picks `~/.ssh/id_rsa`, and `/etc/sh*dow` the system's
     /// password hashes. And `~/.*` picks every dot file in the home directory,
     /// among them the secret ones. It is `None` for a path with no wildcard
     /// (judge it with [`place`](Self::place)), for a dynamic one, and for one
-    /// that picks no secret. The flag `hidden` says a wildcard may match a
+    /// that picks no secret. The flag `hidden` is the dotglob setting: a wildcard may match a
     /// leading dot, as for [`place_hidden`](Self::place_hidden).
     ///
     /// A part is matched against the names of each secret place one for one,
@@ -47,22 +47,22 @@ impl Resolver {
 
     /// Answers [`picks_secret`](Self::picks_secret) with the leading-dot rule given.
     ///
-    /// A pattern matches hidden names when `hidden` is [`Dotglob::On`].
+    /// A pattern matches hidden names when `dotglob` is [`Dotglob::On`].
     pub(super) fn picks_secret_dotglob(
         &self,
         path: Spelling<'_>,
         flavour: Flavour,
-        hidden: Dotglob,
+        dotglob: Dotglob,
     ) -> Option<Cow<'static, str>> {
         // A part that can match `..` is read as `.` and `..` too (see
         // `place_hidden`).
-        self.picks_one(path, flavour, hidden).or_else(|| {
+        self.picks_one(path, flavour, dotglob).or_else(|| {
             climbing(path.text(), flavour).iter().find_map(|variant| {
                 let variant = respell(path, variant);
                 // A reading with no wildcard left (`../../.ssh/id_rsa`) is
                 // one path, which a protected folder it is under places as
                 // protected, hiding the key it is.
-                self.picks_one(variant, flavour, hidden)
+                self.picks_one(variant, flavour, dotglob)
                     .or_else(|| self.protected_secret(variant, flavour))
             })
         })
@@ -72,7 +72,7 @@ impl Resolver {
         &self,
         path: Spelling<'_>,
         flavour: Flavour,
-        hidden: Dotglob,
+        dotglob: Dotglob,
     ) -> Option<Cow<'static, str>> {
         let long = self.plain(path, flavour);
         let path = long.as_deref().map_or(path, Spelling::Plain);
@@ -87,17 +87,17 @@ impl Resolver {
             let Some(tail) = cut.tail.as_deref() else {
                 continue;
             };
-            if let Some(words) = self.picks_at(&cut.loc, tail, flavour, hidden) {
+            if let Some(words) = self.picks_at(&cut.loc, tail, flavour, dotglob) {
                 return Some(words.clone());
             }
             // Through a drive in a mount the pattern can pick: what it lands
             // on, or what the rest of the pattern picks there.
             let through = self
-                .picked(path, &cut, flavour, hidden)
+                .picked(path, &cut, flavour, dotglob)
                 .into_iter()
                 .flatten()
                 .find_map(|(loc, tail)| match tail {
-                    Some(tail) => self.picks_at(&loc, &tail, flavour, hidden),
+                    Some(tail) => self.picks_at(&loc, &tail, flavour, dotglob),
                     None => self.secret_at(&loc.firm()),
                 });
             if through.is_some() {
@@ -107,7 +107,8 @@ impl Resolver {
         None
     }
 
-    /// The secret's words that the pattern parts `tail` pick from `loc`.
+    /// Returns the secret's words that the pattern parts `tail` pick from
+    /// `loc`.
     ///
     /// The location `loc` is the folder before the first wildcard part (see
     /// `picks_secret`).
@@ -116,15 +117,15 @@ impl Resolver {
         loc: &Loc,
         tail: &[String],
         flavour: Flavour,
-        hidden: Dotglob,
+        dotglob: Dotglob,
     ) -> Option<Cow<'static, str>> {
         let stripped = loc.stripped();
         let folder = stripped.as_ref().unwrap_or(loc);
         let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-        let hidden = hidden.on(flavour);
+        let dotglob = dotglob.on(flavour);
         let windows = folder.windows();
         let matches = |part: &str, name: &str| {
-            name == USER || pattern_matches(part, name, flavour, hidden, windows)
+            name == USER || pattern_matches(part, name, flavour, dotglob, windows)
         };
         // The first part of the pattern must pick the first name below the
         // folder, or nothing below it is picked. This cheap test keeps the
@@ -140,7 +141,7 @@ impl Resolver {
         // part also picks the name spelled out (see `named_matches`).
         if !self.secrets.is_empty() {
             let named =
-                |part: &str, name: &str| named_matches(part, name, flavour, hidden, windows);
+                |part: &str, name: &str| named_matches(part, name, flavour, dotglob, windows);
             if let Some(words) = self.picks_named_secret(folder, &tail, first, &named) {
                 return Some(words);
             }
@@ -154,7 +155,7 @@ impl Resolver {
         None
     }
 
-    /// The words of a named secret that `tail` picks from `folder`.
+    /// Returns the words of a named secret that `tail` picks from `folder`.
     ///
     /// Each part is matched with `named`.
     fn picks_named_secret(
@@ -189,7 +190,8 @@ impl Resolver {
         None
     }
 
-    /// The words of this home's or the system's own secret the pattern picks.
+    /// Returns the words of this home's or the system's own secret the pattern
+    /// picks.
     ///
     /// The pattern picks it from `folder`. The secret place is known by its
     /// full place.
@@ -217,8 +219,8 @@ impl Resolver {
         None
     }
 
-    /// The words of a secret in another user's home the pattern picks from
-    /// `folder`.
+    /// Returns the words of a secret in another user's home the pattern picks
+    /// from `folder`.
     ///
     /// The home may also be the root user's.
     ///
@@ -263,8 +265,8 @@ impl Resolver {
         None
     }
 
-    /// Where a pattern lands, from its folder's place and what it can pick
-    /// there.
+    /// Returns where a pattern lands, from its folder's place and what it can
+    /// pick there.
     ///
     /// The folder is the one before its first wildcard part.
     pub(super) fn pattern_place(
@@ -272,7 +274,7 @@ impl Resolver {
         text: &str,
         tail: Option<&[String]>,
         flavour: Flavour,
-        hidden: Dotglob,
+        dotglob: Dotglob,
     ) -> Place {
         if matches!(place, Place::Inside | Place::Workspace { .. }) {
             match glob::shape(text, flavour) {
@@ -285,10 +287,10 @@ impl Resolver {
                     // A PowerShell or cmd wildcard directly in the workspace
                     // folder can match the dot name `.git`, and reach what is
                     // in it. Deeper down, no `.git` is the model's to protect.
-                    let hidden = hidden.on(flavour);
+                    let dotglob = dotglob.on(flavour);
                     let reaches = tail.is_some_and(|tail| {
                         let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-                        glob::reaches_git(&tail, flavour, hidden.is_on())
+                        glob::reaches_git(&tail, flavour, dotglob.is_on())
                     });
                     if reaches {
                         return Place::Sensitive(Cow::Borrowed(HIDDEN), Sensitivity::History);
@@ -324,14 +326,14 @@ enum OtherHome<'a> {
 }
 
 impl<'a> OtherHome<'a> {
-    /// The folder.
+    /// Returns the folder.
     fn loc(self) -> &'a Loc {
         match self {
             Self::Holder(loc) | Self::Root(loc) => loc,
         }
     }
 
-    /// How many parts lead into the home.
+    /// Returns how many parts lead into the home.
     ///
     /// They are the folder's, and the user's name below a holder.
     fn depth(self) -> usize {
@@ -360,7 +362,7 @@ impl<'a> OtherHome<'a> {
                 })
     }
 
-    /// The name at `at` of the path from the root to the place `entry`.
+    /// Returns the name at `at` of the path from the root to the place `entry`.
     ///
     /// The place is under this home. The names are the home's, then a user's,
     /// then the place's.
@@ -374,7 +376,8 @@ impl<'a> OtherHome<'a> {
         }
     }
 
-    /// The names from `folder` down to the place `entry` under this home.
+    /// Returns the names from `folder` down to the place `entry` under this
+    /// home.
     ///
     /// It is `None` when the folder is below the place, or when what it
     /// spells beyond the home is not the place's. It is empty when the

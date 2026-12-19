@@ -1,5 +1,6 @@
-//! Three Rust versions are named here, each in several places, and each must be
-//! named the same everywhere.
+//! Checks that each of three Rust versions is named the same everywhere.
+//!
+//! Each is named in several places.
 //!
 //! The pinned toolchain is `channel` in rust-toolchain.toml. The gate and CI
 //! build with it. Each workflow that installs Rust names it in its
@@ -72,16 +73,18 @@ const FUZZ_TOOLCHAIN: &str = "tools/fuzz/rust-toolchain.toml";
 /// The fuzzing nightly the samples below name.
 const NIGHTLY: &str = "nightly-2026-11-10";
 
-/// The fuzzing nightly: the channel of the fuzz tool's toolchain file, a
-/// nightly named by its date.
+/// Returns the fuzzing nightly: the channel of the fuzz tool's toolchain file.
+///
+/// It is a nightly named by its date.
 fn nightly() -> Result<String, String> {
     let nightly = value(&read(FUZZ_TOOLCHAIN)?, "channel", FUZZ_TOOLCHAIN)?;
     dated(&nightly)?;
     Ok(nightly)
 }
 
-/// Whether `channel` is a nightly named by a date (`nightly-2026-11-10`),
-/// never the moving `nightly`, or why not.
+/// Whether `channel` is a nightly named by a date, or why not.
+///
+/// An example is `nightly-2026-11-10`. The moving `nightly` never is.
 fn dated(channel: &str) -> Result<(), String> {
     let refused = || {
         format!(
@@ -121,12 +124,13 @@ const OLDEST_RECIPE: [&str; 4] = [
     "cargo +{{oldest_rust}} test -p milo-guards-shell --no-default-features --test inline_off --locked",
 ];
 
-/// Every workflow of the repository, by its path from the root.
+/// Returns every workflow of the repository, by its path from the root.
 fn workflows() -> Result<Vec<String>, String> {
     files(".github/workflows", &["yml", "yaml"])
 }
 
-/// The files in `folder` (from the root) with one of `extensions`, sorted.
+/// Returns the files in `folder` (from the root) with one of `extensions`,
+/// sorted.
 fn files(folder: &str, extensions: &[&str]) -> Result<Vec<String>, String> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
@@ -146,8 +150,10 @@ fn files(folder: &str, extensions: &[&str]) -> Result<Vec<String>, String> {
     Ok(found)
 }
 
-/// Every crate of the workspace, by its folder from the root: the members
-/// Cargo.toml names, each a folder that holds a `Cargo.toml`.
+/// Returns every crate of the workspace, by its folder from the root.
+///
+/// These are the members Cargo.toml names, each a folder that holds a
+/// `Cargo.toml`.
 fn crates() -> Result<Vec<String>, String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut found = Vec::new();
@@ -162,7 +168,8 @@ fn crates() -> Result<Vec<String>, String> {
     Ok(found)
 }
 
-/// A file at the repository root, or a message saying which one is missing.
+/// Returns a file at the repository root, or a message saying which one is
+/// missing.
 fn read(relative: &str) -> Result<String, String> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
@@ -175,8 +182,10 @@ fn read(relative: &str) -> Result<String, String> {
     })
 }
 
-/// The quoted value of every `key = "value"` or `key: "value"` on a line of
-/// `text` that starts with `key`, in order.
+/// Returns the quoted value of every `key = "value"` or `key: "value"` in
+/// `text`.
+///
+/// Only lines that start with `key` are read, in order.
 fn values(text: &str, key: &str) -> Vec<String> {
     text.lines()
         .filter_map(|line| line.trim().strip_prefix(key))
@@ -187,7 +196,7 @@ fn values(text: &str, key: &str) -> Vec<String> {
         .collect()
 }
 
-/// The first of those, or a message saying the file has none.
+/// Returns the first of those, or a message saying the file has none.
 fn value(text: &str, key: &str, file: &str) -> Result<String, String> {
     values(text, key)
         .into_iter()
@@ -195,13 +204,12 @@ fn value(text: &str, key: &str, file: &str) -> Result<String, String> {
         .ok_or_else(|| format!("{file} has no line `{key} = \"…\"`"))
 }
 
-/// `1.99` for `1.99.1`.
+/// Returns the major and minor version, such as `1.99` for `1.99.1`.
 fn major_minor(version: &str) -> String {
     version.split('.').take(2).collect::<Vec<_>>().join(".")
 }
 
-/// The numbers of `version`, which must be `parts` of them: `[1, 99, 1]`
-/// for `1.99.1`.
+/// Returns the `parts` numbers of `version`, such as `[1, 99, 1]` for `1.99.1`.
 fn numbers(version: &str, parts: usize, what: &str) -> Result<Vec<u32>, String> {
     let numbers: Vec<u32> = version
         .split('.')
@@ -217,7 +225,7 @@ fn numbers(version: &str, parts: usize, what: &str) -> Result<Vec<u32>, String> 
     }
 }
 
-/// The pinned toolchain, a full version (major.minor.patch).
+/// Returns the pinned toolchain, a full version (major.minor.patch).
 fn pinned() -> Result<String, String> {
     let pinned = value(
         &read("rust-toolchain.toml")?,
@@ -232,8 +240,10 @@ fn pinned() -> Result<String, String> {
     Ok(pinned)
 }
 
-/// The oldest supported Rust, `rust-version` in Cargo.toml, as major.minor:
-/// cargo reads it so, and every copy of it is spelled the same.
+/// Returns the oldest supported Rust, `rust-version` in Cargo.toml, as
+/// major.minor.
+///
+/// Cargo reads it so, and every copy of it is spelled the same.
 fn oldest() -> Result<String, String> {
     let oldest = value(&read("Cargo.toml")?, "rust-version", "Cargo.toml")?;
     numbers(&oldest, 2, "rust-version in Cargo.toml (major.minor)")?;
@@ -241,7 +251,7 @@ fn oldest() -> Result<String, String> {
 }
 
 impl Key {
-    /// The job it is in, if it is in one.
+    /// Returns the job it is in, if it is in one.
     fn job(&self) -> Option<&str> {
         match self.above.as_slice() {
             [jobs, job, ..] if jobs == "jobs" => Some(job),

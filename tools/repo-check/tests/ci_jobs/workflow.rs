@@ -4,7 +4,8 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
-/// A file at the repository root, or a message saying which one is missing.
+/// Returns a file at the repository root, or a message saying which one is
+/// missing.
 pub(crate) fn read(relative: &str) -> Result<String, String> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
@@ -13,7 +14,7 @@ pub(crate) fn read(relative: &str) -> Result<String, String> {
         .map_err(|e| format!("cannot read {relative} ({e}) at {}", path.display()))
 }
 
-/// The recipes `recipe` depends on in `justfile`, in order.
+/// Returns the recipes `recipe` depends on in `justfile`, in order.
 pub(crate) fn dependencies(justfile: &str, recipe: &str) -> Result<Vec<String>, String> {
     let head = format!("{recipe}:");
     justfile
@@ -23,8 +24,9 @@ pub(crate) fn dependencies(justfile: &str, recipe: &str) -> Result<Vec<String>, 
         .ok_or_else(|| format!("the justfile has no recipe `{recipe}`"))
 }
 
-/// Keys that skip or forgive a job, a step or a system, or change how or where
-/// a step runs.
+/// Keys that skip or forgive a job, a step or a system.
+///
+/// Keys that change how or where a step runs are here too.
 ///
 /// A held job runs what it shows, so these are refused in it. None of the held
 /// jobs uses one.
@@ -38,20 +40,22 @@ pub(crate) const REFUSED: [&str; 7] = [
     "working-directory",
 ];
 
-/// One key of a job: the keys above it inside the job (`-N` for the Nth item
-/// of a list), its own, and its value, unquoted.
+/// One key of a job: the keys above it, its own, and its value.
+///
+/// The keys above it are inside the job, with `-N` for the Nth item of a list.
+/// The value is unquoted.
 #[derive(Debug)]
 pub(crate) struct Entry {
     pub(super) path: Vec<String>,
     pub(super) value: String,
 }
 
-/// How many spaces `line` starts with.
+/// Returns how many spaces `line` starts with.
 pub(crate) fn indent(line: &str) -> usize {
     line.len() - line.trim_start_matches(' ').len()
 }
 
-/// `line` without a comment after it.
+/// Returns `line` without a comment after it.
 pub(crate) fn uncommented(line: &str) -> &str {
     line.split_once(" #")
         .map_or(line, |(before, _)| before)
@@ -64,8 +68,10 @@ pub(crate) fn blank(line: &str) -> bool {
     text.is_empty() || text.starts_with('#')
 }
 
-/// The lines of the job `name`: those below `  name:` inside `jobs:`, up to
-/// the next job or the end of `jobs:`.
+/// Returns the lines of the job `name`.
+///
+/// They are those below ` name:` inside `jobs:`, up to the next job or the end
+/// of `jobs:`.
 pub(crate) fn lines_of<'a>(workflow: &'a str, name: &str) -> Result<Vec<&'a str>, String> {
     let lines: Vec<&str> = workflow.lines().collect();
     let tops: Vec<usize> = (0..lines.len())
@@ -107,7 +113,7 @@ pub(crate) fn bare(key: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
-/// `value` without its comment and its quotes.
+/// Returns `value` without its comment and its quotes.
 pub(crate) fn plain(value: &str) -> String {
     let value = value.trim();
     for quote in ['"', '\''] {
@@ -127,18 +133,22 @@ pub(crate) fn plain(value: &str) -> String {
         .to_string()
 }
 
-/// The keys of the job `name` in `workflow`, in order, or why a line of it
-/// is refused.
+/// Returns the keys of the job `name` in `workflow`, in order.
+///
+/// It returns why a line of it is refused instead.
 pub(crate) fn job(workflow: &str, name: &str) -> Result<Vec<Entry>, String> {
     parse(workflow, name, false)
 }
 
-/// The step that keeps what a failed fuzz run found: the one step of a held
-/// job an `if:` may be on, this one.
+/// The step that keeps what a failed fuzz run found.
+///
+/// It is the one step of a held job an `if:` may be on.
 pub(crate) const KEEPS_FOUND: &str = "${{ failure() }}";
 
-/// The key and the value of the content of a line: `key: value`, `key:`,
-/// or no key and the whole content as the value.
+/// Returns the key and the value of the content of a line.
+///
+/// The content is `key: value`, `key:`, or no key and the whole content as the
+/// value.
 fn key_and_value(content: &str) -> (&str, &str) {
     match content.split_once(": ") {
         Some((key, value)) => (key, value),
@@ -157,7 +167,7 @@ fn block_scalar(value: &str) -> bool {
             .all(|c| matches!(c, '+' | '-' | '0'..='9'))
 }
 
-/// Why a key and its value are refused, or `None` when they are read.
+/// Returns why a key and its value are refused, or `None` when they are read.
 fn refused_pair(key: &str, value: &str, failure_step: bool) -> Option<&'static str> {
     if key.is_empty() {
         return Some(
@@ -187,8 +197,10 @@ fn refused_pair(key: &str, value: &str, failure_step: bool) -> Option<&'static s
     None
 }
 
-/// [`job`], with `if: ${{ failure() }}` read rather than refused when
-/// `failure_step` is set: [`fuzz_job`] holds where it is.
+/// Returns the keys of a job as [`job`] does, with one `if:` read.
+///
+/// When `failure_step` is set, `if: ${{ failure() }}` is read rather than
+/// refused. The test [`fuzz_job`] holds where it is.
 pub(crate) fn parse(workflow: &str, name: &str, failure_step: bool) -> Result<Vec<Entry>, String> {
     let refuse = |line: &str, why: &str| Err(format!("job `{name}`, `{}`: {why}", line.trim()));
     let mut entries: Vec<Entry> = Vec::new();
@@ -263,7 +275,8 @@ pub(crate) fn parse(workflow: &str, name: &str, failure_step: bool) -> Result<Ve
     Ok(entries)
 }
 
-/// The commands of every `run:` step of the job `name` in `workflow`, in order.
+/// Returns the commands of every `run:` step of the job `name` in `workflow`,
+/// in order.
 ///
 /// A `run:` anywhere but on a step is refused.
 pub(crate) fn runs(workflow: &str, name: &str) -> Result<Vec<String>, String> {
@@ -283,7 +296,7 @@ pub(crate) fn runs(workflow: &str, name: &str) -> Result<Vec<String>, String> {
     Ok(found)
 }
 
-/// The value at `path` in the job `name` of `workflow`.
+/// Returns the value at `path` in the job `name` of `workflow`.
 pub(crate) fn setting(workflow: &str, name: &str, path: &[&str]) -> Result<String, String> {
     job(workflow, name)?
         .into_iter()
@@ -292,13 +305,13 @@ pub(crate) fn setting(workflow: &str, name: &str, path: &[&str]) -> Result<Strin
         .ok_or_else(|| format!("the job `{name}` of ci.yml has no `{}:`", path.join(".")))
 }
 
-/// The systems the job `name` runs on: its `strategy.matrix.os: [a, b]`, in
-/// order.
+/// Returns the systems the job `name` runs on: its `strategy.matrix.os: [a,
+/// b]`, in order.
 pub(crate) fn systems(workflow: &str, name: &str) -> Result<Vec<String>, String> {
     matrix(workflow, name, "os")
 }
 
-/// The list `strategy.matrix.KEY: [a, b]` of the job `name`, in order.
+/// Returns the list `strategy.matrix.KEY: [a, b]` of the job `name`, in order.
 pub(crate) fn matrix(workflow: &str, name: &str, key: &str) -> Result<Vec<String>, String> {
     let list = setting(workflow, name, &["strategy", "matrix", key])?;
     let inner = list
@@ -313,8 +326,10 @@ pub(crate) fn matrix(workflow: &str, name: &str, key: &str) -> Result<Vec<String
         .collect())
 }
 
-/// The fuzz job's keys, with its one `if:` read: only on its last step,
-/// which uses `actions/upload-artifact` and runs nothing; or why not.
+/// Returns the fuzz job's keys, with its one `if:` read, or why not.
+///
+/// The `if:` may be only on its last step, which uses `actions/upload-artifact`
+/// and runs nothing.
 pub(crate) fn fuzz_job(workflow: &str, name: &str) -> Result<Vec<Entry>, String> {
     let entries = parse(workflow, name, true)?;
     let step = |entry: &Entry| entry.path.get(1).cloned();
@@ -347,8 +362,10 @@ pub(crate) fn fuzz_job(workflow: &str, name: &str) -> Result<Vec<Entry>, String>
     Ok(entries)
 }
 
-/// The names of the keys right under the top-level key `top` of
-/// `workflow` (its `on:` triggers), in order.
+/// Returns the names of the keys right under the top-level key `top` of
+/// `workflow`.
+///
+/// They are its `on:` triggers, in order.
 pub(crate) fn under_top(workflow: &str, top: &str) -> Vec<String> {
     let head = format!("{top}:");
     workflow
@@ -366,7 +383,7 @@ pub(crate) fn under_top(workflow: &str, top: &str) -> Vec<String> {
         .collect()
 }
 
-/// The names of the `[[bin]]` programs `manifest` names, in order.
+/// Returns the names of the `[[bin]]` programs `manifest` names, in order.
 pub(crate) fn programs(manifest: &str) -> Vec<String> {
     let mut found = Vec::new();
     let mut in_bin = false;

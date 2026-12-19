@@ -8,7 +8,7 @@ use super::{
     MAX_ODD_SPACES, MAX_STARS_AFTER_OPERATORS, STARLESS_KEYWORDS,
 };
 
-/// What a scan of Python `code` finds.
+/// Returns what a scan of Python `code` finds.
 ///
 /// Its depth counts the brackets of code left open. It also counts each string
 /// and replacement field of a format string that a field holds. It reads them
@@ -114,7 +114,7 @@ impl<'t> PythonLexer<'t> {
         }
     }
 
-    /// A replacement field opens at the cursor.
+    /// Opens a replacement field at the cursor.
     fn open_field(&mut self) {
         self.stack.push(Frame::Field);
         self.last = PythonLast::Byte(b'{');
@@ -243,7 +243,7 @@ impl<'t> PythonLexer<'t> {
         self.at += if triple { 3 } else { 1 };
     }
 
-    /// A name at the cursor.
+    /// Reads a name at the cursor.
     fn name(&mut self) {
         let start = self.at;
         while self.at < self.text.len()

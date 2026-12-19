@@ -65,8 +65,8 @@ fn windows() -> Paths {
     )
 }
 
-/// A POSIX machine's links that move what matters to where it looks
-/// harmless, and back.
+/// Returns a POSIX machine's links that make what matters look harmless, and
+/// back.
 fn posix_links() -> Vec<Link> {
     let repo = "/home/me/work/repo";
     vec![
@@ -89,7 +89,7 @@ fn posix_links() -> Vec<Link> {
     ]
 }
 
-/// A Windows machine's links, of the same kinds.
+/// Returns a Windows machine's links, of the same kinds.
 fn windows_links() -> Vec<Link> {
     let repo = r"C:\Users\me\dev\repo";
     vec![
@@ -106,22 +106,26 @@ fn windows_links() -> Vec<Link> {
     ]
 }
 
-/// A POSIX machine with every mount that makes a path a drive: WSL's, one
-/// at the root, one at the workspace and one above it, and a Windows home.
+/// Returns a POSIX machine with every mount that makes a path a drive.
+///
+/// The mounts are WSL's, one at the root, one at the workspace and one above
+/// it. A Windows home is named too.
 fn mounted_posix() -> Paths {
     posix()
         .with_drive_mounts(["/mnt", "/", "/home/me/work/repo", "/home/me", "/home", ""])
         .with_windows_home(r"C:\Users\me")
 }
 
-/// A Windows machine with Git Bash's, Cygwin's and WSL's mounts.
+/// Returns a Windows machine with Git Bash's, Cygwin's and WSL's mounts.
 fn mounted_windows() -> Paths {
     windows().with_drive_mounts(["/", "/cygdrive", "/mnt", r"C:\x"])
 }
 
-/// The four machines an input is judged on: nothing named, the links
-/// alone, the mounts alone, and the mounts with the links. Made once, so
-/// the tree of the links is built once and kept, as a caller's is.
+/// Returns the four machines an input is judged on.
+///
+/// They are: nothing named, the links alone, the mounts alone, and the mounts
+/// with the links. They are made once, so the tree of the links is built once
+/// and kept, as a caller's is.
 fn machines(on_windows: bool) -> &'static [Paths; 4] {
     static POSIX: std::sync::OnceLock<[Paths; 4]> = std::sync::OnceLock::new();
     static WINDOWS: std::sync::OnceLock<[Paths; 4]> = std::sync::OnceLock::new();
@@ -132,7 +136,8 @@ fn machines(on_windows: bool) -> &'static [Paths; 4] {
     }
 }
 
-/// The Windows machines: plain, with links, with drive mounts, and with both.
+/// Returns the Windows machines: plain, with links, with drive mounts, and with
+/// both.
 fn made_windows() -> [Paths; 4] {
     [
         windows(),
@@ -142,7 +147,8 @@ fn made_windows() -> [Paths; 4] {
     ]
 }
 
-/// The POSIX machines: plain, with links, with drive mounts, and with both.
+/// Returns the POSIX machines: plain, with links, with drive mounts, and with
+/// both.
 fn made_posix() -> [Paths; 4] {
     [
         posix(),
@@ -152,7 +158,7 @@ fn made_posix() -> [Paths; 4] {
     ]
 }
 
-/// The records of every case file of `krate`.
+/// Returns the records of every case file of `krate`.
 fn records(krate: &str) -> Result<Vec<format::Record>, String> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")
@@ -175,8 +181,9 @@ fn records(krate: &str) -> Result<Vec<format::Record>, String> {
     Ok(records)
 }
 
-/// The kind of a case and the sample machine it is judged on, for a case
-/// that names none or a sample one.
+/// Returns the kind of a case and the sample machine it is judged on.
+///
+/// It does so for a case that names no machine or a sample one.
 fn kind_of(record: &format::Record, windows_kinds: &[&str]) -> Option<(String, bool)> {
     let text = record.text.as_ref()?;
     let _ = text;
@@ -196,12 +203,14 @@ fn kind_of(record: &format::Record, windows_kinds: &[&str]) -> Option<(String, b
     Some((kind, windows))
 }
 
-/// Whether a `file:` URL's reason names a place by what it is, not only where
-/// it is.
+/// Whether a `file:` URL's reason names a place by what it is.
 ///
-/// That is any words but those of a place that is only its position. Such
-/// places are in, beyond or holding the workspace or the home directory, a
-/// top-level or system folder, a disk's root, or a temporary folder.
+/// A place named only by where it is does not count.
+///
+/// It does when it holds any words but those of a place that is only its
+/// position. Such places are in, beyond or holding the workspace or the home
+/// directory, a top-level or system folder, a disk's root, or a temporary
+/// folder.
 fn telling(reason: &str) -> bool {
     use milo_guards_core::{Place, TopKind};
     let plain = [
@@ -226,7 +235,7 @@ fn telling(reason: &str) -> bool {
             .any(|place| reason == format!("reads {}", place.words()))
 }
 
-/// The rules an answer finds, by their wire names.
+/// Returns the rules an answer finds, by their wire names.
 fn rules<R: RuleName>(assessment: &Assessment<R>) -> BTreeSet<String> {
     assessment
         .findings()
@@ -235,8 +244,8 @@ fn rules<R: RuleName>(assessment: &Assessment<R>) -> BTreeSet<String> {
         .collect()
 }
 
-/// The shell's answer for `line`: each rule it finds, and how cautious its
-/// effect is.
+/// Returns the shell's answer for `line`: each rule found, and its effect's
+/// caution.
 ///
 /// The effect is one word for each step up to it, so a less cautious effect is
 /// a word lost.
@@ -252,8 +261,8 @@ fn shell_answer(line: &str, shell: Shell, paths: &Paths) -> BTreeSet<String> {
     answer
 }
 
-/// Where `locate` disagrees with `judge` for `line`, on each of the four
-/// machines.
+/// Returns where `locate` disagrees with `judge` for `line`, on each of the
+/// four machines.
 ///
 /// The machines have nothing named, the links, the mounts, or both. The line is
 /// also judged on the paths as spelled, and with the mounts alone. Those
@@ -272,8 +281,7 @@ fn located_apart(what: &str, line: &str, shell: Shell, on_windows: bool) -> Opti
     })
 }
 
-/// One input, judged on each of the four machines, with what was lost, if
-/// anything.
+/// Returns one input judged on each of the four machines, with what was lost.
 ///
 /// It is `None` when two things hold. Every word of the answer with nothing
 /// named is in the answers with the links named and with the mounts named.
@@ -318,7 +326,7 @@ fn every_finding_of_every_case_stays_with_links_named() {
     );
 }
 
-/// The file guard's cases: `read PATH` and `write PATH`.
+/// Returns the file guard's cases: `read PATH` and `write PATH`.
 ///
 /// Adds what each of `cases` says wrongly to `wrong`, and gives how many
 /// it compared.
@@ -344,7 +352,7 @@ fn file_cases(cases: Vec<format::Record>, wrong: &mut Vec<String>) -> usize {
     compared
 }
 
-/// The shell guard's cases: every line of a sample machine.
+/// Returns the shell guard's cases: every line of a sample machine.
 ///
 /// Adds what each of `cases` says wrongly to `wrong`, and gives how many
 /// it compared.
@@ -377,7 +385,7 @@ fn shell_cases(cases: Vec<format::Record>, wrong: &mut Vec<String>) -> usize {
     compared
 }
 
-/// The script guard's cases: every piece of code.
+/// Returns the script guard's cases: every piece of code.
 ///
 /// Adds what each of `cases` says wrongly to `wrong`, and gives how many
 /// it compared.
@@ -404,7 +412,7 @@ fn script_cases(cases: Vec<format::Record>, wrong: &mut Vec<String>) -> usize {
     compared
 }
 
-/// The URL guard's cases.
+/// Returns the URL guard's cases.
 ///
 /// A `file:` URL always has a finding; its reason is the place's, so a key
 /// is still a key, and every rule stays.

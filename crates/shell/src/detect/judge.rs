@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::writes::writes_by_cmdlet;
-use super::{data, Checker, WrittenRuns};
+use super::{data, Checker, FindingsMark, WrittenRuns};
 use crate::located::{Ident, Origin};
 use crate::path::ShellResolver;
 use crate::programs::written_files::{written_with, WrittenFiles};
@@ -46,8 +46,8 @@ impl Judged {
     ///
     /// `other` is a judging of the same split. The findings are added for the
     /// line, for each unit and for each redirect. A finding `other` adds keeps
-    /// where it came from and what its rule judged there. That is in `other`'s
-    /// reading of the same split (see [`crate::located`]).
+    /// where it came from and what its rule judged there. Both are as `other`
+    /// read the same split (see [`crate::located`]).
     pub(crate) fn merge(&mut self, other: Self) {
         fn add(into: &mut Vec<Finding>, from: Vec<Finding>) {
             for finding in from {
@@ -96,7 +96,7 @@ pub(crate) fn findings(split: &Split, resolver: &ShellResolver) -> Judged {
 
 /// Returns what the rules find in `split`, a program a database client runs.
 ///
-/// The program is read as a line of its own, `nest` deep in such programs. It
+/// The program is taken as a line of its own, `nest` deep in such programs. It
 /// runs where the line `outer` judges started, and after it. So a file that
 /// line writes is one this program may run.
 pub(super) fn nested(split: &Split, outer: &Checker<'_>, nest: data::Nest) -> Vec<Finding> {
@@ -148,7 +148,7 @@ impl<'s> WriteKey<'s> {
         Self {
             shell: write.shell,
             dir: write.dir.as_deref(),
-            hidden: write.hidden,
+            hidden: write.dotglob,
             target: &write.target,
             in_other_folder: write.in_other_folder,
             other_folder_by_value: write.other_folder_by_value,
@@ -209,68 +209,69 @@ impl<'a> Judging<'a> {
 
     /// Judges each unit from every folder it may be run from.
     ///
-    /// That is the folder the walk has it in, and every other folder.
+    /// The folders are the one the walk has it in, and every other folder.
     fn judge_units(&mut self) {
         let split = self.split;
         let mut found_so_far: HashSet<Finding> = self.checker.found.iter().cloned().collect();
         for (at, unit) in split.units().iter().enumerate() {
-            let before = self.checker.found.len();
+            let unit_start = self.checker.findings_mark();
             self.checker
-                .judge_unit_with_views(at, unit, WrittenRuns::Judged);
-            self.judge_other_folders(at, unit, before);
-            self.checker.judge_loose_read(at, before);
+                .judge_unit_in_each_parsing(at, unit, WrittenRuns::Judged);
+            self.judge_other_folders(at, unit, unit_start);
+            self.checker.judge_read_of_unknown_path(at, unit_start);
             // A unit may be a second reading of a command, with the words its
             // brace list expands to. A finding the command as written already
             // made is dropped from it, so it is reported once.
             if unit.read_as.spelled {
                 let own: Vec<Finding> = self
                     .checker
-                    .found
-                    .drain(before..)
+                    .take_findings_since(unit_start)
+                    .into_iter()
                     .filter(|found| !found_so_far.contains(found))
                     .collect();
                 self.checker.found.extend(own);
             }
-            found_so_far.extend(self.checker.found[before..].iter().cloned());
+            let unit_findings = self.checker.findings_since(unit_start);
+            found_so_far.extend(unit_findings.iter().cloned());
             self.origins.mark(&self.checker.found, |_| Origin::Unit(at));
-            self.units.push(self.checker.found[before..].to_vec());
+            self.units.push(unit_findings.to_vec());
         }
     }
 
     /// Judges `unit` from the other folders the line may be in.
     ///
-    /// Its own findings start at `before`.
-    fn judge_other_folders(&mut self, at: usize, unit: &Unit, before: usize) {
+    /// Its own findings start at `unit_start` (see [`FindingsMark`]).
+    fn judge_other_folders(&mut self, at: usize, unit: &Unit, unit_start: FindingsMark) {
         // A `cd` before it that may not have run, or may have failed, may
         // have left the line in another folder: its paths are judged from
         // there too. A run of a file the line wrote is judged from each of
         // them already.
-        let own = self.checker.found.len();
+        let others_start = self.checker.findings_mark();
         // Some other folders are not left by a failed `cd`. The line is in
         // them only in the reading that gives variables their values. A
         // finding from such a folder is kept as it is, with no note that a
         // `cd` failed.
-        let by_value = self.split.in_valued_other(at);
+        let by_value = self.split.is_elsewhere_only_as_written(at);
         let (quiet, moved): (Vec<_>, Vec<_>) = unit
             .moved_off()
             .into_iter()
             .partition(|dir| by_value && unit.elsewhere.contains(dir));
         for dir in moved {
             self.checker
-                .judge_unit_with_views(at, &unit.in_folder(dir), WrittenRuns::LeftToUnit);
+                .judge_unit_in_each_parsing(at, &unit.in_folder(dir), WrittenRuns::Skipped);
         }
-        self.checker.mark_moved_off(before, own);
+        self.checker.note_failed_cd_since(unit_start, others_start);
         // A loop or a function body may run it again from another folder, one
         // the walk knows or a dynamic one. What that finds is kept as it is.
         for dir in quiet.into_iter().chain(unit.again()) {
-            let mine = self.checker.found.len();
+            let copy_start = self.checker.findings_mark();
             self.checker
-                .judge_unit_with_views(at, &unit.in_folder(dir), WrittenRuns::LeftToUnit);
-            self.checker.keep_new_findings_once(before, mine);
+                .judge_unit_in_each_parsing(at, &unit.in_folder(dir), WrittenRuns::Skipped);
+            self.checker.drop_repeated_findings(unit_start, copy_start);
         }
     }
 
-    /// A read through `<` is not a unit's: it belongs to the line.
+    /// Judges each read through `<`, which belongs to the line, not to a unit.
     fn judge_reads(&mut self) {
         let before = self.checker.found.len();
         for at in 0..self.split.redirect_reads().len() {
@@ -327,25 +328,28 @@ impl<'a> Judging<'a> {
     /// `plain` is what the same redirect found from the folders the walk has the
     /// line in.
     fn fresh_write_findings(&mut self, write: &Write, plain: &mut Vec<Finding>) -> Vec<Finding> {
-        let before = self.checker.found.len();
+        let write_start = self.checker.findings_mark();
         self.checker
             .judge_content_write(write.shell, write.scope(), &write.target, "writes to");
         if write.other_folder_by_value {
             // The folder is only the one a value of a `cd` leads to, not one a
             // `cd` that failed left the line in. What is found there is kept as
             // it is.
-            let others = self.checker.found.split_off(before);
+            let others = self.checker.take_findings_since(write_start);
             for finding in others {
-                if !plain.contains(&finding) && !self.checker.found[before..].contains(&finding) {
+                if !plain.contains(&finding)
+                    && !self.checker.findings_since(write_start).contains(&finding)
+                {
                     self.checker.found.push(finding);
                 }
             }
         } else if write.in_other_folder {
-            let mine = std::mem::take(plain);
-            self.checker.mark_moved_off_except(&mine, before);
-            *plain = mine;
+            let walk_findings = std::mem::take(plain);
+            self.checker
+                .note_failed_cd_except(&walk_findings, write_start);
+            *plain = walk_findings;
         }
-        self.checker.found[before..].to_vec()
+        self.checker.findings_since(write_start).to_vec()
     }
 
     /// Notes inline code the guard did not read whole as `unknown`.
@@ -396,7 +400,7 @@ impl<'a> Judging<'a> {
         let mut origins = origins.list.into_iter();
         let mut kept = Vec::new();
         let line_findings = std::mem::take(&mut checker.line_findings);
-        let idents = checker.finding_words.take().unwrap_or_default();
+        let idents = checker.finding_words.take_words();
         checker.found.retain(|finding| {
             let origin = origins.next();
             let first = seen.insert(finding.clone());
@@ -441,7 +445,7 @@ impl Origins {
 
     /// Marks where the findings past those already marked came from.
     ///
-    /// They came from the step that just ran. Each gets `origin` of its place in
+    /// They came from the step that just ran. Each gets `origin` of its position in
     /// that step's list. A step only ever adds to the end of `found`.
     fn mark(&mut self, found: &[Finding], origin: impl Fn(usize) -> Origin) {
         if !self.on {

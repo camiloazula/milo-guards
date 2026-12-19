@@ -72,8 +72,8 @@ pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
         return;
     };
     // The first reading is the one that decides. A line read again with its
-    // variable paths quoted stays unreadable. That is not so when that
-    // reading is whole and every word it quoted is a command's argument.
+    // variable paths quoted stays unreadable, unless that reading is whole and
+    // every word it quoted is a command's argument.
     let first_kept = split.note_grammar(depth, &first);
     // Where the quotes put around a variable that is a path are.
     let mut quoted = Vec::new();
@@ -104,7 +104,7 @@ pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
         (text, first)
     };
     if split.is_locating() {
-        begin_placing(split, [original, lowered.as_ref(), text], &quoted, &tree);
+        begin_locating(split, [original, lowered.as_ref(), text], &quoted, &tree);
     }
     walk(split, text, &tree, depth);
     split.end_located_text();
@@ -114,8 +114,8 @@ pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
 ///
 /// The `texts` are the line as written, with its numbers lowered, and as
 /// read: with quotes put in at `quoted` when it was read again with them.
-/// The `tree` says whether the grammar parsed it with no error.
-fn begin_placing(split: &mut Split, texts: [&str; 3], quoted: &[usize], tree: &tree_sitter::Tree) {
+/// The `tree` tells whether the grammar parsed it with no error.
+fn begin_locating(split: &mut Split, texts: [&str; 3], quoted: &[usize], tree: &tree_sitter::Tree) {
     let [original, lowered, text] = texts;
     // The quotes are put in only when the line is read again with them.
     let quotes = if std::ptr::eq(text, lowered) {
@@ -135,7 +135,7 @@ fn begin_placing(split: &mut Split, texts: [&str; 3], quoted: &[usize], tree: &t
     split.located_text_read(!tree.root_node().has_error());
 }
 
-/// The edits that put a quote at each of `quoted`.
+/// Returns the edits that put a quote at each of `quoted`.
 ///
 /// The places in `quoted` are those in the text after the edits.
 fn inserted(quoted: &[usize]) -> Vec<crate::located::Edit> {
@@ -291,7 +291,7 @@ fn is_splat(node: Node<'_>, source: &str) -> bool {
     }
 }
 
-/// The cmdlet an alias stands for, in lower case; any other name as given.
+/// Returns the cmdlet an alias stands for, in lower case; any other name as given.
 pub(crate) fn canonical(name: &str) -> &str {
     match name {
         "rm" | "ri" | "del" | "erase" | "rd" | "rmdir" => "remove-item",
@@ -420,7 +420,7 @@ impl PowerShellWalker<'_> {
 
     /// Keeps the word at `range`, read as `arg`, for the ranges of findings.
     ///
-    /// The ranges are those of the line's findings (see [`crate::located`]).
+    /// The ranges are where the line's findings are (see [`crate::located`]).
     fn spot(&mut self, range: Range<usize>, arg: &Arg, span: WordSpan) -> Option<usize> {
         let whole = span == WordSpan::Whole;
         self.split.keep_word_spot(self.source, range, arg, whole)
@@ -477,7 +477,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// A chain of pipelines joined by `&&` and `||`.
+    /// Walks a chain of pipelines joined by `&&` and `||`.
     ///
     /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
@@ -508,19 +508,19 @@ impl PowerShellWalker<'_> {
         self.split.list_end(list);
     }
 
-    /// A pipeline, its stages in order.
+    /// Walks a pipeline, its stages in order.
     ///
     /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     fn pipeline_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        // A statement that is no command (`$x::Open(…)`) is placed at the
+        // A statement that is no command (`$x::Open(…)`) is located at the
         // pipeline.
         self.split.enter_located_command(node.byte_range());
         self.pipeline_stages(node, stage, level);
         self.split.leave_located_command();
     }
 
-    /// The rest of [`Self::pipeline_node`], once the pipeline is begun.
+    /// Walks the rest of [`Self::pipeline_node`], once the pipeline is begun.
     fn pipeline_stages(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         self.split.note_statement();
         let pipeline = self.split.new_pipeline(stage.or(self.item));
@@ -549,7 +549,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// A command, with the blocks and the sub-expressions its arguments hold.
+    /// Walks a command, with the blocks and the sub-expressions its arguments hold.
     ///
     /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
@@ -621,7 +621,7 @@ impl PowerShellWalker<'_> {
         self.split.end_later(began, ActionCopied::NotCopied);
     }
 
-    /// A loop, or a function, which runs what it holds again.
+    /// Walks a loop, or a function, which runs what it holds again.
     ///
     /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
@@ -637,7 +637,7 @@ impl PowerShellWalker<'_> {
         self.split.leave_repeats(1);
     }
 
-    /// What a condition guards, or a `try` may stop short of.
+    /// Walks what a condition guards, or what a `try` may stop short of.
     ///
     /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
@@ -645,7 +645,7 @@ impl PowerShellWalker<'_> {
         self.with_branches(1, |walker| walker.children(node, stage, level));
     }
 
-    /// A comparison, which may replace text with a block.
+    /// Walks a comparison, which may replace text with a block.
     ///
     /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
@@ -654,13 +654,13 @@ impl PowerShellWalker<'_> {
         self.children(node, stage, level);
     }
 
-    /// A method call.
+    /// Walks a method call.
     ///
     /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     fn invokation_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         // A method call is no unit, and the rules know only some of
-        // them: `effect` cannot say what it does.
+        // them: `effect` cannot tell what it does.
         self.split.note_opaque();
         let first = self.split.next_unit();
         let sends = self.dotnet(node, stage);
@@ -682,7 +682,8 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// An assignment, which may set a hook, a default or a block in a variable.
+    /// Walks an assignment, which may put a hook, default or block in a
+    /// variable.
     ///
     /// It is an arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
@@ -774,7 +775,7 @@ impl PowerShellWalker<'_> {
         self.split.leave_branches(1);
     }
 
-    /// An assignment whose value ran the units from `first` on.
+    /// Notes an assignment whose value ran the units from `first` on.
     ///
     /// The variables its left side names hold what those units print. They
     /// also hold what the variables the value reads hold. Those are taken
@@ -799,7 +800,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// A stage that is an expression and not a command.
+    /// Walks a stage that is an expression and not a command.
     ///
     /// It says its value to the next stage, as `Write-Output value` does. A
     /// string says its text. A variable or anything computed says a dynamic
@@ -848,7 +849,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// What a command holds, `own` being its own units.
+    /// Walks what a command holds, `own` being its own units.
     ///
     /// A redirect on a command that moves the line (`Set-Location sub > f`)
     /// is opened before it runs: from where it starts. So is a
@@ -901,7 +902,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// The name a call of the function `node` defines uses.
+    /// Returns the name a call of the function `node` defines uses.
     ///
     /// It is in lower case and without its scope, as a PowerShell unit's name
     /// is matched. So `function global:Build { }` is called as `build`.

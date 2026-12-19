@@ -22,7 +22,7 @@ Each row says whether a newcomer reads the section in the first hour, or keeps i
 | [Tools that run their arguments as a command](#tools-that-run-their-arguments-as-a-command) | Tracers, launchers, Nix, `wsl` and other runners | Reference |
 | [The files a wrapper writes its own output to](#the-files-a-wrapper-writes-its-own-output-to) | Files a wrapper writes beside the command it runs | Reference |
 | [What fish keeps for later shells](#what-fish-keeps-for-later-shells) | Files of fish's configuration folder a line writes | Reference |
-| [parallel, env -S and the scripts they hand on](#parallel-env--s-and-the-scripts-they-hand-on) | Commands built from values, and the scripts handed on | Reference |
+| [parallel, env -S and the scripts they pass on](#parallel-env--s-and-the-scripts-they-pass-on) | Commands built from values, and the scripts passed on | Reference |
 | [Shells and interpreters started from cmd](#shells-and-interpreters-started-from-cmd) | What a cmd line starts, read with the same tables | Reference |
 | [Scripts handed to a shell](#scripts-handed-to-a-shell) | A script handed to a shell, split again in its own grammar | First hour |
 | [A command a variable or an option names](#a-command-a-variable-or-an-option-names) | Variables and options that name a program to run | Reference |
@@ -792,7 +792,7 @@ command is judged as spelt out.
 
 A brace list or a sequence expression may stand where the program itself
 stands: `r{m,x} -rf ~`, `r{m..m} -rf ~`, `{1..3}`, `{a..c}`, `{1..9..2}`. It
-is spelt out into words, and the first is the program. That is
+is spelt out into words, and the first is the program. The program is
 `Unreadable`, `runs a program a brace list names, which cannot be read`,
 behind a wrapper or not. `{rm,-rf,~}` alone is a line the grammar cannot
 parse.
@@ -965,7 +965,7 @@ These are read from any shell.
   `ShellExec_RunDLL`, url's `FileProtocolHandler`, zipfldr's
   `RouteTheCall`. Any other function of `rundll32` is native code the guard
   does not read: `unknown`, "runs code from a library". The exception is
-  `user32.dll,LockWorkStation`, which PowerShell hands on as two words.
+  `user32.dll,LockWorkStation`, which PowerShell passes on as two words.
 - Windows' own `sudo` reads as `sudo` does.
 
 `mshta` runs what it is given:
@@ -1052,7 +1052,7 @@ Some launchers read a table of their own options:
   `dumb-init`, `flatpak-spawn`, `toolbox run`.
 
 An option such a launcher does not know may take the word after it as its
-value. Then where the command starts, or what it is, is not known. That is
+value. Then where the command starts, or what it is, is not known. The answer is
 `Unreadable`, `runs a command after an option that cannot be read`:
 
 - `nix develop --frobnicate x -c ls`;
@@ -1220,7 +1220,7 @@ zsh's `set -U` is rare. The `alias` command is read by its form: see below.
   bash, and `set -l x -U` sets a variable to `-U`. The `set -u`, `-e` and
   `-x` of bash are no universal scope.
 - A `set` with no scope may find the variable already universal. Then it
-  changes it where it is, which the guard cannot see. That is a limit, as
+  changes it where it is, which the guard cannot see. The guard has a limit there, as
   the environment a variable was inherited with is for the same `set`.
 - `funcsave NAME…` writes `~/.config/fish/functions/NAME.fish` for each
   name. With `-d DIR` (`--directory`) it writes `DIR/NAME.fish`.
@@ -1240,7 +1240,7 @@ zsh's `set -U` is rare. The `alias` command is read by its form: see below.
   saved alias runs is judged where it is called, as an alias of the line
   is.
 - `abbr` that adds, erases or renames is a write of `fish_variables` too.
-  That is `-a`, `-e`, `--rename`, and a name and an expansion with no
+  Such an `abbr` is `-a`, `-e`, `--rename`, and a name and an expansion with no
   option. It is no write with `-g` (`--global`), or when it lists, shows or
   queries (`-l`, `-s`, `-q`, `-h`, or no name). A name alone (`abbr foo`)
   adds nothing either.
@@ -1273,12 +1273,12 @@ zsh's `set -U` is rare. The `alias` command is read by its form: see below.
   variables a line sets for a program are kept only for the files that
   program reads, a short list that is not fish's. A value is not carried
   into the commands the program is given. The answer is the one for
-  `~/.config/fish`, a startup file. That is a deliberate limit, on the risky
+  `~/.config/fish`, a startup file. Such an answer is a deliberate limit, on the risky
   side: what the line writes is never judged safe for it.
 - `effect` is `changes` for each of these, as it is for `strace -o`. A write
   is a change whatever it lands on.
 
-## parallel, env -S and the scripts they hand on
+## parallel, env -S and the scripts they pass on
 
 GNU **`parallel`** runs a command once for each value. Its words are its
 options, the command, then the values. The values come after `:::`, or are
@@ -1378,7 +1378,7 @@ as the other shells:
 
 A shell may be handed an input of its own: a file redirected onto it, or
 something piped into it. It hands that input on to what its script runs. So
-`cmd /c python < x.py` and `type x.py | cmd /c python` run `x.py`. That is
+`cmd /c python < x.py` and `type x.py | cmd /c python` run `x.py`. The line is
 `Unknown`, as `python < x.py` is. An interpreter in cmd reads its input
 when it is handed one (see [Inline code](inline-code.md#inline-code)).
 
@@ -1409,7 +1409,7 @@ a word, and `\"` is a quote. So `bash -c "echo \"hi\"; rm -rf ~"` hands bash
 `echo "hi"; rm -rf ~`, a `Delete`. cmd's own quotes would give
 `echo \hi\; rm -rf ~`.
 
-A runner or a wrapper splits its text the same way and hands on the words it
+A runner or a wrapper splits its text the same way and passes on the words it
 made: `uv run`, `npx`, `pnpm dlx`, `npm exec`, `wsl`, `git submodule foreach`.
 And `start` hands the program it starts the text after its title.
 
@@ -1699,7 +1699,7 @@ limit; the notes after it say why each is needed.
 | Shells in shells | 8 | `bash -c "sh -c '…'"` |
 | Wrappers in front of a program | 15 | `sudo env nice … rm` |
 | `find` inside `find -exec` | 16 | the walk, so the stack |
-| `find -exec` work | 1 MiB | the bytes built to hand on, with `{}` replaced |
+| `find -exec` work | 1 MiB | the bytes built to pass on, with `{}` replaced |
 | Jobs `parallel` runs | 256 | each a line built from the command and a value of each source, judged one by one |
 | Sources of values to `parallel` | 32 | each job holds a value of each `:::`, `::::` or `-a` |
 | Values the variables of one program are given | 64 | each value a command the program may run (`GIT_PAGER`, `EDITOR`, `LESSOPEN`), read where the program runs (see [A command a variable or an option names](#a-command-a-variable-or-an-option-names)) |
@@ -1730,7 +1730,7 @@ the line and its scripts above it, the code is not read.
 
 **`find -exec` work.** Each level runs its program once per place it
 searches, so the levels multiply. The work is counted in the bytes built to
-hand on, with `{}` replaced. A count of arguments would miss one that holds
+pass on, with `{}` replaced. A count of arguments would miss one that holds
 thousands of `{}`.
 
 **Values the variables of one program are given.** The readings of what
@@ -1895,7 +1895,7 @@ progress reports. Each report comes after 100 steps of the parser,
 - A text read whole in those steps, with no error in the tree, is read at
   the grammar's own speed. It started no recovery, since a recovery leaves
   an error or a missing node in the tree.
-- Any other text is read again from its start with the log. That is a text
+- Any other text is read again from its start with the log. Such text is a text
   with an error, or one longer than the steps. So what is counted is what
   the log of the whole parse says, and the edges above do not move.
 
@@ -2088,7 +2088,7 @@ The body ends where the grammar ends it, not where the shell does:
 - The shell ends a body only at a line that is the delimiter and nothing
   else (for `<<-`, after the tabs).
 - The grammar ends it at the first line that *starts* with the delimiter:
-  `EOF `, `EOF\r`, `EOF;`, `EOFX`. That is after the blanks at the start of
+  `EOF `, `EOF\r`, `EOF;`, `EOFX`. The start is after the blanks at the start of
   the line. Its scanner skips a space, a tab, a vertical tab, a form feed
   and a carriage return there. It does so for every here-document, not only
   for `<<-`: ` EOF`, `\tEOF `, `  EOF;`. It reads the rest of that line, and all

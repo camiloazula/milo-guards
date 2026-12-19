@@ -259,7 +259,8 @@ fn the_work_of_a_path_search_grows_with_its_pattern() {
     assert!(path_reach_work("[a]", "./.git") > path_reach_work("a", "./.git"));
 }
 
-/// The bound on the work of `path_can_reach_git_entry` is written here.
+/// Checks that the bound on the work of `path_can_reach_git_entry` is written
+/// here.
 ///
 /// A guard asks it of many folders, and holds the work to this bound.
 ///
@@ -482,10 +483,10 @@ fn classes_ranges_and_negation() {
     assert!(matches("[!", "[!", posix, DOTGLOB_OFF));
 }
 
-/// Each class holds what it names and not what another does.
+/// Checks that each class holds what it names and not what another does.
 ///
-/// That is a letter of the one case, a digit, a space, a control character,
-/// and, outside ASCII, what Unicode says.
+/// A class holds a letter of the one case, a digit, a space, a control
+/// character, and, outside ASCII, what Unicode says.
 
 #[test]
 fn each_posix_class_holds_what_it_names() {
@@ -657,12 +658,6 @@ fn a_long_run_of_posix_class_openers_is_read() {
         DOTGLOB_ON
     ));
 }
-
-/// What each `[` of `pattern` that can be closed reads, the way [`tokens`]
-/// asks `class`.
-///
-/// With `shared`, the marks of failed scans are kept from one `[` to the next,
-/// as `tokens` does. Otherwise each scan starts clean.
 
 #[test]
 fn star_dot_star_is_a_catch_all_on_windows_only() {

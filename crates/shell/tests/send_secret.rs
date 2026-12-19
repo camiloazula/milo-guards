@@ -1,5 +1,6 @@
-//! `send_secret`: a key, a credential, an `.env` file or the environment sent
-//! off the machine.
+//! Tests `send_secret`: a secret sent off the machine.
+//!
+//! The secret is a key, a credential, an `.env` file or the environment.
 //!
 //! The tests cover:
 //! - uploads from a file, and copies to another machine;
@@ -30,8 +31,9 @@ fn every_case_holds() {
     common::cases::check("send_secret");
 }
 
-/// One finding of the rule, and the argument it names (its reason is a
-/// case).
+/// Checks one finding of the rule, and the argument it names.
+///
+/// Its reason is a case.
 #[test]
 fn every_posix_finding_names_what_leaves() {
     for (line, target) in [

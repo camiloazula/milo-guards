@@ -108,7 +108,7 @@ fn random_paths_never_panic_and_a_path_it_cannot_read_is_never_safe() {
     }
 }
 
-/// Machines that name secrets the caller may get wrong.
+/// Returns machines that name secrets the caller may get wrong.
 ///
 /// They are the root of the disk, an empty path, a relative one, a share and a
 /// device name. They also include wildcard characters, the home directory
@@ -195,7 +195,7 @@ fn random_paths_with_hostile_named_secrets_never_panic() {
     }
 }
 
-/// Machines that name drive mounts the caller may get wrong.
+/// Returns machines that name drive mounts the caller may get wrong.
 ///
 /// They are a mount at the root, an empty one, a relative one, a Windows one,
 /// and one at the workspace. They also include a Windows home that is no
@@ -272,7 +272,7 @@ fn random_paths_with_hostile_mounts_never_panic() {
     }
 }
 
-/// Machines that name links and drive mounts the caller may get wrong.
+/// Returns machines that name links and drive mounts the caller may get wrong.
 ///
 /// The links are:
 /// - a link at the root of the disk, an empty one, and a relative one;

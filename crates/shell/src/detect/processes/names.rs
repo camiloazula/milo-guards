@@ -1,6 +1,6 @@
 //! The processes and units the system needs.
 //!
-//! This also says how a name or a pattern is matched against them.
+//! It also decides how a name or a pattern is matched against them.
 
 use super::ProcessNames;
 use crate::detect::regex::{self, Comparison, Syntax};
@@ -46,7 +46,7 @@ pub(super) const SYSTEM_PROCESSES: [&str; 26] = [
 /// Each is the program and the arguments it is started with, where there are
 /// any. The job launchd runs for `loginwindow` starts it as `loginwindow
 /// console`, and the one for `WindowServer` as `WindowServer -daemon`. A match
-/// that goes on past the end is read as more arguments, which are not known.
+/// that goes on past the end is taken as more arguments, which are not known.
 /// The `pkill -f` search reads these as a whole. So a pattern that is part of
 /// one (`/System/Library`, `console`, `-daemon`) stops the process.
 pub(super) const SYSTEM_COMMAND_LINES: [&str; 17] = [
@@ -161,7 +161,7 @@ pub(crate) fn is_system_unit(name: &str) -> bool {
 /// matches by its name, by its name with `.service` (`ufw.*`), or by the
 /// name before its instance (`clamd@*` matches `clamd@scan`). A folder
 /// before the pattern is left out (`/etc/service/uf*`), and case is not told
-/// apart. A brace list the shell expands (`{ufw,nginx}`) is read as a `*`,
+/// apart. A brace list the shell expands (`{ufw,nginx}`) is taken as a `*`,
 /// which matches all it can expand to.
 ///
 /// Each name is read once for the name and its `.service`. The reading stops

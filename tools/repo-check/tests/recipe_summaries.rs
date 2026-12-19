@@ -17,13 +17,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The repository's root, two folders above this crate.
+/// Returns the repository's root, two folders above this crate.
 fn root() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     root.canonicalize().unwrap_or(root)
 }
 
-/// The name of the recipe `line` starts, if it starts one.
+/// Returns the name of the recipe `line` starts, if it starts one.
 ///
 /// A recipe line is not indented and is not a comment. Its first word is the
 /// name, and a `:` follows the name and its parameters. A variable's line,
@@ -41,8 +41,10 @@ fn recipe_name(line: &str) -> Option<&str> {
     (starts_well && rest.contains(':')).then_some(name)
 }
 
-/// Each public recipe of `justfile`, with the summary `just --list` shows for
-/// it: the text of the comment line right above it, or `None`.
+/// Returns each public recipe of `justfile`, with the summary `just --list`
+/// shows.
+///
+/// The summary is the comment line right above the recipe, or `None`.
 fn summaries(justfile: &str) -> Vec<(String, Option<String>)> {
     let lines: Vec<&str> = justfile.lines().collect();
     let mut found = Vec::new();

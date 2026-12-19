@@ -1,4 +1,4 @@
-//! Whether the working directory is clear, and which sensitive place a location is.
+//! Whether the working folder is clear, and which sensitive place a location is.
 
 use std::borrow::Cow;
 
@@ -8,13 +8,13 @@ use super::{above, below, lead, CwdClear, Flavour, Loc, Resolver};
 use crate::Sensitivity;
 
 impl Resolver {
-    /// Whether a path written from the working directory stays in the
+    /// Whether a path written from the working folder stays in the
     /// workspace.
     ///
     /// It can only land in the agent's own workspace.
     ///
     /// The path has nothing in it that climbs (no `..`), no `~`, no drive and
-    /// no variable. It can only land in the working directory's folder. That
+    /// no variable. It can only land in the working folder's folder. That
     /// folder is in a workspace folder that holds no key, startup file or
     /// other sensitive place, and is not under `/dev` or `/proc`. Such a path
     /// is not a secret. A guard that asks of many paths may skip resolving
@@ -26,7 +26,7 @@ impl Resolver {
 
     /// Answers [`cwd_is_clear`](Self::cwd_is_clear) as if `Paths::secrets` named none.
     ///
-    /// It says whether a plain path from the working directory can land on no
+    /// It says whether a plain path from the working folder can land on no
     /// key of core's own. Then the secrets the caller names are the only ones
     /// it can be. Some guards skip resolving such a path when the working
     /// directory is clear. When only this is true, they look it up among the
@@ -36,10 +36,11 @@ impl Resolver {
         self.cwd_clear != CwdClear::No
     }
 
-    /// How `path`s are spelled on the machine these directories describe.
+    /// Returns how `path`s are spelled on the machine these directories
+    /// describe.
     ///
     /// It is `Windows` when the home directory is a Windows path, and `Posix`
-    /// otherwise. That is the way [`new`](Self::new) tells the two apart.
+    /// otherwise, the way [`new`](Self::new) tells the two apart.
     #[must_use]
     pub fn flavour(&self) -> Flavour {
         if self.spelled_home.windows() {
@@ -68,14 +69,13 @@ impl Resolver {
             })
     }
 
-    /// The words and the [`Sensitivity`] of the sensitive place `loc` is, or
-    /// is under.
+    /// Returns the words and the [`Sensitivity`] of the sensitive place `loc`
+    /// is, or is under.
     ///
     /// The place is below this home directory, or below the same place in
-    /// another user's home directory. That is a sibling folder of this one,
-    /// or the root user's. Or it is one of the system's own secrets. Names
-    /// compare without case on every host, and by their Windows short names
-    /// on Windows.
+    /// another user's home directory: a sibling folder of this one, or the root
+    /// user's. Or it is one of the system's own secrets. Names compare without
+    /// case on every host, and by their Windows short names on Windows.
     pub(super) fn sensitive_at(&self, loc: &Loc) -> Option<(Cow<'static, str>, Sensitivity)> {
         let windows = loc.windows();
         if let Some(place) = self.sensitive.iter().find(|file| below(loc, &file.loc)) {

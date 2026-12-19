@@ -6,7 +6,7 @@
 //! - `Beyond`, for a place beyond them or a secret;
 //! - `Unknown`, never a reach, for what cannot be placed.
 //!
-//! The sets of paths are the plain workspace, other working directories,
+//! The sets of paths are the plain workspace, other working folders,
 //! protected paths, the home folder as the workspace, and `~/.config` as the
 //! workspace. The plain readers of the plain workspace are in `effect.rs`.
 //! PowerShell and cmd are in `reach_windows.rs`.

@@ -1,11 +1,11 @@
 //! How a native program splits the command line PowerShell hands it.
 //!
-//! Two lines are read as written: the text after `--%`, and an `-ArgumentList`
+//! Two lines are taken as written: the text after `--%`, and an `-ArgumentList`
 //! string of `Start-Process`.
 
 use crate::unit::Arg;
 
-/// The words a native program named by `key` reads from `text`.
+/// Returns the words a native program named by `key` reads from `text`.
 ///
 /// See [`crate::unit::key`] for the key. The `text` follows the arguments
 /// `before` on its command line.
@@ -48,7 +48,7 @@ enum Cmd {
 }
 
 impl Cmd {
-    /// Where cmd is after the word `word`.
+    /// Returns where cmd is after the word `word`.
     fn after(self, word: &str) -> Self {
         let lower = word.to_ascii_lowercase();
         match self {
@@ -109,7 +109,7 @@ fn cmd(before: &[Arg], text: &str) -> Vec<String> {
     words
 }
 
-/// The command after cmd's `/c`, `/k` or `/r` as cmd runs it.
+/// Returns the command after cmd's `/c`, `/k` or `/r` as cmd runs it.
 ///
 /// When it starts with a quote, cmd keeps the quotes only when all of these
 /// hold:
@@ -149,7 +149,7 @@ fn cmd_quotes(rest: &str, strip: bool) -> String {
     }
 }
 
-/// The C runtime's split of a command line.
+/// Returns the C runtime's split of a command line.
 pub(crate) fn argv(text: &str) -> Vec<String> {
     argv_written(text)
         .into_iter()
@@ -157,7 +157,7 @@ pub(crate) fn argv(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The C runtime's split of a command line.
+/// Returns the C runtime's split of a command line.
 ///
 /// It gives each word, and the text it was written as, quotes and all.
 pub(crate) fn argv_written(text: &str) -> Vec<(String, String)> {

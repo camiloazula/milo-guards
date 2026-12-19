@@ -10,7 +10,7 @@ use crate::{environment, Parts, Reading};
 use super::node_kinds;
 use super::PerlReader;
 
-/// The start of a glob pattern, up to its first wildcard.
+/// Returns the start of a glob pattern, up to its first wildcard.
 ///
 /// A pattern of `~` or a brace reads from where the code runs.
 pub(super) fn glob_start(pattern: &str) -> Parts {
@@ -37,13 +37,13 @@ pub(super) fn is_plain_string(node: Node<'_>) -> bool {
 }
 
 impl PerlReader<'_, '_> {
-    /// The start of a `glob` pattern that is no wildcard.
+    /// Returns the start of a `glob` pattern that is no wildcard.
     pub(super) fn globbed(&mut self, pattern: Node<'_>, level: usize) -> Parts {
         let parts = self.parts(pattern, level + 1);
         glob_start(&parts.text)
     }
 
-    /// The directory `$ENV{HOME}` and the like name.
+    /// Returns the directory `$ENV{HOME}` and the like name.
     pub(super) fn environment(&mut self, node: Node<'_>, level: usize) -> Option<String> {
         if !self.is_env(node) {
             return None;
@@ -106,7 +106,7 @@ impl PerlReader<'_, '_> {
         }
     }
 
-    /// A literal or command string, as the reader knows it.
+    /// Returns a literal or command string, as the reader knows it.
     ///
     /// A command string is `` `…` `` or `qx()`. Its text goes up to the first
     /// dynamic interpolation.
@@ -167,7 +167,7 @@ impl PerlReader<'_, '_> {
         Parts::whole(text)
     }
 
-    /// The string `left . right` makes: the two strings joined.
+    /// Returns the string `left . right` makes: the two strings joined.
     ///
     /// Any other operator gives no string the reader knows.
     fn concatenation(&mut self, node: Node<'_>, level: usize) -> Parts {
@@ -191,7 +191,8 @@ impl PerlReader<'_, '_> {
         joined
     }
 
-    /// What a call gives as a string: `glob(pattern)` and `join(sep, …)`.
+    /// Returns what a call gives as a string: `glob(pattern)` and `join(sep,
+    /// …)`.
     fn call_parts(&mut self, node: Node<'_>, level: usize) -> Parts {
         let Some(call) = self.shape(node) else {
             return Parts::unknown();
@@ -263,9 +264,9 @@ impl<'s> ScriptReader<'s> for PerlReader<'s, '_> {
         }
     }
 
-    /// Each path `node` names.
+    /// Returns each path `node` names.
     ///
-    /// That is the words of `qw()`, the elements of an array written out, or
+    /// These are the words of `qw()`, the elements of an array written out, or
     /// the one path.
     fn paths(&mut self, node: Node<'_>, taken: TakenBy) -> Vec<Arg> {
         match node.kind() {

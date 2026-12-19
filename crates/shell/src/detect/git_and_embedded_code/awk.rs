@@ -12,7 +12,7 @@ impl Checker<'_> {
     /// library `-i` or `@include` loads, a variable. So is a shared library
     /// `-l` or `@load` loads, native code whatever its name. gawk's `inplace`
     /// library (`-i inplace`) edits each file awk reads, so each is a write.
-    /// So is the file `-o`, `-p` or `-d` is given. The options are read as
+    /// So is the file `-o`, `-p` or `-d` is given. The options are taken as
     /// gawk's `getopt_long` reads them (see [`awk_options`]).
     pub(super) fn judge_awk(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
@@ -53,7 +53,7 @@ impl Checker<'_> {
             );
         }
         self.judge_awk_libraries(&libraries);
-        let in_place = in_place_of(&libraries);
+        let in_place = edits_in_place(&libraries);
         // Each file awk reads, but `-` (its input) and an assignment
         // (`x=1`), which it reads as one.
         self.judge_when_flagged(in_place, |checker| {
@@ -257,7 +257,7 @@ struct AwkOptions<'a> {
     pub(super) options: Vec<(&'static str, Option<AwkValue<'a>>)>,
     /// The first word that is an option the guard cannot tell.
     ///
-    /// That is a long one that more than one name starts with, or a dynamic
+    /// Such an option is a long one that more than one name starts with, or a dynamic
     /// `-W` one.
     pub(super) unread: Option<&'a Arg>,
     /// Where the operands start: past the options, `--` and `-E`'s file.
@@ -274,7 +274,7 @@ struct AwkOptions<'a> {
 ///   next word. One that may take one takes only the rest.
 /// - A long option is read by any prefix only one name starts with
 ///   (`--incl=inplace`). Its value is after `=` or in the next word.
-/// - `-W name` is read as `--name`.
+/// - `-W name` is taken as `--name`.
 ///
 /// `-E` is the last option gawk reads.
 fn awk_options(args: &[Arg]) -> AwkOptions<'_> {
@@ -305,7 +305,7 @@ fn awk_options(args: &[Arg]) -> AwkOptions<'_> {
     read
 }
 
-/// The letters of the bundle `bundle` (past its dash), from the word `arg`.
+/// Reads the letters of the bundle `bundle` (past its dash), from the word `arg`.
 ///
 /// A value in the next word is the one at `at`.
 fn awk_bundle<'a>(
@@ -354,7 +354,7 @@ fn awk_bundle<'a>(
     }
 }
 
-/// The long option `text` names, from the word `arg`.
+/// Reads the long option `text` names, from the word `arg`.
 ///
 /// `text` is `name` or `name=value`, past its dashes. A value in the next
 /// word is the one at `at`.
@@ -510,10 +510,10 @@ fn awk_runs_commands(code: &str) -> bool {
     })
 }
 
-/// Returns what the libraries an awk program includes say of editing in place.
+/// Returns whether the libraries an awk program includes make it edit files in place.
 ///
 /// An `inplace` library does so, and one the guard does not read may.
-fn in_place_of(libraries: &[Library<'_>]) -> Flagged {
+fn edits_in_place(libraries: &[Library<'_>]) -> Flagged {
     if libraries.contains(&Library::InPlace) {
         Flagged::Written
     } else if libraries

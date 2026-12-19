@@ -253,7 +253,7 @@ fn javascript_property(
 
 /// Whether a name is one the reading allows.
 ///
-/// That is a known call or module, or a name the code assigned.
+/// Such a name is a known call or module, or a name the code assigned.
 fn javascript_identifier(
     node: Node<'_>,
     field: Option<&str>,

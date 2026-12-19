@@ -19,8 +19,10 @@ fn every_case_holds() {
     common::cases::check("compressors");
 }
 
-/// The file written into a folder only known when it runs keeps the folder
-/// in what a prompt shows, not only its own name.
+/// Checks that a file written into a dynamic folder keeps the folder in the
+/// prompt.
+///
+/// The prompt shows more than the file's own name.
 #[test]
 fn a_folder_only_known_when_it_runs_stays_in_the_target() {
     let assessment = judge(

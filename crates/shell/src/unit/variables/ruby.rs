@@ -16,7 +16,7 @@ pub(crate) fn matters_to_ruby(name: &str) -> bool {
         || name.eq_ignore_ascii_case("LOCATION")
 }
 
-/// How a machine compares the names of variables.
+/// Returns how a machine compares the names of variables.
 ///
 /// On Windows (`windows`) it compares them in any case, and elsewhere as
 /// written.
@@ -28,13 +28,13 @@ pub(crate) fn names_on(windows: bool) -> Names {
     }
 }
 
-/// The loader that `name` is, if it is a variable that loads code.
+/// Returns the loader that `name` is, if it is a variable that loads code.
 ///
 /// Ruby, its tools or Perl load code through such a variable.
 ///
 /// - `RUBYOPT` and `RAKEOPT` hold options; `-r` loads a file first.
 /// - `RUBYLIB`, `GEM_HOME`, `GEM_PATH`, `BUNDLE_PATH`, `BUNDLE_APP_CONFIG` and
-///   `BUNDLE_SETTINGS` say where required code is.
+///   `BUNDLE_SETTINGS` tell where required code is.
 /// - Perl's `PERL5OPT` holds options; `-M` loads a module first.
 /// - `PERL5DB` is the code Perl's debugger runs.
 /// - `PERL5LIB` and `PERLLIB` are the folders Perl looks for modules in.
@@ -89,7 +89,7 @@ fn version_manager(name: &str, names: Names) -> bool {
         })
 }
 
-/// The default folder, under the home folder, of a version manager's programs.
+/// Returns the default folder, under the home folder, of a version manager's programs.
 ///
 /// The version manager is the one of the variable `name`.
 ///
@@ -216,7 +216,7 @@ pub(in crate::unit) const MOST_GRANTED: usize = 32;
 /// further. Past the credit, there may be more values than it joins.
 pub(in crate::unit) const SCANNED_PER_VALUE: usize = 64;
 
-/// How many parts of the value `text` of the variable `name` the readers judge.
+/// Returns how many parts of the value `text` of the variable `name` the readers judge.
 ///
 /// For options (`RUBYOPT` and the like), those are its words and the parts of
 /// each list in them (`-Ia:b`). For a list of paths, they are its paths. A list

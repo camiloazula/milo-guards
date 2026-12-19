@@ -1,7 +1,7 @@
 //! Whether a statement deletes, changes or drops data.
 //!
-//! This says whether a `DELETE` or `UPDATE` has a `WHERE` that picks some
-//! rows. It also says whether a `DROP` takes away data.
+//! It decides whether a `DELETE` or `UPDATE` has a `WHERE` that picks some
+//! rows. It also decides whether a `DROP` takes away data.
 
 use super::tokenize::{is_word, Token};
 use super::Dialect;
@@ -53,7 +53,7 @@ const DROPS_NO_DATA: [&str; 3] = ["NOT", "DEFAULT", "CONSTRAINT"];
 
 /// The words after `DROP` that keep data only when a column is altered.
 ///
-/// That is `ALTER [COLUMN] c DROP IDENTITY` and `DROP EXPRESSION`. They are
+/// The forms are `ALTER [COLUMN] c DROP IDENTITY` and `DROP EXPRESSION`. They are
 /// not reserved, so `ALTER TABLE t DROP identity` drops a column of that name.
 const DROPS_NO_DATA_OF_A_COLUMN: [&str; 2] = ["IDENTITY", "EXPRESSION"];
 

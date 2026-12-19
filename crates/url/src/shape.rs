@@ -22,7 +22,7 @@ pub(crate) enum HostKind {
     Other,
 }
 
-/// What is odd about how `text` is spelled.
+/// Returns what is odd about how `text` is spelled.
 ///
 /// The `text` is an `http` or `https` URL, and `scheme` its scheme. It is
 /// `None` when it is the plain `scheme://host…`. The value `kind` says
@@ -53,7 +53,7 @@ pub(crate) fn odd(text: &str, scheme: &str, kind: HostKind) -> Option<&'static s
     odd_host(host, kind)
 }
 
-/// What is odd about how a host is written.
+/// Returns what is odd about how a host is written.
 ///
 /// The `host` is as written, with or without its port. It is `None` when
 /// every client reads it as the parser does. The value `kind` says whether
@@ -74,7 +74,7 @@ pub(crate) fn odd_host(host: &str, kind: HostKind) -> Option<&'static str> {
     None
 }
 
-/// The host of `text` as it is written.
+/// Returns the host of `text` as it is written.
 ///
 /// It is between the last `@` of the authority and its port. An IP literal in
 /// brackets is returned whole. It is `None` when there is no `://` to start
@@ -90,7 +90,8 @@ pub(crate) fn written_host(text: &str) -> Option<&str> {
     Some(host.rsplit_once(':').map_or(host, |(name, _port)| name))
 }
 
-/// A host name read the IDNA2003 way, if the two standards differ on it.
+/// Returns a host name read the IDNA2003 way, if the two standards differ on
+/// it.
 ///
 /// They differ on these characters: `ß` is `ss`, `ς` is `σ`, and the zero-width
 /// joiners are dropped. The parser keeps them (`ßlip.io` is `xn--lip-4ka.io`).
@@ -114,10 +115,9 @@ pub(crate) fn idna2003(host: &str) -> Option<String> {
 
 /// Whether `text` is four decimal numbers from 0 to 255 with no leading zero.
 ///
-/// That is the one spelling of an IPv4 address every client reads the same
-/// way. The address `010.0.0.1` is `8.0.0.1` to the parser and to
-/// `inet_aton`. It is `10.0.0.1` to a client that reads every number as
-/// decimal.
+/// This is the one spelling of an IPv4 address every client reads the same way.
+/// The address `010.0.0.1` is `8.0.0.1` to the parser and to `inet_aton`. It is
+/// `10.0.0.1` to a client that reads every number as decimal.
 fn plain_ipv4(text: &str) -> bool {
     let parts: Vec<&str> = text.split('.').collect();
     parts.len() == 4

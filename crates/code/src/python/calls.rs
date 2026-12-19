@@ -77,9 +77,9 @@ impl PythonReader<'_> {
             kind,
             Some(PythonCallKind::Script | PythonCallKind::Subprocess | PythonCallKind::Exec)
         ) {
-            self.environed(&call.args, before);
+            self.wrap_in_env(&call.args, before);
             // What starts a program is run from where `cwd` says.
-            self.within(&call.args, before);
+            self.wrap_in_cwd(&call.args, before);
         }
     }
 
@@ -151,9 +151,9 @@ impl PythonReader<'_> {
         }
     }
 
-    /// A call that writes, makes or truncates its first argument.
+    /// Reads a call that writes, makes or truncates its first argument.
     ///
-    /// That is unless the argument is a database in memory.
+    /// The argument is not read when it is a database in memory.
     fn on_write(&mut self, call: &PythonCall<'_>) {
         let target = self.target(&call.args, 0, &["path", "base_name", "database"]);
         let memory = target.as_ref().and_then(Arg::known) == Some(":memory:");
@@ -197,7 +197,7 @@ impl PythonReader<'_> {
         )))));
     }
 
-    /// A library call that runs the code it is given as a string.
+    /// Reads a library call that runs the code it is given as a string.
     fn on_code(&mut self, call: &PythonCall<'_>) {
         let setup = call
             .name
@@ -237,7 +237,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// A call that runs a command line.
+    /// Reads a call that runs a command line.
     fn on_script(&mut self, call: &PythonCall<'_>) {
         let command = self.target(&call.args, 0, &["command", "cmd"]);
         self.act(command.map(Act::Script));
@@ -267,12 +267,12 @@ impl PythonReader<'_> {
         if self.qualified(call.node, 0).is_none() {
             self.reading.unread(self.text(call.node));
         } else {
-            // A module or call it names, handed on as a value.
+            // A module or call it names, passed on as a value.
             self.used(call.node, field, above);
         }
     }
 
-    /// A call the table has no row for.
+    /// Reads a call the table has no row for.
     ///
     /// It is a method of a value, or a function the reader does not know.
     /// `before` is how many acts there were before the call.
@@ -350,7 +350,7 @@ impl PythonReader<'_> {
     /// They become an [`Act::In`] of that directory, as if the code had gone
     /// there first. A dynamic directory cannot be told, so the acts stay as
     /// they are and the directory is code not read.
-    pub(super) fn within(&mut self, args: &PythonArgs<'_>, before: usize) {
+    pub(super) fn wrap_in_cwd(&mut self, args: &PythonArgs<'_>, before: usize) {
         let Some(node) = args
             .keywords
             .iter()
@@ -372,7 +372,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// The text of a string literal handed on as code.
+    /// Returns the text of a string literal passed on as code.
     ///
     /// A bytes literal is decoded by the coding line it holds (`exec(b"#
     /// coding: utf-7…")`). A text is read as UTF-8. A text that names another
@@ -468,7 +468,8 @@ impl PythonReader<'_> {
         }
     }
 
-    /// The mode argument of a `chmod`, in octal when the code gives a number.
+    /// Returns the mode argument of a `chmod`, in octal when the code gives a
+    /// number.
     pub(super) fn mode(&mut self, args: &PythonArgs<'_>, at: usize) -> Arg {
         match args.get(at, &["mode"]) {
             Some(node) => {
@@ -524,7 +525,8 @@ impl PythonReader<'_> {
         }
     }
 
-    /// A `subprocess` call given `executable=`: that program runs.
+    /// Reads a `subprocess` call given `executable=`, which names the program
+    /// that runs.
     ///
     /// The words of `command` after its first follow it.
     fn run_executable(&mut self, executable: Node<'_>, command: Node<'_>, shell: bool) {
@@ -543,7 +545,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// The elements of the list or tuple `command`.
+    /// Returns the elements of the list or tuple `command`.
     ///
     /// It is `None`, with the command unread, when one of them is unpacked
     /// (`*rest`).
@@ -563,7 +565,7 @@ impl PythonReader<'_> {
         Some(elements)
     }
 
-    /// The words of a call that starts a program.
+    /// Returns the words of a call that starts a program.
     ///
     /// The first is the program, as the code gives it. Each of the others is
     /// read as a path is.
@@ -581,7 +583,7 @@ impl PythonReader<'_> {
             .collect()
     }
 
-    /// An argument of a program as the strings it may be.
+    /// Returns an argument of a program as the strings it may be.
     ///
     /// A string the code writes out is taken as it is. Otherwise it is each
     /// string a name the code sets stands for. Failing that, it is the start it
@@ -611,7 +613,7 @@ impl PythonReader<'_> {
     }
 }
 
-/// The value of the keyword argument `name`, when the call gives it.
+/// Returns the value of the keyword argument `name`, when the call gives it.
 fn keyword<'t>(args: &PythonArgs<'t>, name: &str) -> Option<Node<'t>> {
     args.keywords
         .iter()

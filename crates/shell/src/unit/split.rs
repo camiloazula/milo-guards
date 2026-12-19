@@ -1,6 +1,6 @@
 //! The walk of a line, and [`Split`], which holds what it learns.
 //!
-//! [`Split`] holds everything the walk learns of the line, unit by unit, in
+//! [`Split`] holds everything the walk learns about the line, unit by unit, in
 //! groups of what belongs together. Each field is a group.
 //!
 //! The groups are private to `unit`. The rest of the crate calls methods of
@@ -37,7 +37,7 @@
 //! | `variables` | which shell variables the line sets, reads into, locks or gives attributes | `reassign`, `note_loop_variable`, `lock_variable`, `variable_values_mut`, `note_declares_unread` | `is_reassigned`, `is_looped`, `variable_values`, `declares_unread` |
 //! | `options` | shell options that change what a word reaches: dotglob, extendedglob, autocd | `turn_dotglob_on`, `turn_extended_glob_on`, `turn_autocd_on`, `scope_dotglob` and the like | nothing |
 //! | `program_env` | what the programs the line starts get in their environment | the `add_`, `note_`, `enter_` and `leave_` methods; `set_zip_variable` | `startup_files` |
-//! | `readings` | which reading of a command is being added: as written, braces spelled out, with values | `enter_spelled`, `enter_valued` and their `back_to_` | `in_valued_other` |
+//! | `readings` | which reading of a command is being added: as written, braces spelled out, with values | `set_brace_reading`, `start_value_reading` and their `back_to_` | `is_elsewhere_only_as_written` |
 //! | `reading_shell` | the shell whose commands are being read, saved across a script of another shell | `reading_shell_mut`, `restore_reading_shell`, `note_second_reading` | nothing |
 //! | `notices` | limit findings already said, each once | the steps | nothing |
 //! | `depth` | how deep the walk is inside what may not run, runs again or runs apart | `enter_` and `leave_` pairs; `enter_tree_level` | nothing |
@@ -47,7 +47,7 @@
 //! | `cds` | the `cd`s read, and where each is among the units | the steps | `ever_moves` |
 //! | `zsh_repeat` | zsh `repeat` bodies and the groups the grammar did not see | `note_open_groups`, `close_group`, `expect_do` and the like | nothing |
 //! | `effect_only` | what only `effect` needs; filled only when the line is read for `effect` | `note_set_for_effect`, `keep_loop_for_effect`, `note_opaque`, `note_wrapper_effect` | `effect_sets`, `effect_loops`, `holds_opaque`, `wrapper_changes` |
-//! | `placing` | what `locate` needs for ranges ([`KeptRanges`]); `None` unless asked | `enter_located_command`, `leave_located_command`, `keep_word_spot` and the like; `launch`, `place_finding` | `is_locating`, `placing` |
+//! | `ranges` | what `locate` needs for ranges ([`KeptRanges`]); `None` unless asked | `enter_located_command`, `leave_located_command`, `keep_word_spot` and the like; `launch`, `locate_finding` | `is_locating`, `ranges` |
 //! | `grammar` | whether the grammar read the line whole; only with `__testing` | the driver | the crate's tests |
 //!
 //! "The walk" is `posix/`, `powershell/`, `cmd/`, `launch/` and the other
@@ -83,30 +83,30 @@ pub(crate) struct Split {
     pub(super) work: Work,
     /// What the caller and the line say of the machine the line runs on.
     pub(super) platform: Platform,
-    /// What the walk collects of the line.
+    /// What the walk collects from the line.
     ///
-    /// That is its units, the files they write and read, and what it found.
+    /// It holds its units, the files they write and read, and what it found.
     pub(super) output: Output,
-    /// What the walk keeps of the line's redirects, here-strings and the
+    /// What the walk keeps about the line's redirects, here-strings and the
     /// descriptors they open.
     pub(super) redirections: Redirections,
     /// Where the line is.
     ///
-    /// That is the folder the `cd`s read so far moved it to, and the others it
+    /// It holds the folder the `cd`s read so far moved it to, and the others it
     /// may be in.
     pub(super) locations: Locations,
     /// What the walk knows of a PowerShell line.
     ///
-    /// That is its location stacks, aliases, default parameter values and
+    /// It holds its location stacks, aliases, default parameter values and
     /// drives.
     pub(super) powershell: PowerShellState,
     /// What the walk knows of cmd.
     ///
-    /// That is the drive it is on, and whether command extensions are on.
+    /// It holds the drive cmd is on, and whether command extensions are on.
     pub(super) cmd: CmdState,
     /// What the line does to shell variables.
     ///
-    /// That is which it sets, reads into, makes read-only or gives attributes.
+    /// It holds which it sets, reads into, makes read-only or gives attributes.
     pub(super) variables: Variables,
     /// The options of the shell reading the line that change what a word
     /// reaches.
@@ -117,7 +117,7 @@ pub(crate) struct Split {
     pub(super) program_env: ProgramEnv,
     /// Which reading of a command the units being added belong to.
     ///
-    /// The command is read as written, with its brace lists spelled out, or
+    /// The command is taken as written, with its brace lists spelled out, or
     /// with the values of variables.
     pub(super) readings: Readings,
     /// What the walk knows of the shell whose commands it reads.
@@ -161,5 +161,5 @@ pub(crate) struct Split {
     ///
     /// It keeps it when [`crate::locate`] asks for them. Otherwise it is
     /// `None`, and it keeps nothing (see [`crate::located`]).
-    pub(super) placing: KeptRanges,
+    pub(super) ranges: KeptRanges,
 }

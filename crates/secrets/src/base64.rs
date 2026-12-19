@@ -1,7 +1,7 @@
 //! Just enough base64 to read a Basic header: the standard alphabet, with or
 //! without padding.
 
-/// The value of a base64 character.
+/// Returns the value of a base64 character.
 fn value(byte: u8) -> Option<u8> {
     match byte {
         b'A'..=b'Z' => Some(byte - b'A'),
@@ -13,7 +13,7 @@ fn value(byte: u8) -> Option<u8> {
     }
 }
 
-/// The bytes `text` encodes, or `None` if it is not base64.
+/// Returns the bytes `text` encodes, or `None` if it is not base64.
 fn decode(text: &str) -> Option<Vec<u8>> {
     let digits = text.trim_end_matches('=').as_bytes();
     // One digit left over carries no whole byte: not a valid encoding.

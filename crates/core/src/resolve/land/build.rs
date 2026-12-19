@@ -24,7 +24,7 @@ struct LinkReading {
     ///
     /// It is read from the home directory when there is none.
     ///
-    /// It is never read from the working directory, which the caller may
+    /// It is never read from the working folder, which the caller may
     /// change from call to call.
     base: Loc,
     flavour: Flavour,
@@ -52,7 +52,7 @@ impl LinkReading {
         }
     }
 
-    /// Where the link named `text` is, when it names a place.
+    /// Returns where the link named `text` is, when it names a place.
     fn locate(&self, text: &str) -> Option<Loc> {
         if text.is_empty() {
             return None;
@@ -85,7 +85,7 @@ struct Placement<'a> {
 
 /// The links of a build once placed.
 ///
-/// That is the tree, where each link is, and which are lost.
+/// They are the tree, where each link is, and which are lost.
 struct PlacedLinks {
     tree: Tree,
     places: Vec<Option<Loc>>,
@@ -129,7 +129,7 @@ fn lose_moving_links(places: &mut [Option<Loc>], lost: &mut [bool], next: Vec<Op
 }
 
 impl Tree {
-    /// The tree for `paths`, and where its mounts' folders land.
+    /// Returns the tree for `paths`, and where its mounts' folders land.
     ///
     /// Each link is placed where it lands, and kept under both of its
     /// spellings. A link named below another one is placed through it,
@@ -149,7 +149,8 @@ impl Tree {
         }
     }
 
-    /// The tree of the links in `paths`, and where its mounts' folders land.
+    /// Returns the tree of the links in `paths`, and where its mounts' folders
+    /// land.
     ///
     /// It is `None` when more is held, or more work spent, than a build allows.
     fn placed_links(&self, paths: &Paths, reading: &LinkReading) -> Option<(Self, Vec<Loc>)> {
@@ -181,7 +182,7 @@ impl Tree {
         Some((tree, mount_places))
     }
 
-    /// Each link of `paths` that names a place, with its target.
+    /// Returns each link of `paths` that names a place, with its target.
     ///
     /// It is `None` when they are more than are held. What the tree keeps grows
     /// with the parts of the names and the targets. They are counted as they
@@ -240,10 +241,10 @@ impl Tree {
         Some(PlacedLinks { tree, places, lost })
     }
 
-    /// Where each link's name lands through this tree.
+    /// Returns where each link's name lands through this tree.
     ///
-    /// That is the place of its folder, then its own name. It is `None` when
-    /// the work is spent.
+    /// A name lands at the place of its folder, then its own name. It is `None`
+    /// when the work is spent.
     fn placed_again(&self, work: &Placement<'_>) -> Option<Vec<Option<Loc>>> {
         let mut next = Vec::with_capacity(work.named.len());
         for (spelled, _) in work.named {
@@ -263,7 +264,8 @@ impl Tree {
         Some(next)
     }
 
-    /// Where each link lands, so that its name is lent to what is there.
+    /// Returns where each link lands, so that its name is lent to what is
+    /// there.
     ///
     /// It is `None` when the work is spent.
     fn landings(
@@ -294,8 +296,8 @@ impl Tree {
         (!work.budget.spent()).then_some(lands)
     }
 
-    /// Each mount's folder of `paths` where it lands through the links, when
-    /// that is elsewhere.
+    /// Returns where each mount's folder of `paths` lands through the links, if
+    /// elsewhere.
     fn mount_places(&self, paths: &Paths, budget: &Budget) -> Vec<Loc> {
         let mut mount_places = Vec::new();
         for folder in &paths.drive_mounts {
@@ -311,13 +313,13 @@ impl Tree {
         mount_places
     }
 
-    /// No link held: every path is dynamic.
+    /// Returns the build with no link held, so every path is dynamic.
     pub(super) fn overflowed(mut self) -> Self {
         self.overflow = true;
         self
     }
 
-    /// The tree of the links `named`.
+    /// Returns the tree of the links `named`.
     ///
     /// Each is at its own name and at its place in `places`.
     ///
@@ -371,7 +373,7 @@ impl Tree {
         tree
     }
 
-    /// The tree of where each link lands.
+    /// Builds the tree of where each link lands.
     ///
     /// Each `(lands, place)` keeps `place`, a link, as a name of `lands`. The
     /// tree is built in one pass, and each name's children are sorted once.
@@ -414,7 +416,7 @@ impl Tree {
         }
     }
 
-    /// The spellings a link at `loc` is kept under.
+    /// Returns the spellings a link at `loc` is kept under.
     ///
     /// - On a Mac, it is also kept through each of its links to the root
     ///   (`/System/Volumes/Data`). It is kept at the other side of its link
@@ -478,8 +480,8 @@ impl Tree {
         None
     }
 
-    /// The target `text` of a link at `link`, spelled as the machine spells
-    /// paths.
+    /// Returns the target `text` of a link at `link`, spelled as the machine
+    /// spells paths.
     ///
     /// - On a POSIX machine it is a POSIX path, from `/` or from the folder
     ///   the link is in. A link on a mounted drive is read so too.
@@ -506,7 +508,7 @@ impl Tree {
 }
 
 impl Target {
-    /// A target that is lost: no place it names can be read.
+    /// Returns a target that is lost: no place it names can be read.
     fn lost() -> Self {
         Self {
             start: Start::Lost,
@@ -516,7 +518,7 @@ impl Target {
     }
 }
 
-/// The target `text` of a link at `link` on a POSIX machine.
+/// Returns the target `text` of a link at `link` on a POSIX machine.
 ///
 /// It is a POSIX path, from `/` or from the folder the link is in.
 fn posix_target(text: &str, link: &Loc) -> Target {
@@ -545,7 +547,7 @@ fn posix_target(text: &str, link: &Loc) -> Target {
     }
 }
 
-/// The target `text` of a link at `link` on Windows.
+/// Returns the target `text` of a link at `link` on Windows.
 ///
 /// The raw forms a junction holds are read too, and a root with no drive is the
 /// link's own drive.
@@ -561,7 +563,7 @@ fn windows_target(text: String, link: &Loc) -> Target {
         return Target::lost();
     }
     if let Some((root, rest)) = windows_root(&text) {
-        // `C:x` is from that drive's own working directory, which no link
+        // `C:x` is from that drive's own working folder, which no link
         // shows.
         if matches!(root, Root::Drive(_))
             && !rest.is_empty()
@@ -629,7 +631,7 @@ impl Building {
         at
     }
 
-    /// The nodes, each with its children in order of their keys.
+    /// Returns the nodes, each with its children in order of their keys.
     pub(super) fn finish(self) -> (Vec<LinkNode>, Vec<(Root, u32)>) {
         let mut children: Vec<Vec<(Box<str>, u32)>> = vec![Vec::new(); self.names.len()];
         for ((parent, key), child) in self.edges {
@@ -655,7 +657,7 @@ impl Building {
     }
 }
 
-/// The index of `target` in `targets`, kept once.
+/// Returns the index of `target` in `targets`, kept once.
 pub(super) fn intern(
     targets: &mut Vec<Target>,
     indices: &mut HashMap<Target, u32>,

@@ -122,9 +122,9 @@ const DYNAMIC: [&str; 7] = [
 /// Whether `line`, as written, may start a cmd that has command extensions
 /// off.
 ///
-/// It may when it holds `/e:` followed by anything but `on`, or `/y`. That is
-/// the switch of a launch, which the line may hold for another program too.
-/// The line is any shell's.
+/// It may when it holds `/e:` followed by anything but `on`, or `/y`, the
+/// switch of a launch, which the line may hold for another program too. The
+/// line is any shell's.
 pub(crate) fn extensions_off(line: &str) -> bool {
     let bytes = line.as_bytes();
     bytes.iter().enumerate().any(|(at, &b)| {
@@ -142,7 +142,7 @@ pub(crate) fn extensions_off(line: &str) -> bool {
     })
 }
 
-/// How `inner`, the text between a `%` and the next, reads.
+/// Returns how `inner`, the text between a `%` and the next, reads.
 ///
 /// The flag `dynamic` is whether the variables cmd defines itself are defined
 /// (extensions on).
@@ -174,10 +174,10 @@ fn name(inner: &str, dynamic: bool) -> PercentName {
 
 /// Whether `part`, what follows the `:` of a variable, is `~N,0`.
 ///
-/// That is a number from where it starts, and a length of nothing. Only a
-/// number cmd is sure to read as one counts. It is `0`, or digits with no
-/// sign and no zero before them, after an optional `-`. The forms `+0`, `08`
-/// and `-0` are read another way, or not.
+/// The `~N,0` is a number from where it starts, and a length of nothing. Only a
+/// number cmd is sure to read as one counts. It is `0`, or digits with no sign
+/// and no zero before them, after an optional `-`. The forms `+0`, `08` and
+/// `-0` are read another way, or not.
 fn zero_length(part: &str) -> bool {
     let Some((start, length)) = part.strip_prefix('~').and_then(|rest| rest.split_once(',')) else {
         return false;
@@ -205,7 +205,7 @@ fn zero_length(part: &str) -> bool {
 /// starts the next where the `%` that closed it is. The text is read with
 /// each pair taken for a variable. The flag `uncertain` is true when another
 /// way would read a quote, a caret or an operator that this one does not.
-/// The value `variables` says whether the variables cmd defines itself are
+/// The value `variables` tells whether the variables cmd defines itself are
 /// defined.
 pub(super) fn read_pairs(text: &str, found: &[char], variables: CmdVariables) -> Phase {
     let dynamic = variables == CmdVariables::Defined;
@@ -343,7 +343,7 @@ fn caret(phase: &mut Phase, items: &[PercentItem], at: usize, found: &[char]) ->
         );
     // A part that is nothing right after the caret, or after the
     // line break it joins, and then a quote, a caret, an operator
-    // or a line break. Such text is read as written only where the
+    // or a line break. Such text is taken as written only where the
     // variable is defined. Command extensions off make that not
     // so. The registry sets them, and no line shows it.
     for place in [first, at] {

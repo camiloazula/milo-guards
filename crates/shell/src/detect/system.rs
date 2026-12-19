@@ -486,7 +486,7 @@ fn is_dash_m(arg: &Arg) -> bool {
 
 /// Returns whether `arg` asks `setx` for its help.
 ///
-/// That is `/?` or `-?`. In a POSIX shell it is also `//?`, which Git Bash
+/// It does with `/?` or `-?`. In a POSIX shell it also does with `//?`, which Git Bash
 /// passes on as `/?`.
 fn is_setx_help(arg: &Arg, shell: Shell) -> bool {
     match arg.known() {
@@ -528,7 +528,7 @@ fn kill_ids(args: &[Arg]) -> Option<&[Arg]> {
         } else if text.starts_with("--") {
             // `--list` names signals, but only as the first word; later
             // it is read like any other long option. A long option has
-            // its value, a name or a number, which is not read as an id
+            // its value, a name or a number, which is not taken as an id
             // either way.
             if text == "--list" && rest.len() == args.len() {
                 return None;

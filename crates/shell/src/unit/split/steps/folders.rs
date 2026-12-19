@@ -1,4 +1,4 @@
-//! How the walk follows the working directory.
+//! How the walk follows the working folder.
 //!
 //! It follows a `cd` or `pushd`, the folders the line may be in, and the marks
 //! it restores.
@@ -25,13 +25,13 @@ pub(super) enum CdRan {
 impl Split {
     /// Whether `$PWD` is plain text here.
     ///
-    /// It is when the line has not moved, or moved to a name it wrote out
+    /// It is plain when the line has not moved, or moved to a name it wrote out
     /// that holds no code (`sub`). After a `cd` to a name that may hold code,
     /// `$PWD` is that name. Such names are `d$(rm -rf ~)`, `d\044(…)`, `"$x"`,
     /// and a wildcard that matches a name the line made (`d*`). The same holds
     /// when the line makes `PWD` the physical path (`cd -P`, `set -P`). Then a
-    /// link's target is the name. It also holds when the line sets `CDPATH`
-    /// and moves. Then the folder it finds is the name.
+    /// link's target is the name. It also holds when the line sets `CDPATH` and
+    /// moves. Then the folder it finds is the name.
     pub(crate) fn pwd_is_plain(&self) -> bool {
         !(self.locations.pwd.physical || self.moves_by_cdpath() || self.locations.dir_holds_code)
     }
@@ -62,7 +62,7 @@ impl Split {
 
     /// Moves the line by a `cd` to `target`, read as a `shell` path.
     ///
-    /// The value `ran` says whether the `cd` may not have run. Then the line
+    /// The value `ran` tells whether the `cd` may not have run. Then the line
     /// may still be where it was.
     pub(super) fn move_line(&mut self, target: &Arg, shell: Shell, ran: CdRan) {
         self.cds.count();
@@ -188,7 +188,7 @@ impl Split {
 
     /// Whether a location step surely runs once, here, with its own words.
     ///
-    /// That is on a path always taken, outside loops and bodies, and not
+    /// It runs on a path always taken, outside loops and bodies, and not
     /// wrapped or piped.
     fn location_step_is_certain(&self, unit: &Unit, key: &str, piped: bool) -> bool {
         self.depth.branches == self.depth.always_taken
@@ -199,7 +199,7 @@ impl Split {
             && crate::powershell::location_binds(&unit.args, key)
     }
 
-    /// The stack a location step names, in lower case.
+    /// Returns the stack a location step names, in lower case.
     ///
     /// It is `None` when the name is dynamic (`-StackName $s`, or no value at
     /// all).
@@ -271,7 +271,7 @@ impl Split {
         saved
     }
 
-    /// Where a `cd` to `target` takes the line from `from`.
+    /// Returns where a `cd` to `target` takes the line from `from`.
     pub(super) fn moved_to(&self, from: Option<&Arg>, target: &Arg, shell: Shell) -> Arg {
         match crate::path::within(from, target, shell) {
             // Once the line makes a drive, a drive letter may name it: the
@@ -281,12 +281,12 @@ impl Split {
             {
                 Arg::Unknown(text)
             }
-            // A folder spelt longer, or deeper, than any a system opens:
-            // every path read from it would cost its length. A `cd` folds
-            // the `..` it applies, so such a spelling is folded. Going down
-            // and back up is no longer than staying. That is not done when a
-            // `cd` may have followed a link physically. When it is still too
-            // long, the folder is not followed.
+            // A folder spelt longer, or deeper, than any a system opens: every
+            // path read from it would cost its length. A `cd` folds the `..` it
+            // applies, so such a spelling is folded. Going down and back up is
+            // no longer than staying. The folding is skipped when a `cd` may
+            // have followed a link physically. When it is still too long, the
+            // folder is not followed.
             Arg::Known(text) if too_long(&text) => {
                 let folded = (shell != Shell::Posix
                     || !(self.locations.pwd.physical || self.locations.pwd.climbed))
@@ -302,7 +302,7 @@ impl Split {
         }
     }
 
-    /// Says a plain `cd` that failed may have left the line in each of `folders`.
+    /// Notes that a failed plain `cd` may have left the line in each of `folders`.
     ///
     /// See [`Locations::stayed`]. Each folder is kept once, and not where the
     /// walk has the line. Past [`MAX_ELSEWHERE`], the files written so far
@@ -354,7 +354,7 @@ impl Split {
                         shell: unit.shell,
                         target,
                         dir: unit.dir.clone(),
-                        hidden: unit.standing.hidden,
+                        dotglob: unit.standing.dotglob,
                         line_part: unit.line_part.clone(),
                         spot: None,
                         in_other_folder: false,
@@ -481,7 +481,7 @@ impl Split {
         self.locations.last_cd_stayed.clear();
     }
 
-    /// Where the line has moved to, to put back after a subshell or script.
+    /// Returns where the line has moved to, to put back after a subshell or script.
     ///
     /// The `cd` of such a subshell or nested script must not reach the rest of
     /// the line.

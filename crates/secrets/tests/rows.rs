@@ -54,9 +54,9 @@ fn every_rule_has_a_sample() {
     }
 }
 
-/// The longest run a target shares with the secret's start.
+/// Returns the longest run a target shares with the secret's start.
 ///
-/// That is what a finding gives away of the front of a secret.
+/// This is what a finding gives away of the front of a secret.
 fn shared_front(target: &str, secret: &str) -> usize {
     secret
         .chars()

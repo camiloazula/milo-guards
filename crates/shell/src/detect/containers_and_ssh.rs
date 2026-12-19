@@ -1,4 +1,4 @@
-//! What a program that runs something in another place is given to reach this machine.
+//! What a program that runs something elsewhere is given to reach this machine.
 //!
 //! This module reads:
 //! - the host paths a container mounts (`docker run -v`, `--mount`, a
@@ -32,7 +32,7 @@ use mounts::{
 
 /// The short options of `docker run` that take a value.
 ///
-/// They keep the letters of a value in a cluster from being read as options.
+/// They keep the letters of a value in a cluster from being taken as options.
 /// The same holds for podman's and nerdctl's, and for compose's `run`. A
 /// letter that is no option of a program only makes a word after it a value.
 /// That only makes the line riskier.
@@ -123,7 +123,7 @@ enum MountOption {
     ///
     /// An example is `$OPTS`.
     Unread(Arg),
-    /// The word in the image's place, after an option that makes it the root.
+    /// The word in the image's position, after an option that makes it the root.
     ///
     /// The option (`--rootfs`) makes the word the root file system of the
     /// container. The word is then a path of the machine.
@@ -286,7 +286,7 @@ impl Checker<'_> {
 
     /// Judges the configuration file `-F` has `ssh` and its kin read.
     ///
-    /// They read it in place of their usual ones. It may set a command they run
+    /// They read it instead of their usual ones. It may set a command they run
     /// (`ProxyCommand`, `LocalCommand`, `Match exec`), and the guard does not read
     /// it. This also judges the files they write: the log `-E` appends to and the
     /// known hosts files.
@@ -360,7 +360,7 @@ fn run_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
 /// up to the image, which is the first word that is no option. The value of
 /// an option is the next word, whatever it looks like. Every word after the
 /// image is the container's command's own. An option that may take a value
-/// or none ([`RUN_EITHER`]) is read both ways. So each place the options may
+/// or none ([`RUN_EITHER`]) is read both ways. So each source the options may
 /// go on from is read once.
 fn given_mounts(unit: &Unit, options: &[Arg]) -> Vec<MountOption> {
     let mut walk = MountWalk {
@@ -396,7 +396,7 @@ fn given_mounts(unit: &Unit, options: &[Arg]) -> Vec<MountOption> {
                 // several options and the image, or no more than the image.
                 // With a word after it, it may be options. As the image after
                 // `--rootfs`, it is the path. One that starts as an option and
-                // is not read as one may be any.
+                // is not taken as one may be any.
                 if rootfs {
                     walk.given.push(MountOption::Rootfs(arg.clone()));
                 } else if (at + 1 < options.len() && may_split(arg, unit.shell))
@@ -432,16 +432,16 @@ fn given_mounts(unit: &Unit, options: &[Arg]) -> Vec<MountOption> {
     walk.given
 }
 
-/// What `given_mounts` has read, and the places it has still to read from.
+/// What `given_mounts` has read, and the sources it has still to read from.
 struct MountWalk<'a> {
     unit: &'a Unit,
     options: &'a [Arg],
     given: Vec<MountOption>,
-    /// The places the options are still to be read from.
+    /// The sources the options are still to be read from.
     ahead: Vec<ReadFrom>,
 }
 
-/// A place the options of a `run` are read from.
+/// A source the options of a `run` are read from.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct ReadFrom {
     /// The index of the word to read next.

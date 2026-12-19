@@ -2,7 +2,7 @@
 
 use crate::unit::Arg;
 
-/// The files `perl -pi -e CODE FILE…` edits in place, when `CODE` runs nothing.
+/// Returns the files `perl -pi -e CODE FILE…` edits in place, when `CODE` runs nothing.
 ///
 /// Each piece of `CODE` must be a plain substitution or transliteration
 /// (`s/a/b/g`, `tr/a-z/A-Z/`). It is `None` for any other perl line.
@@ -67,8 +67,11 @@ pub(super) fn perl_code_edits(code: &str) -> bool {
         .all(perl_substitution)
 }
 
-/// One `s/…/…/flags`, `tr/…/…/flags` or `y/…/…/flags` with a plain
-/// delimiter and no `e` (evaluate) flag.
+/// Whether `statement` is one plain substitution or translation with no `e`
+/// flag.
+///
+/// It is one `s/…/…/flags`, `tr/…/…/flags` or `y/…/…/flags` with a plain
+/// delimiter. The `e` flag evaluates.
 pub(super) fn perl_substitution(statement: &str) -> bool {
     let rest = statement
         .strip_prefix("tr")

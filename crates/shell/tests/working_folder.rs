@@ -1,5 +1,4 @@
-//! The folder a wrapper or a runner starts its command in, by an option of its
-//! own.
+//! The folder a wrapper or a runner starts its command in, by its own option.
 //!
 //! The options are `env -C`, `pnpm -C`, `uv --directory`,
 //! `Start-Process -WorkingDirectory` and cmd's `start /d`. The command's

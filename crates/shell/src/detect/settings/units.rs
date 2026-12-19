@@ -1,6 +1,6 @@
 //! The units, labels and init scripts that protect the machine.
 //!
-//! This also says what stops or disables a service.
+//! It also decides what stops or disables a service.
 
 use crate::detect::processes::unit_pattern_matches;
 

@@ -78,7 +78,8 @@ pub struct Expect {
 }
 
 impl Expect {
-    /// The answer as a case file writes it, its fields in a fixed order.
+    /// Returns the answer as a case file writes it, its fields in a fixed
+    /// order.
     pub fn spelled(&self) -> String {
         let names = |rules: &[Rule]| {
             rules
@@ -121,7 +122,7 @@ impl Expect {
     }
 }
 
-/// Every case of the file named `name`, checked.
+/// Checks every case of the file named `name`.
 ///
 /// A missing file, a refused line and a wrong case each fail the test, named by
 /// file and line.
@@ -129,17 +130,18 @@ pub fn check(name: &str) {
     runner::check_cases(name, cases, wrong);
 }
 
-/// The cases of the file named `name`; every refusal fails the test.
+/// Returns the cases of the file named `name`; every refusal fails the test.
 pub fn load(name: &str) -> Vec<Case> {
     runner::load_cases(name, cases)
 }
 
-/// The cases of `source`, the text of the file `file`, or every refusal.
+/// Returns the cases of `source`, the text of the file `file`, or every
+/// refusal.
 pub fn parse(file: &str, source: &str) -> Result<Vec<Case>, Vec<String>> {
     format::parse(file, source).and_then(|records| cases(&records))
 }
 
-/// The key a repeated case shares with the first.
+/// Returns the key a repeated case shares with the first.
 ///
 /// It is the access, the paths, the path judged and the answer.
 pub fn key(case: &Case) -> (Access, String, String, Expect) {
@@ -151,7 +153,7 @@ pub fn key(case: &Case) -> (Access, String, String, Expect) {
     )
 }
 
-/// One line for a case, its fields tab separated.
+/// Returns one line for a case, its fields tab separated.
 ///
 /// The fields are where it is, the access, the paths, the answer, and the path
 /// as Rust writes a string.
@@ -166,7 +168,7 @@ pub fn dumped(case: &Case) -> String {
     )
 }
 
-/// What is wrong with `case`, one message per problem.
+/// Returns what is wrong with `case`, one message per problem.
 ///
 /// There is one message for each expectation it misses, and one when a finding
 /// does not name the path as written.
@@ -239,7 +241,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
     wrong
 }
 
-/// The cases of `records`, or every refusal.
+/// Returns the cases of `records`, or every refusal.
 ///
 /// A refusal is an unknown word or field, a malformed answer, an unknown
 /// machine, or a repeated case.
@@ -269,7 +271,7 @@ fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
     )
 }
 
-/// The access, paths (with their name) and answer of a case's words.
+/// Returns the access, paths (with their name) and answer of a case's words.
 fn case(
     words: &[Word],
     machines: &HashMap<String, Paths>,
@@ -294,7 +296,7 @@ fn case(
     Ok((access, (machine.to_string(), paths), expect))
 }
 
-/// `expect` with the word `name` (and its `value`) added.
+/// Returns `expect` with the word `name` (and its `value`) added.
 fn answer(expect: &mut Expect, name: &str, value: Option<&str>) -> Result<(), String> {
     match (name, value) {
         ("safe", None) => expect.safe = true,

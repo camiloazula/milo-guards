@@ -3,7 +3,7 @@
 //! A call may have names of several strings among its words. It is then one
 //! list for each choice of one string for each name. Each list holds every word
 //! of the call. So seven names of two strings among thousands of words make 128
-//! lists of thousands of words. That is 1 GB at the length limit.
+//! lists of thousands of words, 1 GB at the length limit.
 //!
 //! The lists of one call hold at most `MAX_LISTED` arguments and
 //! `MAX_LISTED_BYTES` bytes together, as they would end. Past that, each name
@@ -42,7 +42,7 @@ const LISTED_BASE: usize = 256 * 1024;
 /// A mark follows the cut.
 const UNKNOWN_BYTES: usize = 64;
 
-/// The lists the reader finds in `code`, each as its words.
+/// Returns the lists the reader finds in `code`, each as its words.
 fn programs(language: Language, code: &str, label: &str) -> Vec<Vec<milo_guards_code::Arg>> {
     let (reading, work) = testing::read(language, code);
     assert!(!work.stopped, "{label}: {work:?}");
@@ -130,7 +130,8 @@ fn names_that_are_not_told_apart_are_words_only_known_when_the_code_runs() {
     }
 }
 
-/// How many bytes a reading's lists count for, as the budget counts them.
+/// Returns how many bytes a reading's lists count for, as the budget counts
+/// them.
 fn counted(lists: &[Vec<milo_guards_code::Arg>]) -> usize {
     lists
         .iter()
@@ -139,7 +140,7 @@ fn counted(lists: &[Vec<milo_guards_code::Arg>]) -> usize {
         .sum()
 }
 
-/// The acts the reading found, as a case spells them.
+/// Returns the acts the reading found, as a case spells them.
 fn found(language: Language, code: &str) -> (String, testing::Work) {
     let (reading, work) = testing::read(language, code);
     (shown(&reading.acts), work)
@@ -304,8 +305,8 @@ fn the_lists_of_one_call_spend_at_most_the_bytes_of_its_lists_and_those_of_its_r
     // A name of 3.8 KB handed as thousands of words of one call.
     //
     // The lists hold what `MAX_LISTED_BYTES` allows. The rest are dynamic
-    // words, each some 64 bytes of its source. That is more than the base of
-    // the budget, as the bound of a call says it may be.
+    // words, each some 64 bytes of its source. Together they are more than the
+    // base of the budget, as the bound of a call says they may be.
     for language in [Python, JavaScript] {
         let name = "x".repeat(3_800);
         let (head, word, tail) = match language {

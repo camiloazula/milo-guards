@@ -86,10 +86,10 @@ impl RubyReader<'_, '_> {
     pub(super) fn spawn(&mut self, call: Node<'_>, args: &[Node<'_>]) {
         let mut given = args;
         // An environment the program is given.
-        let environed = given
+        let has_env = given
             .first()
             .is_some_and(|first| first.kind() == node_kinds::HASH);
-        if environed {
+        if has_env {
             given = &given[1..];
         }
         let words: Vec<Node<'_>> = given
@@ -104,10 +104,10 @@ impl RubyReader<'_, '_> {
             .collect();
         let before = self.reading.acts.len();
         self.command(&words, call);
-        self.options(given, before, environed);
+        self.options(given, before, has_env);
     }
 
-    /// What a command a call starts is.
+    /// Notes the command a call starts.
     ///
     /// One string is a line a shell reads. More are a program and its
     /// arguments, the first of them an array `[program, argv0]`.
@@ -147,13 +147,13 @@ impl RubyReader<'_, '_> {
         }
     }
 
-    /// The options of a call that starts a program.
+    /// Reads the options of a call that starts a program.
     ///
     /// They apply to the acts it added from `before` on. `chdir:` runs them
     /// from that directory. A file the program's output or input is redirected
     /// to is written or read. An environment given makes them a program started
     /// with one.
-    pub(super) fn options(&mut self, given: &[Node<'_>], before: usize, environed: bool) {
+    pub(super) fn options(&mut self, given: &[Node<'_>], before: usize, has_env: bool) {
         let mut dir = None;
         let mut redirects = Vec::new();
         for pair in option_pairs(given) {
@@ -175,7 +175,7 @@ impl RubyReader<'_, '_> {
         }
         let mut acts: Vec<Act> = self.reading.acts.drain(before..).collect();
         acts.extend(redirects);
-        if environed {
+        if has_env {
             acts = vec![Act::Started(acts)];
         }
         if let Some(dir) = dir {
@@ -184,7 +184,8 @@ impl RubyReader<'_, '_> {
         self.reading.acts.extend(acts);
     }
 
-    /// The file an option `key` redirects to: written, or read for `in:`.
+    /// Returns the file an option `key` redirects to: written, or read for
+    /// `in:`.
     ///
     /// Examples are `out: "f"`, `[:out, :err] => "f"`, `2 => "f"` and `out:
     /// ["f", "w"]`.
@@ -211,15 +212,15 @@ impl RubyReader<'_, '_> {
     /// first and options last among them.
     pub(super) fn popen(&mut self, call: Node<'_>, args: &[Node<'_>]) {
         let mut given = args;
-        let environed = given
+        let has_env = given
             .first()
             .is_some_and(|first| first.kind() == node_kinds::HASH);
-        if environed {
+        if has_env {
             given = &given[1..];
         }
         let before = self.reading.acts.len();
         let mut options: Vec<Node<'_>> = given.get(1..).unwrap_or_default().to_vec();
-        let mut environed = environed;
+        let mut has_env = has_env;
         match given.first() {
             Some(command) if command.kind() == node_kinds::ARRAY => {
                 let mut cursor = command.walk();
@@ -229,7 +230,7 @@ impl RubyReader<'_, '_> {
                     .is_some_and(|first| first.kind() == node_kinds::HASH)
                 {
                     elements.remove(0);
-                    environed = true;
+                    has_env = true;
                 }
                 let (inner, words): (Vec<Node<'_>>, Vec<Node<'_>>) =
                     elements.into_iter().partition(|element| {
@@ -249,11 +250,12 @@ impl RubyReader<'_, '_> {
             Some(command) => self.command(&[*command], call),
             None => {}
         }
-        self.options(&options, before, environed);
+        self.options(&options, before, has_env);
     }
 }
 
-/// The `key => value` pairs among the arguments `given`, alone or in a hash.
+/// Returns the `key => value` pairs among the arguments `given`, alone or in a
+/// hash.
 pub(super) fn option_pairs<'t>(given: &[Node<'t>]) -> Vec<Node<'t>> {
     let mut pairs = Vec::new();
     for arg in given {

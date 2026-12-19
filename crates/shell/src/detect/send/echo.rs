@@ -1,6 +1,6 @@
 //! What `echo` and `printf` print.
 //!
-//! What they print is read as a secret on its way to a file or a program.
+//! What they print is taken as a secret on its way to a file or a program.
 
 use crate::unit::{Arg, Unit};
 

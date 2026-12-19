@@ -8,7 +8,7 @@ use std::collections::HashSet;
 pub(crate) struct Platform {
     /// Whether the line runs on Windows.
     ///
-    /// It does when the working directory or the home is on a drive.
+    /// It does when the working folder or the home is on a drive.
     pub(in crate::unit) windows: bool,
     /// Whether the caller names a Git Bash or Cygwin root as a drive mount.
     ///
@@ -27,7 +27,7 @@ pub(crate) struct Platform {
     /// The words the line writes with one `/`.
     ///
     /// Git Bash hands them to a Windows program as a path: `/d` is `D:/`, and
-    /// `/etc` is a folder of Git. Cygwin hands them on as written, as an
+    /// `/etc` is a folder of Git. Cygwin passes them on as written, as an
     /// option or a path (see [`crate::git_bash`]). The words written `//`
     /// are not here, as they are options.
     pub(in crate::unit) slashed: HashSet<String>,
@@ -59,7 +59,7 @@ impl Platform {
         self.mounted_start
     }
 
-    /// The words the line writes with one `/`.
+    /// Returns the words the line writes with one `/`.
     ///
     /// Git Bash hands such a word to a Windows program as a path.
     pub(in crate::unit) fn slashed(&self) -> &HashSet<String> {
@@ -99,7 +99,7 @@ impl Split {
         self.platform.on_windows()
     }
 
-    /// The words the line writes with one `/`, which Git Bash turns into paths.
+    /// Returns the words the line writes with one `/`, which Git Bash turns into paths.
     pub(crate) fn slashed_words(&self) -> &HashSet<String> {
         self.platform.slashed()
     }

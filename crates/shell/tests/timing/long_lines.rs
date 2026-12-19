@@ -66,7 +66,7 @@ fn finds_in_finds_are_read_in_time_whatever_their_arguments_weigh() {
     }
 }
 
-/// How long `judge` and `effect` take on `line` together, the quickest of
+/// Returns how long `judge` and `effect` take on `line` together, the quickest of
 /// three runs.
 #[allow(
     clippy::disallowed_methods,
@@ -84,21 +84,23 @@ pub(crate) fn took_with_effect(line: &str, shell: Shell, paths: &Paths) -> Durat
         .unwrap_or_default()
 }
 
-/// `unit` repeated between `head` and `tail` to fill `size` bytes, or no
-/// `unit` when they fill it already.
+/// Returns `unit` repeated between `head` and `tail` to fill `size` bytes.
+///
+/// There is no `unit` when they fill it already.
 pub(crate) fn fit(unit: &str, head: &str, tail: &str, size: usize) -> String {
     let count = size.saturating_sub(head.len() + tail.len()) / unit.len();
     format!("{head}{}{tail}", unit.repeat(count))
 }
 
-/// `open` nested to fill `size` bytes, closed by `)` after an `echo`.
+/// Returns `open` nested to fill `size` bytes, closed by `)` after an `echo`.
 fn nested(open: &str, size: usize) -> String {
     let count = (size - 4) / (open.len() + 1);
     format!("{}echo{}", open.repeat(count), ")".repeat(count))
 }
 
-/// The separator that ends a command in `shell`: `;` is one in POSIX shell
-/// and PowerShell, and a space in cmd, where `&` is.
+/// Returns the separator that ends a command in `shell`.
+///
+/// It is `;` in POSIX shell and PowerShell. In cmd it is a space, where `&` is.
 fn chain(shell: Shell) -> &'static str {
     match shell {
         Shell::Cmd => "echo x & ",
@@ -106,7 +108,7 @@ fn chain(shell: Shell) -> &'static str {
     }
 }
 
-/// The shapes a real or a broken line takes, each as a function of its size.
+/// Returns the shapes a real or a broken line takes, each by its size.
 #[allow(
     clippy::too_many_lines,
     reason = "a table of line shapes, one row each"
@@ -242,7 +244,7 @@ fn lines_up_to_the_length_limit_are_read_in_linear_time() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// `count` numbers of `each` digits, joined by spaces.
+/// Returns `count` numbers of `each` digits, joined by spaces.
 fn padded_numbers(count: usize, each: usize) -> String {
     (0..count)
         .map(|at| format!("{at:0each$}"))
@@ -250,7 +252,7 @@ fn padded_numbers(count: usize, each: usize) -> String {
         .join(" ")
 }
 
-/// Lines of wrappers, runners and archivers that build their command, each long.
+/// Returns lines of wrappers, runners and archivers that build their command, each long.
 #[allow(clippy::too_many_lines, reason = "a table of lines, one row each")]
 fn wrapper_rows() -> Vec<String> {
     vec![

@@ -32,7 +32,7 @@ impl Checker<'_> {
             .and_then(|stage| self.pipeline_index.first_unit_at(stage))
             .and_then(|first| self.split.unit(first));
         let mut hidden =
-            producer.is_some_and(|producer| producer.standing.hidden || lists_hidden(producer));
+            producer.is_some_and(|producer| producer.standing.dotglob || lists_hidden(producer));
         let Some(mut found) = producer.and_then(listed) else {
             return PipelinePlaces {
                 places: vec![Arg::Unknown("<input>".to_string())],
@@ -48,7 +48,7 @@ impl Checker<'_> {
         for other in others {
             if let Some(more) = listed(other) {
                 found.extend(more);
-                hidden |= other.standing.hidden || lists_hidden(other);
+                hidden |= other.standing.dotglob || lists_hidden(other);
             }
         }
         PipelinePlaces {
@@ -57,9 +57,9 @@ impl Checker<'_> {
         }
     }
 
-    /// The stage whose output `unit` is handed, as its pipeline and index.
+    /// Returns the stage whose output `unit` is handed, as its pipeline and index.
     ///
-    /// It is the stage before `unit`. Stages between that only hand on some of
+    /// It is the stage before `unit`. Stages between that only pass on some of
     /// the same objects they are handed are skipped: `Where-Object`,
     /// `Sort-Object`, a `Select-Object` that only picks, `Get-Unique`. So
     /// `Get-ChildItem src | Where-Object { … } | Remove-Item` deletes some of

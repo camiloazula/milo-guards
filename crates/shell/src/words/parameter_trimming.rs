@@ -60,7 +60,7 @@ enum Anchor {
     End,
 }
 
-/// What `text`, one `${…}` written whole, is when it trims a variable's value.
+/// Returns what `text`, one `${…}` written whole, is when it trims a variable's value.
 ///
 /// It trims when it names a variable and takes a pattern off its value or
 /// puts a word in place of one. `None` for any other, and for:
@@ -122,7 +122,7 @@ enum End {
 }
 
 impl Trimmed<'_> {
-    /// What the operator makes of `value`, the variable's value.
+    /// Returns what the operator makes of `value`, the variable's value.
     ///
     /// It is `None` when that is not known (see the module's page).
     pub(crate) fn apply(&self, value: &str) -> Option<String> {
@@ -197,7 +197,7 @@ enum PatternPart {
     },
 }
 
-/// The parts of `pattern`.
+/// Returns the parts of `pattern`.
 ///
 /// It is `None` for a character class (`[[:alpha:]]`), an equivalence class or
 /// a collating symbol, which are not read. A `[` that is not closed is the
@@ -239,7 +239,7 @@ enum TrimBracket {
     Unread,
 }
 
-/// The bracket expression whose `[` is just before `at`.
+/// Returns the bracket expression whose `[` is just before `at`.
 fn set(chars: &[char], mut at: usize) -> TrimBracket {
     let negated = matches!(chars.get(at), Some('!' | '^'));
     if negated {
@@ -310,10 +310,10 @@ fn matches(pattern: &[PatternPart], text: &[char], work: &mut usize) -> Option<b
     Some(pattern[p..].iter().all(|part| *part == PatternPart::Any))
 }
 
-/// The text `text` with what the pattern matches replaced by `with`.
+/// Returns the text `text` with what the pattern matches replaced by `with`.
 ///
 /// It replaces the first match, or `all`, where `anchor` lets one start. The
-/// `found` test says whether the pattern matches between two places. It is
+/// `found` test tells whether the pattern matches between two places. It is
 /// `None` past the work allowed.
 fn replace_matches(
     text: &[char],

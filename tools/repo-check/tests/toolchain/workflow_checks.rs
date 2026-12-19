@@ -1,4 +1,6 @@
-//! A workflow held to the two versions, and the fuzz workflow to its nightly, on samples.
+//! Checks samples of a workflow held to the two versions.
+//!
+//! The fuzz workflow is held to its nightly too.
 
 use crate::pinned_and_oldest::{just_variable, recipe_lines, rusts_named};
 use crate::workflow_lines::{
@@ -39,8 +41,9 @@ fn a_version_line_is_read_from_toml_and_yaml() -> Result<(), String> {
     Ok(())
 }
 
-/// A workflow as ci.yml writes its jobs: one on the pinned Rust and the one
-/// on the oldest supported Rust.
+/// A workflow as ci.yml writes its jobs.
+///
+/// One job is on the pinned Rust, and one on the oldest supported Rust.
 pub(crate) const SAMPLE: &str = "\
 env:
   RUSTUP_TOOLCHAIN: \"1.99.1\"
@@ -65,7 +68,9 @@ jobs:
       - run: just oldest-rust
 ";
 
-/// Workflows of the sample with one way to pick another Rust put in, each refused.
+/// Returns sample workflows, each with one way to pick another Rust put in.
+///
+/// Each must be refused.
 #[allow(clippy::too_many_lines, reason = "a list of workflows, one each")]
 fn refused_forms() -> Vec<(&'static str, String)> {
     vec![
@@ -166,7 +171,9 @@ fn refused_forms() -> Vec<(&'static str, String)> {
     ]
 }
 
-/// More workflows of the sample with a way to pick another Rust put in, each refused.
+/// Returns more sample workflows, each with a way to pick another Rust put in.
+///
+/// Each must be refused.
 fn more_refused_forms() -> Vec<(&'static str, String)> {
     vec![
         (
@@ -236,7 +243,7 @@ fn more_refused_forms() -> Vec<(&'static str, String)> {
     ]
 }
 
-/// Sample workflows, each with an added part that picks no Rust.
+/// Returns sample workflows, each with an added part that picks no Rust.
 ///
 /// The check reads each one and lets it through.
 fn allowed_forms() -> Vec<(&'static str, String)> {
@@ -312,8 +319,9 @@ fn a_workflow_is_held_to_the_two_versions() {
     }
 }
 
-/// A workflow as fuzz.yml writes its job: the pinned Rust, and the fuzzing
-/// nightly in a step of its own.
+/// A workflow as fuzz.yml writes its job.
+///
+/// It uses the pinned Rust, and the fuzzing nightly in a step of its own.
 pub(crate) const FUZZ_SAMPLE: &str = "\
 env:
   RUSTUP_TOOLCHAIN: \"1.99.1\"

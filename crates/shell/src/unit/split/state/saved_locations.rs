@@ -24,7 +24,7 @@ pub(crate) struct Pwd {
     pub(in crate::unit::split) physical: bool,
     /// Whether a POSIX `cd` of the line went to a name after a `..`.
     ///
-    /// That is a target with a name after a `..`.
+    /// An example is `cd a/../b`.
     ///
     /// Examples are `link/../etc` and `../x`. Bash and zsh follow such a
     /// target physically when the folded folder does not exist. So the `..`
@@ -42,7 +42,7 @@ pub(crate) struct Pwd {
 /// is read from where it started (see [`Split::enter_start`]).
 #[derive(Debug)]
 pub(crate) struct Moved {
-    /// The unit that moves the line, by its place in [`Output::units`].
+    /// The unit that moves the line, by its index in [`Output::units`].
     pub(in crate::unit::split) mover: usize,
     /// How many `cd`s this shell had run then (see `Cds::moves_so_far`).
     pub(in crate::unit::split) moves: usize,

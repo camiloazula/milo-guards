@@ -84,11 +84,11 @@ pub(super) fn read(code: &str, budget: &Budget) -> Reading {
 
 /// Whether a `#!` first line makes Ruby run more than the code.
 ///
-/// That is when Ruby runs `code` as a file. Ruby applies the switches on the
-/// line: `-r` and `-I` load files, `-C` changes the folder, and `-x` skips
-/// lines. A line that has no `ruby` in it names a program, and Ruby runs that
-/// program. Whatever is on the line after its program, any word that starts
-/// with a `-`, counts.
+/// Ruby reads the line when it runs `code` as a file. Ruby applies the switches
+/// on the line: `-r` and `-I` load files, `-C` changes the folder, and `-x`
+/// skips lines. A line that has no `ruby` in it names a program, and Ruby runs
+/// that program. Whatever is on the line after its program, any word that
+/// starts with a `-`, counts.
 pub(super) fn shebang_runs_more(code: &str) -> bool {
     let Some(line) = code.lines().next().and_then(|line| line.strip_prefix("#!")) else {
         return false;
@@ -105,10 +105,10 @@ pub(super) fn parses(code: &str, budget: &Budget) -> bool {
 
 /// Whether `code` may hand a program it starts something to read on its input.
 ///
-/// That is an option `in` or `stdin_data` (`Open3.capture2('sh', stdin_data:
-/// …)`), or a `popen` of `Open3`, which hands back the program's input. It is
-/// also `IO.popen` given more than its command (`IO.popen('sh', 'w')`). Code
-/// that does not parse may.
+/// Such code gives an option `in` or `stdin_data` (`Open3.capture2('sh',
+/// stdin_data: …)`), or calls a `popen` of `Open3`, which hands back the
+/// program's input. A call of `IO.popen` given more than its command
+/// (`IO.popen('sh', 'w')`) counts too. Code that does not parse may.
 pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
     // Code not read, as code that does not parse, may.
     let Parsed::Tree(tree) = parse(budget, code) else {
@@ -141,10 +141,10 @@ pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
 
 /// Whether `code` may hand a shell a list of words.
 ///
-/// That is a call that starts a program (`system`, `exec`, `spawn`,
-/// `IO.popen`, `Open3`). It counts when given more than one word, an array,
-/// or words spread from a name. On Windows Ruby joins such words into a line
-/// a shell may read (a batch file's). Code that does not parse may.
+/// Such code calls what starts a program (`system`, `exec`, `spawn`,
+/// `IO.popen`, `Open3`). It counts when given more than one word, an array, or
+/// words spread from a name. On Windows Ruby joins such words into a line a
+/// shell may read (a batch file's). Code that does not parse may.
 pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     // Code not read, as code that does not parse, may.
     let Parsed::Tree(tree) = parse(budget, code) else {
@@ -176,10 +176,10 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
 
 /// Parses `code` as Ruby, within what is left of `budget`.
 ///
-/// Some code is not read. That is code whose openers nest deeper than
-/// [`MAX_TREE_DEPTH`], as the text is read or on its bytes alone. It is also
-/// code that goes past what the grammar's scanner holds, or that holds a
-/// character the scanner reads by the host's C library (see
+/// Some code is not read: code whose openers nest deeper than
+/// [`MAX_TREE_DEPTH`], as the text is read or on its bytes alone. Code that
+/// goes past what the grammar's scanner holds is not read either. Nor is code
+/// that holds a character the scanner reads by the host's C library (see
 /// [`pre_parse_scan::ruby`]).
 pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
     parse_budget::parse(budget, &tree_sitter_ruby::LANGUAGE.into(), code, |code| {

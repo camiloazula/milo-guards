@@ -66,7 +66,8 @@ pub struct Expect {
 }
 
 impl Expect {
-    /// The answer as a case file writes it, its fields in a fixed order.
+    /// Returns the answer as a case file writes it, its fields in a fixed
+    /// order.
     pub fn spelled(&self) -> String {
         let names = |rules: &[Rule]| {
             rules
@@ -116,7 +117,7 @@ impl Expect {
     }
 }
 
-/// Every case of the file named `name`, checked.
+/// Checks every case of the file named `name`.
 ///
 /// A missing file, a refused line and a wrong case each fail the test, named by
 /// file and line.
@@ -124,23 +125,25 @@ pub fn check(name: &str) {
     runner::check_cases(name, cases, wrong);
 }
 
-/// The cases of the file named `name`; every refusal fails the test.
+/// Returns the cases of the file named `name`; every refusal fails the test.
 pub fn load(name: &str) -> Vec<Case> {
     runner::load_cases(name, cases)
 }
 
-/// The cases of `source`, the text of the file `file`, or every refusal.
+/// Returns the cases of `source`, the text of the file `file`, or every
+/// refusal.
 pub fn parse(file: &str, source: &str) -> Result<Vec<Case>, Vec<String>> {
     format::parse(file, source).and_then(|records| cases(&records))
 }
 
-/// The key a repeated case shares with the first: the text read and the
-/// answer.
+/// Returns the key a repeated case shares with the first.
+///
+/// The key is the text read and the answer.
 pub fn key(case: &Case) -> (String, Expect) {
     (case.text.clone(), case.expect.clone())
 }
 
-/// One line for a case, its fields tab separated.
+/// Returns one line for a case, its fields tab separated.
 ///
 /// The fields are where it is, the answer, and the text as Rust writes a
 /// string.
@@ -153,7 +156,7 @@ pub fn dumped(case: &Case) -> String {
     )
 }
 
-/// What is wrong with `case`, one message per problem.
+/// Returns what is wrong with `case`, one message per problem.
 ///
 /// There is one message for each expectation it misses, and one when the spans
 /// and the findings do not agree.
@@ -237,7 +240,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
     wrong
 }
 
-/// The expectations about the spans of `text` that it misses.
+/// Returns the expectations about the spans of `text` that it misses.
 ///
 /// They are the one span `span` names, and the part `covers` names.
 fn missed_spans(
@@ -267,7 +270,7 @@ fn missed_spans(
     missed
 }
 
-/// The cases of `records`, or every refusal.
+/// Returns the cases of `records`, or every refusal.
 ///
 /// A refusal is an unknown word or field, a malformed answer, or a repeated
 /// case.
@@ -302,12 +305,12 @@ fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
     }
 }
 
-/// The answer of a case's words.
+/// Returns the answer of a case's words.
 fn case(words: &[Word]) -> Result<Expect, Vec<String>> {
     runner::answer_of(words, add, whole)
 }
 
-/// `expect` with the word `name` (and its `value`) added.
+/// Returns `expect` with the word `name` (and its `value`) added.
 fn add(expect: &mut Expect, name: &str, value: Option<&str>) -> Result<(), String> {
     match (name, value) {
         ("safe", None) => expect.safe = true,

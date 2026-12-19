@@ -14,7 +14,7 @@ use crate::common;
 use common::{base64url, fill};
 use milo_guards_secrets::find;
 
-/// Every row is Safe.
+/// Checks that every row is Safe.
 fn assert_safe(rows: &[String]) {
     for row in rows {
         assert!(

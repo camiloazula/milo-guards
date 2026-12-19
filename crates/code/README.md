@@ -74,7 +74,7 @@ let reading = read(Language::Python, code);
 assert!(matches!(&reading.acts[..], [Act::Remove(Arg::Known(path))] if path == "/home/me"));
 assert_eq!(understand(Language::Python, code), Understanding::NotUnderstood);
 
-// A name only known when the code runs is an argument it does not know.
+// A dynamic name, known only when the code runs, is an argument it does not know.
 let reading = read(Language::JavaScript, "require('fs').rmSync(process.argv[1])");
 assert!(matches!(&reading.acts[..], [Act::Remove(Arg::Unknown(_))]));
 ```

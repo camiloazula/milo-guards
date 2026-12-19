@@ -21,7 +21,7 @@ pub(crate) enum Mask {
     Head(usize),
 }
 
-/// The target a finding carries for `hit`.
+/// Returns the target a finding carries for `hit`.
 pub(crate) fn target(text: &str, hit: &Hit) -> String {
     let matched = text.get(hit.start..hit.end).unwrap_or_default();
     let length = matched.chars().count();

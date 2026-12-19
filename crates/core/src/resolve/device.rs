@@ -10,7 +10,7 @@ use super::{Flavour, Loc, Root};
 use crate::spelling::glob;
 use crate::Place;
 
-/// The parts of a relative path, with `.` and `..` applied.
+/// Returns the parts of a relative path, with `.` and `..` applied.
 ///
 /// A `..` with nothing before it is dropped: `a/./b/../c` is `a`, `c`.
 #[must_use]
@@ -60,7 +60,7 @@ pub fn network(text: &str, flavour: Flavour) -> bool {
     }
 }
 
-/// A device a path names, by its spelling.
+/// Returns a device a path names, by its spelling.
 ///
 /// On either flavour it is `/dev/null`, `/dev/fd/<digits>` or a disk under
 /// `/dev`. On Windows it is also:
@@ -76,11 +76,11 @@ pub fn network(text: &str, flavour: Flavour) -> bool {
 /// not a device at all. These are no device:
 ///
 /// - A name that is not exactly a device (`/dev/fd`, `/dev/fd/3/x`).
-/// - A spelling with any part after a descriptor, which could be a folder.
-///   A `..` after it lands beside that folder's parent. That is any part
-///   after `fd/<name>` (digits, a wildcard, any name). It is also any part
-///   after `stdin`, `stdout` or `stderr`, which are links to the same
-///   descriptors. Examples are `/dev/fd/3*/../1` and `/dev/stdout/../null`.
+/// - A spelling with any part after a descriptor, which could be a folder. A
+///   `..` after it lands beside that folder's parent. The part may follow
+///   `fd/<name>` (digits, a wildcard, any name). It may also follow `stdin`,
+///   `stdout` or `stderr`, which are links to the same descriptors. Examples
+///   are `/dev/fd/3*/../1` and `/dev/stdout/../null`.
 /// - A spelling that goes on past `/dev/fd` with anything but one final
 ///   number, `fd/..` included. On Linux `/dev/fd` is a link to
 ///   `/proc/self/fd`, so `/dev/fd/..` is `/proc/self`, not `/dev`. The
@@ -145,7 +145,7 @@ pub fn device(text: &str, flavour: Flavour) -> Option<Place> {
     None
 }
 
-/// The parts of a Windows spelling of a device, split at `/` and never
+/// Returns the parts of a Windows spelling of a device, split at `/`, never
 /// normalised.
 ///
 /// The `rest` is the text after its first `/`, in lower case. It is `None` when
@@ -158,7 +158,7 @@ fn windows_device_parts(rest: &str) -> Option<Vec<String>> {
     Some(plain.into_iter().map(str::to_string).collect())
 }
 
-/// The parts of a POSIX spelling of a device, as the kernel reads them.
+/// Returns the parts of a POSIX spelling of a device, as the kernel reads them.
 ///
 /// The text `lower` is in lower case. It is `None` for a spelling that may be a
 /// folder.

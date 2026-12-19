@@ -1,5 +1,5 @@
-//! Whatever the text, classifying it ends, never panics, and never calls a line
-//! it could not read safe.
+//! Classifying any text ends, never panics, and never calls an unread line
+//! safe.
 //!
 //! The same holds for:
 //! - `effect`, which never calls such a line reads-only;

@@ -53,7 +53,7 @@ const L_COUNT: u32 = 19;
 /// How many Hangul syllables there are.
 const S_COUNT: u32 = L_COUNT * N_COUNT;
 
-/// The canonical combining class of `c`.
+/// Returns the canonical combining class of `c`.
 ///
 /// It is 0 for a character that is not a combining mark.
 fn combining_class(c: char) -> u8 {
@@ -70,7 +70,7 @@ fn combining_class(c: char) -> u8 {
         .map_or(0, |at| CLASSES[at].2)
 }
 
-/// The canonical decomposition of `name` (Unicode's NFD).
+/// Returns the canonical decomposition of `name` (Unicode's NFD).
 ///
 /// Each character that has one is replaced by it, and a Hangul syllable by
 /// its jamo. Each run of combining marks is put in canonical order. Two names

@@ -158,8 +158,10 @@ fn blocks_held_in_variables_properties_and_members_are_read_in_linear_time() {
     }
 }
 
-/// A PowerShell table of `count` entries, each a key of its own, held in
-/// `$p`: `$p = @{ K0 = 'v'; K1 = 'v'; … }; `.
+/// Returns a PowerShell table of `count` entries, each its own key, held in
+/// `$p`.
+///
+/// The line is `$p = @{ K0 = 'v'; K1 = 'v'; … }; `.
 pub(crate) fn splatted(count: usize) -> String {
     format!(
         "$p = @{{ {} }}; ",
@@ -170,8 +172,7 @@ pub(crate) fn splatted(count: usize) -> String {
     )
 }
 
-/// `count` names, each other than the rest: `a0 a1 a2 …`, each with a space
-/// after it.
+/// Returns `count` distinct names, each with a space after it: `a0 a1 a2 …`.
 pub(crate) fn distinct_names(count: usize) -> String {
     (0..count)
         .map(|at| format!("a{at}"))
@@ -180,8 +181,9 @@ pub(crate) fn distinct_names(count: usize) -> String {
         + " "
 }
 
-/// PowerShell writes of a pattern each other than the rest, `pattern` of each
-/// count, in at most `size` bytes.
+/// Returns PowerShell writes of distinct patterns, in at most `size` bytes.
+///
+/// `pattern` gives the pattern of each count.
 ///
 /// Each is followed by a run of a script: `sc *a0 x;.\b;sc *a1 x;.\b;…`.
 pub(crate) fn distinct_patterns(size: usize, pattern: impl Fn(usize) -> String) -> String {
@@ -196,8 +198,9 @@ pub(crate) fn distinct_patterns(size: usize, pattern: impl Fn(usize) -> String) 
     line
 }
 
-/// A chain of PowerShell assignments, each to a variable of its own
-/// (`$a0 = $a1 = … gc .env`), of at most `size` bytes.
+/// Returns a chain of PowerShell assignments, each to a variable of its own.
+///
+/// The line is `$a0 = $a1 = … gc .env`, of at most `size` bytes.
 pub(crate) fn distinct_assignments(size: usize) -> String {
     let tail = "gc .env";
     let mut line = String::new();
@@ -223,8 +226,7 @@ fn drives_devices_and_session_places_are_read_in_linear_time() {
     //
     // Each drive the line makes is looked up by name. A word on a session drive
     // is read once. A variable a program reads as its arguments is noted once
-    // for a value only known when it runs. A path past `/dev/fd` is walked
-    // once.
+    // for a dynamic value. A path past `/dev/fd` is walked once.
     let windows = windows();
     let distinct = |each: fn(usize) -> String| {
         move |size: usize| {
@@ -597,10 +599,10 @@ fn a_long_folder_kept_after_a_cd_is_read_in_linear_time() {
     //
     // A copy in every command would make a folder of half the line, with
     // commands in the other half, copy half the line for each. The memory would
-    // grow with the square of the line, 286 MB at the limit. That is held in
-    // `memory.rs`, and by the count of copies in `unit/tests.rs`. The time of
-    // the copies is small beside the parse. So these rows hold the time of such
-    // a line to what it is.
+    // grow with the square of the line, 286 MB at the limit. `memory.rs` holds
+    // that, and by the count of copies in `unit/tests.rs`. The time of the
+    // copies is small beside the parse. So these rows hold the time of such a
+    // line to what it is.
     type Enter = fn(&str) -> String;
     let (shell, paths) = (Shell::Posix, posix());
     let rows: [(&str, Enter, &str); 7] = [
@@ -651,9 +653,9 @@ fn a_long_folder_kept_after_a_cd_is_read_in_linear_time() {
 )]
 fn values_only_known_when_they_run_are_read_in_linear_time() {
     let _serial = serial();
-    // Each value only known when it runs is read once.
+    // Each dynamic value is read once.
     //
-    // That is as an output of `dd`, an operand an option's value adds, or a
+    // It may be an output of `dd`, an operand an option's value adds, or a
     // destination. It is also an option that destroys or changes a setting,
     // split into words or starting with a `-`.
     let (shell, paths) = (Shell::Posix, posix());

@@ -1,4 +1,4 @@
-//! Lines too long, too nested or too tangled are not read as safe.
+//! Lines too long, too nested or too tangled are not judged safe.
 
 use crate::common::lines::{
     deep_traps, dotglob_loops, input_redirects_over_many_units, long_alias, nested_outputs,
@@ -88,7 +88,7 @@ fn the_longest_chains_are_read_on_a_small_stack() {
     // The POSIX grammar makes the left side of each `&&` and `||` a list of its
     // own: `a && b && c` is `(a && b) && c`. So a chain at the length limit is
     // thousands of levels deep. A walk that recursed into them would overflow
-    // the stack of a debug build. That is an abort, which no caller can catch.
+    // the stack of a debug build, an abort no caller can catch.
     //
     // The walk of each grammar nests as deep as the tree, to the depth limit,
     // so its frame is kept small. What reads a chain apart from the walk reads
@@ -148,8 +148,9 @@ fn the_longest_chains_are_read_on_a_small_stack() {
     assert!(read.is_ok());
 }
 
-/// Source with a stream operator on each line, written into a file by a
-/// here-document or a PowerShell here-string.
+/// Returns source with a stream operator on each line, written into a file.
+///
+/// A here-document or a PowerShell here-string writes it.
 pub(crate) fn cpp_lines() -> String {
     let mut lines = String::new();
     for n in 1..=130 {

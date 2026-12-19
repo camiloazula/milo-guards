@@ -1,5 +1,6 @@
-//! Which code parses whole: the grammar reads it with no error. The cases
-//! of each language are in `tests/cases/parses.cases`.
+//! Which code parses whole: the grammar reads it with no error.
+//!
+//! The cases of each language are in `tests/cases/parses.cases`.
 
 use crate::common;
 

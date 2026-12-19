@@ -6,7 +6,7 @@ use super::{getopt_word, read_value, values_of, CommandValueKind};
 use crate::unit;
 use crate::unit::Arg;
 
-/// The short options of each of OpenSSH's programs that take a value.
+/// Returns the short options of each of OpenSSH's programs that take a value.
 pub(super) fn ssh_valued(key: &str) -> &'static str {
     match key {
         "scp" => "cDFiJloPSX",
@@ -18,7 +18,7 @@ pub(super) fn ssh_valued(key: &str) -> &'static str {
     }
 }
 
-/// The words of OpenSSH's programs and `sshfs` read as their own options, by stretch.
+/// Returns the words of OpenSSH's programs and `sshfs` read as their own options, by stretch.
 ///
 /// Each stretch of them is read apart:
 /// - those of `ssh` are read before the host, and then again after it, up to
@@ -46,7 +46,7 @@ pub(super) fn ssh_stretches<'a>(key: &str, args: &'a [Arg]) -> Option<Vec<&'a [A
     }
 }
 
-/// The place after the options OpenSSH's programs read as `getopt` does.
+/// Returns the place after the options OpenSSH's programs read as `getopt` does.
 ///
 /// There a dynamic word that starts as an option (`-F$X`, `-oInclude="$X"`) is
 /// an option, whose value is attached to it. It is not the host or an operand.
@@ -73,8 +73,9 @@ pub(super) fn after_ssh_options(args: &[Arg], valued: &str) -> Option<usize> {
     None
 }
 
-/// The values of the options `short` (a letter) of OpenSSH's programs,
-/// where each reads them.
+/// Returns the values of the options `short` (a letter) of OpenSSH's programs.
+///
+/// Each program reads them where it reads them.
 pub(super) fn ssh_values(key: &str, args: &[Arg], short: &str) -> Vec<Arg> {
     let valued = ssh_valued(key);
     ssh_stretches(key, args)
@@ -84,7 +85,7 @@ pub(super) fn ssh_values(key: &str, args: &[Arg], short: &str) -> Vec<Arg> {
         .collect()
 }
 
-/// The configuration file OpenSSH's programs read.
+/// Returns the configuration file OpenSSH's programs read.
 ///
 /// It is the last one `-F` gives, setting apart `/dev/null` and `none`, which
 /// hold none. Or it is a file an `-o Include` reads.
@@ -106,7 +107,7 @@ pub(crate) fn ssh_config_file(key: &str, args: &[Arg]) -> Option<Arg> {
     })
 }
 
-/// The values of the settings `keys` that an `-o` option gives.
+/// Returns the values of the settings `keys` that an `-o` option gives.
 ///
 /// The option is `setting`, of OpenSSH's programs (`sshfs`'s is a list of
 /// them). A dynamic setting may be one. Then its value counts when its key is
@@ -156,7 +157,7 @@ pub(super) fn setting_values(key: &str, setting: &Arg, keys: &[&str]) -> Vec<Arg
     values
 }
 
-/// The files OpenSSH's programs write.
+/// Returns the files OpenSSH's programs write.
 ///
 /// They are the log `ssh -E` appends to, and the known hosts files a host is
 /// added to. Those are named by `-o UserKnownHostsFile`, a list of files in
@@ -194,7 +195,7 @@ pub(crate) fn ssh_written_files(key: &str, args: &[Arg]) -> Vec<Arg> {
     files
 }
 
-/// The commands OpenSSH's programs run here, through the user's shell:
+/// Returns the commands OpenSSH's programs run here, through the user's shell:
 ///
 /// - the `-o` settings `ProxyCommand`, `LocalCommand` and `KnownHostsCommand`,
 ///   the name in any case and its value after `=` or white space (`none` runs
@@ -240,8 +241,9 @@ pub(super) fn ssh_options(key: &str, args: &[Arg]) -> Vec<Arg> {
     commands
 }
 
-/// The libraries OpenSSH's programs are told to load, native code the guard
-/// does not read:
+/// Returns the libraries OpenSSH's programs are told to load.
+///
+/// They are native code the guard does not read:
 ///
 /// - `ssh -I LIB` (a PKCS#11 provider)
 /// - the `PKCS11Provider` and `SecurityKeyProvider` settings of `-o`, the key
@@ -279,10 +281,10 @@ pub(super) fn ssh_libraries(key: &str, args: &[Arg]) -> Vec<Arg> {
     found
 }
 
-/// The commands `sshfs -o` names in its comma-separated options.
+/// Returns the commands `sshfs -o` names in its comma-separated options.
 ///
 /// They are `ssh_command=CMD`, which it runs in place of ssh, and the ssh
-/// settings it hands on (`ProxyCommand=CMD`).
+/// settings it passes on (`ProxyCommand=CMD`).
 pub(super) fn sshfs_options(args: &[Arg]) -> Vec<Arg> {
     let mut commands = Vec::new();
     for options in values_of(args, Some('o'), |_| false, "pF", &[]) {
@@ -301,14 +303,16 @@ pub(super) fn sshfs_options(args: &[Arg]) -> Vec<Arg> {
     commands
 }
 
-/// The command an ssh setting runs, when its key names a command.
+/// Returns the command an ssh setting runs, when its key names a command.
 ///
 /// The setting is `KEY=VALUE` or `KEY VALUE`.
 pub(super) fn ssh_setting(text: &str) -> Option<&str> {
     setting_of(text, &["ProxyCommand", "LocalCommand", "KnownHostsCommand"])
 }
 
-/// The value of an ssh setting whose key is one of `keys`, in any case.
+/// Returns the value of an ssh setting whose key is one of `keys`.
+///
+/// The key may be written in any case.
 ///
 /// The setting is `KEY=VALUE` or `KEY VALUE`. It is `None` when the value is
 /// empty or `none`.

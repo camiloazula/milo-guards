@@ -1,5 +1,7 @@
 //! The paths the caller protects and the secrets it names, in the caller's
-//! words. The cases are in `tests/cases/protected.cases`.
+//! words.
+//!
+//! The cases are in `tests/cases/protected.cases`.
 
 use crate::common;
 

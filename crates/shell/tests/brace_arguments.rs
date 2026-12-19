@@ -1,5 +1,6 @@
-//! A brace list or a sequence among a program's arguments is read as the words
-//! the shell spells it out into.
+//! A brace list or a sequence among arguments is read as the words it spells.
+//!
+//! The shell spells it out into those words.
 //!
 //! That happens before the program's options are read, for every program: a
 //! shell or an interpreter, a launcher, a wrapper and every other. A part only

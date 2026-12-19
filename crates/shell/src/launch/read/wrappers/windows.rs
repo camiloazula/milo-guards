@@ -9,7 +9,7 @@ use crate::unit::{Arg, InputReader, Unit};
 use crate::{unit, Shell};
 use std::rc::Rc;
 
-/// What `cmd` runs.
+/// Returns what `cmd` runs.
 ///
 /// `cmd /c …` or `cmd /k …` runs the rest of the line in cmd. Without either,
 /// cmd reads commands from its input. A line that is not cmd's hands cmd its
@@ -69,7 +69,8 @@ pub(crate) fn cmd(args: &[Arg], shell: Shell) -> Launch {
     }
 }
 
-/// The words `args` as `cmd` reads them when a PowerShell or POSIX line starts it.
+/// Returns `args` as `cmd` reads them when a PowerShell or POSIX line starts
+/// it.
 ///
 /// The shell builds one command line, putting a word that holds white space in
 /// double quotes. Then cmd splits it again, keeping the quotes, by its own rule
@@ -163,7 +164,7 @@ pub(crate) fn powershell(args: &[Arg]) -> Launch {
     }
 }
 
-/// The script file `powershell` or `pwsh` runs from its arguments.
+/// Returns the script file `powershell` or `pwsh` runs from its arguments.
 ///
 /// It is the one `-File` names, or the first word that is not a parameter. The
 /// `pwsh` shell runs that word as a file, and Windows PowerShell runs it as a
@@ -268,13 +269,13 @@ enum ParameterAction<'a> {
     /// Marks `-WorkingDirectory` with the folder it names, which is skipped
     /// with its value.
     Folder(Option<Arg>),
-    /// The parameter says what PowerShell runs.
+    /// The parameter tells what PowerShell runs.
     Entry(PowerShellEntry<'a>),
 }
 
 /// Reads the parameter `name` at `at` in `args`.
 ///
-/// `name` is in lower case, with its dashes off. `moved` says whether
+/// `name` is in lower case, with its dashes off. `moved` tells whether
 /// `-WorkingDirectory` has moved the folder a file is read from.
 fn parameter<'a>(args: &'a [Arg], at: usize, name: &str, moved: bool) -> ParameterAction<'a> {
     if name.is_empty() {
@@ -314,7 +315,7 @@ fn parameter<'a>(args: &'a [Arg], at: usize, name: &str, moved: bool) -> Paramet
     }
 }
 
-/// What PowerShell runs for `-Command` and the words `rest` after it.
+/// Returns what PowerShell runs for `-Command` and the words `rest` after it.
 fn command_entry(rest: &[Arg]) -> PowerShellEntry<'_> {
     PowerShellEntry::Launch(match rest {
         [] => Launch::Itself,
@@ -323,7 +324,7 @@ fn command_entry(rest: &[Arg]) -> PowerShellEntry<'_> {
     })
 }
 
-/// What PowerShell runs for `-File` and the word `next` after it.
+/// Returns what PowerShell runs for `-File` and the word `next` after it.
 ///
 /// `moved` says `-WorkingDirectory` moved the folder the file is read from.
 fn file_entry<'a>(next: Option<&Arg>, moved: bool) -> PowerShellEntry<'a> {
@@ -370,7 +371,7 @@ pub(super) fn working_directory(name: &str) -> bool {
         || (name.len() >= 2 && name.starts_with("wo") && "workingdirectory".starts_with(name))
 }
 
-/// The script `file` names.
+/// Returns the script `file` names.
 ///
 /// After `-WorkingDirectory` it is read from a folder the line gives, so it is
 /// dynamic.
@@ -433,7 +434,7 @@ pub(crate) fn start_process(unit: &Unit) -> Launch {
     in_folder(folder, launch)
 }
 
-/// The arguments `Start-Process` hands `program`, from the words it is
+/// Returns the arguments `Start-Process` hands `program`, from the words it is
 /// `given`.
 ///
 /// The arguments are joined into one command line, which the program
@@ -460,7 +461,7 @@ fn program_args<'a>(program: &Arg, given: impl Iterator<Item = &'a Arg>) -> Vec<
     args
 }
 
-/// The file `Start-Process -RedirectStandardInput` feeds the program it starts.
+/// Returns the file `Start-Process -RedirectStandardInput` feeds the program it starts.
 ///
 /// It does so as `program < file` does. The parameter may be `-RSI`, or a start
 /// of it no other parameter has.
@@ -471,7 +472,7 @@ pub(crate) fn standard_input(unit: &Unit) -> Option<Arg> {
         .map(|file| (*file).clone())
 }
 
-/// cmd's `start`: what it runs.
+/// Reads what cmd's `start` runs.
 ///
 /// A quoted title comes first, then its `/` options, then the program. `/d DIR`
 /// (also `/dDIR`) starts it in `DIR`.

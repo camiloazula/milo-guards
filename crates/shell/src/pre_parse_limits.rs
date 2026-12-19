@@ -131,7 +131,7 @@ const MAX_PIPES: usize = MAX_TREE_DEPTH;
 /// `grep x f | wc -l` has 450.
 const MAX_LINE_PIPES: usize = 4096;
 
-/// Why the grammar of `shell` would take too long over `text`.
+/// Returns why the grammar of `shell` would take too long over `text`.
 ///
 /// The answer is `None` if it would not.
 ///

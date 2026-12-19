@@ -9,7 +9,7 @@ use crate::source::shorten;
 #[cfg(test)]
 mod tests;
 
-/// The argument lists a call that starts a program may run with.
+/// Returns the argument lists a call that starts a program may run with.
 ///
 /// A word of the list may be any of several strings, such as a name a loop sets
 /// to each of them. There is one list for each choice of one string for each
@@ -53,9 +53,10 @@ pub(crate) fn argument_lists(
     lists
 }
 
-/// What a word of a list spends from the budget of the lists.
+/// Returns what a word of a list spends from the budget of the lists.
 ///
-/// That is its bytes, or [`parse_budget::LISTED_WORD`], whichever is more.
+/// A word spends its bytes, or [`parse_budget::LISTED_WORD`], whichever is
+/// more.
 pub(crate) fn charged(word: &Arg) -> usize {
     word.text().len().max(parse_budget::LISTED_WORD)
 }

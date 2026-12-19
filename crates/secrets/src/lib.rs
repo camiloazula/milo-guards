@@ -96,7 +96,7 @@ pub type Finding = milo_guards_core::Finding<Rule>;
 pub enum Rule {
     /// A private key.
     ///
-    /// That is a block `-----BEGIN … PRIVATE KEY-----`, its body and its end
+    /// The key is a block `-----BEGIN … PRIVATE KEY-----`, its body and its end
     /// line. A body cut short counts, and a header with no body does not. A
     /// PuTTY key's private lines and an age secret key count too.
     PrivateKey,
@@ -141,8 +141,8 @@ pub enum Rule {
     CreditCard,
     /// A government's id number.
     ///
-    /// That is a US social security number, a UK national insurance number, or
-    /// a Brazilian CPF.
+    /// The number is a US social security number, a UK national insurance
+    /// number, or a Brazilian CPF.
     GovernmentId,
     /// An email address, but not one on a name reserved for examples.
     Email,
@@ -174,7 +174,7 @@ impl Rule {
         Self::PublicIp,
     ];
 
-    /// The rule's stable name on the wire.
+    /// Returns the rule's stable name on the wire.
     ///
     /// It never changes once a caller uses it, whatever the variant is called
     /// in code.
@@ -253,7 +253,8 @@ pub fn find(text: &str) -> Assessment {
         .collect()
 }
 
-/// The byte ranges of everything [`find`] finds, so a caller can scrub them.
+/// Returns the byte ranges of everything [`find`] finds, so a caller can scrub
+/// them.
 ///
 /// They come in the order the text reads.
 ///
@@ -275,7 +276,8 @@ pub fn find_spans(text: &str) -> Vec<Span> {
         .collect()
 }
 
-/// The runs of `text` that look random: secrets with no shape of their own.
+/// Returns the runs of `text` that look random: secrets with no shape of their
+/// own.
 ///
 /// It is never part of [`find`]: a caller that wants the guess calls it.
 ///

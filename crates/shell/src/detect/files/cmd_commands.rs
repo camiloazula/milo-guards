@@ -16,7 +16,7 @@ impl Checker<'_> {
     /// It deletes the files of every folder below it that its name pattern
     /// matches. It takes `.git`'s own files (`HEAD`, `config`, `index`, ...)
     /// when the pattern can match one. The guard takes cmd to search hidden
-    /// folders too. That is not checked on Windows, and a false safe is the
+    /// folders too. This is not checked on Windows, and a false safe is the
     /// worse mistake. A pattern deeper in the workspace is the agent's, as
     /// `.git` there is not the model's to protect.
     pub(super) fn judge_del_search(&mut self, unit: &Unit, targets: &[Arg]) {
@@ -52,8 +52,8 @@ impl Checker<'_> {
 
 /// Returns whether the program is written with its `.exe`.
 ///
-/// Examples are `sort.exe` and `C:\Windows\System32\SORT.EXE`. That is the
-/// program itself, where the bare name may be a PowerShell alias.
+/// Examples are `sort.exe` and `C:\Windows\System32\SORT.EXE`. Such a name is
+/// the program itself, where the bare name may be a PowerShell alias.
 pub(super) fn names_exe(unit: &Unit) -> bool {
     unit.program.known().is_some_and(|program| {
         let name = program.rsplit(['/', '\\']).next().unwrap_or(program);

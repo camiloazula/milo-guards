@@ -13,7 +13,7 @@ use super::{Receiver, RubyReader};
 impl RubyReader<'_, '_> {
     /// Notes what the walk needs ahead of it.
     ///
-    /// That is the names set to a fetch from the network, and an `include
+    /// It notes the names set to a fetch from the network, and an `include
     /// FileUtils`.
     pub(super) fn prepare(&mut self, root: Node<'_>) {
         let mut fetching = Vec::new();
@@ -64,8 +64,8 @@ impl RubyReader<'_, '_> {
 
     /// Whether `node` holds what fetches code from the network.
     ///
-    /// That is `Net::HTTP`, `URI`, `OpenURI` and the HTTP clients, a URL of
-    /// `http:`, `https:` or `ftp:`, or a name set to one of those.
+    /// Such a node holds `Net::HTTP`, `URI`, `OpenURI` or an HTTP client, a URL
+    /// of `http:`, `https:` or `ftp:`, or a name set to one of those.
     pub(super) fn fetches(&self, node: Node<'_>) -> bool {
         let mut found = false;
         parse_budget::for_each_node(self.budget, node, |inner| {
@@ -168,7 +168,7 @@ impl RubyReader<'_, '_> {
         }
     }
 
-    /// What the receiver of `call` is.
+    /// Returns what the receiver of `call` is.
     pub(super) fn receiver(&mut self, call: Node<'_>) -> Receiver {
         let Some(receiver) = call.child_by_field_name("receiver") else {
             return Receiver::Kernel;

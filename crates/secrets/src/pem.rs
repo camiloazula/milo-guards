@@ -1,9 +1,8 @@
 //! A block of private key.
 //!
-//! That is the `-----BEGIN … PRIVATE KEY-----` line, the base64 body and the
-//! `-----END` line. The same block of SSH.com counts
-//! (`---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----`). So do a PuTTY key file's
-//! `Private-Lines`.
+//! A block is the `-----BEGIN … PRIVATE KEY-----` line, the base64 body and the
+//! `-----END` line. The same block of SSH.com counts (`---- BEGIN SSH2
+//! ENCRYPTED PRIVATE KEY ----`). So do a PuTTY key file's `Private-Lines`.
 //!
 //! A header alone is not a key, so it is not a finding: the text that
 //! explains the format names the header and holds no key. What follows the
@@ -94,7 +93,9 @@ fn blocks(text: &str, out: &mut Vec<Hit>) {
     }
 }
 
-/// A PuTTY key file says how many lines of base64 its private part has.
+/// Finds the private lines of a PuTTY key file.
+///
+/// Its header says how many lines of base64 they are.
 fn putty_lines(text: &str, out: &mut Vec<Hit>) {
     let Some(regex) = putty() else {
         return;
@@ -178,7 +179,7 @@ impl<'a> Lines<'a> {
         Self { bytes, at }
     }
 
-    /// The length of the line end at `at`.
+    /// Returns the length of the line end at `at`.
     ///
     /// It is a newline, or `\n`, `\r`, `\t` written with one or more
     /// backslashes.

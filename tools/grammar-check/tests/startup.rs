@@ -32,8 +32,9 @@ use std::time::Duration;
 use grammar_check::room::{self, Limits, Room, Start};
 use grammar_check::shells::{self, RealShell, BASH_STARTUP};
 
-/// Starts bash at `bash` in `room` with `flags` after its startup flags and
-/// `text` on its input, and returns whether it ended.
+/// Starts bash at `bash` in `room`, and returns whether it ended.
+///
+/// It puts `flags` after its startup flags and `text` on its input.
 fn started(bash: &Path, room: &Room, flags: &[&str], text: &[u8]) -> Option<i32> {
     let args: Vec<OsString> = BASH_STARTUP
         .iter()
@@ -68,7 +69,7 @@ fn bash_reads_no_startup_file_and_nothing_of_the_parent() {
     let c = canaries.display();
     let script = folder.join("script");
     fs::write(&script, format!("true\necho ran > {c}/script\n")).unwrap();
-    // The parent's environment, which the room must not hand on.
+    // The parent's environment, which the room must not pass on.
     std::env::set_var("BASH_ENV", &script);
     std::env::set_var("ENV", &script);
     std::env::set_var("SHELLOPTS", "xtrace");

@@ -16,15 +16,16 @@
 
 use milo_guards_code::Language::{self, JavaScript, Perl, Python, Ruby};
 
-/// `unit` repeated between `head` and `tail` to fill `size` bytes.
+/// Returns `unit` repeated between `head` and `tail` to fill `size` bytes.
 pub fn fit(head: &str, unit: &str, tail: &str, size: usize) -> String {
     let count = size.saturating_sub(head.len() + tail.len()) / unit.len();
     format!("{head}{}{tail}", unit.repeat(count))
 }
 
-/// Seven names each set to two strings, the second `long` bytes longer. Then a
-/// call that starts a program with all seven among its words, and `b0` repeated
-/// to fill `size` bytes.
+/// Returns seven names each set to two strings, the second `long` bytes longer.
+///
+/// Then a call that starts a program with all seven among its words, and `b0`
+/// repeated to fill `size` bytes.
 pub fn call(language: Language, long: usize, size: usize) -> String {
     let big = "x".repeat(long);
     let sets: String = (0..7)
@@ -72,7 +73,9 @@ pub fn call(language: Language, long: usize, size: usize) -> String {
     }
 }
 
-/// Four names, each set to one of two long strings, then a call with them.
+/// Returns four names, each set to one of two long strings, then a call.
+///
+/// The call uses all four.
 ///
 /// The whole is repeated to fill `size` bytes.
 ///
@@ -111,8 +114,9 @@ pub fn long_calls(language: Language, size: usize) -> String {
     }
 }
 
-/// Eight names each set to one of two short strings, then `calls` calls, then
-/// `tail`.
+/// Returns eight names each set to one of two short strings, then calls.
+///
+/// There are `calls` calls, then `tail`.
 ///
 /// Each call starts a program with all eight among its words, which makes 256
 /// lists. The `tail` is an act the reading must still find after the calls
@@ -145,7 +149,7 @@ pub fn two_way_calls(language: Language, calls: usize, tail: &str) -> String {
     }
 }
 
-/// The costliest shapes at `size` bytes, as `(what, language, code)`.
+/// Returns the costliest shapes at `size` bytes, as `(what, language, code)`.
 pub fn costly(size: usize) -> Vec<(String, Language, String)> {
     let args = ".b(a,a,a,a,a,a,a,a,a,a)";
     let mut shapes = vec![

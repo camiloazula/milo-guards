@@ -1,5 +1,6 @@
-//! A change of permissions or owner beyond the workspace. The cases are in
-//! `tests/cases/permissions.cases`.
+//! A change of permissions or owner beyond the workspace.
+//!
+//! The cases are in `tests/cases/permissions.cases`.
 
 use crate::common;
 

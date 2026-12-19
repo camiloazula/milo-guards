@@ -17,13 +17,13 @@ use crate::launch::read::option_readers::runs_users_shell;
 use crate::launch::Launch;
 use crate::located::Source;
 use crate::unit::{
-    ActionCopied, Arg, Began, Hidden, InputReader, ReadingShell, RunsIn, SavedLocation, Split,
-    Stage, Unit, VariablesMark,
+    ActionCopied, Arg, Began, DotglobFlags, InputReader, ReadingShell, RunsIn, SavedLocation,
+    Split, Stage, Unit, VariablesMark,
 };
 use crate::words::fish_words::Spelling;
 use crate::{unit, words::dotglob, words::extended_glob, words::fish_words, Rule, Shell};
 
-/// What fish's own commands make of `key`, which `launch` read as POSIX.
+/// Returns what fish's own commands make of `key`, which `launch` read as POSIX.
 ///
 /// - `source` and `.` given no file, or `-` after `--` or not, read their
 ///   input. Given a file after `--`, they run it.
@@ -73,7 +73,7 @@ pub(super) fn fish_launch(key: &str, unit: &Unit, launched: Launch) -> Launch {
     }
 }
 
-/// What fish's `alias` is read as.
+/// Returns what fish's `alias` is read as.
 ///
 /// Each body it defines is fish code, read where the alias is defined (see
 /// [`define_aliases`]), the first here to start the read. One that cannot
@@ -98,7 +98,7 @@ pub(super) fn fish_alias(args: &[Arg], launched: Launch) -> Launch {
     }
 }
 
-/// The shell `key` is, when it is csh, tcsh or fish.
+/// Returns the shell `key` is, when it is csh, tcsh or fish.
 ///
 /// These are the shells whose commands the guard reads with the POSIX grammar,
 /// though they are not POSIX ones.
@@ -173,7 +173,7 @@ pub(super) fn both_readings(key: &str, launched: Launch) -> Launch {
 
 /// Adds `unit`, read with its `time` as the program.
 ///
-/// It is read as `script` says it runs (a script a `sh` is given). This is the
+/// It is read as `script` shows it runs (a script a `sh` is given). This is the
 /// second reading of [`both_readings`]. It leaves the `left` wrappers the walk
 /// has not taken off yet, as each launch that reads `unit` again does.
 pub(super) fn add_plain(split: &mut Split, unit: Unit, depth: usize, left: usize, script: Launch) {
@@ -236,7 +236,7 @@ pub(super) fn enter_shell(reading: &mut ReadingShell, key: &str) -> ReadingShell
     outer
 }
 
-/// The script `script` that the program `key` runs, as it is read.
+/// Returns the script `script` that the program `key` runs, as it is read.
 ///
 /// It also gives the text it was written as, when that is not what is read.
 ///
@@ -344,7 +344,7 @@ struct ScriptRun<'a> {
 }
 
 impl<'a> ScriptRun<'a> {
-    /// How the program of `unit` runs its script, as `launching` says.
+    /// Returns how the program of `unit` runs its script, as `launching` sets.
     fn of(unit: &Unit, launching: Launching<'a>) -> Self {
         let key = launching.key;
         Self {
@@ -361,7 +361,7 @@ impl<'a> ScriptRun<'a> {
         }
     }
 
-    /// Where it runs the script.
+    /// Returns where it runs the script.
     ///
     /// When it runs in this shell, a `cd` in it moves the rest of the line.
     ///
@@ -380,7 +380,7 @@ impl<'a> ScriptRun<'a> {
 /// What the line was before a script is read, to put back after.
 struct BeforeScript {
     /// Whether names that start with a dot matched.
-    hidden: Hidden,
+    dotglob: DotglobFlags,
     /// Whether `autocd` was on.
     autocd: bool,
     /// Where the body of a `trap`'s action began.
@@ -401,8 +401,8 @@ fn enter_script(split: &mut Split, run: &ScriptRun<'_>) -> BeforeScript {
     // `eval` and `trap` run in this shell, or in a subshell when they are a
     // stage of a pipeline, which can turn the option on but not off. A
     // `GLOBIGNORE` in front of any is in its environment.
-    let hidden = split.dotglob_snapshot();
-    if run.starts.hidden || split.is_dotglob_scoped() {
+    let dotglob = split.dotglob_snapshot();
+    if run.starts.dotglob || split.is_dotglob_scoped() {
         split.turn_dotglob_on_for_script();
     }
     if run.starts.extended {
@@ -434,7 +434,7 @@ fn enter_script(split: &mut Split, run: &ScriptRun<'_>) -> BeforeScript {
     let reading_shell = enter_shell(split.reading_shell_mut(), run.launching.key);
     let variables = (run.runs_in() == RunsIn::ThisShell).then(|| split.variables_mark());
     BeforeScript {
-        hidden,
+        dotglob,
         autocd,
         later,
         dir,
@@ -476,31 +476,31 @@ fn leave_script(
         }
         split.end_later(began, run.inherited);
     }
-    restore_script_options(split, run, before.hidden, before.autocd);
+    restore_script_options(split, run, before.dotglob, before.autocd);
 }
 
 /// The shell options a shell started with them on turns on for its script.
 #[derive(Clone, Copy)]
 struct StartOptions {
-    /// Says whether names that start with a dot match.
+    /// Whether names that start with a dot match.
     ///
-    /// That is `bash -O dotglob -c` or `zsh -o globdots -c`.
-    hidden: bool,
-    /// Says whether zsh's extended patterns are on, as with
+    /// An example is `bash -O dotglob -c` or `zsh -o globdots -c`.
+    dotglob: bool,
+    /// Whether zsh's extended patterns are on, as with
     /// `zsh -o extendedglob -c`.
     extended: bool,
-    /// Says whether a command of one word runs as a `cd` to it.
+    /// Whether a command of one word runs as a `cd` to it.
     ///
-    /// That is `zsh -o autocd -c`.
+    /// An example is `zsh -o autocd -c`.
     autocd: bool,
 }
 
 impl StartOptions {
-    /// The options `unit`, the program `key`, starts its `shell` script with.
+    /// Returns the options `unit`, the program `key`, starts its `shell` script with.
     fn of(unit: &Unit, key: &str, shell: Shell) -> Self {
         let is_posix_shell = is_shell(key) && shell == Shell::Posix;
         Self {
-            hidden: is_posix_shell && dotglob::starts_with(&unit.args),
+            dotglob: is_posix_shell && dotglob::starts_with(&unit.args),
             extended: is_posix_shell
                 && extended_glob::starts_with(extended_glob::EXTENDED_GLOB, &unit.args),
             autocd: is_posix_shell
@@ -509,7 +509,7 @@ impl StartOptions {
     }
 }
 
-/// Whether the script `unit` hands on runs once for each item it reads.
+/// Whether the script `unit` passes on runs once for each item it reads.
 ///
 /// A script `xargs` or `parallel` hands to a shell runs as a loop body runs.
 /// Its `$1` and `$@` are a different value each time, and dynamic.
@@ -529,7 +529,7 @@ fn runs_per_item(unit: &Unit, key: &str) -> bool {
 fn restore_script_options(
     split: &mut Split,
     run: &ScriptRun<'_>,
-    outer: Hidden,
+    outer: DotglobFlags,
     outer_autocd: bool,
 ) {
     let key = run.launching.key;

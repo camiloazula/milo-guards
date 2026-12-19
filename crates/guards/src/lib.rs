@@ -337,8 +337,8 @@ pub use milo_guards_script as script;
 #[cfg(feature = "secrets")]
 pub use milo_guards_secrets as secrets;
 
-/// The shell guard's [`Shell`](shell::Shell) for a command line the script
-/// guard gives.
+/// Returns the shell guard's [`Shell`](shell::Shell) for a command line the
+/// script guard gives.
 ///
 /// The script guard says which shell the line is for (see
 /// [`script::target_shell`]).

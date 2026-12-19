@@ -1,5 +1,6 @@
-//! Code that runs code it downloads. The cases are in
-//! `tests/cases/run_downloaded.cases`.
+//! Code that runs code it downloads.
+//!
+//! The cases are in `tests/cases/run_downloaded.cases`.
 
 use crate::common;
 

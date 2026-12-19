@@ -16,7 +16,7 @@ use crate::unit::Arg;
 use crate::words::source_text;
 
 impl CmdWalker<'_> {
-    /// How cmd reads a command's first word.
+    /// Returns how cmd reads a command's first word.
     ///
     /// The word is made of the touching `pieces`. The answer is each program it
     /// may name, with what is left of the word as its first arguments.
@@ -52,7 +52,7 @@ impl CmdWalker<'_> {
         readings
     }
 
-    /// How cmd reads a command's name, `raw`, which is at `start` in the
+    /// Returns how cmd reads a command's name, `raw`, which is at `start` in the
     /// source.
     ///
     /// A name in quotes is a program's path. Otherwise cmd looks for one of
@@ -115,17 +115,17 @@ impl CmdWalker<'_> {
         readings
     }
 
-    /// The programs a name may run when it starts with no built-in.
+    /// Returns the programs a name may run when it starts with no built-in.
     ///
     /// The name is `raw`, at `start` in the source. It is a path, with the
     /// variables put in and the quotes taken off. It is judged by its last
     /// part, so `C:\Windows\System32\cmd.exe` is `cmd`. A `/` outside the
     /// quotes ends the name (`cmd/c`, `"C:\x\cmd.exe"/c`) and starts the first
-    /// argument. That is not so after a drive:
-    /// `C:/Windows/System32/shutdown.exe` is `shutdown`. After a folder in a
-    /// name with no quotes (`C:\Windows/System32/shutdown.exe`) it may be
-    /// either, so both are read. A bare drive (`D:`) is the program `D` given
-    /// `:`, as the grammar reads it.
+    /// argument. After a drive it does not: `C:/Windows/System32/shutdown.exe`
+    /// is `shutdown`. After a folder in a name with no quotes
+    /// (`C:\Windows/System32/shutdown.exe`) it may be either, so both are read.
+    /// A bare drive (`D:`) is the program `D` given `:`, as the grammar reads
+    /// it.
     pub(super) fn path(&self, raw: &str, start: usize) -> Vec<CmdProgram> {
         let end = start + raw.len();
         let whole = self.known(raw);
@@ -169,7 +169,7 @@ impl CmdWalker<'_> {
             .map_or_else(|| Arg::Unknown(text.to_string()), Arg::Known)
     }
 
-    /// The arguments of a list.
+    /// Returns the arguments of a list.
     ///
     /// Cmd splits arguments at spaces only. So the pieces the grammar gives
     /// that touch (`%USERPROFILE%` and `\x`) are one argument.
@@ -195,7 +195,7 @@ impl CmdWalker<'_> {
         (args, spans)
     }
 
-    /// The operands of a cmd `cd` written with more than one word, as one
+    /// Joins the operands of a cmd `cd` written as several words into one
     /// folder.
     ///
     /// The `cd` may be `chdir` or `pushd` too (`cd My Folder`). The folder is
@@ -240,7 +240,7 @@ impl CmdWalker<'_> {
         args.push(joined.map_or_else(|| Arg::Unknown(written), Arg::Known));
     }
 
-    /// One argument made of touching pieces.
+    /// Returns one argument made of touching pieces.
     pub(super) fn value(&self, pieces: &[Node<'_>]) -> Arg {
         let source = match (pieces.first(), pieces.last()) {
             (Some(first), Some(last)) => {
@@ -270,7 +270,7 @@ impl CmdWalker<'_> {
         Arg::Known(value)
     }
 
-    /// A redirect's target with its quotes taken off.
+    /// Returns a redirect's target with its quotes taken off.
     ///
     /// Cmd takes them off before it opens the file. So `<
     /// "C:\Users\me\.ssh\id_rsa"` reads the file the unquoted word names.
@@ -290,7 +290,7 @@ impl CmdWalker<'_> {
     }
 }
 
-/// Each character of `raw` as cmd reads it, with where it is.
+/// Returns each character of `raw` as cmd reads it, with where it is.
 ///
 /// Carets are taken off. The position is where the character is in `raw`.
 fn uncareted(raw: &str) -> Vec<(usize, char)> {

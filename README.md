@@ -17,7 +17,7 @@ too high, a `cat` of your SSH key, a fetch of the cloud metadata service.
 Something has to say which is which before it happens, and fast enough that
 the agent does not stall on every step.
 
-That is what a guard does. You hand it what the agent is about to do, and
+A guard is that something. You hand it what the agent is about to do, and
 the places the agent works in. It answers in microseconds: safe to do
 without asking, or risky. A risky answer gives the reason in a few plain
 words a permission prompt can show.
@@ -27,7 +27,7 @@ words a permission prompt can show.
 | `cargo build && rm -rf target`, inside the project | safe |
 | `rm -rf ~` | risky: `delete`, "deletes your home directory" |
 | `cat ~/.ssh/id_ed25519` | risky: `read_secret`, "reads your SSH keys" |
-| `./script.sh` | cannot be told, so it is not called safe |
+| `echo 'rm -rf ~' > x.sh; ./x.sh` | cannot be told: the line writes the script it runs, so it is not called safe |
 
 The guards are built for agents that run with small local models, so they ask
 nothing of a model and nothing of the network. A guard is a plain function. It
@@ -216,9 +216,9 @@ on its design page: [shell](docs/design/shell.md), [file](docs/design/file.md),
 
 ### The promises
 
-Every guard keeps five promises. Tests enforce three of them: no I/O, what
-cannot be read is risky, and never panics. The other two, deterministic and no
-policy, follow from no I/O and from an API that only reports. How is in
+Every guard keeps five promises. Tests enforce four of them: no I/O,
+deterministic, what cannot be read is risky, and never panics. The fifth, no
+policy, follows from an API that only reports. How is in
 [the architecture page](docs/design/architecture.md#the-contract).
 
 1. **No I/O and no environment.** A guard never reads a file, a variable, the
@@ -234,7 +234,7 @@ policy, follow from no I/O and from an API that only reports. How is in
 
 ## How to use
 
-Build the `Paths` once: the agent's working directory, the user's home and the
+Build the `Paths` once: the agent's working folder, the user's home and the
 folders the agent may change. Then ask a guard about each thing the agent is
 about to do. This example is compiled and run with the tests, so it is as
 current as the code.

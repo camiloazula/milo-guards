@@ -1,4 +1,4 @@
-//! Timing of the files a wrapper writes its output to and of files written and then run.
+//! Timing of the files a wrapper writes output to, and files written then run.
 
 use crate::common::lines::{many_chdirs, Shape, CHDIR_SHAPES};
 use crate::common::{
@@ -12,7 +12,7 @@ use std::time::Duration;
 
 // ---- the files a wrapper writes its output to ----
 
-/// Distinct options `option`, each naming a file of its own, in
+/// Returns distinct options `option`, each naming a file of its own, in
 /// about `size` bytes.
 pub(crate) fn distinct(option: &str, size: usize) -> String {
     let mut words = String::new();
@@ -46,7 +46,8 @@ fn the_files_a_wrapper_names_are_told_apart_in_linear_time() {
 
 // ---- files written and then run ----
 
-/// Each run on a line costs a bounded amount, whatever the line writes.
+/// Checks that each run on a line costs a bounded amount, whatever the line
+/// writes.
 ///
 /// So a long line that writes by patterns and runs scripts is read in time that
 /// grows with its length. If each run were matched against every pattern, with
@@ -384,7 +385,7 @@ fn a_long_sed_script_is_read_in_linear_time() {
 fn words_a_value_is_spliced_into_are_read_in_linear_time() {
     let _serial = serial();
     let paths = posix();
-    // A value of the line with several words, put before a variable it does not
+    // A value the line sets with several words, put before a variable it does not
     // give.
     //
     // It is in each word of a command, or in a command repeated. The words are

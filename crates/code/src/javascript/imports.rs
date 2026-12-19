@@ -14,7 +14,7 @@ impl<'s> JavaScriptReader<'s> {
         parse_budget::text(&node, self.src)
     }
 
-    /// What a name stands for in this code, or itself.
+    /// Returns what a name stands for in this code, or itself.
     ///
     /// It is what `require`, `import` or a destructuring bound it to.
     pub(super) fn resolve(&self, name: &str) -> String {
@@ -28,7 +28,8 @@ impl<'s> JavaScriptReader<'s> {
     /// Whether `name`, a dotted name the reader found, is one it reads calls
     /// by.
     ///
-    /// That is a call it knows, or a module or an object that holds them.
+    /// Such a name is a call the reader knows, or a module or an object that
+    /// holds them.
     pub(super) fn followed(&self, name: &str) -> bool {
         kind(name).is_some() || self.holds_calls(name)
     }
@@ -126,7 +127,7 @@ impl<'s> JavaScriptReader<'s> {
         }
     }
 
-    /// The forms of an `import` statement.
+    /// Reads each form of an `import` statement.
     ///
     /// Examples are `import fs from 'fs'`, `import * as fs from 'fs'` and
     /// `import { rmSync as rm } from 'node:fs'`.
@@ -260,7 +261,7 @@ impl<'s> JavaScriptReader<'s> {
         }
     }
 
-    /// The member a key of a destructuring pattern or an import names.
+    /// Returns the member a key of a destructuring pattern or an import names.
     ///
     /// Examples are `rmSync`, `"rmSync"`, `["rmSync"]`, ``[`rm${"Sync"}`]`` and
     /// a number. A dynamic key (`[k]`) names none. So does a string whose

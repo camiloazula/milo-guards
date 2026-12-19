@@ -60,7 +60,7 @@ fn place(paths: &Paths, path: &str) -> Place {
 
 const KEY: Place = Place::Sensitive(Cow::Borrowed("your SSH keys"), Sensitivity::Secret);
 
-/// `count` links in the workspace, none of them on the paths below.
+/// Returns `count` links in the workspace, none of them on the paths below.
 fn many_links(count: usize) -> Paths {
     posix().with_links(
         (0..count).map(|at| Link::new(format!("/home/me/work/repo/l{at}"), format!("/data/{at}"))),
@@ -90,7 +90,7 @@ fn a_path_costs_the_same_whatever_the_number_of_links() {
             assert_eq!(place(&many_links(count), &path), Place::Inside);
         }
         // Each landing reads each part once: the path as walked and with
-        // its `..` applied first, from the working directory's four parts.
+        // its `..` applied first, from the working folder's four parts.
         assert!(alone.work <= 3 * (4 + parts), "{parts} parts: {alone:?}");
     }
 }
@@ -102,7 +102,7 @@ fn the_tree_is_built_once_and_kept_whatever_the_working_directory() {
     assert_eq!(paths.links.as_slice().len(), 50_000);
     let _ = link_work(&paths, "src/main.rs", Flavour::Posix);
     assert!(link_work(&paths, "src/main.rs", Flavour::Posix).kept);
-    // A working directory changed by hand reads the same tree.
+    // A working folder changed by hand reads the same tree.
     let mut moved = paths.clone();
     moved.cwd = "/home/me/work/repo/src".into();
     assert!(link_work(&moved, "main.rs", Flavour::Posix).kept);
@@ -135,7 +135,7 @@ fn naming_links_one_at_a_time_costs_what_naming_them_at_once_does() {
     assert_eq!(place(&paths, "l7/x"), place(&once, "l7/x"));
 }
 
-/// A chain of links from `l0` to `~/.ssh`.
+/// Returns a chain of links from `l0` to `~/.ssh`.
 ///
 /// `l0` points to `l1`, which points to `l2`, and so on, and the last to
 /// `~/.ssh`.
@@ -260,7 +260,8 @@ fn a_pattern_reads_each_link_it_can_pick_once() {
     }
 }
 
-/// `depth` nested links to `~/.ssh`, and the path through all of them to a key.
+/// Returns `depth` nested links to `~/.ssh`, and the path through them to a
+/// key.
 ///
 /// They are `l0/l1/l2/...`, each named through the ones above it, the last to
 /// `~/.ssh`.
@@ -268,7 +269,7 @@ fn nested(depth: usize) -> (Vec<Link>, String) {
     nested_in("/home/me/work/repo", depth)
 }
 
-/// [`nested`], the first link in the folder `root`.
+/// Returns the links of [`nested`], with the first link in the folder `root`.
 fn nested_in(root: &str, depth: usize) -> (Vec<Link>, String) {
     let links: Vec<Link> = (1..=depth)
         .map(|at| {
@@ -539,7 +540,7 @@ fn links_below_links_are_placed_once_whatever_the_order() {
     }
 }
 
-/// A chain of links, each landing in the folder of the next.
+/// Returns a chain of links, each landing in the folder of the next.
 ///
 /// `l0` in the workspace lands in `/d/0`, where `l1` lands in `/d/1`, and so
 /// on. What the last lands on (`~/.ssh`) is held by each folder above it. Each
@@ -572,7 +573,7 @@ fn what_a_folder_holds_is_worked_out_in_so_many_rounds() {
     );
 }
 
-/// The cost of a path through a link, counted on its queue.
+/// Checks the cost of a path through a link, counted on its queue.
 ///
 /// It spends a unit for each part it takes off the queue and each it puts on.
 ///
@@ -586,7 +587,7 @@ fn a_path_through_a_link_spends_the_work_of_each_of_its_parts() {
     assert_eq!(work("a/b/../../l/../x"), 36);
 }
 
-/// What a pattern that picks a secret spends of the one budget.
+/// Checks what a pattern that picks a secret spends of the one budget.
 ///
 /// A path with no wildcard is turned away before any is spent. On a machine
 /// that mounts its drives (WSL), a pattern through a link to `/` is read again

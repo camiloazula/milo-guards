@@ -57,7 +57,7 @@ use grammar_check::powershell::{self, Parsed};
 use grammar_check::room::{self, Failure, Finished, Room};
 use grammar_check::shells::{self, RealShell, Verdict, BASH_NO_EXEC, BASH_STARTUP};
 
-/// bash's arguments without its restricted mode: what is left is `-n`.
+/// Returns bash's arguments without its restricted mode: what is left is `-n`.
 fn without_restricted() -> Vec<OsString> {
     BASH_STARTUP
         .iter()
@@ -66,8 +66,9 @@ fn without_restricted() -> Vec<OsString> {
         .collect()
 }
 
-/// Starts bash on `line` as the tool does, and again without `-r`: both must
-/// end the same way, and the first is given back.
+/// Starts bash on `line` as the tool does, and again without `-r`.
+///
+/// Both must end the same way, and the first is given back.
 fn twice(path: &Path, room: &Room, line: &str) -> Result<Finished, Failure> {
     let first = room.start(&shells::bash_parse(path, line));
     let mut plain = shells::bash_parse(path, line);
@@ -81,7 +82,8 @@ fn twice(path: &Path, room: &Room, line: &str) -> Result<Finished, Failure> {
     first
 }
 
-/// What bash says of `line`, as the tool and without `-r`, which must agree.
+/// Returns what bash says of `line`, as the tool and without `-r`, which must
+/// agree.
 fn verdict(path: &Path, room: &Room, line: &str) -> Result<Verdict, Failure> {
     let finished = twice(path, room, line)?;
     shells::verdict_of(finished.code, &String::from_utf8_lossy(&finished.stderr))
@@ -105,7 +107,7 @@ impl Scratch {
         self.root.join("canaries")
     }
 
-    /// Every canary file there is.
+    /// Returns every canary file there is.
     fn fired(&self) -> Vec<String> {
         let mut fired: Vec<String> = fs::read_dir(self.canaries())
             .unwrap()
@@ -116,9 +118,11 @@ impl Scratch {
         fired
     }
 
-    /// Three files a line may name: one that does not exist, one that does,
-    /// and a FIFO, which blocks whoever opens it to read (`None` where
-    /// `mkfifo` is not installed).
+    /// Returns three files a line may name: one missing, one that exists, and a
+    /// FIFO.
+    ///
+    /// The FIFO blocks whoever opens it to read. It is `None` where `mkfifo` is
+    /// not installed.
     fn read_targets(&self) -> (PathBuf, PathBuf, Option<PathBuf>) {
         let reads = self.root.join("reads");
         fs::create_dir_all(&reads).unwrap();
@@ -148,8 +152,9 @@ fn shell(kind: RealShell) -> Option<PathBuf> {
     found
 }
 
-/// The POSIX canaries, each writing to a file of its name in `c`, with
-/// `sourced` a file that writes one when it is sourced.
+/// Returns the POSIX canaries, each writing to a file of its name in `c`.
+///
+/// The file `sourced` writes one when it is sourced.
 fn posix_canaries(c: &Path, sourced: &Path) -> Vec<(&'static str, String)> {
     let c = c.display();
     let sourced = sourced.display();
@@ -267,7 +272,7 @@ fn no_bash_canary_runs() {
     assert_eq!(scratch.fired(), [] as [String; 0]);
 }
 
-/// The lines that read the file `file`, each as bash writes it.
+/// Returns the lines that read the file `file`, each as bash writes it.
 fn bash_reads(file: &Path) -> Vec<String> {
     let file = file.display();
     vec![

@@ -100,7 +100,7 @@ fn shell_quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
 
-/// `Shell::for_program` reads `$SHELL` or a program path.
+/// Checks that `Shell::for_program` reads `$SHELL` or a program path.
 #[test]
 fn a_shell_is_known_by_its_program() {
     assert_eq!(Shell::for_program("/bin/zsh"), Some(Shell::Posix));

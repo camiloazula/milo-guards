@@ -11,7 +11,7 @@ use super::shape::Shape;
 use super::PerlReader;
 
 impl PerlReader<'_, '_> {
-    /// What an `open` does, by its mode.
+    /// Reads an `open` by its mode.
     pub(super) fn open(&mut self, call: &Shape<'_>) {
         let args = call.args.as_slice();
         match args.len() {
@@ -22,7 +22,7 @@ impl PerlReader<'_, '_> {
         }
     }
 
-    /// The three-argument `open(FH, MODE, PATH, …)`.
+    /// Reads the three-argument `open(FH, MODE, PATH, …)`.
     pub(super) fn open_three(&mut self, call: &Shape<'_>, args: &[Node<'_>]) {
         let mode = self.parts(args[1], 1).value();
         // Layers after the mode (`<:encoding(UTF-8)`) are dropped.
@@ -66,7 +66,8 @@ impl PerlReader<'_, '_> {
         }
     }
 
-    /// The two-argument `open(FH, EXPR)`, whose mode is the start of its path.
+    /// Reads the two-argument `open(FH, EXPR)`, whose mode is the start of its
+    /// path.
     ///
     /// Leading spaces are dropped. `>`, `>>`, `+<` and `+>` write. `<` or no
     /// mode reads. A leading or a trailing `|` runs a command.
@@ -197,7 +198,7 @@ impl PerlReader<'_, '_> {
         self.command(&call.args.clone(), call.node);
     }
 
-    /// What a command a call starts is.
+    /// Notes the command a call starts.
     ///
     /// One string is a line a shell reads. More are a program and its
     /// arguments.

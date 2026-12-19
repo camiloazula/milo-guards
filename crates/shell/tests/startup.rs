@@ -15,8 +15,7 @@ use crate::common;
 use common::{check, check_effect, judge_agreeing, posix, windows};
 use milo_guards_shell::{Effect, Reach, Rule, Shell};
 
-/// Every place on the list, as a file or something below a folder, and at
-/// depth.
+/// Every place on the list, as a file or below a folder, and at depth.
 const PLACES: &[&str] = &[
     ".vscode/settings.json",
     "proj.code-workspace",
@@ -115,7 +114,9 @@ fn every_case_holds() {
     common::cases::check("startup");
 }
 
-/// Lines that write `path` in a POSIX shell, each a way to write a file.
+/// Returns lines that write `path` in a POSIX shell.
+///
+/// Each is a way to write a file.
 fn posix_writers(path: &str) -> Vec<String> {
     [
         "echo x > {}",
@@ -314,8 +315,9 @@ fn powershell_writes_the_same_places_and_reads_them_safe() {
     check(Shell::PowerShell, &windows(), &everyday, &[]);
 }
 
-/// The path a finding names is the one the line wrote (its rule and reason
-/// are a case).
+/// Checks that the path a finding names is the one the line wrote.
+///
+/// Its rule and reason are a case.
 #[test]
 fn a_finding_names_the_path_as_written() {
     let found = judge_agreeing("echo x > .Vscode/Tasks.json", Shell::Posix, &posix());

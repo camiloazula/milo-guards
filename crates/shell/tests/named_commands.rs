@@ -1,5 +1,6 @@
-//! A program that runs a command the line names in a variable or option runs
-//! that command too.
+//! A program that runs a command named in a variable or option runs it too.
+//!
+//! The line names that command.
 //!
 //! The variable is set in front of it, or with `env`, `export`, PowerShell's
 //! `$env:` or cmd's `set`. The command is read as a line of the shell the
@@ -11,7 +12,7 @@
 //! - `fd -x cmd`
 //! - `sort --compress-program=prog`
 //!
-//! A value only known when it runs is a command only known when it runs.
+//! A dynamic value is a dynamic command.
 //!
 //! The lines and their answers are in `tests/cases/named_commands.cases`.
 
@@ -24,8 +25,10 @@ fn every_case_holds() {
 
 const TOO_MANY: &str = "runs the command a variable sets too many times to read";
 
-/// Whether the line is unreadable for running a command a variable sets
-/// more times, or with more values, than the guard reads.
+/// Whether the line is unreadable for running a command a variable sets too
+/// often.
+///
+/// The variable is set more times, or with more values, than the guard reads.
 fn too_many(line: &str) -> bool {
     common::judge_agreeing(line, milo_guards_shell::Shell::Posix, &common::posix())
         .findings()
@@ -59,10 +62,12 @@ fn the_commands_variables_name_share_a_budget_of_readings() {
     assert!(too_many(&line(1_100)));
 }
 
-/// An option's value, attached with `=` to a word only known when it runs, is
-/// shown as the next word shows it.
+/// Checks that a value attached to a dynamic option word shows as the next
+/// word.
 ///
-/// That is without the quote that opened the word.
+/// The value is attached with `=`.
+///
+/// It is shown without the quote that opened the word.
 #[test]
 fn a_command_only_known_when_it_runs_keeps_its_value_as_the_target() {
     let target = |line: &str| {
@@ -149,8 +154,9 @@ fn a_command_only_known_when_it_runs_keeps_its_value_as_the_target() {
     );
 }
 
-/// What a setting of `sshfs -o` only known when it runs shows of itself is
-/// that setting, not the ones after it in the list.
+/// Checks that a dynamic setting of `sshfs -o` shows only itself.
+///
+/// It does not show the settings after it in the list.
 #[test]
 fn a_setting_of_a_list_shows_only_itself() {
     let assessment = common::judge_agreeing(

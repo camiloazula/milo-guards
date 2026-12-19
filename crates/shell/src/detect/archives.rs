@@ -15,7 +15,7 @@
 //! named on the line, judged like the operands of `rm`. Such options are
 //! `tar --remove-files`, `zip -m`, `7z a -sdel` and `rar m`. The commands
 //! `tar` and `zip` run through a shell
-//! ([`commands`](crate::programs::archives::commands)) are read as lines of
+//! ([`commands`](crate::programs::archives::commands)) are taken as lines of
 //! their own when the line is split. How `tar` and `zip` read their
 //! arguments is in `programs/archives/`.
 
@@ -36,7 +36,7 @@ use packers::{
 };
 
 impl Checker<'_> {
-    /// What an archiver writes.
+    /// Judges what an archiver writes.
     ///
     /// - The folder that `tar -x`, `unzip`, `7z x`, `Expand-Archive` and the
     ///   unpackers of [`unpackers`] fill. Those are `cpio -i`, `ditto -x`,
@@ -57,7 +57,7 @@ impl Checker<'_> {
             );
         }
         if let Some(unpack) = archiving.unpack {
-            let before = self.found.len();
+            let since = self.findings_mark();
             if let Some(reason) = unpack.anywhere {
                 self.add_finding(Rule::Overwrite, reason, None);
             }
@@ -69,11 +69,11 @@ impl Checker<'_> {
                 }
             }
             if archiving.may_unpack {
-                self.hedge_as_unseen_option_since(before);
+                self.hedge_findings_since(since);
             }
         }
         // `-` is the program's output, which a redirect sends on.
-        let before = self.found.len();
+        let since = self.findings_mark();
         let mut judged = HashSet::new();
         for archive in &archiving.written {
             if archive.known() != Some("-") && judged.insert(archive) {
@@ -81,7 +81,7 @@ impl Checker<'_> {
             }
         }
         if archiving.may_write {
-            self.hedge_as_unseen_option_since(before);
+            self.hedge_findings_since(since);
         }
     }
 
@@ -106,13 +106,13 @@ impl Checker<'_> {
             ),
             _ => return,
         };
-        let before = self.found.len();
+        let since = self.findings_mark();
         // `7z` and `rar` match a wildcard themselves, quoted or not, and so
         // does `zip` on Windows. On Unix, `zip` does so only for `-x`, `-i`,
         // `-R` and names inside the archive. So there `zip -m x.zip 'a*'`
         // deletes nothing. A line cannot show which shell's expansion a name
         // went through. So every member is judged with names that start with a
-        // dot among the matches. That is a cautious choice, not how `zip`
+        // dot among the matches. This is a cautious choice, not how `zip`
         // behaves on Unix.
         self.judge_delete_matching(
             unit,
@@ -122,7 +122,7 @@ impl Checker<'_> {
         );
         // Only an argument that may be the option removes them.
         if removed.option_unsure {
-            self.hedge_as_unseen_option_since(before);
+            self.hedge_findings_since(since);
         }
     }
 }

@@ -213,7 +213,7 @@ const NIX_SHELL: NixOptions = NixOptions {
     short_flags: NIX_SHELL_SHORT_FLAGS,
 };
 
-/// How many words the option `text` takes, itself among them, as Nix reads it.
+/// Returns how many words the option `text` takes, itself among them, as Nix reads it.
 ///
 /// `None` for one the guard does not know. A setting turned off
 /// (`--no-NAME`) takes none, and one added to (`--extra-NAME`) takes one, as
@@ -260,7 +260,7 @@ fn is_dash_option(text: &str) -> bool {
     text.len() > 1 && text.starts_with('-')
 }
 
-/// What `nix run`, `nix shell` and `nix develop` run.
+/// Returns what `nix run`, `nix shell` and `nix develop` run.
 ///
 /// `nix run INSTALLABLE [-- ARGS]` runs the package's program with the
 /// arguments. The program is named by the attribute after `#`
@@ -331,7 +331,7 @@ pub(super) fn nix(unit: &Unit) -> Launch {
     run_installable(unit, installable)
 }
 
-/// What `nix run` runs.
+/// Returns what `nix run` runs.
 ///
 /// It runs the program the installable at `installable` names, with the words
 /// after it. After a `--`, those words may be the command instead.
@@ -354,7 +354,7 @@ fn run_installable(unit: &Unit, installable: usize) -> Launch {
     }
 }
 
-/// The program an installable names.
+/// Returns the program an installable names.
 ///
 /// It is the last part of its attribute path, without the outputs (`^bin`). So
 /// `nixpkgs#python3Packages.black` is `black`. It is `None` without one.
@@ -374,11 +374,11 @@ fn attribute(installable: &str) -> Option<&str> {
 /// A dynamic word, with a word after it, may be `--run` or an option, so the
 /// line is not read.
 ///
-/// Given a script whose first lines are `#!` and `#! nix-shell` as its
-/// first word, nix-shell runs that script (shebang mode). The words after it
-/// are the script's. A first word that may be a file other than a Nix
-/// expression ([`may_be_script`]) runs code the guard does not read. That is
-/// beside the reading of its words as nix-shell's own.
+/// Given a script whose first lines are `#!` and `#! nix-shell` as its first
+/// word, nix-shell runs that script (shebang mode). The words after it are the
+/// script's. A first word that may be a file other than a Nix expression
+/// ([`may_be_script`]) runs code the guard does not read. Its words are also
+/// read as nix-shell's own.
 pub(super) fn nix_shell(args: &[Arg]) -> Launch {
     let options = nix_shell_options(args);
     match args.first() {
@@ -411,7 +411,7 @@ fn may_be_script(word: &str) -> bool {
     !(word.is_empty() || word.starts_with('-') || expression || folder || looked_up || url)
 }
 
-/// What [`nix_shell`] runs, read as nix-shell's own words.
+/// Returns what [`nix_shell`] runs, read as nix-shell's own words.
 ///
 /// They are its options, and the shell line `--run` or `--command` gives.
 fn nix_shell_options(args: &[Arg]) -> Launch {

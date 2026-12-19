@@ -4,8 +4,10 @@ use crate::common::{exact, glob, lists, posix, walk, walk_through_links, windows
 use crate::ROOT;
 use milo_guards_shell::{effect_paths, How, ReadPath, Shell};
 
-/// How each line is read: exact paths, patterns as a folder and the rest,
-/// and walks, with whether they open what they find through links.
+/// Checks how each line is read: exact paths, patterns and walks.
+///
+/// A pattern is read as a folder and the rest. A walk comes with whether it
+/// opens what it finds through links.
 #[test]
 fn each_entry_says_how_it_is_read() {
     let rows: &[(&str, Vec<ReadPath>)] = &[
@@ -157,8 +159,9 @@ fn each_entry_says_how_it_is_read() {
     lists(Shell::Posix, &posix(), rows);
 }
 
-/// The rest of a pattern is what is written after its fixed folder, as written,
-/// so the caller expands the same pattern.
+/// Checks that the rest of a pattern is what is written after its fixed folder.
+///
+/// It is kept as written, so the caller expands the same pattern.
 ///
 /// A leading dot is part of it when the pattern starts at the working
 /// directory.
@@ -326,8 +329,9 @@ const WALKS: &[(&str, bool)] = &[
     ("diff -r --no-dereference a b", true),
 ];
 
-/// A walker stays out of links only when its own list says every flag it is
-/// given keeps it out.
+/// Checks that a walker stays out of links only when all its flags keep out.
+///
+/// Its own list must say every flag it is given keeps it out.
 ///
 /// Any other flag, an abbreviation included, makes it follow them. So does any
 /// reader that is not listed.
@@ -417,7 +421,7 @@ fn powershell_and_cmd_walks_are_taken_to_follow_links() {
         ),
     ] {
         let got = effect_paths(line, shell, &win);
-        // `C:*` on the drive of the working directory is its working directory.
+        // `C:*` on the drive of the working folder is its working folder.
         let want = if line == "Get-Content C:*" {
             vec![glob(root, "*")]
         } else {
@@ -480,7 +484,7 @@ const LINK_WALK_FILES: [&str; 8] = [
     "/home/me/work/repo/link/id_rsa",
 ];
 
-/// Where `path` really is.
+/// Returns where `path` really is.
 ///
 /// Each link on the way is followed. A `..` climbs from where the parts before
 /// it led. The names below one that does not exist are put back.
@@ -509,7 +513,7 @@ fn link_walk_part(pattern: &str, name: &str) -> bool {
     }
 }
 
-/// The names a pattern picks: the folder, then the parts of the rest.
+/// Returns the names a pattern picks: the folder, then the parts of the rest.
 fn link_walk_expand(folder: &str, rest: &str) -> Vec<String> {
     let mut found = vec![folder.to_string()];
     for pattern in rest.split('/') {
@@ -527,15 +531,16 @@ fn link_walk_expand(folder: &str, rest: &str) -> Vec<String> {
     found
 }
 
-/// The caller's side of the contract, with the disk played by a table of links
-/// and files.
+/// Checks the caller's side of the contract, with the disk played by a table.
+///
+/// The table holds links and files.
 ///
 /// The guard itself does no I/O, and neither do its tests. A link in the
 /// workspace that points out of it reads as `Workspace` by spelling. Checking
 /// each entry as the docs say finds where it really goes.
 ///
 /// Every way of reading is covered: exact, a pattern the shell expands across a
-/// link, a walk that follows links, and names a lister hands on.
+/// link, a walk that follows links, and names a lister passes on.
 #[test]
 fn a_link_that_leaves_the_workspace_is_found_by_checking_each_entry() {
     let inside = |real: &str| real == ROOT || real.starts_with(&format!("{ROOT}/"));

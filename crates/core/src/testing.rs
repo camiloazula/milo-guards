@@ -1,7 +1,7 @@
 //! What a guard's tests share.
 //!
-//! That is sample directories, and a table check that names every row that came
-//! out wrong at once.
+//! It holds sample directories, and a table check that names every row that
+//! came out wrong at once.
 //!
 //! Available with the `__testing` feature, as a dev-dependency:
 //!
@@ -64,13 +64,13 @@ pub struct LinkWork {
     pub kept: bool,
 }
 
-/// The work of placing `path`, spelled for `flavour`, on `paths`.
+/// Returns the work of placing `path`, spelled for `flavour`, on `paths`.
 #[must_use]
 pub fn link_work(paths: &Paths, path: &str, flavour: Flavour) -> LinkWork {
     Resolver::link_work(paths, Spelling::Plain(path), flavour)
 }
 
-/// The work each of `spellings` spends, and the words each picks.
+/// Returns the work each of `spellings` spends, and the words each picks.
 ///
 /// They are asked in turn of one resolver, as `Resolver::picks_secret`: which
 /// secret a pattern picks.
@@ -83,7 +83,7 @@ pub fn picks_work_of_each(
     Resolver::picks_work_of_each(paths, spellings, flavour)
 }
 
-/// The work each of `spellings` spends, and the place of each.
+/// Returns the work each of `spellings` spends, and the place of each.
 ///
 /// They are placed in turn by one resolver, as in one judged call. The budget
 /// is shared, so past it a path is dynamic.
@@ -96,7 +96,8 @@ pub fn work_of_each(
     Resolver::work_of_each(paths, spellings, flavour)
 }
 
-/// The counted work and the place of `path` on a fresh resolver for `paths`.
+/// Returns the counted work and the place of `path` on a fresh resolver for
+/// `paths`.
 ///
 /// The path is spelled for `flavour`.
 ///
@@ -117,19 +118,19 @@ pub struct MountWork {
     pub place: Place,
 }
 
-/// A POSIX machine: the workspace in the home directory.
+/// Returns a POSIX machine: the workspace in the home directory.
 #[must_use]
 pub fn posix() -> Paths {
     Paths::new("/home/me/work/repo", "/home/me", ["/home/me/work/repo"])
 }
 
-/// A macOS machine: home under `/Users`.
+/// Returns a macOS machine: home under `/Users`.
 #[must_use]
 pub fn macos() -> Paths {
     Paths::new("/Users/me/dev/repo", "/Users/me", ["/Users/me/dev/repo"])
 }
 
-/// A Windows machine.
+/// Returns a Windows machine.
 #[must_use]
 pub fn windows() -> Paths {
     Paths::new(
@@ -139,7 +140,7 @@ pub fn windows() -> Paths {
     )
 }
 
-/// A guard's `RuleName` keeps its promises.
+/// Checks that a guard's `RuleName` keeps its promises.
 ///
 /// Every rule is listed once in `ALL`. Every wire name is unique and
 /// `snake_case`. `from_name` gives each rule back by its name, and nothing
@@ -224,7 +225,7 @@ macro_rules! check_all_lists_every_variant {
     }};
 }
 
-/// The rules `input` breaks under `judge`, in order.
+/// Returns the rules `input` breaks under `judge`, in order.
 pub fn rules<R: RuleName>(input: &str, judge: impl Fn(&str) -> Assessment<R>) -> Vec<R> {
     judge(input)
         .findings()
@@ -342,7 +343,7 @@ mod tests {
         check_rule_names::<Twice>();
     }
 
-    /// A guard that calls `bad` and `worse` risky, and nothing else.
+    /// Returns a guard that calls `bad` and `worse` risky, and nothing else.
     fn judge(input: &str) -> Assessment<Toy> {
         [("bad", Toy::Bad), ("worse", Toy::Worse)]
             .into_iter()

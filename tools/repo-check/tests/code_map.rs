@@ -33,14 +33,15 @@ const MAPS: [(&str, &str); 3] = [
     ("crates/core/src", "docs/design/core/code-map.md"),
 ];
 
-/// The repository's root, two folders above this crate.
+/// Returns the repository's root, two folders above this crate.
 fn root() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     root.canonicalize().unwrap_or(root)
 }
 
-/// The modules `lib.rs` declares: each `mod x;`, public or not, with any
-/// attribute on the lines above it ignored.
+/// Returns the modules `lib.rs` declares: each `mod x;`, public or not.
+///
+/// Any attribute on the lines above it is ignored.
 fn declared_modules(lib: &str) -> BTreeSet<String> {
     lib.lines()
         .filter_map(|line| {
@@ -53,8 +54,10 @@ fn declared_modules(lib: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// The module of each row of the table under the heading `## The modules`
-/// of `page`: the backticked first cell.
+/// Returns the module of each row of the table under `## The modules` of
+/// `page`.
+///
+/// The module is the backticked first cell.
 fn mapped_modules(page: &str) -> BTreeSet<String> {
     let mut inside = false;
     let mut found = BTreeSet::new();
@@ -110,10 +113,11 @@ fn every_module_is_a_row_of_its_code_map_and_every_row_a_module() -> Result<(), 
     Ok(())
 }
 
-/// The source paths `page` names in backticks: each code span with a `/`
-/// and no space that ends in `.rs` or `/`, such as `python/walk.rs` or
-/// `read_whole/`. A span with no `/` names a file whose folder the text
-/// gives, so it is not read.
+/// Returns the source paths `page` names in backticks.
+///
+/// Each is a code span with a `/` and no space that ends in `.rs` or `/`, such
+/// as `python/walk.rs` or `read_whole/`. A span with no `/` names a file whose
+/// folder the text gives, so it is not read.
 fn source_paths(page: &str) -> BTreeSet<String> {
     page.split('`')
         .skip(1)
@@ -174,7 +178,7 @@ fn modules_and_rows_are_read() {
     assert_eq!(mapped_modules(page), ["a", "b"].map(String::from).into());
 }
 
-/// Every `.rs` file under `dir`.
+/// Returns every `.rs` file under `dir`.
 fn sources(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
     let entries = fs::read_dir(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
     for entry in entries {
@@ -188,8 +192,10 @@ fn sources(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
     Ok(())
 }
 
-/// The readers of `launch/read/` work on words alone. The code map says so,
-/// and this keeps it true: no file there names `Split`, the walk's state.
+/// Checks that the readers of `launch/read/` work on words alone.
+///
+/// The code map says so, and this keeps it true: no file there names `Split`,
+/// the walk's state.
 #[test]
 fn the_launch_readers_never_name_the_walks_state() -> Result<(), String> {
     let dir = root().join("crates/shell/src/launch/read");
@@ -210,9 +216,10 @@ fn the_launch_readers_never_name_the_walks_state() -> Result<(), String> {
     Ok(())
 }
 
-/// The answers only read the line's `Split`. The code map says so, and this
-/// keeps it true: no file of `detect`, `effect`, `located` or `explain` takes
-/// a `&mut Split` or adds methods to `Split`.
+/// Checks that the answers only read the line's `Split`.
+///
+/// The code map says so, and this keeps it true: no file of `detect`, `effect`,
+/// `located` or `explain` takes a `&mut Split` or adds methods to `Split`.
 #[test]
 fn the_answers_never_write_the_walks_state() -> Result<(), String> {
     let src = root().join("crates/shell/src");
@@ -247,8 +254,10 @@ fn the_answers_never_write_the_walks_state() -> Result<(), String> {
     Ok(())
 }
 
-/// The rows of the table under the heading `heading` of `page`, each a list
-/// of its cells, trimmed. The header row and the `---` row are left out.
+/// Returns the rows of the table under the heading `heading` of `page`.
+///
+/// Each row is a list of its cells, trimmed. The header row and the `---` row
+/// are left out.
 fn table_rows(page: &str, heading: &str) -> Vec<Vec<String>> {
     let mut inside = false;
     let mut rows = Vec::new();
@@ -272,7 +281,7 @@ fn table_rows(page: &str, heading: &str) -> Vec<Vec<String>> {
     rows.into_iter().skip(2).collect()
 }
 
-/// The backticked words of `cell`, in order.
+/// Returns the backticked words of `cell`, in order.
 fn backticked(cell: &str) -> Vec<String> {
     cell.split('`')
         .skip(1)
@@ -291,8 +300,9 @@ enum MayName {
 }
 
 impl MayName {
-    /// Whether a file of a row's module may name `item` of `module`. An
-    /// `item` of `None` is the module itself (`crate::unit::{self, …}`).
+    /// Whether a file of a row's module may name `item` of `module`.
+    ///
+    /// An `item` of `None` is the module itself (`crate::unit::{self, …}`).
     fn allows(&self, module: &str, item: Option<&str>) -> bool {
         match self {
             Self::Only(names) => {
@@ -304,9 +314,11 @@ impl MayName {
     }
 }
 
-/// The rows of the table under `## The layers` of `page`: each row's
-/// modules, and what they may name. A cell that starts with "any module"
-/// allows every module but the backticked ones; any other allows only those.
+/// Returns the rows of the table under `## The layers` of `page`.
+///
+/// Each row holds its modules, and what they may name. A cell that starts with
+/// "any module" allows every module but the backticked ones; any other allows
+/// only those.
 fn layers(page: &str) -> Vec<(Vec<String>, MayName)> {
     table_rows(page, "## The layers")
         .into_iter()
@@ -324,8 +336,10 @@ fn layers(page: &str) -> Vec<(Vec<String>, MayName)> {
         .collect()
 }
 
-/// The paths a `use` tree or a path names, from the text just after
-/// `crate::`: `unit::Arg`, `unit::{self, Arg}`, `{arg::Arg, unit::Unit}`.
+/// Returns the paths a `use` tree or a path names, from the text after
+/// `crate::`.
+///
+/// Examples are `unit::Arg`, `unit::{self, Arg}` and `{arg::Arg, unit::Unit}`.
 /// Each path is its words, `self` included.
 fn paths_after(text: &str) -> Vec<Vec<String>> {
     fn tree(text: &str, at: &mut usize, prefix: &[String], found: &mut Vec<Vec<String>>) {
@@ -382,10 +396,11 @@ fn paths_after(text: &str) -> Vec<Vec<String>> {
     found
 }
 
-/// What `text`, a file of the module whose path is `module_path`, names of
-/// the crate's `modules`: each as the module and the item after it, if any.
-/// It reads paths that start with `crate::`, and those whose `super::`s
-/// climb to the crate's root.
+/// Returns what `text` names of the crate's `modules`.
+///
+/// The text is a file of the module whose path is `module_path`. Each name is
+/// the module and the item after it, if any. It reads paths that start with
+/// `crate::`, and those whose `super::`s climb to the crate's root.
 fn named_modules(
     text: &str,
     module_path: &[String],
@@ -422,8 +437,10 @@ fn named_modules(
     named
 }
 
-/// Each `.rs` file of the module `module`, under `src`, with the path of the
-/// module it is: `unit.rs` is `[unit]`, `unit/split.rs` is `[unit, split]`.
+/// Returns each `.rs` file of the module `module`, under `src`, with its
+/// module's path.
+///
+/// For example, `unit.rs` is `[unit]`, and `unit/split.rs` is `[unit, split]`.
 fn module_files(src: &Path, module: &str) -> Result<Vec<(PathBuf, Vec<String>)>, String> {
     let mut files = vec![src.join(format!("{module}.rs"))];
     let folder = src.join(module);
@@ -530,7 +547,8 @@ fn layers_and_the_paths_files_name_are_read() {
     );
 }
 
-/// The type an `impl` line opens a block of, when it is no trait's impl.
+/// Returns the type an `impl` line opens a block of, unless it implements a
+/// trait.
 ///
 /// `impl<'a> Checker<'a> {` gives `Checker`, and `impl Debug for X {` gives
 /// `None`.
@@ -550,7 +568,7 @@ fn impl_type(line: &str) -> Option<&str> {
     rest.get(..end).filter(|name| !name.is_empty())
 }
 
-/// The methods of each `impl` block of the type `type_name` in `text`.
+/// Returns the methods of each `impl` block of the type `type_name` in `text`.
 ///
 /// A method is a `fn` one level inside the block.
 fn impl_methods(text: &str, type_name: &str) -> Vec<String> {
@@ -590,7 +608,8 @@ fn impl_methods(text: &str, type_name: &str) -> Vec<String> {
 /// The heading of the table of methods by file in the shell's code map.
 const METHODS_HEADING: &str = "## The methods of `Checker` and `Judging` by file";
 
-/// The shell's code map, and each file of `detect` by its path under `src`.
+/// Returns the shell's code map, and each file of `detect` by its path under
+/// `src`.
 fn detect_sources() -> Result<(String, BTreeMap<String, String>), String> {
     let root = root();
     let src = root.join("crates/shell/src");
@@ -607,7 +626,8 @@ fn detect_sources() -> Result<(String, BTreeMap<String, String>), String> {
     Ok((page, texts))
 }
 
-/// The methods of `type_name` in each file of `texts` that has an `impl` of it.
+/// Returns the methods of `type_name` in each file of `texts` that implements
+/// it.
 fn methods_by_file(
     texts: &BTreeMap<String, String>,
     type_name: &str,
@@ -670,7 +690,7 @@ fn the_index_of_methods_names_each_method_in_its_file() -> Result<(), String> {
     Ok(())
 }
 
-/// The methods `self` calls in the body of the method `name` of `text`.
+/// Returns the methods `self` calls in the body of the method `name` of `text`.
 fn called_in(text: &str, name: &str) -> BTreeSet<String> {
     let opening = format!("fn {name}(");
     let Some(start) = text.find(&opening) else {

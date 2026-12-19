@@ -63,7 +63,7 @@ const RUN_ON_SUMMARY_CEILINGS: [(&str, usize); 8] = [
     ("url", 0),
 ];
 
-/// The most doc comments each crate may hold whose summary uses a link as its verb.
+/// The most doc comments with a link as their verb each crate may hold.
 ///
 /// [`link_as_verb_summaries`] says which doc comments those are. Every
 /// ceiling is 0.
@@ -153,25 +153,26 @@ const NOT_VERBS: [&str; 38] = [
     "Why",
 ];
 
-/// The most words of a sentence that starts with a link and is still
-/// compressed: one that short rarely names what it says of the link.
+/// The most words of a compressed sentence that starts with a link.
+///
+/// A sentence that short rarely says what it says of the link.
 const MOST_LINK_WORDS: usize = 6;
 
 /// A doc comment: the text of its lines, and the item it documents.
-struct DocBlock<'a> {
+pub(super) struct DocBlock<'a> {
     /// Each line's text, with the marker and the white space around it removed.
-    lines: Vec<&'a str>,
+    pub(super) lines: Vec<&'a str>,
     /// The first line of code after a `///` comment, past attributes.
     ///
     /// It is "" for a `//!` comment, or when no code follows.
-    item: &'a str,
+    pub(super) item: &'a str,
 }
 
 /// Returns the doc comments of `source`, each with the item it documents.
 ///
 /// A doc comment is a run of lines that all start with `///`, or all with
 /// `//!`. A line that starts with `////` is a plain comment, so it ends a run.
-fn doc_blocks(source: &str) -> Vec<DocBlock<'_>> {
+pub(super) fn doc_blocks(source: &str) -> Vec<DocBlock<'_>> {
     let lines: Vec<&str> = source.lines().collect();
     let mut blocks = Vec::new();
     let mut current: Vec<&str> = Vec::new();
@@ -235,7 +236,9 @@ fn item_from<'a>(lines: &[&'a str]) -> &'a str {
     ""
 }
 
-/// The first paragraph of a doc comment, or `None` when it opens with no prose.
+/// Returns the first paragraph of a doc comment.
+///
+/// It is `None` when the comment opens with no prose.
 ///
 /// The first paragraph is the lines before the first blank line, list item,
 /// table row or fenced block. A comment that opens with one of those, or with
@@ -261,21 +264,24 @@ fn first_paragraph(block: &[&str]) -> Option<String> {
     Some(paragraph.join(" "))
 }
 
-/// The first sentence of a doc comment, or `None` when it opens with no
-/// sentence.
+/// Returns the first sentence of a doc comment.
+///
+/// It is `None` when the comment opens with no sentence.
 ///
 /// The summary is cut from the first paragraph, as [`first_paragraph`] reads
 /// it.
-fn summary(block: &[&str]) -> Option<String> {
+pub(super) fn summary(block: &[&str]) -> Option<String> {
     let text = first_paragraph(block)?;
     sentences(&text)
         .first()
         .map(|sentence| (*sentence).to_string())
 }
 
-/// How many doc comments of `source` lack a short summary: their first
-/// sentence is over [`SUMMARY_WORDS`] words, or they open with none.
-fn long_summaries(source: &str) -> usize {
+/// Counts the doc comments of `source` that lack a short summary.
+///
+/// Such a comment's first sentence is over [`SUMMARY_WORDS`] words, or it opens
+/// with none.
+pub(super) fn long_summaries(source: &str) -> usize {
     doc_blocks(source)
         .iter()
         .filter(|block| {
@@ -285,13 +291,14 @@ fn long_summaries(source: &str) -> usize {
         .count()
 }
 
-/// How many doc comments of `source` run their summary into more sentences.
+/// Returns how many doc comments of `source` run their summary into more
+/// sentences.
 ///
 /// The guideline puts the summary alone in the first paragraph, and the
 /// details after a blank comment line. A first paragraph of two sentences runs
 /// the summary into its details. A sentence that starts with a link counts as
 /// a sentence of its own, as [`cut_before_links`] cuts it.
-fn run_on_summaries(source: &str) -> usize {
+pub(super) fn run_on_summaries(source: &str) -> usize {
     doc_blocks(source)
         .iter()
         .filter_map(|block| first_paragraph(&block.lines))
@@ -305,7 +312,7 @@ fn run_on_summaries(source: &str) -> usize {
         .count()
 }
 
-/// How many doc comments of `source` open with a link followed by "of".
+/// Returns how many doc comments of `source` open with a link followed by "of".
 ///
 /// An example is ``[`Self::write`] of a redirect``. The summary has no verb:
 /// the reader must guess that it means "runs `write` for a redirect". A comma
@@ -347,7 +354,7 @@ fn uses_link_as_verb(sentence: &str) -> bool {
 ///
 /// Each of these names a thing where the summary should say what the item
 /// is, does or returns.
-fn verbless_summaries(source: &str) -> usize {
+pub(super) fn verbless_summaries(source: &str) -> usize {
     doc_blocks(source)
         .iter()
         .filter(|block| {
@@ -389,7 +396,7 @@ fn opens_without_a_verb(sentence: &str) -> bool {
 /// GUIDELINES puts a function's summary in the third person: "Reads the
 /// word", never "Read the word". A summary counts when its first word is a
 /// capitalised word that does not end in "s" and is not in [`NOT_VERBS`].
-fn imperative_summaries(source: &str) -> usize {
+pub(super) fn imperative_summaries(source: &str) -> usize {
     doc_blocks(source)
         .iter()
         .filter(|block| documents_a_function(block.item))
@@ -418,13 +425,19 @@ fn opens_with_an_imperative(sentence: &str) -> bool {
 }
 
 /// Whether `item`, the first line of code after a doc comment, declares a function.
-fn documents_a_function(item: &str) -> bool {
+///
+/// The word `fn` must come before any `=`, so a type alias of a function
+/// pointer, `type Check = fn(&str) -> bool;`, declares no function.
+pub(super) fn documents_a_function(item: &str) -> bool {
     let code = item.split_once("//").map_or(item, |(code, _)| code);
-    code.split(|c: char| !(c.is_alphanumeric() || c == '_'))
+    let declared = code.split_once('=').map_or(code, |(before, _)| before);
+    declared
+        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
         .any(|word| word == "fn")
 }
 
-/// How many comment sentences of `source` are compressed past easy reading.
+/// Returns how many comment sentences of `source` are compressed past easy
+/// reading.
 ///
 /// A sentence is compressed in two cases:
 /// - It starts with a link and has at most [`MOST_LINK_WORDS`] words. An
@@ -448,8 +461,8 @@ fn compressed_sentences(source: &str) -> usize {
         .count()
 }
 
-/// The parts of `sentence`, cut where a full stop and a space come before a
-/// link.
+/// Returns the parts of `sentence`, cut before each link that follows a full
+/// stop.
 ///
 /// [`sentences`] cuts only before a capital letter, so a sentence that starts
 /// with a link stays joined to the one before it. This cuts it off.
@@ -478,8 +491,11 @@ fn is_link_definition(text: &str) -> bool {
         .is_some_and(|(_, rest)| rest.starts_with(':'))
 }
 
-/// The entries of `ceilings` whose count, by `count` over the crate's `src`,
-/// is above their ceiling, each as a line that says so and what to do.
+/// Returns a line for each entry of `ceilings` whose count is above its
+/// ceiling.
+///
+/// The function `count` counts over the crate's `src`. Each line says what to
+/// do.
 fn over_source_ceilings(
     ceilings: &[(&str, usize)],
     count: fn(&str) -> usize,

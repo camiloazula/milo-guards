@@ -34,5 +34,5 @@ mod acts;
 mod machines;
 mod paths;
 
-/// The most a path may have in it for a case to be one worth a line.
+/// The most a path may hold for its case to be worth a line.
 const LONGEST: usize = 300;

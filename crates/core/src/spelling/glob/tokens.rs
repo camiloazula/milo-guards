@@ -89,9 +89,9 @@ impl Named {
 
 /// Returns `c` in the two cases a Windows name compares by.
 ///
-/// That is its first lower and upper case character. An ASCII character's are
-/// its ASCII ones. They are found without the tables of every character, which
-/// a pattern matched against many names asks for at each character.
+/// The two are its first lower and upper case character. An ASCII character's
+/// are its ASCII ones. They are found without the tables of every character,
+/// which a pattern matched against many names asks for at each character.
 pub(super) fn cases(c: char) -> (char, char) {
     if c.is_ascii() {
         return (c.to_ascii_lowercase(), c.to_ascii_uppercase());
@@ -165,12 +165,13 @@ pub(super) enum DosWildcards {
     Plain,
 }
 
-/// The tokens of `pattern`, with a POSIX bracket read as `brackets` says.
+/// Returns the tokens of `pattern`, with a POSIX bracket read as `brackets`
+/// says.
 pub(super) fn tokens(pattern: &str, flavour: Flavour, brackets: Brackets) -> Vec<Token> {
     tokens_in(pattern, flavour, brackets, DosWildcards::Plain)
 }
 
-/// The tokens of `pattern`, read as [`tokens`] does.
+/// Returns the tokens of `pattern`, read as [`tokens`] does.
 ///
 /// With [`DosWildcards::Read`], it also reads cmd's own wildcards, which the
 /// file system's matching reads and PowerShell's own does not:
@@ -229,7 +230,8 @@ pub(super) fn tokens_in(
     out
 }
 
-/// The class that starts just after a `[`, and how many characters it takes.
+/// Returns the class that starts just after a `[`, and how many characters it
+/// takes.
 ///
 /// It takes up to its `]`. It is `None` when no `]` closes it. On Windows `!`
 /// and `^` first in it are members, and a backtick makes the next character a
@@ -331,7 +333,7 @@ impl Members {
         Some(end)
     }
 
-    /// The token of the bracket, once it closes.
+    /// Returns the token of the bracket, once it closes.
     fn token(self, negated: bool) -> Token {
         if self.any {
             Token::Any
@@ -355,7 +357,7 @@ pub(super) struct BracketElement<'c> {
     pub(super) end: usize,
 }
 
-/// The POSIX bracket element that starts at `at`, if one does.
+/// Returns the POSIX bracket element that starts at `at`, if one does.
 ///
 /// What it holds has no bracket in it, so `[:[:]` is no element and its `]`
 /// stays the class's own. Read as zsh reads it, only `[:a:]` is one.

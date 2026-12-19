@@ -91,10 +91,10 @@ const OPERAND_KEYWORDS: [&str; 14] = [
 /// Returns how many characters past ASCII the scanner may ask the C library about.
 ///
 /// They are the characters of JavaScript `code` where the grammar's scanner may
-/// ask (see the module's documentation). That is outside strings, templates'
-/// text, regular expressions and comments. It is also everywhere after a place
-/// the scan cannot tell code from them. The count is linear in the length of
-/// the code, with no recursion.
+/// ask (see the module's documentation). The scanner may ask outside strings,
+/// templates' text, regular expressions and comments. It may also ask
+/// everywhere after a place the scan cannot tell code from them. The count is
+/// linear in the length of the code, with no recursion.
 pub(crate) fn javascript(code: &str) -> usize {
     if code.is_ascii() && !code.bytes().any(|byte| matches!(byte, 0x1c..=0x1f)) {
         return 0;
@@ -193,7 +193,7 @@ impl HostScan {
         self.found
     }
 
-    /// A token ends: a value, an operand or either.
+    /// Ends a token: a value, an operand or either.
     fn pop_to(&mut self, last: BeforeSlash) {
         self.stack.pop();
         self.last = last;

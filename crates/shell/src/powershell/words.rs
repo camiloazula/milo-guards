@@ -12,7 +12,7 @@ use crate::powershell::node_kinds;
 use crate::unit::{self, Arg, Split, StringTemplate};
 use crate::words::source_text;
 
-/// The one named child of `node`, when it has just one.
+/// Returns the one named child of `node`, when it has just one.
 pub(super) fn only_child(node: Node<'_>) -> Option<Node<'_>> {
     (node.named_child_count() == 1)
         .then(|| node.named_child(0))
@@ -63,7 +63,7 @@ fn bare_expansion(source: &str) -> Option<bool> {
     found
 }
 
-/// The item of a word the grammar reads with the comma before it (`,~`).
+/// Returns the item of a word the grammar reads with the comma before it (`,~`).
 ///
 /// It is the rest of the word, read as a bare word is. It is dynamic when it is
 /// anything but plain text (`,'~'`, `,$h`), or nothing.
@@ -75,7 +75,7 @@ pub(super) fn comma_item(item: &str, source: &str) -> Arg {
     }
 }
 
-/// A bare word as PowerShell hands it on: a backtick keeps the next
+/// Returns a bare word as PowerShell passes it on: a backtick keeps the next
 /// character.
 pub(super) fn unescape(text: &str) -> String {
     source_text::unescape_with(text, '`')
@@ -98,7 +98,7 @@ pub(super) struct Parameter {
     expands: Option<bool>,
 }
 
-/// The parameter word `source` read (see [`Parameter`]).
+/// Returns the parameter word `source` read (see [`Parameter`]).
 ///
 /// The answer is `None` when a quote or an expansion is never closed. It is
 /// `None` too when the word holds an expansion and a `$` or backtick of its
@@ -240,7 +240,7 @@ pub(super) fn ends_in_dollar(source: &str) -> bool {
     head.chars().rev().take_while(|c| *c == '`').count() % 2 == 0
 }
 
-/// The parameter word `whole` that the grammar split after its `$`, at
+/// Returns the parameter word `whole` that the grammar split after its `$`, at
 /// `split`.
 ///
 /// Examples are `--execute=$(gc x.sql)` and `--execute=${q}`. It is a template
@@ -273,7 +273,7 @@ pub(super) enum ParameterDollar {
     Itself,
 }
 
-/// What the `$` just read starts in a parameter word, read past it.
+/// Returns what the `$` just read starts in a parameter word, read past it.
 ///
 /// The answer is `None` when a subexpression or `${` is never closed.
 pub(super) fn expansion(
@@ -317,16 +317,16 @@ pub(super) fn expansion(
     }
 }
 
-/// What a backtick makes of the text in an expandable string or here-string.
+/// Returns what a backtick makes of the text in an expandable string or here-string.
 ///
 /// `` `n `` is a line break, `` `t `` a tab, `` `u{1F600} `` a character. Any
 /// other character after it is itself (`` `$ ``, `` `" ``).
 ///
 /// The second value holds each character a `` `u{…} `` made that PowerShell
-/// reads as more than a character once the text is run as code. That is a
-/// space that is not an ASCII one, or a dash or a quote that looks like
-/// another. As an argument the string is the text it holds. But read again
-/// as a script, it is not the words it runs as.
+/// reads as more than a character once the text is run as code. Such a
+/// character is a space that is not an ASCII one, or a dash or a quote that
+/// looks like another. As an argument the string is the text it holds. But read
+/// again as a script, it is not the words it runs as.
 fn unescape_expandable(text: &str) -> (String, Vec<char>) {
     let mut splits = Vec::new();
     let mut value = String::with_capacity(text.len());
@@ -392,7 +392,7 @@ fn splits_words(c: char) -> bool {
         || matches!(c, '\u{2013}'..='\u{2015}' | '\u{2018}'..='\u{201e}')
 }
 
-/// The path a bare word that is a variable and a path names (`$HOME\.ssh\x`).
+/// Returns the path a bare word that is a variable and a path names (`$HOME\.ssh\x`).
 ///
 /// The grammar reads such a word as something it cannot see into. The path
 /// is given when the variable is one the guard names and the line does not
@@ -416,7 +416,8 @@ pub(crate) fn bare_path(source: &str, split: &Split) -> Option<String> {
     Some(format!("{}{}", place_variable(name)?, &source[end..]))
 }
 
-/// The word an option is, when its attached value is a variable and a path.
+/// Returns the word an option is, when its attached value is a variable and
+/// path.
 ///
 /// An example is `--post-file=$HOME\.ssh\id_rsa`. PowerShell expands the
 /// variable in it as it does in any bare word. The program reads what
@@ -424,9 +425,9 @@ pub(crate) fn bare_path(source: &str, split: &Split) -> Option<String> {
 ///
 /// When [`bare_path`] spells the place out, the word is known:
 /// `--post-file=~\.ssh\id_rsa`. When it does not, the value is a path under a
-/// dynamic folder. That is a variable that names no place, or one the line
-/// sets. The rules that follow a secret read such a path by the name it ends
-/// in, as they read `$d/.env` in a POSIX shell.
+/// dynamic folder. The folder is a variable that names no place, or one the
+/// line sets. The rules that follow a secret read such a path by the name it
+/// ends in, as they read `$d/.env` in a POSIX shell.
 ///
 /// An option is a `-` or `--` and a plain name (see [`unit::attached`]).
 /// Anything else in the word stays as it was read.
@@ -451,7 +452,7 @@ pub(super) fn attached_path(source: &str, split: &Split) -> Option<Arg> {
     })
 }
 
-/// The items of a bare word the grammar reads whole though it holds a comma.
+/// Returns the items of a bare word the grammar reads whole despite a comma.
 ///
 /// An example is `--post-file=.env,x`. The word is split at each comma that
 /// is not quoted, escaped, or inside an expansion or brackets. The answer
@@ -509,7 +510,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// A value: a token, a string, or a variable the guard can name.
+    /// Returns a value: a token, a string, or a variable the guard can name.
     ///
     /// Anything computed is dynamic.
     pub(super) fn expr(&self, node: Node<'_>) -> Arg {
@@ -548,7 +549,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// A bare word (`x`, `$HOME/x`).
+    /// Returns a bare word (`x`, `$HOME/x`).
     ///
     /// It is text written out, or a template of the expansions in it. A path
     /// attached to an option is read first (see [`Self::expr`]).
@@ -570,7 +571,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// A word the grammar reads as a parameter (`-x`, `--x=$HOME/y`).
+    /// Returns a word the grammar reads as a parameter (`-x`, `--x=$HOME/y`).
     ///
     /// It may be quoted in part.
     fn parameter_word(&self, source: &str) -> Arg {
@@ -625,7 +626,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// The value of the double-quoted string or here-string `literal`.
+    /// Returns the value of the double-quoted string or here-string `literal`.
     ///
     /// It is written `source`. It is known when each variable in it is.
     fn expandable_string(&self, literal: Node<'_>, source: &str) -> Arg {
@@ -677,7 +678,7 @@ impl PowerShellWalker<'_> {
         Arg::Known(value)
     }
 
-    /// A double-quoted string or here-string whose value is dynamic.
+    /// Returns a double-quoted string or here-string whose value is dynamic.
     ///
     /// Its text is noted as a template (see `Split::powershell_template`).
     fn unknown_string(&self, literal: Node<'_>, source: &str) -> Arg {
@@ -685,7 +686,7 @@ impl PowerShellWalker<'_> {
         Arg::Unknown(source.to_string())
     }
 
-    /// The text the expandable string or here-string `literal` holds, as a template.
+    /// Returns the text the expandable string or here-string `literal` holds, as a template.
     ///
     /// Each variable and subexpression in it stands as `${}`. With it comes
     /// whether it holds a subexpression, which runs a command. The answer is
@@ -737,7 +738,7 @@ impl PowerShellWalker<'_> {
         Some(StringTemplate { text, runs })
     }
 
-    /// A word after `--%` with each `%NAME%` in it put in.
+    /// Returns a word after `--%` with each `%NAME%` in it put in.
     ///
     /// A variable that names a known place is that place. Any other is dynamic,
     /// and so is one the line sets. A `%` with no name after it is text.
@@ -830,7 +831,7 @@ impl PowerShellWalker<'_> {
             )
     }
 
-    /// The variables that name a known place, as paths the resolver reads.
+    /// Returns the variables that name a known place, as paths the resolver reads.
     ///
     /// The `$_` inside a `ForEach-Object` block is the pipeline's input.
     pub(super) fn variable(&self, source: &str) -> Arg {

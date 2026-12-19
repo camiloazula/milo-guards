@@ -185,7 +185,9 @@ pub(super) fn ruby_math_method(name: &str) -> bool {
     )
 }
 
-/// Ruby code that is read whole: the Python and JavaScript subset, for Ruby.
+/// Whether `code` is Ruby code that is read whole.
+///
+/// It must fit the Python and JavaScript subset, for Ruby.
 ///
 /// Its text is ASCII, so no encoding reads it otherwise. A name is a local only
 /// past an assignment to it, as Ruby reads one. Any other is a call of a method
@@ -278,11 +280,11 @@ pub(super) fn escape_reads_alike(escape: &str) -> bool {
 
 /// Whether a comment is one Ruby reads as the grammar does.
 ///
-/// That is a `#` comment, or an embedded document that starts at `=begin` and
-/// white space. The document ends at its last line, which starts with `=end`
-/// and white space, with no other `=end` in it. The grammar ends a document at
-/// the first `=end`, in a line or at its start, and Ruby does not. Code Ruby
-/// runs is then a string to the grammar.
+/// Such a comment is a `#` comment, or an embedded document that starts at
+/// `=begin` and white space. The document ends at its last line, which starts
+/// with `=end` and white space, with no other `=end` in it. The grammar ends a
+/// document at the first `=end`, in a line or at its start, and Ruby does not.
+/// Code Ruby runs is then a string to the grammar.
 #[cfg(feature = "ruby")]
 pub(super) fn ruby_comment(comment: &str) -> bool {
     if !comment.starts_with('=') {
@@ -413,8 +415,8 @@ fn ruby_binary_operator(operator: &str) -> bool {
 
 /// Whether a name is one the reading allows.
 ///
-/// That is a method's name, a name being assigned, or a local read after the
-/// code first sets it.
+/// Such a name is a method's name, a name being assigned, or a local read after
+/// the code first sets it.
 #[cfg(feature = "ruby")]
 fn ruby_identifier(
     node: Node<'_>,

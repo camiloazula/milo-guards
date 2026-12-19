@@ -4,7 +4,7 @@ Part of [the shell guard's design](../shell.md).
 
 Some risks only show when units are read together. A link judges its
 target. A script a line writes and then runs is risky. A listing piped into
-a delete hands on what it picks. This page covers those cases, with `find`,
+a delete passes on what it picks. This page covers those cases, with `find`,
 git's config and in-place edits.
 
 - **Links.** A link judges its target too. `ln ~/.zshrc z` is risky, since a
@@ -103,7 +103,7 @@ from any of them, and stays safe.
 ### Lists of `&&` and `||`
 
 A list of `&&` stops at its first failing command. So it may only end where
-it began, or where one of its `cd`s took the line. That is one folder more
+it began, or where one of its `cd`s took the line. The end is one folder more
 than it has `cd`s. A command later in the same list runs only when every
 `cd` before it did, so it is in one folder. The folders the list may have
 stopped in count for the commands after the list. The list's own later
@@ -157,7 +157,7 @@ PowerShell's `cd` error does not stop the line, whatever `-ErrorAction`
 says, since a `try` or a `trap` may go on past it.
 
 So a plain `cd` also leaves the line in every folder it may have been in
-before it. That is `cd`, `pushd`, `Set-Location`, an `if true` body's, or
+before it. Such a `cd` is `cd`, `pushd`, `Set-Location`, an `if true` body's, or
 one before `&&`. Each folder is moved on by every later `cd`, and a run is
 judged from each. So these may run the file they wrote, and are `unknown`:
 
@@ -305,7 +305,7 @@ The destination of a copy or a move is read as follows:
 
 - With none, it is the folder the line is in.
 - A list is the sources, one position.
-- With no path, it is what the stage before hands on: what `Get-Item`
+- With no path, it is what the stage before passes on: what `Get-Item`
   names, or, for what a listing finds, any file. So
   `Get-Item C:\x\e.ps1 | Copy-Item; .\e.ps1` is `unknown`.
 
@@ -340,7 +340,7 @@ A `New-Item` of more than 64 paths and names together is read the same way.
 
 ## Listings, find, git config and in-place edits
 
-- **A listing piped into a delete.** It hands on what it picks.
+- **A listing piped into a delete.** It passes on what it picks.
   `ls *.bak | xargs rm` and `Get-ChildItem *.log | Remove-Item` delete files in
   the
   workspace. A whole folder listed (`ls | xargs rm -rf`) is as much as the
@@ -473,7 +473,7 @@ expression counts too, since it is walked again for each folder.
 
 A test the guard does not read (`-regex`, `-size`, `-newer`, `-empty`,
 `-quit`) is not known for any place. A primary it does not know may be an
-action that hands on what it is run on: NetBSD's `-printx`.
+action that passes on what it is run on: NetBSD's `-printx`.
 
 The types and options are read so:
 

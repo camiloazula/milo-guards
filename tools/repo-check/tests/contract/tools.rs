@@ -8,24 +8,28 @@ use std::path::{Path, PathBuf};
 
 // ---- the tools ----
 
-/// The tools of the repository, by folder: programs that start processes or
-/// read the disk, which no crate under `crates/` may, so they live outside it.
+/// The tools of the repository, by folder.
+///
+/// They are programs that start processes or read the disk, which no crate
+/// under `crates/` may, so they live outside it.
 ///
 /// Each is a package of its own, which the workspace excludes, never published
 /// (`tools/grammar-check` starts the real shells, `tools/fuzz` starts
 /// cargo-fuzz).
 pub(crate) const TOOLS: [&str; 2] = ["tools/fuzz", "tools/grammar-check"];
 
-/// The support packages of the repository, by folder: unpublished members of
-/// the workspace that read files and start no process, so the gates build and
-/// test them with the crates.
+/// The support packages of the repository, by folder.
+///
+/// They are unpublished members of the workspace that read files and start no
+/// process. So the gates build and test them with the crates.
 ///
 /// No crate depends on one in `[dependencies]` or `[build-dependencies]`; a
 /// crate's tests may name one in `[dev-dependencies]`.
 pub(crate) const SUPPORT: [&str; 2] = ["tools/repo-check", "tools/testkit"];
 
-/// Whether `dep` is a support package named in a `dev-dependencies` table,
-/// which no published build reads.
+/// Whether `dep` is a support package named in a `dev-dependencies` table.
+///
+/// No published build reads such a table.
 pub(crate) fn is_support_dev(dep: &Dependency) -> bool {
     dep.dev
         && dep.path.as_deref().is_some_and(|path| {
@@ -35,8 +39,9 @@ pub(crate) fn is_support_dev(dep: &Dependency) -> bool {
         })
 }
 
-/// The files of each tool that may start a process, by their path in it: no
-/// other Rust file of the tool names `process` at all.
+/// The files of each tool that may start a process, by their path in it.
+///
+/// No other Rust file of the tool names `process` at all.
 pub(crate) const STARTS_PROCESSES: [(&str, &[&str]); 2] = [
     ("tools/fuzz", &["src/run.rs"]),
     (
@@ -47,11 +52,11 @@ pub(crate) const STARTS_PROCESSES: [(&str, &[&str]); 2] = [
 
 /// The packages a tool's lockfile may hold that the workspace's does not.
 ///
-/// They are the fuzzing harness, `libfuzzer-sys`, and what it alone builds on.
-/// That is its input type, and the build helper's job server with what that
-/// reads the system through. They are in no build of the gates, so `just deny`
-/// and `just advisories` read the tool's lockfile too. Every other package of a
-/// tool's lockfile is in the workspace's, at the same version and from the same
+/// They are the fuzzing harness, `libfuzzer-sys`, and what it alone builds on:
+/// its input type, and the build helper's job server with what that reads the
+/// system through. They are in no build of the gates, so `just deny` and `just
+/// advisories` read the tool's lockfile too. Every other package of a tool's
+/// lockfile is in the workspace's, at the same version and from the same
 /// source.
 pub(crate) const HARNESS: [(&str, &[&str]); 1] = [(
     "tools/fuzz",
@@ -66,7 +71,7 @@ pub(crate) const HARNESS: [(&str, &[&str]); 1] = [(
     ],
 )];
 
-/// What [`HARNESS`] lets `tool`'s lockfile hold beside the workspace's.
+/// Returns what [`HARNESS`] lets `tool`'s lockfile hold beside the workspace's.
 pub(crate) fn harness_of(tool: &str) -> &'static [&'static str] {
     HARNESS
         .iter()
@@ -74,7 +79,7 @@ pub(crate) fn harness_of(tool: &str) -> &'static [&'static str] {
         .map_or(&[], |(_, packages)| packages)
 }
 
-/// The strings of the list `key = [...]` in `manifest`'s `[workspace]`.
+/// Returns the strings of the list `key = [...]` in `manifest`'s `[workspace]`.
 pub(crate) fn workspace_list(manifest: &str, key: &str) -> Vec<String> {
     let mut in_workspace = false;
     let mut found = Vec::new();
@@ -110,9 +115,12 @@ pub(crate) fn workspace_list(manifest: &str, key: &str) -> Vec<String> {
     found
 }
 
-/// The text of the tables of lints under `prefix` (`[workspace.lints` or
-/// `[lints`), from the first to the end of the last, with each header written
-/// without the prefix's `workspace.`.
+/// Returns the text of the tables of lints under `prefix`.
+///
+/// It runs from the first table to the end of the last.
+///
+/// The prefix is `[workspace.lints` or `[lints`. Each header is written without
+/// the prefix's `workspace.`.
 pub(crate) fn lints_of(manifest: &str, prefix: &str) -> String {
     let mut out = String::new();
     let mut inside = false;
@@ -128,7 +136,7 @@ pub(crate) fn lints_of(manifest: &str, prefix: &str) -> String {
     out.trim_end().to_string()
 }
 
-/// Every `(name, version, source)` a `Cargo.lock` holds.
+/// Returns every `(name, version, source)` a `Cargo.lock` holds.
 pub(crate) fn locked(lock: &str) -> Vec<(String, String, Option<String>)> {
     let mut found = Vec::new();
     for package in lock.split("[[package]]").skip(1) {
@@ -146,7 +154,7 @@ pub(crate) fn locked(lock: &str) -> Vec<(String, String, Option<String>)> {
     found
 }
 
-/// The value of `key = "…"` in the table `table` of `manifest`.
+/// Returns the value of `key = "…"` in the table `table` of `manifest`.
 pub(crate) fn table_value(manifest: &str, table: &str, key: &str) -> Option<String> {
     let mut inside = false;
     for line in manifest.lines() {
@@ -166,14 +174,15 @@ pub(crate) fn table_value(manifest: &str, table: &str, key: &str) -> Option<Stri
     None
 }
 
-/// The text of the file at `path`, or why it cannot be read.
+/// Returns the text of the file at `path`, or why it cannot be read.
 fn read_path(path: PathBuf) -> Result<String, String> {
     fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))
 }
 
-/// Holds the workspace's members to `crates/` and the support packages, and
-/// its exclusions to exactly the tools; together they are the packages under
-/// `tools/`.
+/// Holds the workspace's members to `crates/` and the support packages.
+///
+/// It holds its exclusions to exactly the tools. Together they are the packages
+/// under `tools/`.
 fn check_workspace_lists(root_manifest: &str) -> Result<(), String> {
     // Every member is a crate under `crates/` or a support package, and every
     // tool is excluded: no gate, no `just package` and no release builds a tool.
@@ -214,8 +223,9 @@ fn check_workspace_lists(root_manifest: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Holds the support package `support` to being unpublished, to the
-/// workspace's lints, and to starting no process.
+/// Holds the support package `support` to the rules of a support package.
+///
+/// It must be unpublished, follow the workspace's lints, and start no process.
 fn check_support_package(support: &str) -> Result<(), String> {
     let folder = root().join(support);
     let manifest = read_path(folder.join("Cargo.toml"))?;
@@ -245,7 +255,7 @@ fn check_support_package(support: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The name of the package of the support folder `support`.
+/// Returns the name of the package of the support folder `support`.
 fn support_name(support: &str) -> Result<String, String> {
     let manifest = read_path(root().join(support).join("Cargo.toml"))?;
     table_value(&manifest, "[package]", "name")

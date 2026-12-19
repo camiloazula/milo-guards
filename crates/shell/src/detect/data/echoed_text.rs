@@ -70,7 +70,7 @@ const SHELLS: [Quirks; 3] = [
 
 pub(super) const NOTHING_KNOWN: Arg = Arg::Unknown(String::new());
 
-/// The most programs of one stage read as the text fed to the next client.
+/// The most programs of one stage taken as the text fed to the next client.
 ///
 /// A larger group is `unknown`.
 pub(super) const MAX_PRODUCERS: usize = 256;

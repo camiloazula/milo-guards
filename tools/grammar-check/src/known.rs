@@ -38,7 +38,7 @@ impl Versions {
     /// Every version.
     pub const ALL: Self = Self { ranges: Vec::new() };
 
-    /// A comma-separated list of `VERSION`, `FROM-TO`, `FROM-` or `-TO`.
+    /// Reads a comma-separated list of `VERSION`, `FROM-TO`, `FROM-` or `-TO`.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         let ranges = text
@@ -72,7 +72,7 @@ impl Versions {
     }
 }
 
-/// The numbers of `1.2.3`; none for an empty text.
+/// Returns the numbers of `1.2.3`; none for an empty text.
 fn numbers(text: &str) -> Option<Vec<u32>> {
     if text.is_empty() {
         return Some(Vec::new());
@@ -109,8 +109,9 @@ impl Entry {
     }
 }
 
-/// The entries of `source`, the text of the known list `file`, or every
-/// line that is refused.
+/// Returns the entries of `source`, the text of the known list `file`.
+///
+/// It returns every line that is refused instead.
 pub fn parse(file: &str, source: &str) -> Result<Vec<Entry>, Vec<String>> {
     let records = cases::parse(file, source)?;
     let mut entries = Vec::new();

@@ -1,7 +1,8 @@
-//! A small deterministic generator, the same numbers on every machine, that
-//! the guards' random tests share. A failure names its seed, which makes
-//! the same run again. It uses only `std`, and each test file names it
-//! as `milo_guards_testkit::lcg`.
+//! Holds a small deterministic generator that the guards' random tests share.
+//!
+//! It gives the same numbers on every machine. A failure names its seed, which
+//! makes the same run again. It uses only `std`, and each test file names it as
+//! `milo_guards_testkit::lcg`.
 
 #![allow(
     dead_code,
@@ -13,7 +14,7 @@
 pub struct Lcg(pub u64);
 
 impl Lcg {
-    /// The next number: the high bits of the next state.
+    /// Returns the next number: the high bits of the next state.
     pub fn next(&mut self) -> usize {
         self.0 = self
             .0
@@ -22,7 +23,7 @@ impl Lcg {
         usize::try_from(self.0 >> 33).unwrap_or_default()
     }
 
-    /// A number below `limit`, which is not zero.
+    /// Returns a number below `limit`, which is not zero.
     pub fn below(&mut self, limit: usize) -> usize {
         self.next() % limit
     }

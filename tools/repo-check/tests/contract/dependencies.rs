@@ -12,18 +12,18 @@ use std::path::PathBuf;
 pub(crate) struct Dependency {
     /// The key it is declared under.
     pub(super) name: String,
-    /// `package = "…"`: the crate it really is, when the key renames it.
+    /// The crate it really is, when the key renames it with `package = "…"`.
     pub(super) package: Option<String>,
-    /// `path = "…"`: the folder it lives in.
+    /// The folder it lives in, from `path = "…"`.
     pub(super) path: Option<String>,
-    /// `workspace = true`: declared in the root manifest's
+    /// Whether `workspace = true` declares it in the root manifest's
     /// `[workspace.dependencies]` instead.
     pub(super) workspace: bool,
     /// Declared in a `dev-dependencies` table, which no published build reads.
     pub(super) dev: bool,
 }
 
-/// The text of a quoted TOML string.
+/// Returns the text of a quoted TOML string.
 pub(crate) fn unquote(value: &str) -> Option<String> {
     let value = value.trim();
     let quote = value.chars().next().filter(|c| matches!(c, '"' | '\''))?;
@@ -31,8 +31,9 @@ pub(crate) fn unquote(value: &str) -> Option<String> {
     rest.find(quote).map(|end| rest[..end].to_string())
 }
 
-/// Where `key` stands as a key in the inline table `table` (`a = 1, key =
-/// "x"`): the text after its `=`.
+/// Returns where `key` stands as a key in the inline table `table`.
+///
+/// An example is `a = 1, key = "x"`. It returns the text after its `=`.
 pub(crate) fn inline_value<'a>(table: &'a str, key: &str) -> Option<&'a str> {
     table.match_indices(key).find_map(|(at, _)| {
         let before = table[..at].chars().next_back();
@@ -42,7 +43,7 @@ pub(crate) fn inline_value<'a>(table: &'a str, key: &str) -> Option<&'a str> {
     })
 }
 
-/// The string `key` is set to in the inline table `table`.
+/// Returns the string `key` is set to in the inline table `table`.
 pub(crate) fn inline(table: &str, key: &str) -> Option<String> {
     unquote(inline_value(table, key)?)
 }
@@ -52,7 +53,7 @@ pub(crate) fn inline_is_true(table: &str, key: &str) -> bool {
     inline_value(table, key).is_some_and(|rest| rest.starts_with("true"))
 }
 
-/// The dependencies a manifest declares.
+/// Returns the dependencies a manifest declares.
 ///
 /// They are read from `[dependencies]`, `[dev-dependencies]`,
 /// `[build-dependencies]`, `[workspace.dependencies]` and their `target` forms.
@@ -112,7 +113,7 @@ pub(crate) fn dependencies(manifest: &str) -> Vec<Dependency> {
     found
 }
 
-/// `line` without a trailing `# comment` (a `#` inside a quoted string
+/// Returns `line` without a trailing `# comment` (a `#` inside a quoted string
 /// stays).
 pub(crate) fn strip_comment(line: &str) -> &str {
     let mut quote = None;
@@ -127,8 +128,8 @@ pub(crate) fn strip_comment(line: &str) -> &str {
     line
 }
 
-/// The folder name a `path = "…"` ends in: `../shell` and `crates/shell/`
-/// are `shell`.
+/// Returns the folder name a `path = "…"` ends in: `../shell` and
+/// `crates/shell/` are `shell`.
 pub(crate) fn folder_of(path: &str) -> Option<&str> {
     path.rsplit(['/', '\\'])
         .find(|part| !part.is_empty() && *part != ".")
@@ -158,8 +159,11 @@ pub(crate) fn is_guard_package(package: &str) -> bool {
         || package == "milo-guards"
 }
 
-/// Why `dep`, declared by crate `owner`, is another guard or the front door, or
-/// for a reader, another reader.
+/// Returns why `dep`, declared by crate `owner`, breaks the direction of the
+/// crates.
+///
+/// It does when it is another guard or the front door, or, for a reader,
+/// another reader.
 ///
 /// It is found by its key, by the crate it renames, or by the folder it points
 /// to. `workspace` holds the root manifest's `[workspace.dependencies]`.
@@ -205,8 +209,10 @@ pub(crate) fn other_guard(
     None
 }
 
-/// The dependencies of crate `name`'s manifest that break the direction of
-/// the crates, one line each.
+/// Returns the dependencies of crate `name` that break the direction of the
+/// crates.
+///
+/// Each comes as one line.
 pub(crate) fn wrong_dependencies(
     name: &str,
     manifest: &str,

@@ -27,7 +27,7 @@ pub(crate) enum Load {
     Folder,
 }
 
-/// What `RUBYOPT`, a list of the switches Ruby takes, loads.
+/// Returns what `RUBYOPT`, a list of the switches Ruby takes, loads.
 ///
 /// It gives each library its `-r` and `--require` name, and each list of
 /// folders its `-I` names, as its [`Load`] and text.
@@ -105,7 +105,7 @@ pub(crate) fn has_shell_syntax(text: &str) -> bool {
     ])
 }
 
-/// What an option list of rspec (`SPEC_OPTS`) loads.
+/// Returns what an option list of rspec (`SPEC_OPTS`) loads.
 ///
 /// It is given as [`rubyopt_loads`] gives it. It holds:
 /// - the libraries its `-r` and `--require` name, with the starts of the long
@@ -121,7 +121,7 @@ pub(crate) fn spec_loads(text: &str) -> Option<Vec<(Load, String)>> {
     option_loads("rspec", text)
 }
 
-/// What an option list of the tool `key` loads, as [`spec_loads`] says.
+/// Returns what an option list of the tool `key` loads, as [`spec_loads`] gives.
 ///
 /// `key` is `rspec`, or `rubocop` for its `RUBOCOP_OPTS`, which it reads as
 /// more arguments. It is also `None` for a word the options of the tool make
@@ -149,7 +149,7 @@ pub(crate) fn option_loads(key: &str, text: &str) -> Option<Vec<(Load, String)>>
     Some(found)
 }
 
-/// What the `TESTOPTS` of rake's test task loads.
+/// Returns what the `TESTOPTS` of rake's test task loads.
 ///
 /// It is what [`spec_loads`] gives, and each word that is no option, which the
 /// test loader requires as a file.
@@ -163,7 +163,7 @@ pub(crate) fn testopts_loads(text: &str) -> Option<Vec<(Load, String)>> {
     Some(found)
 }
 
-/// What an option list of the JVM loads, as [`rubyopt_loads`] gives it.
+/// Returns what an option list of the JVM loads, as [`rubyopt_loads`] gives it.
 ///
 /// The lists are `JAVA_TOOL_OPTIONS`, `JAVA_OPTS` and the like. They load the
 /// agents (`-javaagent:`, `-agentpath:`). They also load the folders and

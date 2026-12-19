@@ -1,5 +1,6 @@
-//! Code the reader does not follow or does not understand whole is never
-//! safe. The cases are in `tests/cases/unknown.cases`.
+//! Code the reader does not follow or does not understand whole is never safe.
+//!
+//! The cases are in `tests/cases/unknown.cases`.
 
 use crate::common;
 

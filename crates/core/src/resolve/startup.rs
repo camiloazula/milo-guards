@@ -17,7 +17,7 @@ pub(super) struct StartupPlace {
     is_folder: bool,
 }
 
-/// A file on the [`STARTUP`] list.
+/// Returns a file on the [`STARTUP`] list.
 const fn file(names: &'static [&'static str]) -> StartupPlace {
     StartupPlace {
         names,
@@ -25,7 +25,7 @@ const fn file(names: &'static [&'static str]) -> StartupPlace {
     }
 }
 
-/// A folder on the [`STARTUP`] list.
+/// Returns a folder on the [`STARTUP`] list.
 const fn folder(names: &'static [&'static str]) -> StartupPlace {
     StartupPlace {
         names,
@@ -155,13 +155,13 @@ pub(super) fn has_startup_suffix(part: &str, windows: bool) -> bool {
 pub(super) fn picks_startup_suffix(
     part: &str,
     flavour: Flavour,
-    hidden: Dotglob,
+    dotglob: Dotglob,
     windows: bool,
 ) -> bool {
     STARTUP_SUFFIXES.iter().any(|suffix| {
         part.to_lowercase().ends_with(suffix)
             || ["x", "xx", ""].iter().any(|stem| {
-                pattern_matches(part, &format!("{stem}{suffix}"), flavour, hidden, windows)
+                pattern_matches(part, &format!("{stem}{suffix}"), flavour, dotglob, windows)
             })
     })
 }
@@ -183,7 +183,7 @@ pub(super) fn runs_on_its_own(
     folder: &Loc,
     tail: Option<&[String]>,
     flavour: Flavour,
-    hidden: Dotglob,
+    dotglob: Dotglob,
     writes: Writes,
 ) -> bool {
     let below = writes == Writes::Below;
@@ -193,14 +193,14 @@ pub(super) fn runs_on_its_own(
     // pattern's last part can pick.
     let suffixed = names.iter().any(|part| has_startup_suffix(part, windows))
         || tail.is_some_and(|tail| {
-            let hidden = hidden.on(flavour);
+            let dotglob = dotglob.on(flavour);
             tail.last().is_some_and(|part| {
-                !bare(part) && picks_startup_suffix(part, flavour, hidden, windows)
+                !bare(part) && picks_startup_suffix(part, flavour, dotglob, windows)
             })
         });
     let matching = StartupMatch {
         flavour,
-        hidden,
+        dotglob,
         windows,
         below,
     };
@@ -215,7 +215,7 @@ struct StartupMatch {
     /// How the path is spelled.
     flavour: Flavour,
     /// Whether a wildcard matches a leading dot.
-    hidden: Dotglob,
+    dotglob: Dotglob,
     /// Whether names compare as on Windows.
     windows: bool,
     /// Whether a write can replace anything below the path.
@@ -270,15 +270,15 @@ impl StartupPlace {
     fn picked_after(&self, k: usize, tail: &[String], matching: &StartupMatch) -> bool {
         let StartupMatch {
             flavour,
-            hidden,
+            dotglob,
             windows,
             below,
         } = *matching;
         let rest: Vec<String> = self.names[k..].iter().map(|n| (*n).to_string()).collect();
         let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-        let hidden = hidden.on(flavour);
+        let dotglob = dotglob.on(flavour);
         let matches =
-            |part: &str, name: &str| pattern_matches(part, name, flavour, hidden, windows);
+            |part: &str, name: &str| pattern_matches(part, name, flavour, dotglob, windows);
         let reach = if below {
             Reach::OrAFolderAbove
         } else {

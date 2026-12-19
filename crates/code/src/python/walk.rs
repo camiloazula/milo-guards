@@ -52,7 +52,7 @@ pub(super) fn opens_for_writing(literal: &str) -> bool {
         || matches!(literal, "c" | "n")
 }
 
-/// A string literal's text with its escapes read.
+/// Returns a string literal's text with its escapes read.
 ///
 /// Python reads a string that is not raw so.
 ///
@@ -173,7 +173,7 @@ impl PythonReader<'_> {
         });
     }
 
-    /// A name or attribute used without being called.
+    /// Reads a name or attribute used without being called.
     ///
     /// It is an alias of a call the reader cannot follow.
     pub(super) fn reference<'t>(
@@ -194,11 +194,11 @@ impl PythonReader<'_> {
         self.used(node, field, above);
     }
 
-    /// A name, attribute or call-as-name in the place `field` of the last of
-    /// `above`.
+    /// Reads a name, attribute or call-as-name in the field `field` of the last
+    /// of `above`.
     ///
     /// A call-as-name is one like `__import__('os')`. It is unread when it is a
-    /// call the reader cannot follow handed on. It is also unread when it is a
+    /// call the reader cannot follow passed on. It is also unread when it is a
     /// module put where its attributes are not looked up by name.
     pub(super) fn used<'t>(&mut self, node: Node<'t>, field: Option<&str>, above: &[Ancestor<'t>]) {
         let Some(parent) = above.last() else {
@@ -247,10 +247,10 @@ impl PythonReader<'_> {
         }
     }
 
-    /// A decorator that is not a call (`@foo.bar`).
+    /// Reads a decorator that is not a call (`@foo.bar`).
     ///
-    /// It calls what it names with the function it decorates. That is a call
-    /// the reader has no row for, unless it touches nothing.
+    /// It calls what it names with the function it decorates. The reader takes
+    /// that as a call it has no row for, unless it touches nothing.
     pub(super) fn decorator(&mut self, node: Node<'_>) {
         let Some(expression) = node.named_child(0) else {
             return;
@@ -277,7 +277,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// A name bound in a class body is a class attribute, not a name.
+    /// Reads a name bound in a class body as a class attribute, not a name.
     ///
     /// An example is `class C: o = os`, then `C.o.remove(…)`. So the reader
     /// does not follow an import there, or an assignment of a module or of a
@@ -378,7 +378,7 @@ impl PythonReader<'_> {
         false
     }
 
-    /// Python 2's `exec "code"`, with or without `in globals`.
+    /// Reads Python 2's `exec "code"`, with or without `in globals`.
     ///
     /// A literal is code like `exec("…")`'s. Anything else is dynamic.
     pub(super) fn exec_statement(&mut self, node: Node<'_>) {

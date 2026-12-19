@@ -134,15 +134,15 @@ impl PatternReading {
         }
     }
 
-    /// The positions live after `len` characters, `char_at(position)` each,
-    /// from those live in `states`.
+    /// Returns the positions live after `len` characters, `char_at(position)`
+    /// each, from those live in `states`.
     fn run(&self, states: Vec<bool>, len: usize, char_at: impl Fn(usize) -> char) -> Vec<bool> {
         run_at(&self.tokens, &self.optional, states, len, |position, at| {
             self.takes(char_at(position), at)
         })
     }
 
-    /// The positions live after one `/`.
+    /// Returns the positions live after one `/`.
     fn slash(&self, states: Vec<bool>) -> Vec<bool> {
         run_at(&self.tokens, &self.optional, states, 1, |_, at| {
             self.takes('/', at)
@@ -206,8 +206,9 @@ impl PatternReading {
         false
     }
 
-    /// What one part of the path, a name or a shape, leaves live from
-    /// `states`.
+    /// Returns what one part of the path, a name or a shape, leaves live.
+    ///
+    /// The live positions before it are `states`.
     fn after_one_part(&self, states: &[bool], paths: &GitPaths) -> Vec<bool> {
         let mut after = vec![false; self.tokens.len() + 1];
         let mut add = |reached: Vec<bool>| {
@@ -265,7 +266,8 @@ pub(super) fn spells_git_and_goes_on(
     after[..tokens.len()].contains(&true)
 }
 
-/// The work [`path_can_reach_git_entry`] may take for `pattern` and `git`.
+/// Returns the work [`path_can_reach_git_entry`] may take for `pattern` and
+/// `git`.
 ///
 /// It is counted in steps of one token and one character.
 ///
@@ -289,7 +291,7 @@ pub fn path_reach_work(pattern: &str, git: &str) -> usize {
         .saturating_mul(per_token)
 }
 
-/// The readings of a POSIX pattern: bash's, and zsh's for a bracket.
+/// Returns the readings of a POSIX pattern: bash's, and zsh's for a bracket.
 ///
 /// They differ only at a bracket (see [`matches()`]).
 pub(super) fn readings(pattern: &str) -> &'static [Brackets] {
@@ -330,7 +332,7 @@ pub(super) fn readings(pattern: &str) -> &'static [Brackets] {
 /// On POSIX a first part of `**` or `***` also stands for no folder, so the
 /// parts after it are tried as the pattern's own.
 ///
-/// `hidden` is the same as for [`matches()`].
+/// `hidden` is the dotglob setting, as for [`matches()`].
 #[must_use]
 pub fn reaches_git(parts: &[&str], flavour: Flavour, hidden: bool) -> bool {
     let windows = flavour == Flavour::Windows;

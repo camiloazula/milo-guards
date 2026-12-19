@@ -9,7 +9,7 @@ use crate::unit::Stage;
 use crate::{unit, words::dotglob, Rule};
 
 impl PosixWalker<'_> {
-    /// An arithmetic or test expression of two operands.
+    /// Walks an arithmetic or test expression of two operands.
     ///
     /// It is kept out of `node`, which the walk recurses through.
     #[inline(never)]
@@ -37,7 +37,7 @@ impl PosixWalker<'_> {
 }
 
 impl PosixWalker<'_> {
-    /// A `${…}` expansion, kept out of `node`, which the walk recurses through.
+    /// Walks a `${…}` expansion, kept out of `node`, which the walk recurses through.
     #[inline(never)]
     pub(super) fn expansion_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         if self.assigns_ignore(node) {
@@ -48,7 +48,7 @@ impl PosixWalker<'_> {
         self.children(node, stage, level);
     }
 
-    /// An arithmetic operand counted up or down, or a unary expression.
+    /// Walks an arithmetic operand counted up or down, or a unary expression.
     ///
     /// It is kept out of `node`, which the walk recurses through.
     #[inline(never)]
@@ -68,7 +68,7 @@ impl PosixWalker<'_> {
         self.children(node, stage, level);
     }
 
-    /// A branch, a loop or a function definition.
+    /// Walks a branch, a loop or a function definition.
     ///
     /// It is kept out of `node`, which the walk recurses through.
     #[inline(never)]
@@ -154,7 +154,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// A test, kept out of `node`, which the walk recurses through.
+    /// Walks a test, kept out of `node`, which the walk recurses through.
     #[inline(never)]
     pub(super) fn test_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let mut hidden = false;
@@ -183,7 +183,7 @@ impl PosixWalker<'_> {
         self.children(node, stage, level);
     }
 
-    /// A subshell or a substitution, kept out of `node`, which the walk
+    /// Walks a subshell or a substitution, kept out of `node`, which the walk
     /// recurses through.
     #[inline(never)]
     pub(super) fn apart_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
@@ -195,13 +195,13 @@ impl PosixWalker<'_> {
         self.restore_apart(saved);
     }
 
-    /// What [`Self::apart_node`] puts back after its children, held on the
+    /// Returns what [`Self::apart_node`] puts back after its children, held on the
     /// heap.
     ///
     /// It is held there so that the frame of the walk, which nests as deep as
     /// the tree, does not hold it.
     #[inline(never)]
-    pub(super) fn save_apart(&mut self) -> Box<(unit::SavedLocation, unit::Hidden)> {
+    pub(super) fn save_apart(&mut self) -> Box<(unit::SavedLocation, unit::DotglobFlags)> {
         Box::new((self.split.dir_snapshot(), self.split.dotglob_snapshot()))
     }
 
@@ -210,9 +210,9 @@ impl PosixWalker<'_> {
         clippy::boxed_local,
         reason = "the box keeps the saved state off the frame of the walk that recurses"
     )]
-    pub(super) fn restore_apart(&mut self, saved: Box<(unit::SavedLocation, unit::Hidden)>) {
-        let (outer, hidden) = *saved;
+    pub(super) fn restore_apart(&mut self, saved: Box<(unit::SavedLocation, unit::DotglobFlags)>) {
+        let (outer, dotglob) = *saved;
         self.split.restore_dir(outer);
-        self.split.restore_dotglob(hidden);
+        self.split.restore_dotglob(dotglob);
     }
 }

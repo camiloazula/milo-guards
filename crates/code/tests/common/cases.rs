@@ -60,7 +60,7 @@ pub enum What {
 }
 
 impl What {
-    /// The fields a case of this kind can hold.
+    /// Returns the fields a case of this kind can hold.
     fn fields(self) -> &'static [&'static str] {
         match self {
             Self::Python => &[
@@ -85,7 +85,7 @@ impl What {
         }
     }
 
-    /// The word a case file writes it with.
+    /// Returns the word a case file writes it with.
     pub fn name(self) -> &'static str {
         match self {
             Self::Python => "python",
@@ -111,7 +111,8 @@ pub struct Case {
 }
 
 impl Case {
-    /// The answer as a case file writes it, its fields in a fixed order.
+    /// Returns the answer as a case file writes it, its fields in a fixed
+    /// order.
     pub fn spelled(&self) -> String {
         self.expect
             .iter()
@@ -121,7 +122,7 @@ impl Case {
     }
 }
 
-/// An understanding as a case file writes it.
+/// Returns an understanding as a case file writes it.
 pub fn understanding(understanding: Understanding) -> &'static str {
     match understanding {
         Understanding::Understood { imports: false } => "yes",
@@ -130,7 +131,7 @@ pub fn understanding(understanding: Understanding) -> &'static str {
     }
 }
 
-/// What `field` answers for `case`, as a case file writes it.
+/// Returns what `field` answers for `case`, as a case file writes it.
 pub fn answer(case: &Case, field: &str) -> String {
     let yes = |yes: bool| if yes { "yes" } else { "no" }.to_string();
     let code = case.code.as_str();
@@ -169,7 +170,7 @@ pub fn answer(case: &Case, field: &str) -> String {
     }
 }
 
-/// Every case of the file named `name`, checked.
+/// Checks every case of the file named `name`.
 ///
 /// A missing file, a refused line and a wrong case each fail the test, named by
 /// file and line.
@@ -185,7 +186,7 @@ pub fn check(name: &str) {
     );
 }
 
-/// The cases of the file named `name`; every refusal fails the test.
+/// Returns the cases of the file named `name`; every refusal fails the test.
 pub fn load(name: &str) -> Vec<Case> {
     let read = format::read(name).and_then(|records| cases(&records));
     let refused = read.as_ref().err().cloned().unwrap_or_default();
@@ -198,19 +199,20 @@ pub fn load(name: &str) -> Vec<Case> {
     read.unwrap_or_default()
 }
 
-/// The cases of `source`, the text of the file `file`, or every refusal.
+/// Returns the cases of `source`, the text of the file `file`, or every
+/// refusal.
 pub fn parse(file: &str, source: &str) -> Result<Vec<Case>, Vec<String>> {
     format::parse(file, source).and_then(|records| cases(&records))
 }
 
-/// The key a repeated case shares with the first.
+/// Returns the key a repeated case shares with the first.
 ///
 /// It is what the case reads, the code and the answer.
 pub fn key(case: &Case) -> (What, String, BTreeMap<&'static str, String>) {
     (case.what, case.code.clone(), case.expect.clone())
 }
 
-/// One line for a case, its fields tab separated.
+/// Returns one line for a case, its fields tab separated.
 ///
 /// The fields are where it is, what it reads, the answer, and the code as Rust
 /// writes a string.
@@ -224,7 +226,7 @@ pub fn dumped(case: &Case) -> String {
     )
 }
 
-/// What is wrong with `case`: one message for each answer it misses.
+/// Returns what is wrong with `case`: one message for each answer it misses.
 pub fn wrong(case: &Case) -> Vec<String> {
     case.expect
         .iter()
@@ -240,7 +242,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
         .collect()
 }
 
-/// The cases of `records`, or every refusal.
+/// Returns the cases of `records`, or every refusal.
 ///
 /// A refusal is an unknown word or field, a malformed answer, or a repeated
 /// case.
@@ -278,7 +280,7 @@ fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
 
 type Answer = (What, BTreeMap<&'static str, String>);
 
-/// What a case reads and the answer of its words.
+/// Returns what a case reads and the answer of its words.
 fn case(words: &[Word]) -> Result<Answer, Vec<String>> {
     let what = match words.first() {
         Some(Word::Bare(word)) => match word.as_str() {

@@ -5,7 +5,7 @@ use crate::{Rule, Span};
 /// The shortest run read as a secret.
 const MIN_LENGTH: usize = 20;
 
-/// Spans of `text` that look random.
+/// Returns spans of `text` that look random.
 ///
 /// Each is a run of base64 and base64url characters at least 20 long, with a
 /// letter and a digit in it. Its Shannon entropy is at least `bits` per
@@ -83,7 +83,7 @@ fn is_integrity(token: &[u8]) -> bool {
         .any(|prefix| token.starts_with(prefix))
 }
 
-/// Shannon entropy of the bytes, in bits per byte.
+/// Returns the Shannon entropy of the bytes, in bits per byte.
 #[allow(
     clippy::cast_precision_loss,
     reason = "counts of bytes, far below 2^52"

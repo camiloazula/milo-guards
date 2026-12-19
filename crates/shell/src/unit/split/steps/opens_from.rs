@@ -43,7 +43,7 @@ impl StartRead {
     }
 }
 
-/// How a redirect names its file, which says whether a function's `cd`
+/// How a redirect names its file, which tells whether a function's `cd`
 /// places it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FileNaming {
@@ -72,7 +72,7 @@ pub(crate) struct OpensBefore {
 }
 
 impl Split {
-    /// The folders where the moving functions called in `units` were defined.
+    /// Returns the folders where the moving functions called in `units` were defined.
     ///
     /// These are functions that move the line. A call opens its redirects
     /// before the body runs, from where the line is then. The walk takes
@@ -147,21 +147,22 @@ impl Split {
         starts
     }
 
-    /// Where the redirects on a group, a loop or a branch open their files from.
+    /// Returns where the redirects on a group, a loop or a branch open files
+    /// from.
     ///
     /// The body is `units`, and the files are opened before any of it runs.
     /// They open from:
     /// - `start` (see [`Self::opens_here`]) when the body moves the line;
-    /// - `stays` when it does not. That is where the line is when the
-    ///   redirect is read. For the last command of a list, it is
-    ///   `Locations::opens_now` before it.
+    /// - `stays` when it does not: where the line is when the redirect is read.
+    ///   For the last command of a list, it is `Locations::opens_now` before
+    ///   it.
     /// - the folder a function the body calls was defined in, when that
     ///   function moves the line.
     ///
     /// `moved_before` is how many `cd`s had been read when the statement
     /// began. `moves_before` is how many this shell had run. The body moves
     /// the line only if it ran one that a subshell did not give back.
-    /// `naming` says how the redirect names its file.
+    /// `naming` tells how the redirect names its file.
     ///
     /// When the body holds a `cd` that may not have run, the redirect still
     /// opens from where it started. A later run of a file it wrote is also
@@ -197,13 +198,13 @@ impl Split {
         OpensFrom::Among(dirs)
     }
 
-    /// Where the redirects on `units` open their files from.
+    /// Returns where the redirects on `units` open their files from.
     ///
     /// They open from the folder the first unit that moves the line starts
     /// in (`cd`, `pushd`, `Set-Location`). The shell opens them before it
     /// runs. When no unit moves the line, they open where the line is.
     ///
-    /// `naming` says how the redirect names its file. One not named by folder
+    /// `naming` tells how the redirect names its file. One not named by folder
     /// (`2>&1`, `> /dev/null`) is not placed from the folder of a call to a
     /// function that moves the line.
     pub(crate) fn starts_in(&mut self, units: Range<usize>, naming: FileNaming) -> OpensFrom {
@@ -250,7 +251,7 @@ impl Split {
         }
     }
 
-    /// The first of `units` that moves the line, by its place in
+    /// Returns the first of `units` that moves the line, by its index in
     /// [`Output::units`].
     ///
     /// Such a unit is a `cd`, `pushd` or `Set-Location`. The units are only
@@ -276,16 +277,16 @@ impl Split {
 
     /// Reads what comes next from where the line was before `units` moved it.
     ///
-    /// That is before the first of `units` that moves the line, until
-    /// [`Self::leave_start`]. The shell expands a command's words,
-    /// redirects, here-documents and here-strings before the command runs.
-    /// So what a substitution in them runs starts where the `cd` does, not
-    /// where it goes (`cd sub <<< "$(cat ../x)"`).
+    /// It reads from there before the first of `units` that moves the line,
+    /// until [`Self::leave_start`]. The shell expands a command's words,
+    /// redirects, here-documents and here-strings before the command runs. So
+    /// what a substitution in them runs starts where the `cd` does, not where
+    /// it goes (`cd sub <<< "$(cat ../x)"`).
     ///
     /// The `cd` may start from a folder that is not certain. A loop or a
     /// function body runs again from where its last pass went (see
     /// [`Cds::unsure_starts`]). Then the line may also be where it went. When
-    /// none of `units` moves the line, or `read` says what is read holds
+    /// none of `units` moves the line, or `read` tells what is read holds
     /// nothing that runs (`cd sub`), nothing changes. Kept in the split, not
     /// in the walk's frame, which recurses once for each level of the parse
     /// tree.
@@ -432,9 +433,9 @@ impl Split {
         }
     }
 
-    /// Where a redirect read before [`Self::move_on`] opens its file from.
+    /// Returns where a redirect read before [`Self::move_on`] opens its file from.
     ///
-    /// That is where the line is, and where `mover` will move it on to from
+    /// It returns where the line is, and where `mover` will move it on to from
     /// there.
     pub(crate) fn opens_moved_on(&self, mover: usize) -> OpensFrom {
         let Some((target, shell)) = self.output.moved_on_to(mover) else {
@@ -452,7 +453,7 @@ impl Split {
         OpensFrom::both(Some(Rc::new(went)), others, Went::Here)
     }
 
-    /// The folders a redirect read now opens its file from.
+    /// Returns the folders a redirect read now opens its file from.
     ///
     /// There is one, or two when it is not certain where the unit it is on
     /// starts. The other folders the line may be in then come after those
@@ -498,7 +499,7 @@ impl Split {
         placed
     }
 
-    /// Where a redirect on a group, loop or branch beginning now opens its
+    /// Returns where a redirect on a group, loop or branch beginning now opens its
     /// file.
     ///
     /// It opens it from the folder the line is in now.

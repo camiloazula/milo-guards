@@ -1,8 +1,10 @@
-//! Deleting containers, cluster objects, cloud resources or an
-//! infrastructure stack is `destroy_resources`; listing, describing,
-//! creating and rehearsing are safe, and a command only known when it runs is
-//! `unknown`. How the words of such a line are read (options, rehearsals,
-//! variables, loops) is in `destroy_resources_options.rs`.
+//! Deleting containers, cluster objects, cloud resources or a stack is
+//! `destroy_resources`.
+//!
+//! The stack is an infrastructure stack. Listing, describing, creating and
+//! rehearsing are safe. A dynamic command is `unknown`. How the words of such a
+//! line are read (options, rehearsals, variables, loops) is in
+//! `destroy_resources_options.rs`.
 //!
 //! The lines and their answers are in `tests/cases/destroy_resources.cases`;
 //! here are what `sls` adds to a line's effect and the target a prompt can
@@ -18,7 +20,7 @@ fn every_case_holds() {
     common::cases::check("destroy_resources");
 }
 
-/// Whatever `git log` itself reads as, the `sls` alias adds nothing to it.
+/// Checks that the `sls` alias adds nothing to what `git log` itself reads.
 #[test]
 fn sls_in_powershell_adds_nothing_to_what_a_line_reads() {
     assert_eq!(
@@ -44,7 +46,8 @@ fn a_target_a_prompt_can_show() {
     );
 }
 
-/// A filter's value is not what a prune removes: there is no target to show.
+/// Checks that a filter's value is not a target: a prune removes something
+/// else.
 #[test]
 fn a_filter_is_not_a_target() {
     let assessment = judge(
@@ -55,8 +58,10 @@ fn a_filter_is_not_a_target() {
     assert_eq!(assessment.findings()[0].target, None);
 }
 
-/// The thing a scale command takes down is named by an option of its own,
-/// not by the first word after the command: no target is shown.
+/// Checks that a scale command shows no target.
+///
+/// The thing it takes down is named by an option of its own, not by the first
+/// word after the command.
 #[test]
 fn a_scale_count_is_not_a_target() {
     for line in [

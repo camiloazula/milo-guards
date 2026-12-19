@@ -4,8 +4,8 @@
 //! in others.
 
 use super::{
-    Arg, Cow, Dir, Flavour, Here, Judge, Place, Resolver, Spelling, CMD_SPECIAL, MAX_ACT_BYTES,
-    MAX_ELSEWHERE, MAX_JOINED, WILDCARD_MATCHES_DOT,
+    Arg, Cow, Dir, Flavour, Here, Judge, Place, Resolver, Spelling, CMD_SPECIAL, DOTGLOB,
+    MAX_ACT_BYTES, MAX_ELSEWHERE, MAX_JOINED,
 };
 
 /// How an act uses a path, which decides where the path lands.
@@ -38,8 +38,9 @@ impl Judge {
             && chars.next() == Some(':')
     }
 
-    /// The path `text` from where the code starts, from the directory `dir`
-    /// it is in.
+    /// Returns the path `text` from where the code starts.
+    ///
+    /// The code is in the directory `dir`.
     ///
     /// It is `None` in these cases, and the path is then dynamic:
     ///
@@ -70,12 +71,13 @@ impl Judge {
         self.joined_from(&self.here.dir, text)
     }
 
-    /// The text of a path the code gives whole, from where the code starts.
+    /// Returns the text of a path the code gives whole, from where the code
+    /// starts.
     pub(super) fn known(&self, arg: &Arg) -> Option<String> {
         self.joined(arg.known()?)
     }
 
-    /// A path's text as the resolver reads it.
+    /// Returns a path's text as the resolver reads it.
     ///
     /// On Windows, the NT prefix `\??\` is the object namespace a file API
     /// opens the rest in, as `\\?\` is. So `\??\C:\x` is `C:\x`,
@@ -93,7 +95,7 @@ impl Judge {
         Cow::Borrowed(text)
     }
 
-    /// A path's spelling as the resolver takes it.
+    /// Returns a path's spelling as the resolver takes it.
     ///
     /// The text is already read as the resolver reads it ([`Self::normal`]).
     /// Here `~` and `~/…` are the home directory, as a shell reads them and as
@@ -116,13 +118,10 @@ impl Judge {
         }
     }
 
-    /// Where the path `text` lands, used as `path_use` says.
+    /// Returns where the path `text` lands, used as `path_use` says.
     pub(super) fn place_of(&self, text: &str, path_use: PathUse) -> Place {
         let place = |spelling: Spelling<'_>| match path_use {
-            PathUse::WriteInto => {
-                self.resolver
-                    .place_into(spelling, self.flavour, WILDCARD_MATCHES_DOT)
-            }
+            PathUse::WriteInto => self.resolver.place_into(spelling, self.flavour, DOTGLOB),
             PathUse::Item => self.resolver.place(spelling, self.flavour),
         };
         let text = self.normal(text);
@@ -132,7 +131,8 @@ impl Judge {
         }
     }
 
-    /// Where `arg` lands, for an act on the name itself (a delete, a move).
+    /// Returns where `arg` lands, for an act on the name itself (a delete, a
+    /// move).
     ///
     /// A path that ends at a link the caller named is the link, not what it
     /// points to. It is what the link points to when a trailing separator
@@ -145,17 +145,15 @@ impl Judge {
             return self.place_of(&text, PathUse::Item);
         }
         let text = self.normal(&text);
-        let place = |spelling: Spelling<'_>| {
-            self.resolver
-                .place_name(spelling, self.flavour, WILDCARD_MATCHES_DOT)
-        };
+        let place =
+            |spelling: Spelling<'_>| self.resolver.place_name(spelling, self.flavour, DOTGLOB);
         match self.spelling(&text) {
             Some(spelling) => place(spelling),
             None => self.other_home(&text, place),
         }
     }
 
-    /// Where `text`, another user's home directory (`~alice/x`), lands.
+    /// Returns where `text`, another user's home directory (`~alice/x`), lands.
     ///
     /// It is the place it is at the most serious of the folders it may be
     /// (see [`Self::homes`]), as `place` gives each. If none is more than
@@ -169,7 +167,7 @@ impl Judge {
         Resolver::most_serious_beyond(homes.iter().map(|home| place(Spelling::Plain(home))))
     }
 
-    /// Where `arg` lands, used as `path_use` says.
+    /// Returns where `arg` lands, used as `path_use` says.
     pub(super) fn place(&self, arg: &Arg, path_use: PathUse) -> Place {
         match self.known(arg) {
             Some(text) => self.place_of(&text, path_use),
@@ -197,7 +195,7 @@ impl Judge {
         }
     }
 
-    /// The code moves to `target`.
+    /// Notes that the code moves to `target`.
     ///
     /// The move may fail, since a `chdir` raises an error the code may catch.
     /// It then leaves the code where it was, or in any folder an earlier such
@@ -236,7 +234,8 @@ impl Judge {
         };
     }
 
-    /// The folders a move that may have failed left the code in, each once.
+    /// Returns the folders a move that may have failed left the code in, each
+    /// once.
     ///
     /// The folder the code is in is left out. Once there were too many to keep,
     /// one dynamic folder is there instead.
@@ -254,7 +253,7 @@ impl Judge {
     }
 }
 
-/// The word `text` as Windows joins it into a command line.
+/// Returns the word `text` as Windows joins it into a command line.
 ///
 /// This is how `list2cmdline` joins one word of a list.
 ///
@@ -279,7 +278,7 @@ pub(super) fn windows_joined(text: &str) -> Option<String> {
     (!text.ends_with('\\')).then(|| format!("\"{text}\""))
 }
 
-/// The name a Windows path names, with streams and trailing spaces cut.
+/// Returns the name a Windows path names, with streams and trailing spaces cut.
 ///
 /// Windows takes off the streams, and the spaces and dots that end a part.
 ///

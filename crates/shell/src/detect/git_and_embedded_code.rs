@@ -78,7 +78,7 @@ impl Checker<'_> {
                 }
             }
             // A function of a library rundll32 runs is native code. The ones
-            // that start a program are read as launchers (`launch`), and a
+            // that start a program are taken as launchers (`launch`), and a
             // function known to do nothing else is let through.
             "rundll32" if !rundll32_harmless(&unit.args) => {
                 self.add_finding(Rule::Unknown, "runs code from a library", unit.args.first());
@@ -170,13 +170,13 @@ impl Checker<'_> {
         }
     }
 
-    /// The commands of nircmd that change the machine themselves:
+    /// Judges the commands of nircmd that change the machine themselves:
     ///
     /// - the registry (`regdelkey`, `regdelval`, `regsetval`)
     /// - a file it fills and deletes (`filldelete`)
     /// - `exitwin`, which shuts the computer down, restarts it or logs off
     ///
-    /// Its commands that run a program are read as launchers.
+    /// Its commands that run a program are taken as launchers.
     fn judge_nircmd(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let Some(command) = args

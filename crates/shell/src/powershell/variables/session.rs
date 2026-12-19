@@ -11,9 +11,9 @@ use crate::powershell::blocks;
 use crate::powershell::node_kinds;
 use crate::unit;
 
-/// What an assigned value says of the session.
+/// Returns what an assigned value says of the session.
 ///
-/// It says whether the value may reach the session for certain. It does when
+/// It tells whether the value may reach the session for certain. It does when
 /// it names `$ExecutionContext`, a member that leads to the session, or
 /// `Get-Variable`. It also gives the other variables it names, which may
 /// hold what does. An assignment nested in it (`$a = $b = …`) is read on its
@@ -61,7 +61,7 @@ pub(super) fn session_parts(value: Node<'_>, source: &str) -> (bool, Vec<String>
     (direct, names)
 }
 
-/// The variables that may reach the session.
+/// Returns the variables that may reach the session.
 ///
 /// These are `seeds`, and each the line sets from one of them. The `from` map
 /// gives, for a variable, the ones set from it.
@@ -113,7 +113,7 @@ pub(super) fn calls_members(command: Node<'_>, source: &str) -> bool {
     !block
 }
 
-/// The name a command is run by, as PowerShell finds it.
+/// Returns the name a command is run by, as PowerShell finds it.
 ///
 /// The name is in lower case and without its quotes and escapes (`&
 /// 'Set-Variable'`). It is without the module it is taken from
@@ -136,7 +136,7 @@ pub(super) fn command_name(command: Node<'_>, source: &str) -> Option<String> {
     )
 }
 
-/// The name of the member a member access or call ends in.
+/// Returns the name of the member a member access or call ends in.
 pub(super) fn member_name(node: Node<'_>) -> Option<Node<'_>> {
     let mut cursor = node.walk();
     let name = node
@@ -146,7 +146,7 @@ pub(super) fn member_name(node: Node<'_>) -> Option<Node<'_>> {
     name
 }
 
-/// What an expression holds inside the brackets around it (`($h)`).
+/// Returns what an expression holds inside the brackets around it (`($h)`).
 pub(super) fn unwrap_parens(node: Node<'_>) -> Node<'_> {
     let mut node = blocks::unwrap(node);
     for _ in 0..unit::MAX_TREE_DEPTH {

@@ -128,7 +128,7 @@ pub(crate) enum CommentStyle {
     Slashes,
 }
 
-/// The most brackets (`(`, `[` and `{`) left open at once in `text`.
+/// Returns the most brackets (`(`, `[` and `{`) left open at once in `text`.
 ///
 /// They are counted so that no misreading of it can make the count less than
 /// the grammar's. Every opener counts, in strings and comments too.
@@ -213,7 +213,8 @@ pub(crate) fn raw_depth(text: &[u8], code: &[bool], comments: CommentStyle) -> u
     most
 }
 
-/// How many stars (`*` or `**`) of Python `code` stand after an operator.
+/// Returns how many stars (`*` or `**`) of Python `code` stand after an
+/// operator.
 ///
 /// They are counted on its bytes alone, up to one past [`MAX_RAW_STARS`].
 ///
@@ -308,7 +309,7 @@ pub(crate) fn raw_stars(code: &str) -> usize {
     count
 }
 
-/// How many times `await` is followed by a `/` in JavaScript `code`.
+/// Returns how many times `await` is followed by a `/` in JavaScript `code`.
 ///
 /// It is counted on its bytes alone.
 ///
@@ -390,13 +391,14 @@ pub(crate) fn odd_space(c: char) -> bool {
         && (c.is_whitespace() || matches!(c, '\u{200b}' | '\u{2060}' | '\u{feff}'))
 }
 
-/// The character of `code` at byte `at`, when it is not ASCII.
+/// Returns the character of `code` at byte `at`, when it is not ASCII.
 fn wide(code: &str, at: usize) -> Option<char> {
     code.get(at..)?.chars().next().filter(|c| !c.is_ascii())
 }
 
-/// The bytes of the space of [`odd_space`] at `at` in `code`, if one is
-/// there.
+/// Returns the length of a space of [`odd_space`] at `at` in `code`.
+///
+/// It is `None` when no such space is there.
 fn odd_at(code: &str, at: usize) -> Option<usize> {
     if code.as_bytes().get(at) == Some(&0x0b) {
         return Some(1);
@@ -520,7 +522,7 @@ fn name_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_' || byte >= 0x80
 }
 
-/// The opening bracket a closing one closes.
+/// Returns the opening bracket a closing one closes.
 fn opening(close: u8) -> u8 {
     match close {
         b')' => b'(',

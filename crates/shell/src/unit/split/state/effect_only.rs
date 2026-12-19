@@ -1,6 +1,6 @@
 //! What a line holds that only `effect` reads.
 
-use crate::programs::option_effects::OptionKind;
+use crate::programs::option_effects::RawEffect;
 use crate::unit::Split;
 
 /// What a line holds that only the `effect` answer reads.
@@ -18,8 +18,8 @@ pub(crate) struct EffectOnly {
     pub(in crate::unit) loops: Vec<String>,
     /// Whether the line holds something opaque.
     ///
-    /// That is something that runs or changes without being a unit (a method
-    /// call in PowerShell), or that cannot be told.
+    /// Something opaque runs or changes without being a unit (a method call in
+    /// PowerShell), or that cannot be told.
     pub(in crate::unit) opaque: bool,
     /// Whether a wrapper the line uses writes (`time -o FILE`).
     pub(in crate::unit) changes: bool,
@@ -31,20 +31,20 @@ impl EffectOnly {
         self.on
     }
 
-    /// The variables the line sets or unsets, as written.
+    /// Returns the variables the line sets or unsets, as written.
     pub(in crate::unit) fn sets(&self) -> &[String] {
         &self.sets
     }
 
-    /// The variables of `for` loops that could be one the line sets.
+    /// Returns the variables of `for` loops that could be one the line sets.
     pub(in crate::unit) fn loops(&self) -> &[String] {
         &self.loops
     }
 
     /// Whether the line holds something opaque.
     ///
-    /// That is something that runs or changes without being a unit, or that
-    /// cannot be told.
+    /// Something opaque runs or changes without being a unit, or that cannot be
+    /// told.
     pub(in crate::unit) fn holds_opaque(&self) -> bool {
         self.opaque
     }
@@ -75,23 +75,23 @@ impl EffectOnly {
     }
 
     /// Records what a wrapper's own options do, for `effect`.
-    pub(in crate::unit) fn wrapped(&mut self, effect: OptionKind) {
+    pub(in crate::unit) fn wrapped(&mut self, effect: RawEffect) {
         match effect {
-            OptionKind::Reads => {}
-            OptionKind::Changes => self.changes |= self.on,
-            OptionKind::Unknown => self.opaque(),
+            RawEffect::Reads => {}
+            RawEffect::Changes => self.changes |= self.on,
+            RawEffect::Unknown => self.opaque(),
         }
     }
 }
 
 /// What the rest of the crate may read and change of the group `effect_only`.
 impl Split {
-    /// The variables of `for` loops that could be one the line sets.
+    /// Returns the variables of `for` loops that could be one the line sets.
     pub(crate) fn effect_loops(&self) -> &[String] {
         self.effect_only.loops()
     }
 
-    /// The variables the line sets or unsets, as written.
+    /// Returns the variables the line sets or unsets, as written.
     pub(crate) fn effect_sets(&self) -> &[String] {
         self.effect_only.sets()
     }
@@ -122,7 +122,7 @@ impl Split {
     }
 
     /// Records what a wrapper's own options do, for `effect`.
-    pub(crate) fn note_wrapper_effect(&mut self, effect: OptionKind) {
+    pub(crate) fn note_wrapper_effect(&mut self, effect: RawEffect) {
         self.effect_only.wrapped(effect);
     }
 

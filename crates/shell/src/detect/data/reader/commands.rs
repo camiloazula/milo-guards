@@ -165,7 +165,7 @@ fn dot_words(text: &str) -> CommandWords {
     found
 }
 
-/// A client command's name, lower case, and its arguments: `\gexec`, `\!`,
+/// Returns a client command's name, lower case, and its arguments: `\gexec`, `\!`,
 /// `\copy`, `.read`.
 fn meta_name(text: &str) -> (String, &str) {
     let split = if let Some(command) = text.strip_prefix('\\') {
@@ -342,7 +342,7 @@ fn meta_command(name: &str, command: &Command<'_>) -> SqlFindings {
     reading
 }
 
-/// The program a client command runs with the command line it shows.
+/// Notes the program a client command runs with the command line it shows.
 ///
 /// The commands are `\!`, `mysql`'s `system` and `pager`, `.shell` and
 /// `.system`, and the editor or pager `\setenv` sets. With no command line, it
@@ -417,7 +417,9 @@ fn run_shown(reading: &mut SqlFindings, name: &str, command: &Command<'_>) {
     }
 }
 
-/// The file a client command writes, as it names it:
+/// Notes the file a client command writes, as it names it.
+///
+/// The commands are:
 ///
 /// - `psql`'s `\o`, `\g`, `\w`, `\s`, `\copy … to` and `\lo_export`
 /// - `.output`, `.once`, `.backup`, `.save`, `.clone`, `.log` and `.trace`

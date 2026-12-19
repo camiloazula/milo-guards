@@ -126,7 +126,7 @@ fn links_mounts_and_a_windows_home_are_added_by_each_call() {
     assert_eq!(place("/mnt/c/Users/one"), Place::Outside);
 }
 
-/// A link sends what a guard is handed back by its spelling.
+/// Checks that a link sends what a guard is handed back by its spelling.
 ///
 /// The workspace a path is in is the folder the caller named, as the caller
 /// spelled it.
@@ -163,7 +163,7 @@ fn the_workspace_a_path_is_in_is_spelled_as_the_caller_spelled_it() {
     assert_eq!(resolver.flavour(), Flavour::Posix);
 }
 
-/// A workspace a link lands in, or above, is not clear.
+/// Checks that a workspace a link lands in, or above, is not clear.
 ///
 /// A name there may be one the link lends, though no link is in the workspace.
 /// An example is `~/.config` as a link to the `dotfiles/config` the workspace
@@ -192,7 +192,7 @@ fn a_workspace_a_link_lands_around_is_not_clear() {
     assert!(!resolver.cwd_is_clear() && !resolver.cwd_is_clear_but_for_named());
 }
 
-/// A path goes through a link only when a named link is on its way.
+/// Checks that a path follows a link only when a named link lies ahead.
 ///
 /// With none named it never does.
 #[test]
@@ -210,7 +210,7 @@ fn a_path_goes_through_a_link_only_when_one_is_named_on_its_way() {
     assert!(!resolver.through_link(Spelling::Plain("keys/id_rsa"), Flavour::Posix));
 }
 
-/// A link named with a wildcard or a brace is matched as spelled.
+/// Checks that a link named with a wildcard or a brace is matched as spelled.
 ///
 /// A word that spells such a link is the one path through it, not a pattern.
 /// Any other link does not do this.
@@ -230,7 +230,7 @@ fn a_link_named_with_a_wildcard_makes_wild_links() {
     assert!(!Resolver::new(&common::cases::posix()).wild_links());
 }
 
-/// A link that climbs (`up` to `..`) is a way to a startup file.
+/// Checks that a link that climbs (`up` to `..`) leads to a startup file.
 ///
 /// The pattern `.vscode/tasks.json` reads it as the one place there is, inside.
 #[test]

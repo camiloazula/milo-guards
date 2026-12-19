@@ -12,7 +12,7 @@ use crate::spelling::glob::Dotglob;
 use crate::{Place, Sensitivity, TopKind};
 
 impl Resolver {
-    /// Where the drive mounts are read for `path`.
+    /// Returns where the drive mounts are read for `path`.
     ///
     /// - On a POSIX machine every POSIX path is on its root, the working
     ///   directory's included.
@@ -31,7 +31,7 @@ impl Resolver {
         }
     }
 
-    /// The location a path names, with its `..` applied or kept.
+    /// Returns the location a path names, with its `..` applied or kept.
     ///
     /// A kept `..` stays where it was written (see [`Loc::walk_dots`]).
     pub(super) fn locate_dots(&self, path: Spelling<'_>, flavour: Flavour, dots: Dots) -> Loc {
@@ -44,8 +44,8 @@ impl Resolver {
         };
         if flavour == Flavour::Windows {
             if let Some((letter, rest)) = drive(text) {
-                // `C:x` is from the drive's own working directory, which is
-                // the working directory when it is on that drive (`elsewhere`
+                // `C:x` is from the drive's own working folder, which is
+                // the working folder when it is on that drive (`elsewhere`
                 // says it is not).
                 if !rest.starts_with(separators) {
                     return self.cwd.clone().walk_dots(rest, flavour, dots);
@@ -74,8 +74,8 @@ impl Resolver {
         self.cwd.clone().walk_dots(text, flavour, dots)
     }
 
-    /// How a pattern part is matched against a protected or a named path's
-    /// name.
+    /// Returns how a pattern part is matched against a protected or a named
+    /// path's name.
     ///
     /// It is [`named_matches`] where one may be a pattern spelled out. It is
     /// [`pattern_matches`] otherwise, which gives the same answer.
@@ -87,7 +87,8 @@ impl Resolver {
         }
     }
 
-    /// The caller's words for the named secret that `loc` is, or is under.
+    /// Returns the caller's words for the named secret that `loc` is, or is
+    /// under.
     ///
     /// The location `loc` is also read as [`Loc::other_spelling`] spells it.
     pub(super) fn named_at(&self, loc: &Loc) -> Option<Cow<'static, str>> {
@@ -97,7 +98,7 @@ impl Resolver {
             .map(|secret| secret.words.clone())
     }
 
-    /// Where a path lands.
+    /// Returns where a path lands.
     ///
     /// A protected path, or one under it, is `Protected` before anything
     /// else but the home directory itself. Right after it, a secret the

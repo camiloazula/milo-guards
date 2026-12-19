@@ -1,5 +1,6 @@
-//! `fuzz`: seeds a fuzz target from the case files, builds it with cargo-fuzz
-//! and runs it for a time.
+//! Runs `fuzz`, which seeds a fuzz target from the case files and runs it.
+//!
+//! It builds the target with cargo-fuzz and runs it for a time.
 //!
 //! It says only whether it found an input that breaks a promise, and where it
 //! kept it. The `just fuzz` recipe runs it; see `docs/maintainers.md`.
@@ -29,7 +30,7 @@ fn main() -> ExitCode {
     }
 }
 
-/// The target `name` names.
+/// Returns the target `name` names.
 fn target(name: Option<&String>) -> Result<Target, String> {
     let name = name.ok_or("no target named")?;
     Target::named(name).ok_or_else(|| {
@@ -91,7 +92,7 @@ fn command(args: Vec<String>) -> Result<ExitCode, String> {
     }
 }
 
-/// The options of `run`.
+/// Returns the options of `run`.
 fn options(args: &[String]) -> Result<Options, String> {
     let target = target(args.first())?;
     let mut seconds = 300;

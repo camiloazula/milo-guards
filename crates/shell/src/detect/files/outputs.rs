@@ -35,7 +35,7 @@ impl Checker<'_> {
     ) -> Option<Arg> {
         let windows = shell != Shell::Posix || self.split.on_windows();
         let dir = unit.dir.as_deref();
-        // The home directory itself, written out, or as the line's own `~` or
+        // The home folder itself, written out, or as the line's own `~` or
         // `$HOME`, bare or in double quotes. A dynamic value is read as it was
         // written. A quoted `~` or a single-quoted `$HOME` is a folder of that
         // name, which is no home. In PowerShell and cmd the home is `$HOME`,
@@ -51,7 +51,7 @@ impl Checker<'_> {
                         self.resolver.place_name(
                             Scope {
                                 dir,
-                                hidden: unit.standing.hidden,
+                                dotglob: unit.standing.dotglob,
                             },
                             value,
                             shell,
@@ -129,9 +129,9 @@ impl Checker<'_> {
 
     /// Returns whether `text`, given to git as `name`, is where the user's config lives.
     ///
-    /// That is where git reads the user's own config from when it is not
+    /// It lives where git reads the user's own config from when it is not
     /// given:
-    /// - the home directory (`HOME`, `USERPROFILE`);
+    /// - the home folder (`HOME`, `USERPROFILE`);
     /// - `~/.config` (`XDG_CONFIG_HOME`);
     /// - one of the files of global config in it (`GIT_CONFIG_GLOBAL`).
     ///
@@ -239,7 +239,7 @@ pub(super) fn outfiles(key: &str, args: &[Arg]) -> Vec<Arg> {
 
 /// Returns the value of a variable naming the options file `key` reads, or its folder.
 ///
-/// This is when the line sets the variable for the program. The variables
+/// It returns one only when the line sets the variable for the program. The variables
 /// are:
 /// - wget's `WGETRC` and `SYSTEM_WGETRC`;
 /// - curl's `CURL_HOME` and `XDG_CONFIG_HOME`;
@@ -249,7 +249,7 @@ pub(super) fn outfiles(key: &str, args: &[Arg]) -> Vec<Arg> {
 /// - git's files of config (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`,
 ///   `GIT_CONFIG`), and the same two folders.
 ///
-/// A home or profile folder set to the home directory itself (`at_home`) moves
+/// A home or profile folder set to the home folder itself (`at_home`) moves
 /// nothing. A value `ours` says is the workspace's own, or holds nothing, is
 /// none the guard does not read. Only the values of those variables are walked,
 /// and no more than [`MOST_SETTINGS_VALUES`](crate::unit::MOST_SETTINGS_VALUES)
@@ -316,7 +316,7 @@ fn settings_variable(
 
 /// Returns a wgetrc command `wget -e` runs that the guard does not read.
 ///
-/// That is any command but these:
+/// Every command is one the guard does not read, but these:
 /// - a send of a file it reads (`post_file`, `body_file`);
 /// - the few that only change how wget fetches: `robots = off`, retries,
 ///   waits, timeouts, the user agent, certificate checks, recursion and its

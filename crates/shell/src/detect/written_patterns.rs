@@ -11,7 +11,7 @@ use milo_guards_core::Flavour;
 use std::collections::HashSet;
 
 use super::{separators, Checker};
-use crate::path::WILDCARD_MATCHES_DOT;
+use crate::path::DOTGLOB_ON;
 use crate::unit::Arg;
 use crate::Shell;
 
@@ -20,19 +20,19 @@ use crate::Shell;
 /// Each script the line runs is matched against every one of them, and
 /// PowerShell tries a name with each of the executable extensions. So the
 /// work of a line grows with the patterns it writes by and the scripts it
-/// runs. Past this many, the line is read as writing any file.
+/// runs. Past this many, the line is taken as writing any file.
 pub(super) const MAX_PATTERNS: usize = 8;
 
 /// The longest file name part of a pattern the line is read for.
 ///
 /// Matching costs the length of the pattern times the length of the name. A
-/// longer one is read as writing any file.
+/// longer one is taken as writing any file.
 const MAX_PATTERN_LEN: usize = 64;
 
 /// The longest name of a script that is matched against the patterns.
 ///
 /// The reason is the same. No file has a longer one, but the guard does not
-/// rely on that. A run of a longer one is read as of a file the pattern may
+/// rely on that. A run of a longer one is taken as of a file the pattern may
 /// match.
 const MAX_NAME_LEN: usize = 255;
 
@@ -44,7 +44,7 @@ pub(super) struct WrittenPattern {
     folder: Option<String>,
     /// The file name part, which holds the wildcard.
     name: String,
-    /// The shell that wrote it, which says how it is read.
+    /// The shell that wrote it, which decides how it is read.
     shell: Shell,
 }
 
@@ -141,7 +141,7 @@ impl LineWrites {
                 Flavour::Windows
             };
             (pattern.folder.is_none() || folder.is_none() || pattern.folder == folder)
-                && glob::matches(&pattern.name, name, flavour, WILDCARD_MATCHES_DOT)
+                && glob::matches(&pattern.name, name, flavour, DOTGLOB_ON)
         })
     }
 
@@ -194,7 +194,7 @@ impl Checker<'_> {
 
     /// Notes a file the line writes from a folder it may not have.
     ///
-    /// That is the folder when a later run is read (see
+    /// The folder is the one the line is in when a later run is read (see
     /// [`Split::unsure_writes`]). A script of that name, in any folder, may be
     /// that file.
     pub(super) fn note_written_anywhere(&mut self, target: &Arg, shell: Shell) {

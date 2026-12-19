@@ -106,7 +106,7 @@ impl JavaScriptReader<'_> {
         false
     }
 
-    /// The value of the property `key` of an object literal.
+    /// Returns the value of the property `key` of an object literal.
     pub(super) fn property<'t>(&mut self, object: Node<'t>, key: &str) -> Option<Node<'t>> {
         let mut cursor = object.walk();
         let pairs: Vec<Node<'t>> = object.named_children(&mut cursor).collect();
@@ -122,7 +122,7 @@ impl JavaScriptReader<'_> {
         })
     }
 
-    /// A name or property used without being called.
+    /// Reads a name or property used without being called.
     ///
     /// It is an alias of a call the reader cannot follow, or a module put where
     /// it is lost.

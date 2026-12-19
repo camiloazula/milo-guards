@@ -79,8 +79,8 @@ impl CmdWalker<'_> {
     /// Reads `set TF_CLI_ARGS=-destroy` and `set "TF_CLI_ARGS_apply=-destroy"`.
     ///
     /// Terraform reads the value as arguments of its command, in any later
-    /// command that runs it. That is as `zip` reads `ZIPOPT` (and `ZIP`) as
-    /// options. cmd reads the names of variables in any case.
+    /// command that runs it. So `zip` reads `ZIPOPT` (and `ZIP`) as options.
+    /// cmd reads the names of variables in any case.
     ///
     /// The value ends at an unquoted `&` or `|`. It is dynamic when it has a
     /// switch: `set /p` reads it from the input. So is a variable cmd expands
@@ -156,7 +156,7 @@ impl CmdWalker<'_> {
         true
     }
 
-    /// The value a `set` gives a variable, as an argument.
+    /// Returns the value a `set` gives a variable, as an argument.
     ///
     /// The variable is one that cmd or a program it starts reads.
     fn written_value(&self, children: &[Node<'_>], source: &str, terraform: Option<&str>) -> Arg {
@@ -259,14 +259,14 @@ struct SetTarget {
     terraform: Option<String>,
     /// A file a bash the line starts runs first.
     startup: bool,
-    /// Says whether `set "BASH_FUNC_f%%=() { … }"` defines a function.
+    /// Whether `set "BASH_FUNC_f%%=() { … }"` defines a function.
     ///
     /// The function is for a bash the line starts.
     function: bool,
 }
 
 impl SetTarget {
-    /// What the variable `name` is read for.
+    /// Returns what the variable `name` is read for.
     ///
     /// The answer is `None` when the guard does not read it at all.
     fn of(name: &str) -> Option<Self> {
@@ -287,7 +287,7 @@ impl SetTarget {
     }
 }
 
-/// The names `set /a` gives a value to (`set /a a=1, BASH_ENV+=2`).
+/// Returns the names `set /a` gives a value to (`set /a a=1, BASH_ENV+=2`).
 ///
 /// A name is before each `=` of an assignment, or of an operator and `=`, in
 /// each part between commas. It is taken without the quotes and the switch it

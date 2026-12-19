@@ -83,7 +83,7 @@ fn blank(code: &str, at: usize) -> (usize, usize) {
     (end, odd)
 }
 
-/// What a scan of JavaScript `code` finds.
+/// Returns what a scan of JavaScript `code` finds.
 ///
 /// Its marks are the times an `await` stands before a `/` (see
 /// [`raw_awaits`]), counted on the bytes alone.
@@ -349,7 +349,7 @@ impl<'t> JavaScriptLexer<'t> {
         }
     }
 
-    /// A name, a keyword or a number, which starts with `byte`.
+    /// Reads a name, a keyword or a number, which starts with `byte`.
     fn name(&mut self, byte: u8) {
         let (text, code) = (self.text, self.code);
         let start = self.at;
@@ -503,7 +503,7 @@ impl<'t> JavaScriptLexer<'t> {
         self.next = Next::Operator;
     }
 
-    /// A `/`: a division, or the start of a regular expression.
+    /// Reads a `/`: a division, or the start of a regular expression.
     fn slash(&mut self) -> JavaScriptFlow {
         match self.next {
             Next::Operand => {
@@ -533,7 +533,7 @@ impl<'t> JavaScriptLexer<'t> {
         JavaScriptFlow::Onward
     }
 
-    /// A `)`, `]` or `}`, which `byte` is, closes what it can.
+    /// Closes what a `)`, `]` or `}` (the byte `byte`) can close.
     fn close(&mut self, byte: u8) {
         self.next = match self.stack.top() {
             Some(Frame::Bracket { open, heads }) if open == opening(byte) => {
@@ -556,7 +556,7 @@ impl<'t> JavaScriptLexer<'t> {
         };
     }
 
-    /// A `.`: a spread, the fraction of a number, or a member.
+    /// Reads a `.`: a spread, the fraction of a number, or a member.
     fn dot(&mut self) -> JavaScriptFlow {
         let (text, at) = (self.text, self.at);
         if text[at..].starts_with(b"...") {
@@ -576,7 +576,7 @@ impl<'t> JavaScriptLexer<'t> {
         JavaScriptFlow::Onward
     }
 
-    /// A `<`: a shift, a JSX element, or a comparison.
+    /// Reads a `<`: a shift, a JSX element, or a comparison.
     fn less(&mut self) -> JavaScriptFlow {
         let (text, at) = (self.text, self.at);
         if text.get(at + 1) == Some(&b'<') {

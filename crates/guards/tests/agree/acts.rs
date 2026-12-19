@@ -1,4 +1,6 @@
-//! The two guards agree on each act on a path, and each case file names its paths.
+//! Checks that the two guards agree on each act on a path.
+//!
+//! Each case file names its paths.
 
 use crate::machines::{linked_machines, mounted_machines, names_more};
 use crate::paths::{case_files, declared_in, file_says, paths_of};
@@ -56,8 +58,9 @@ fn each_case_file_names_its_paths() {
 }
 
 #[cfg(all(feature = "script", feature = "url"))]
-/// A word the shell reads as `path` whole, quoted for `shell`; `None` for a
-/// path a quote cannot carry.
+/// Returns a word the shell reads as `path` whole, quoted for `shell`.
+///
+/// It is `None` for a path a quote cannot carry.
 pub(crate) fn quoted(path: &str, shell: Shell) -> Option<String> {
     (!path.contains(['\'', '\n'])).then(|| {
         if shell == Shell::Cmd {
@@ -73,8 +76,9 @@ pub(crate) fn quoted(path: &str, shell: Shell) -> Option<String> {
 }
 
 #[cfg(all(feature = "script", feature = "url"))]
-/// Every answer the guards give for `path` on `paths` that must be one, and
-/// each that is not.
+/// Returns every answer the guards give for `path` on `paths` that must agree.
+///
+/// It also returns each answer that does not.
 ///
 /// The answers that must agree:
 /// - A write is risky to the file guard exactly when the shell's redirect is.
@@ -125,7 +129,7 @@ struct Acts<'a> {
     windows: bool,
     /// The path as one word of `shell`.
     word: String,
-    /// What the file guard says a read of the path is, if it is a secret.
+    /// Returns what the file guard calls a read of the path, if a secret.
     read_secret: Option<String>,
     /// Whether that read is of what the kernel serves.
     kernel: bool,
@@ -137,8 +141,10 @@ struct Acts<'a> {
 
 #[cfg(all(feature = "script", feature = "url"))]
 impl<'a> Acts<'a> {
-    /// Reads what the file guard says of `path`; `None` for a path a quote
-    /// cannot carry or the file guard does not place.
+    /// Returns what the file guard says of `path`.
+    ///
+    /// It is `None` for a path a quote cannot carry or the file guard does not
+    /// place.
     fn open(path: &'a str, paths: &'a Paths) -> Option<Self> {
         let windows = !paths.home.to_string_lossy().starts_with('/');
         let shell = if windows {
@@ -196,7 +202,7 @@ impl<'a> Acts<'a> {
             .any(|finding| finding.rule == rule)
     }
 
-    /// The path spelled absolutely.
+    /// Returns the path spelled absolutely.
     fn absolute(&self) -> String {
         let path = self.path;
         if path.starts_with(['/', '\\']) || path.get(1..2) == Some(":") {
@@ -207,8 +213,10 @@ impl<'a> Acts<'a> {
         }
     }
 
-    /// Whether the path is a folder that holds a link, a protected path, or
-    /// what a link lands on (which holds the links named below the link).
+    /// Whether the path is a folder that holds a link or a protected path.
+    ///
+    /// A folder that holds what a link lands on counts too, since it holds the
+    /// links named below the link.
     fn is_holder(&self) -> bool {
         let paths = self.paths;
         let absolute = self.absolute();
@@ -241,12 +249,14 @@ impl<'a> Acts<'a> {
                 .any(|folder| folder.to_string_lossy().eq_ignore_ascii_case(&absolute))
     }
 
-    /// The path with its backslashes doubled, to sit in a string of code.
+    /// Returns the path with its backslashes doubled, to sit in a string of
+    /// code.
     fn in_code(&self) -> String {
         self.path.replace('\\', "\\\\")
     }
 
-    /// A write is risky to the file guard exactly when the shell's is.
+    /// Checks that a write is risky to the file guard exactly when the shell's
+    /// is.
     fn check_write(&mut self) {
         if self.is_holder() {
             return;
@@ -268,7 +278,7 @@ impl<'a> Acts<'a> {
         );
     }
 
-    /// A read of a key to the file guard is a send of one to the shell.
+    /// Checks that the file guard's read of a key is a send to the shell.
     fn check_send(&mut self) {
         // A public key sent off is no secret to the shell, which reads it by
         // name; the file guard's read of one is a key's, as everything under
@@ -293,7 +303,7 @@ impl<'a> Acts<'a> {
         );
     }
 
-    /// A read of a key to the file guard is one to the script guard.
+    /// Checks that the file guard's read of a key is one to the script guard.
     fn check_read(&mut self) {
         // Python's `open` does not expand a `~`, where the file guard reads
         // it as the home directory.
@@ -317,7 +327,8 @@ impl<'a> Acts<'a> {
         );
     }
 
-    /// A delete is risky to the shell exactly when the script guard's is.
+    /// Checks that a delete is risky to the shell exactly when the script
+    /// guard's is.
     fn check_delete(&mut self) {
         let (path, paths) = (self.path, self.paths);
         if path.starts_with("\\\\") {
@@ -360,8 +371,10 @@ impl<'a> Acts<'a> {
         );
     }
 
-    /// A `file:` URL to an absolute POSIX path reads in the file guard's
-    /// words for a key.
+    /// Checks a `file:` URL to a POSIX key reading it in the file guard's
+    /// words.
+    ///
+    /// The URL names an absolute POSIX path.
     fn check_file_url(&mut self) {
         let path = self.path;
         let (false, true, Some(reason), false) = (
@@ -389,8 +402,9 @@ impl<'a> Acts<'a> {
     }
 }
 
-/// Acts through a mounted drive, held to one answer by every guard that places
-/// a path.
+/// Checks acts through a mounted drive, held to one answer by every guard.
+///
+/// Every guard that places a path must give that answer.
 ///
 /// The acts are writes, deletes, sends and reads. They run on the machines the
 /// file guard's `drives.cases` declares, and on the mounted machines. The paths
@@ -445,8 +459,10 @@ fn the_guards_agree_on_writes_deletes_sends_and_reads_through_mounts() {
     );
 }
 
-/// Acts through links and drive mounts, held to one answer by every guard that
-/// places a path.
+/// Checks acts through links and drive mounts, held to one answer by every
+/// guard.
+///
+/// Every guard that places a path must give that answer.
 ///
 /// The acts are writes, deletes, sends and reads. They go through the links and
 /// drive mounts of the file guard's case files and of the linked machines. The

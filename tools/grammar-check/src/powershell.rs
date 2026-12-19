@@ -106,8 +106,9 @@ $out.Flush()
 /// The words PowerShell's parser acts on while it reads, upper case.
 const ACTED_ON: [&str; 4] = ["USING", "CONFIGURATION", "DSCRESOURCE", "REQUIRES"];
 
-/// Whether `line` may hold a word PowerShell's parser acts on while it reads
-/// ([`ACTED_ON`]), in any case.
+/// Whether `line` may hold a word PowerShell's parser acts on while it reads.
+///
+/// The words are [`ACTED_ON`], in any case.
 ///
 /// Each character is compared by its upper case, as PowerShell compares a
 /// keyword: `ı` is `I`, and `ſ` is `S`. The characters between letters that
@@ -122,9 +123,10 @@ pub fn acted_on(line: &str) -> bool {
     ACTED_ON.iter().any(|word| folded.contains(word)) || names_an_assembly(line)
 }
 
-/// Whether `line` may hold a type literal with an assembly beside the type
-/// (`[System.Foo, Some.Assembly]`): a `[` with a `,` before its `]`. An index
-/// with a comma (`$a[1,2]`) is left out too.
+/// Whether `line` may hold a type literal with an assembly beside the type.
+///
+/// An example is `[System.Foo, Some.Assembly]`: a `[` with a `,` before its
+/// `]`. An index with a comma (`$a[1,2]`) is left out too.
 fn names_an_assembly(line: &str) -> bool {
     let mut open = 0usize;
     for c in line.chars() {
@@ -138,8 +140,9 @@ fn names_an_assembly(line: &str) -> bool {
     false
 }
 
-/// A character that shows nothing: a zero-width space, joiner or mark, a
-/// soft hyphen.
+/// Whether `c` shows nothing.
+///
+/// It may be a zero-width space, joiner or mark, or a soft hyphen.
 fn is_invisible(c: char) -> bool {
     matches!(c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{2060}'..='\u{2064}' | '\u{feff}')
 }
@@ -151,15 +154,16 @@ pub enum ParsedWord {
     Parameter(String),
     /// A string's value (`C:\x`, `a b` for `'a b'`).
     Value(String),
-    /// Anything only known when it runs.
+    /// Anything dynamic, such as a variable.
     Unknown,
 }
 
 /// One command of a line, as the parser read it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Command {
-    /// Whether it sits in a script block inside the line (`{ rm x }`),
-    /// which runs only when something calls the block.
+    /// Whether it sits in a script block inside the line (`{ rm x }`).
+    ///
+    /// Such a block runs only when something calls it.
     pub nested: bool,
     /// Its words, the command's name first.
     pub words: Vec<ParsedWord>,
@@ -175,13 +179,16 @@ pub enum Parsed {
     Rejects(usize, String),
 }
 
-/// The most lines handed to one `pwsh`: it takes about a second to start,
-/// and a parse a fraction of a millisecond.
+/// The most lines handed to one `pwsh`.
+///
+/// It takes about a second to start, and a parse takes a fraction of a
+/// millisecond.
 pub const BATCH: usize = 500;
 
-/// Asks `pwsh` at `program`, in `room`, how its parser reads each of `lines`
-/// (at most [`BATCH`], none of them [`acted_on`]), and returns its version
-/// beside the answers, in order.
+/// Asks `pwsh` at `program`, in `room`, how its parser reads each of `lines`.
+///
+/// It is handed at most [`BATCH`] lines, none of them [`acted_on`]. It returns
+/// its version beside the answers, in order.
 pub fn parse_batch(
     program: &std::path::Path,
     room: &Room,
@@ -242,8 +249,9 @@ pub fn parse_batch(
     Ok(answers)
 }
 
-/// What the parser said of each of `lines`, or why it said nothing of that one,
-/// and its version.
+/// Returns what the parser said of each of `lines`, and its version.
+///
+/// For a line it said nothing of, it returns why.
 ///
 /// A batch that gives no answer is read again in two halves, down to the one
 /// line. So one line that breaks it costs no other line its answer. What stops
@@ -282,7 +290,7 @@ fn write_batch(file: &std::path::Path, batch: &str) -> Result<(), Failure> {
         .map_err(|e| Failure::Start(format!("cannot write {}: {e}", file.display())))
 }
 
-/// The version and the answers in what [`SNIPPET`] printed for `count`
+/// Returns the version and the answers in what [`SNIPPET`] printed for `count`
 /// lines.
 pub fn read_answers(printed: &str, count: usize) -> Result<(String, Vec<Parsed>), String> {
     let mut lines = printed.lines();

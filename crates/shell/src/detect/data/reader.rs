@@ -2,7 +2,7 @@
 //!
 //! The text is SQL, a `MongoDB` script or Redis commands. The reader skips
 //! comments and string literals and splits SQL on `;`. There is no grammar:
-//! it finds the few words that destroy data and says what it could not read.
+//! it finds the few words that destroy data and reports what it could not read.
 
 mod commands;
 mod deletes;
@@ -23,8 +23,8 @@ use tokenize::{tokenize, tokenize_prefix, PrefixTokens, Token};
 /// The SQL a client reads, with only the quoting that client has.
 ///
 /// Where the dialects differ in a way that would hide or show a statement, each
-/// one is read as itself. A construct a dialect is not known to have is not
-/// read. So what it would hide is read as code, never skipped.
+/// one is taken as itself. A construct a dialect is not known to have is not
+/// read. So what it would hide is taken as code, never skipped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Dialect {
     /// Marks `psql`, with its own strings, comments and commands.
@@ -148,8 +148,8 @@ impl Dialect {
 
     /// Returns whether the shell skips an input line that starts with `#`.
     ///
-    /// It does when no statement is pending. That is `sqlite3`'s shell, and
-    /// `duckdb`'s, which is derived from it.
+    /// It does when no statement is pending. The shells that do are `sqlite3`'s,
+    /// and `duckdb`'s, which is derived from it.
     fn hash_lines(self) -> bool {
         matches!(self, Self::Sqlite | Self::DuckDb)
     }
@@ -191,13 +191,13 @@ impl Program {
 
 /// The most files written, and programs run, that one read keeps.
 ///
-/// Past it the text is read as running what the line does not show.
+/// Past it the text is taken as running what the line does not show.
 const MAX_ACTS: usize = 32;
 
 /// What client commands and statements do beside the database.
 ///
-/// That is the files they write and the programs they run, as the text shows
-/// them.
+/// They are the files they write and the programs they run, as the text
+/// shows them.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(super) struct Acts {
     pub(super) writes: Vec<SqlOutputFile>,

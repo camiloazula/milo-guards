@@ -212,10 +212,10 @@ fn what_comes_after_calls_that_spend_the_budget_of_lists_is_still_found() {
     // Calls with eight names of two strings among their words spend the
     // reader's budget of lists in some 16 calls. They also spend the line's
     // budget, one for every command of it. What the code does after them is
-    // found as it is without them. That is a delete of the home directory, the
-    // send of a key or a read of one. It holds in the same command and in a
-    // later command of the line. The budget never stops the reading, so the
-    // answer is never only `unknown`.
+    // found as it is without them: a delete of the home folder, the send of a
+    // key or a read of one. It holds in the same command and in a later command
+    // of the line. The budget never stops the reading, so the answer is never
+    // only `unknown`.
     let paths = posix();
     for (line, rule) in two_way_calls_then() {
         let at = format!("{:?}", &line[..line.len().min(60)]);

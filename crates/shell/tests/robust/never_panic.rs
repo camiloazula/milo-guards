@@ -48,7 +48,7 @@ fn random_lines_never_panic() {
     }
 }
 
-/// Machines that name secrets the caller may get wrong.
+/// Returns machines that name secrets the caller may get wrong.
 ///
 /// They are the root of the disk, an empty path, a relative one, a share and a
 /// device name. They also include wildcard characters, the home directory
@@ -94,7 +94,7 @@ pub(crate) fn hostile_secrets(paths: Paths, machine: Machine) -> Vec<Paths> {
     machines
 }
 
-/// Machines that name drive mounts the caller may get wrong.
+/// Returns machines that name drive mounts the caller may get wrong.
 ///
 /// They are a mount at the root, an empty one, a relative one, and one at the
 /// workspace. They also include a Windows home that is no Windows path, and all
@@ -231,7 +231,7 @@ fn random_lines_with_hostile_named_secrets_never_panic() {
     }
 }
 
-/// Machines that name links and drive mounts the caller may get wrong.
+/// Returns machines that name links and drive mounts the caller may get wrong.
 ///
 /// The links are:
 /// - a link at the root of the disk, an empty one, and a relative one;

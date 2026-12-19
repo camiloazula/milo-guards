@@ -35,7 +35,7 @@ pub(crate) struct NameCache {
 }
 
 impl NameCache {
-    /// A cache of a reader that starts with the names `aliases` binds.
+    /// Returns a cache of a reader that starts with the names `aliases` binds.
     pub(crate) fn new(aliases: HashMap<String, String>) -> Self {
         Self {
             aliases,
@@ -60,7 +60,7 @@ impl NameCache {
         self.kept = 0;
     }
 
-    /// The name kept for a node.
+    /// Returns the name kept for a node.
     ///
     /// It is `None` when none is, and `Some(None)` when the node was found to
     /// have no name.

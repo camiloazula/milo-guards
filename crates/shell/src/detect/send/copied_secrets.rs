@@ -124,7 +124,7 @@ impl Checker<'_> {
     ///
     /// A copy puts a secret into its file when its source is one of these:
     /// - a secret by its name;
-    /// - the workspace or the home directory, for a copy of a whole folder;
+    /// - the workspace or the home folder, for a copy of a whole folder;
     /// - a file already known to hold one.
     ///
     /// A copy of that counts too, to any depth, each file once.
@@ -156,7 +156,7 @@ impl Checker<'_> {
 
     /// Returns the secret `copy` copies from, by its source alone.
     ///
-    /// It is a secret by its name, or the workspace or home directory copied
+    /// It is a secret by its name, or the workspace or home folder copied
     /// whole.
     fn copied_secret(&self, copy: &Copy) -> Option<Hit> {
         let unit = self.split.unit(copy.at)?;
@@ -167,7 +167,7 @@ impl Checker<'_> {
         self.secret_named_by_given_writes(unit, &copy.from, lookup, &HashMap::new())
             .or_else(|| {
                 copy.workspace
-                    .then(|| self.workspace_holder(unit, &copy.from))
+                    .then(|| self.hit_if_holds_workspace(unit, &copy.from))
                     .flatten()
             })
     }

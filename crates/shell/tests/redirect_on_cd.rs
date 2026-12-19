@@ -1,5 +1,6 @@
-//! A redirect on a `cd` is opened before the command runs, so it is placed from
-//! the folder it starts in.
+//! A redirect on a `cd` is opened before the command runs.
+//!
+//! So it is placed from the folder the `cd` starts in.
 //!
 //! That holds for `cd`, `chdir`, `pushd`, `Set-Location` and cmd's `cd`. So
 //! `cd sub < ../../.ssh/id_rsa` opens the same key `cat ../../.ssh/id_rsa`

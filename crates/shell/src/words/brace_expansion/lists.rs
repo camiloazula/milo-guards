@@ -7,7 +7,8 @@
 use super::{Room, MAX_BRACES, MAX_LISTS};
 use crate::words::QuotedChar;
 
-/// The words the brace lists in `chars` stand for; `None` when there is no list.
+/// Returns the words the brace lists in `chars` stand for, or `None` with no
+/// list.
 ///
 /// Some words are not spelled out: one with more lists than [`MAX_LISTS`],
 /// or one that stands for more than [`MAX_BRACES`] words. It would make as
@@ -62,7 +63,7 @@ fn expand_lists(chars: &[QuotedChar], found: &mut Vec<String>, listed: &mut bool
     Some(())
 }
 
-/// The first bare `{` that closes with a bare comma between.
+/// Returns the first bare `{` that closes with a bare comma between.
 ///
 /// It gives where it opens, where it closes, and the commas at its top level.
 fn first_list(chars: &[QuotedChar]) -> Option<(usize, usize, Vec<usize>)> {
@@ -140,7 +141,7 @@ pub(super) fn expand(
     Some(())
 }
 
-/// What the words of `chars` are, past what can be spelled out.
+/// Returns what the words of `chars` are, past what can be spelled out.
 ///
 /// It goes as far as an option or a path in one can be told. Each element of
 /// each list or sequence is alone, with every other list a `*`. A sequence of
@@ -204,7 +205,7 @@ pub(super) fn approximate(chars: &[QuotedChar], most: usize) -> Option<Vec<Strin
     Some(out)
 }
 
-/// The lists and sequences of `chars` that are not in another.
+/// Returns the lists and sequences of `chars` that are not in another.
 ///
 /// It gives where each opens and closes, and its commas, as places in `chars`.
 fn outer_groups(chars: &[QuotedChar]) -> Vec<(usize, usize, BraceGroup)> {
@@ -224,7 +225,7 @@ fn outer_groups(chars: &[QuotedChar]) -> Vec<(usize, usize, BraceGroup)> {
     groups
 }
 
-/// Which of `groups` may make nothing: a list with an empty element.
+/// Returns which of `groups` may make nothing: a list with an empty element.
 fn may_make_nothing(groups: &[(usize, usize, BraceGroup)]) -> Vec<bool> {
     groups
         .iter()
@@ -242,7 +243,7 @@ fn may_make_nothing(groups: &[(usize, usize, BraceGroup)]) -> Vec<bool> {
         .collect()
 }
 
-/// The elements of the `group` of `chars` between `open` and `close`.
+/// Returns the elements of the `group` of `chars` between `open` and `close`.
 ///
 /// Each is given as its characters. It is `None` past `most` words.
 fn group_elements(
@@ -286,7 +287,7 @@ pub(super) enum BraceGroup {
     Sequence(String),
 }
 
-/// The first bare brace list or sequence expression.
+/// Returns the first bare brace list or sequence expression.
 ///
 /// A list is a bare `{` that closes with a bare comma between. A sequence
 /// expression is `{1..3}`, `{a..c}` or `{1..9..2}`. It gives where it opens,
@@ -324,7 +325,7 @@ pub(super) fn first_group(chars: &[QuotedChar]) -> Option<(usize, usize, BraceGr
     None
 }
 
-/// What is between the braces of a sequence expression, when `inner` is one.
+/// Returns what is between the braces of a sequence expression, when `inner` is one.
 ///
 /// It must all be bare, with no brace or comma. It holds two integers or two
 /// single characters, and an integer step ([`crate::path::sequence`]).
@@ -352,7 +353,7 @@ struct Sequence {
 }
 
 impl Sequence {
-    /// The sequence expression `text` (`1..3`, `a..e`, `01..10..3`).
+    /// Returns the sequence expression `text` (`1..3`, `a..e`, `01..10..3`).
     ///
     /// `text` is known to be one. It is `None` for a number too big to read.
     fn of(text: &str) -> Option<Self> {
@@ -396,12 +397,12 @@ impl Sequence {
         })
     }
 
-    /// How many words it makes.
+    /// Returns how many words it makes.
     fn count(&self) -> i128 {
         (self.end - self.start).abs() / self.step + 1
     }
 
-    /// The words it makes.
+    /// Returns the words it makes.
     ///
     /// It is `None` for more than `most`, which is known before any is made.
     fn words(&self, most: usize) -> Option<Vec<String>> {

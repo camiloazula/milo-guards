@@ -58,7 +58,7 @@ its path. A release is five steps.
    from memory:
    - `git diff vPREVIOUS -- crates/guards/tests/cases/everyday_answers.cases`
      shows every everyday line whose answer moved since the last release.
-     That is the false alarms fixed, the new ones, and the reasons reworded.
+     The diff shows the false alarms fixed, the new ones, and the reasons reworded.
    - The same diff shows lines that templates added or removed since then.
      Those are changes to the set, not to an answer.
    - `just everyday` gives the false-alarm share the release leaves,
@@ -112,7 +112,7 @@ its path. A release is five steps.
      pushed right after the merge waits for that job.
    - It refuses a tag with no `docs/releases/X.Y.Z.md`, before anything is
      published.
-   - Then it runs `just package`, and `just publish --no-verify`. That is
+   - Then it runs `just package`, and `just publish --no-verify`. The publish is
      `cargo publish --workspace`, which uploads the crates in dependency
      order: `core`, `code`, `shell`, `file`, `url`, `secrets`, `script`,
      `milo-guards`.
@@ -325,7 +325,7 @@ A row may come nearer its bound: past half of it on GitHub's runner, or
 failed there once. Such a row is not given a wider bound. It is held to how
 its time grows instead, or to a count of work, or made quicker.
 
-Each timed row prints its share of its bound. That is `report` and `under`
+Each timed row prints its share of its bound. The printing is done by `report` and `under`
 in the shell guard's `tests/common`, and `under` in the secrets guard's
 `tests/timing.rs`. `just timing` passes `--show-output`. So the timing
 job's log shows every row's share, the ones that pass too. Run
@@ -418,7 +418,7 @@ version it bumps to then says the bump ([Releasing](#releasing)).
 `tools/repo-check/tests/ci_jobs/` fails when `next_bump` is `minor` and the
 Unreleased section is empty, as it is in that commit. That check is
 one-sided. `minor` set beside entries that break nothing passes it, and
-keeps the job green for the rest of the cycle. That is accepted: the
+keeps the job green for the rest of the cycle. The gap is accepted: the
 release's own run of the recipe, read from the versions, still checks the
 bump it makes.
 
@@ -442,7 +442,7 @@ own.
 
 What breaks no build passes the job. It is judged by hand, in the
 changelog ([Versions](../README.md#versions)):
-- An addition is a minor bump. That is a new type, function, feature or
+- An addition is a minor bump. An addition is a new type, function, feature or
   crate, or a field of a `#[non_exhaustive]` struct such as `Paths`.
 - A raise of `rust-version` is a minor bump too.
 - A change of a rule's wire name never happens once a caller uses it
@@ -492,7 +492,7 @@ Each mutant runs the crate's whole test suite, so a run is slow:
   with other builds.
 - The file guard has 57, the script guard 341, and the secrets guard about
   900.
-- Core has 1,100, the code reader 1,900 and the shell guard 18,000. That is
+- Core has 1,100, the code reader 1,900 and the shell guard 18,000. The total is
   many hours, so the shell guard is run by the files that changed.
 
 A missed mutant becomes one of three things.
@@ -505,7 +505,7 @@ A missed mutant becomes one of three things.
   `.cargo/mutants.toml` that says which inputs would. Then the next run
   does not report it again.
 - A private report, when it shows a line the guard judges safe and should
-  not. That is a vulnerability. Report it as [SECURITY.md](../SECURITY.md)
+  not. Such a line is a vulnerability. Report it as [SECURITY.md](../SECURITY.md)
   says, and write no case or reason for it in the open before the fix.
 
 ## Clippy and the oldest Rust
@@ -520,7 +520,7 @@ It does not see two things:
   `match` arm, stable since 1.95, passed it with `rust-version` at 1.90);
 - a dependency whose own `rust-version` is higher.
 
-A build with that Rust does see them. That is why `just oldest-rust` needs
+A build with that Rust does see them. So `just oldest-rust` needs
 a second compiler and is not part of the gate.
 
 This is a library and ships no binary, so there is no notices file here. The
@@ -561,7 +561,7 @@ starts no shell while it can read `/Users`. The exception is when it is
 given `--unsandboxed`, which the recipe never gives.
 
 On Linux there is no such sandbox. The layers of the room and `-n` are all
-there is. That is why CI runs it on a runner that is thrown away after the
+there is. So CI runs it on a runner that is thrown away after the
 job.
 
 The tool is a package of its own, in `tools/grammar-check`, which the
@@ -654,7 +654,7 @@ The recipe runs these steps:
 It never runs an input in a shell or an interpreter: a target only calls the
 guards' functions. `--out DIR` puts those folders elsewhere.
 
-What a run finds is a security report. That is an input that breaks a
+What a run finds is a security report. A finding is an input that breaks a
 promise, a hang, a crash, or a run out of memory. It goes through
 [SECURITY.md](../SECURITY.md) until the fix is public. It never goes into
 an issue, a pull request, a case file or a commit message before then.
@@ -697,7 +697,7 @@ The tool is a package of its own, which the workspace excludes, as
 - It is never published, and no gate builds it.
 - It has the workspace's lints, edition and `rust-version`.
 - Its lockfile is its own. `tools/repo-check/tests/contract/` holds it to
-  `Cargo.lock`, but for the fuzzing harness. That is `libfuzzer-sys` and
+  `Cargo.lock`, but for the fuzzing harness. The exception is `libfuzzer-sys` and
   what it alone builds on. It is under the NCSA licence of LLVM's
   libFuzzer, which `deny.toml` allows for it alone.
 - Its one file that starts a process is `src/run.rs`, which starts

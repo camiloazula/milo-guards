@@ -95,7 +95,7 @@ const PIECES: [&str; 74] = [
 
 use milo_guards_testkit::lcg::Lcg;
 
-/// What every answer must hold.
+/// Checks what every answer must hold.
 ///
 /// It must have spans on boundaries, in order and apart, and one finding for
 /// each.
@@ -174,7 +174,7 @@ fn every_prefix_of_every_piece_never_panics() {
     }
 }
 
-/// The empty text is a case of `tests/cases/safe.cases`.
+/// Checks that the empty text is a case of `tests/cases/safe.cases`.
 #[test]
 fn a_lone_character_never_panics_and_is_answered_whole() {
     for text in [
@@ -186,9 +186,10 @@ fn a_lone_character_never_panics_and_is_answered_whole() {
 
 // ---- hostile texts ----
 
-/// Spans on boundaries, in order and apart, without the findings.
+/// Checks that spans are on boundaries, in order and apart, without the
+/// findings.
 ///
-/// That is what [`check_answer`] holds, for a text too long to build the
+/// This is what [`check_answer`] holds, for a text too long to build the
 /// findings for each.
 fn check_answer_spans_only(text: &str) {
     let mut at = 0;
@@ -219,7 +220,7 @@ fn every_hostile_text_is_answered_in_order() {
     }
 }
 
-/// A number below `limit`.
+/// Returns a number below `limit`.
 fn below(random: &mut Lcg, limit: u32) -> u32 {
     u32::try_from(random.below(usize::try_from(limit).unwrap_or(1))).unwrap_or(0)
 }

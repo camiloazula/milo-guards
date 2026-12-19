@@ -10,7 +10,7 @@ takes the two things such a call has, an `Access` and the path as the agent
 wrote it, and judges them: `judge`.
 
 The path is one literal path, resolved by its spelling alone against the
-`Paths` the caller passes: relative to the working directory, `~` as the home
+`Paths` the caller passes: relative to the working folder, `~` as the home
 directory, `..` applied, and the Windows spellings (drives, shares, long
 paths, short names, any case) read as Windows reads them, whatever host the
 guard runs on. Nothing is read from the disk, so a symlink is judged by its

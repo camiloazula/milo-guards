@@ -34,16 +34,16 @@ pub(super) use spelling::brace_words;
 use spelling::{brace_expanded_args, candidates, lister, one_path, partial_folder};
 
 impl Checker<'_> {
-    /// A file a `<` redirect reads: `base64 < ~/.ssh/id_rsa`, `< file`.
+    /// Judges a file a `<` redirect reads: `base64 < ~/.ssh/id_rsa`, `< file`.
     pub(super) fn judge_redirected_read(&mut self, at: usize) {
         let split = self.split;
         if let Some(read) = split.redirect_reads().get(at) {
             let scope = ReadOrigin {
                 shell: read.shell,
                 dir: read.dir.as_deref(),
-                hidden: read.hidden,
+                hidden: read.dotglob,
             };
-            // In a `for` over words written out, with each word in place of
+            // In a `for` over words written out, with each word instead of
             // the variable.
             let enclosing: Vec<_> = split
                 .loop_bindings()
@@ -113,14 +113,14 @@ impl Checker<'_> {
         let scope = ReadOrigin {
             shell: unit.shell,
             dir: unit.dir.as_deref(),
-            hidden: unit.standing.hidden,
+            hidden: unit.standing.dotglob,
         };
         match &unit.program {
             Arg::Known(program) if program.contains(['/', '\\']) => {
                 self.judge_secret_in(&scope, &unit.program, &unit.program, WalkReach::default());
             }
             // A bare `$HOME\.ssh\id_rsa`, which the grammar cannot read into,
-            // read as the path it names.
+            // taken as the path it names.
             Arg::Unknown(source) => {
                 if let Some(path) = crate::powershell::bare_path(source, self.split) {
                     let named = Arg::Known(path);
@@ -134,10 +134,10 @@ impl Checker<'_> {
     /// Judges the files a unit's program opens to show or pass on.
     ///
     /// It reports one that is a key or a credential. The index `at` is the unit's
-    /// place in the split, used to find the `for` loops around it.
+    /// position in the split, used to find the `for` loops around it.
     pub(super) fn judge_secrets(&mut self, at: usize, unit: &Unit, key: &str) {
         // A bare `curl` or `wget` in PowerShell is `Invoke-WebRequest` in
-        // Windows PowerShell, and the program itself in pwsh. So it is read as
+        // Windows PowerShell, and the program itself in pwsh. So it is taken as
         // the program too, as what it sends is.
         let key = super::send::native_web(unit, key).unwrap_or(key);
         // Only the programs that open a file's contents are looked into: a
@@ -146,7 +146,7 @@ impl Checker<'_> {
         if !opens(unit.shell, key) {
             return;
         }
-        // A key below a dynamic folder is a key in the home directory, which
+        // A key below a dynamic folder is a key in the home folder, which
         // that folder may be. It is read besides the words as they are, as a
         // POSIX word is read by the name it ends in. The words as they are say
         // no more of a word read so, and would name its key again by another
@@ -171,7 +171,7 @@ impl Checker<'_> {
         let named = super::named(unit);
         let unit: &Unit = &named;
         let split = self.split;
-        // A `for` over words written out is read with each word in place of
+        // A `for` over words written out is read with each word instead of
         // its variable, as if the body were written out.
         let enclosing: Vec<_> = split
             .loop_bindings()
@@ -207,7 +207,7 @@ impl Checker<'_> {
         let scope = ReadOrigin {
             shell: unit.shell,
             dir: unit.dir.as_deref(),
-            hidden: unit.standing.hidden,
+            hidden: unit.standing.dotglob,
         };
         // `find -exec` runs the program for each file it finds, so a place
         // it names stands for what is under it.
@@ -240,7 +240,7 @@ impl Checker<'_> {
 
     /// Judges one place a read lands on, and adds the finding.
     ///
-    /// `written` is the argument it came from. What a pipeline handed on is not
+    /// `written` is the argument it came from. What a pipeline passed on is not
     /// one.
     fn judge_secret_in(
         &mut self,
@@ -259,8 +259,8 @@ impl Checker<'_> {
                 return;
             }
         }
-        // A key below a dynamic folder is a key in the home directory, which
-        // that folder may be. A word that starts as an option is read as the
+        // A key below a dynamic folder is a key in the home folder, which
+        // that folder may be. A word that starts as an option is taken as the
         // program reads its options, as in `Self::home_path_of` (`cat
         // -$X/.ssh/id_rsa`).
         let windows = scope.shell != Shell::Posix || self.split.on_windows();
@@ -300,7 +300,7 @@ impl Checker<'_> {
 
     /// Reports a secret the word names below a dynamic folder.
     ///
-    /// The folder may be the home directory or the root of the disk. It
+    /// The folder may be the home folder or the root of the disk. It
     /// returns whether it reported one.
     fn judge_if_secret_in_homes(
         &mut self,

@@ -17,7 +17,7 @@ impl PythonReader<'_> {
     ///
     /// They are not wrapped when the environment is written out whole: every
     /// name and value known, and no name the shell side judges.
-    pub(super) fn environed(&mut self, args: &PythonArgs<'_>, before: usize) {
+    pub(super) fn wrap_in_env(&mut self, args: &PythonArgs<'_>, before: usize) {
         let Some(node) = args
             .keywords
             .iter()
@@ -65,7 +65,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// An assignment to `os.environ`, or to a member of it.
+    /// Reads an assignment to `os.environ`, or to a member of it.
     ///
     /// It changes the environment of every program the code starts after.
     pub(super) fn environment_assignment(&mut self, node: Node<'_>) {
@@ -82,7 +82,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// An assignment to `sys.path` that the reader does not follow.
+    /// Reads an assignment to `sys.path` that the reader does not follow.
     ///
     /// The forms are `sys.path = [...]`, `sys.path += [...]` and `sys.path[:0]
     /// = [...]`. It counts when it puts a folder outside the workspace where an
@@ -111,7 +111,8 @@ impl PythonReader<'_> {
         }
     }
 
-    /// Some assignments change what the modelled calls do, so the reader stops.
+    /// Stops the reader at an assignment that changes what the modelled calls
+    /// do.
     ///
     /// They are an assignment to a member of a module, of a name bound to one,
     /// or of a builtin class (`os.path.join = f`, `Path.__truediv__ = f`,

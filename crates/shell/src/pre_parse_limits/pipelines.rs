@@ -83,7 +83,7 @@ pub(super) struct Pipelines {
     pub(super) last: u8,
     /// Whether the next byte is escaped.
     ///
-    /// It is when a backslash that is not itself escaped comes right before it.
+    /// A backslash that is not itself escaped comes right before it.
     pub(super) escaping: bool,
     /// Whether the byte just before this one was escaped.
     pub(super) after_escaped: bool,
@@ -105,7 +105,7 @@ impl Pipelines {
     ///
     /// Returns whether the pipeline it is in now has too many pipes.
     ///
-    /// A line break is the last byte. `counted` says whether a pipe here counts
+    /// A line break is the last byte. `counted` tells whether a pipe here counts
     /// for the whole line too.
     pub(super) fn too_many(&mut self, bytes: &[u8], at: usize, counted: bool) -> bool {
         let byte = bytes.get(at).copied().unwrap_or(b'\n');

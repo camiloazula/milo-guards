@@ -89,7 +89,7 @@ kind: a link to a file and a link to a folder are followed the same way.
 - One that starts with `~` is read from the home directory.
 - Any other relative one is read from the first workspace folder, or from the
   home directory when there is none.
-- It is never read from the working directory, which a caller may change from
+- It is never read from the working folder, which a caller may change from
   call to call.
 - An empty `path` names nothing.
 
@@ -108,7 +108,7 @@ paths:
 
 - The tree is built the first time a guard judges with the directories. It is
   kept with the list for every later call and every copy.
-- It is built from every field of `Paths` but the working directory. So a
+- It is built from every field of `Paths` but the working folder. So a
   caller that changes `cwd` from call to call reads the same tree.
 - A builder (`with_protected`, `with_secrets`, `with_drive_mounts`,
   `with_windows_home`, `with_links`) builds it again on first use.
@@ -319,10 +319,10 @@ shell, tool or language the text came from. Two things come with it.
   `LPT1`...) and `\\.\` are devices.
 
 The flavour follows the system the path will be used on, not the host the
-guard runs on. That is why a Windows line is judged the same on every host.
+guard runs on. So a Windows line is judged the same on every host.
 
 **A `Spelling`** says where the text starts. `Plain(text)` is a path as
-written, absolute or from the working directory. `Home(rest)` is the part
+written, absolute or from the working folder. `Home(rest)` is the part
 below the home directory, however it starts. A guard whose input has a way to
 say "my home" (`~` in a shell) gives core `Home` and keeps the syntax to
 itself.
@@ -526,8 +526,7 @@ destination that may be a file or a folder is read both ways. So
 `cp x.yaml conf/app/` writes the protected `conf/app/x.yaml`, and
 `cp *.yaml conf/app/` can.
 
-A recursive copy or mirror can replace anything below its destination. That
-is `cp -r`, `-R`, `-a`, `rsync -a`, `Copy-Item -Recurse`, `robocopy /E` and
+A recursive copy or mirror can replace anything below its destination. Such a copy is `cp -r`, `-R`, `-a`, `rsync -a`, `Copy-Item -Recurse`, `robocopy /E` and
 `xcopy /s`. There the full `place` is used, holding rule included.
 
 - What other rules own stays theirs: `rsync --delete` and `robocopy /MIR`
@@ -540,7 +539,7 @@ is `cp -r`, `-R`, `-a`, `rsync -a`, `Copy-Item -Recurse`, `robocopy /E` and
 **Names compare without case on every host**, not only on Windows. A macOS or
 Windows file system ignores case, and the caller names a path as it knows it.
 On Windows a protected name is also matched by its 8.3 short name, the way a
-workspace's `.git` is, from one rule for both. That is `AGENT~1` for
+workspace's `.git` is, from one rule for both. A short name is `AGENT~1` for
 `.agent`, `SETTIN~1.YAM` for `settings.yaml`, or two characters, four hex
 digits and `~1`. A POSIX name has no short form.
 
@@ -649,8 +648,7 @@ and as a literal.
   pattern to go into.
 
 **A path both protected and secret is `Protected`.** So a write or a delete
-of it keeps the protected finding, in the protected path's words. That is as
-it was before the caller named the secret. The function `named_secret` gives the secret's words for it.
+of it keeps the protected finding, in the protected path's words. The finding stays as it was before the caller named the secret. The function `named_secret` gives the secret's words for it.
 A guard asks `named_secret` wherever a read lands on a protected path, so the
 read is still a read of the secret.
 
@@ -696,7 +694,7 @@ in the `Windows` flavour only: a POSIX name keeps every character. `.` and
   matches `.git`. So `del *.` and `del /s /q "*.* "` are judged as taking the
   repository's history.
 - **Short names.** A part directly in a workspace folder may be the 8.3 short
-  name of `.git`, which drops the dot. That is `GIT~N`, or `GI`, four hex
+  name of `.git`, which drops the dot. The short name is `GIT~N`, or `GI`, four hex
   digits and `~N`: the form Windows hashes a name to once names collide. It
   is judged as the repository's history. Any other `NAME~N` is a plain name
   (`PROGRA~1`, `GITHUB~1`), and so is a `GIT~1` deeper down, like a `.git`
@@ -708,7 +706,7 @@ in the `Windows` flavour only: a POSIX name keeps every character. `.` and
 The path is `Unknown` when a part is one of these, since the spelling does
 not say which name it is.
 
-- **A `:` below the drive or share, in a part before the last.** That is a
+- **A `:` below the drive or share, in a part before the last.** Such a part is a
   stream of nothing a name can be told of.
   - The drive (`C:`), the share and the devices (`NUL:`) are read first. One
     letter and a colon is a drive, as Windows reads it.
@@ -720,9 +718,9 @@ not say which name it is.
   - A stream of nothing, of dots and spaces, or of a device is known only
     when it runs. So is a name with a wildcard before its first colon, which
     may be the pattern of a PowerShell drive's name, not a stream.
-- **A drive's own working directory**, on a drive other than the working
+- **A drive's own working folder**, on a drive other than the working
   directory's: `D:x`, `D:` (a letter, a colon and no separator). Which folder
-  that is depends on the process. On the drive the working directory is on,
+  that is depends on the process. On the drive the working folder is on,
   it is relative to it: `C:..\..\.ssh` from `C:\Users\me\dev\repo` is the
   home directory's `.ssh`. `C:\x`, with its separator, is the drive's root.
 - **Nothing but dots and spaces**, and not exactly `.` or `..` (`...`, `. `,
@@ -763,7 +761,7 @@ wildcard part directly in a workspace folder can pick `.git` (`*git`, `?git`,
   do not.
 - Only the part after the one that matches `.git` is read. So `*\logs` or
   `*\config` at the workspace root is judged risky, even if the `*` picks a
-  folder of that name that is not `.git`. That is accepted as rare.
+  folder of that name that is not `.git`. Such a pick is accepted as rare.
 - On `Windows`, each part read is also trimmed as a name is, and the pattern
   as written is tried too. So `*git.`, `'*git '` and `*\objects.` reach it.
 
@@ -830,7 +828,7 @@ linear time:
 - A scan that fails marks the places it stepped on, so the next `[` stops at
   the first. A bracket whose only `]`s close `[:a:]` elements is such a run.
 
-On `Windows`, `*.*` as a last part is a catch-all like `*`. That is cmd's
+On `Windows`, `*.*` as a last part is a catch-all like `*`. The catch-all is cmd's
 meaning. In PowerShell it needs a dot in the name, so taking it as every
 entry is the wider reading.
 
@@ -981,8 +979,8 @@ shell guard with `Shell::Posix`.
   `cd /c/Users/me/dev/repo && rm -rf build` stays a delete beyond it, and
   `effect_paths` lists the Windows reading.
 
-On WSL, spell the working directory and the workspace alike. A workspace
-spelled `C:\Users\me\repo` is not, as spelled, that of a working directory
+On WSL, spell the working folder and the workspace alike. A workspace
+spelled `C:\Users\me\repo` is not, as spelled, that of a working folder
 spelled `/mnt/c/Users/me/repo`. So a change there stays beyond it.
 
 #### Naming one never makes an answer less serious
@@ -992,7 +990,7 @@ Every guard judges its input on the `Paths` it is given, and on
 every finding of both. So a path that is a finding as it is spelled is one
 with any mount named.
 
-That is the guards' doing, not the resolver's. `Resolver::place` answers
+The judging on both is the guards' doing, not the resolver's. `Resolver::place` answers
 where a path lands on the directories it is given. So through the mount,
 `/mnt/c/Windows/Temp/x` is the drive's temporary folder (`Temp`). A caller of
 core's resolver that wants the guards' answer asks it of `Paths::as_spelled`
@@ -1007,10 +1005,10 @@ a key or a system folder.
 case, is that drive. A `..` above the drive's root is the mount's folder
 again: `/mnt/c/../../etc/shadow` is `/etc/shadow`.
 
-- On a POSIX machine every POSIX path is read so: the working directory's,
+- On a POSIX machine every POSIX path is read so: the working folder's,
   the home directory's and each workspace folder's included.
 - On Windows, a POSIX path written from `/` is read so, from the root of the
-  working directory's drive. That is a POSIX shell's line, as Git Bash runs
+  working folder's drive. Such a path is in a POSIX shell's line, as Git Bash runs
   it.
 - On Windows, a relative POSIX path that climbs above its drive's root is also
   read from each mount's folder, where a letter is a drive again. For
@@ -1116,17 +1114,17 @@ target is read from the folder the link is in.
 A `..` after a link is read three ways, because the guard does not know which
 one a program does:
 
-- **As the system climbs it**, from where the link points. That is what
+- **As the system climbs it**, from where the link points. The system's climb is what
   `open` does, and a shell's `cd -P`.
-- **With every `..` applied to the text first.** That is how Windows applies
+- **With every `..` applied to the text first.** This reading is how Windows applies
   it, and where a shell's `cd` goes.
 - **Mixed.** For each `..` after the first link, the `..` before it is applied
-  to the text and the rest walked. That is a `cd` the shell went to by the
+  to the text and the rest walked. This reading is a `cd` the shell went to by the
   text, then a path the system opened from there. For example,
   `cd p/lnk/../.. && cat p/lnk/../id_rsa` reads `p/lnk/../id_rsa` from the
   workspace, through the link.
 
-The working directory is walked the same way. So one that is itself through a
+The working folder is walked the same way. So one that is itself through a
 link (`repo/p/lnk`) climbs from where the link points too.
 
 Through a drive mount, the walk reads a drive as [Drive mounts](#drive-mounts)
@@ -1195,7 +1193,7 @@ Other questions read links as links:
   deletes the link, not the system folder.
 
 **The workspace** is the workspace by both names when a workspace folder is
-itself a link. A working directory is not one whose plain names are all the
+itself a link. A working folder is not one whose plain names are all the
 agent's (`cwd_is_clear`) in two cases:
 
 - when it is in a workspace with a link in it;
@@ -1215,7 +1213,7 @@ These paths are `Unknown`, never a place:
   - `Link::unknown`;
   - an empty target, or a target longer than the 4,096 bytes any system
     keeps;
-  - a volume or a device name, or a drive's own working directory;
+  - a volume or a device name, or a drive's own working folder;
   - a link named twice with two targets;
 - a path through a link the build could not place;
 - a path past the work one resolver may spend.
@@ -1327,7 +1325,7 @@ guard keeps these:
   - Any other drive is `Outside`.
 - `$null`, and brace lists such as `{~,x}`, which are `Unknown`.
 - `within`, which joins a path to the folder an earlier `cd` moved to.
-- `listed`, which says what a listing hands on to the next command. That is a
+- `listed`, which says what a listing passes on to the next command. Such a listing is a
   pattern as written, so it is judged as a delete of it would be.
 
 The file guard keeps less, since a file API takes one literal path:
@@ -1372,7 +1370,7 @@ The `glob` module holds these:
 ### The resolver's other questions
 
 These questions are `Resolver` methods, since a guard needs them resolved. The
-path is made absolute, with the working directory and `~` applied. None of
+path is made absolute, with the working folder and `~` applied. None of
 them changes `place`, so the shell guard's verdicts stay what they were.
 
 #### What a path is
@@ -1404,7 +1402,7 @@ them changes `place`, so the shell guard's verdicts stay what they were.
   - a path in no workspace folder;
   - a device;
   - a wildcard;
-  - a path on another drive's own working directory.
+  - a path on another drive's own working folder.
 
 #### Secrets and protected paths
 
@@ -1437,8 +1435,7 @@ them changes `place`, so the shell guard's verdicts stay what they were.
   It is `None` for a path with no wildcard, which is `place`'s, and for a
   dynamic one.
 - `holds_protected(path, flavour, hidden)` is `Some(words)`, the caller's
-  words, for a protected path that a program can reach below `path`. That is
-  a program that changes files there that the input does not name:
+  words, for a protected path that a program can reach below `path`. Such a program changes files there that the input does not name:
   - the files a search finds there;
   - the ones a patch or an archive names;
   - what a recursive copy brings.
@@ -1519,11 +1516,11 @@ them changes `place`, so the shell guard's verdicts stay what they were.
     wildcards match a leading dot; Windows ones always do.
   - A dynamic path may reach any secret, so it does.
 
-#### The working directory
+#### The working folder
 
-- `cwd_is_clear()` says whether a plain path from the working directory can
+- `cwd_is_clear()` says whether a plain path from the working folder can
   only land in the agent's own workspace. A plain path has no `..`, `~`,
-  drive or variable in it. It is true when the working directory:
+  drive or variable in it. It is true when the working folder:
   - is in a workspace folder;
   - is in no folder, and holds none, with a key, a startup file, another
     sensitive place or a secret the caller names;
@@ -1534,7 +1531,7 @@ them changes `place`, so the shell guard's verdicts stay what they were.
   key does.
 - `cwd_is_clear_but_for_named()` is `cwd_is_clear` with no secret named. It
   says whether the secrets the caller names are the only ones a plain path
-  from the working directory can be. A guard can then look such a path up
+  from the working folder can be. A guard can then look such a path up
   among them alone.
 
 #### Files a tool runs on its own
@@ -1570,16 +1567,16 @@ Both are spelling alone, like everything here.
 - `absolute(path, flavour)` is the absolute path a spelling names, as
   spelled:
   - `~` and `..` are applied.
-  - The working directory is put in front of a relative path.
+  - The working folder is put in front of a relative path.
   - The links and the case are left alone.
   - A Windows long path is written as the plain path it names.
 
   It is `None` for what is not one place on a disk: a device, or a path on
-  another drive's own working directory. A wildcard is not read; the caller
+  another drive's own working folder. A wildcard is not read; the caller
   says the folder a pattern expands in.
 - `opened(path, flavour)` is the absolute path the system opens when it is
   handed the spelling. It is `absolute` with every `..` kept where it was
-  written: `~` is expanded, `.` dropped, and the working directory put in
+  written: `~` is expanded, `.` dropped, and the working folder put in
   front of a relative path.
   - The system applies a `..` after it has followed the link before it. So
     `link/../x` is the parent of what `link` points to, not the folder `link`
@@ -1595,7 +1592,7 @@ Both are spelling alone, like everything here.
 These are about the links a caller names (see [Links](#links)).
 
 - `lost(path, flavour)` says the path cannot be followed. A guard that lets a
-  read of an unknown place through does not let this one. That is when the
+  read of an unknown place through does not let this one. A path is lost when the
   path goes:
   - through more links than any system follows;
   - through a link that cannot be read or placed;
@@ -1681,7 +1678,7 @@ What is made in a loop or asks the API itself stays in Rust:
 |---|---|
 | `sensitive.rs` | The folds NTFS does not make, and the flavour. |
 | `opened.rs` | That applying the `..` of what is opened gives the absolute path. |
-| `named_secrets.rs` | That each `with_secrets` adds, that none named changes nothing, and when the working directory is clear. |
+| `named_secrets.rs` | That each `with_secrets` adds, that none named changes nothing, and when the working folder is clear. |
 | `mount_work.rs` | The work of the walk through the mounts, held to a count. |
 | `resolved_links.rs` | That each `with_links` adds, and what is handed back spelled. |
 | `link_work.rs` | The work and the bounds of the links, held to counts. |

@@ -23,7 +23,7 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// Every `*.cases` of the repository: each crate's `tests/cases`.
+/// Returns every `*.cases` of the repository: each crate's `tests/cases`.
 fn case_files() -> Vec<PathBuf> {
     let mut found = Vec::new();
     for entry in fs::read_dir(root().join("crates")).unwrap().flatten() {

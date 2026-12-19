@@ -22,7 +22,7 @@ use crate::words::dotglob;
 use crate::words::source_text;
 use crate::Rule;
 
-/// The nodes of `command` that are its arguments.
+/// Returns the nodes of `command` that are its arguments.
 pub(super) fn argument_nodes(command: Node<'_>) -> Vec<Node<'_>> {
     let mut cursor = command.walk();
     command
@@ -30,7 +30,7 @@ pub(super) fn argument_nodes(command: Node<'_>) -> Vec<Node<'_>> {
         .collect()
 }
 
-/// The assignments in front of `command`.
+/// Returns the assignments in front of `command`.
 pub(super) fn variable_assignments(command: Node<'_>) -> Vec<Node<'_>> {
     let mut cursor = command.walk();
     command
@@ -41,7 +41,7 @@ pub(super) fn variable_assignments(command: Node<'_>) -> Vec<Node<'_>> {
 
 /// Whether `program` with `args` sets `GLOBIGNORE` through a command.
 ///
-/// That is a command, not an assignment the walk reads.
+/// It sets it through a command, not an assignment the walk reads.
 ///
 /// Examples: `read GLOBIGNORE`, `printf -v GLOBIGNORE`, `printf -vGLOBIGNORE`,
 /// `let GLOBIGNORE=1`.
@@ -59,13 +59,13 @@ fn sets_globignore(program: &Arg, args: &[Arg]) -> bool {
         }
         Some("let") => args
             .iter()
-            .any(|arg| dotglob::assigns_hiding(arg) || dotglob::arithmetic_hides(arg)),
+            .any(|arg| dotglob::assigns_dotglob(arg) || dotglob::arithmetic_turns_dotglob_on(arg)),
         _ => false,
     }
 }
 
 impl PosixWalker<'_> {
-    /// The program of the command at `node`, and where its name is.
+    /// Returns the program of the command at `node`, and where its name is.
     ///
     /// `name` is the command's first word. `nodes` are its arguments. The words
     /// the grammar cut at a `$` are taken off them.
@@ -174,7 +174,7 @@ impl PosixWalker<'_> {
         false
     }
 
-    /// The text a here-document or here-string feeds the command at `node`.
+    /// Returns the text a here-document or here-string feeds the command at `node`.
     ///
     /// It also adds to `args` the `-` words the grammar leaves out of the tree
     /// before a here-document.
@@ -218,7 +218,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// The files a shell started by the command runs first.
+    /// Returns the files a shell started by the command runs first.
     ///
     /// An example is `BASH_ENV=f bash -c '…'` and the like.
     ///

@@ -124,7 +124,8 @@ crates depend on each other and how that is enforced is in
     `judge_address`.
   - Any other function carries a plain `#[must_use]`.
   - The lints `clippy::must_use_candidate` and `return_self_not_must_use`
-    are on, and deny a public function without it.
+    warn on a public function without it. The gate runs clippy with
+    `-D warnings`, so the warning fails it.
   - The types (`Assessment` and the other answers) are `#[must_use]`
     already.
 - **Reasons are a few plain words a permission prompt can show**, such as
@@ -221,11 +222,23 @@ crates depend on each other and how that is enforced is in
   - "More of", "That is" or "Also whether";
   - an example, such as "`os.open(path, flags)`: a read";
   - a code span, on a function, such as "`text` single-quoted".
-- **A function's summary is in the third person**: "Returns", "Judges",
-  "Notes", never "Return", "Judge", "Note". The same test counts the
-  function summaries that open with a bare verb. That is a capitalised first
-  word that does not end in "s" and is not on the test's short list of other
-  words, such as "The", "Whether" and "Python". Every crate's count is 0.
+- **A function's summary opens with a verb in the third person**:
+  "Returns", "Judges", "Reads", never "Return", "Judge" or "The …". A
+  function that returns a `bool` may open with "Whether". The same test
+  keeps two counts of function summaries:
+  - an imperative: a capitalised first word that does not end in "s" and is
+    not on the test's short list of other words, such as "The", "Whether"
+    and "Python";
+  - a noun phrase: any first word but "Whether" or a capitalised word
+    ending in "s" (not "ss"). A short list of plural nouns, such as "Lines"
+    and "Words", does not count as a verb.
+
+  A summary that opens with a code span or a link is left to the count of
+  summaries with no verb. Every crate's two counts are 0.
+- **The summary rules hold in tests and tools too.** The test keeps the five
+  summary counts for each crate's `tests` and `examples`. It keeps them for
+  each package under `tools/` too.
+  Every count is 0.
 - **One idea per sentence, 30 words at most.**
   `tools/repo-check/tests/comment_style/` counts the sentences over 30
   words in each crate, and every crate's count is 0. A sentence with a
@@ -247,6 +260,12 @@ crates depend on each other and how that is enforced is in
   - a link followed by at most five words, such as "[`split_on`] a host
     with no drives";
   - a sentence that points back with "is that one".
+- **A sentence names its subject.** One that opens with "That is" or "It is
+  when" points back at the sentence before, so the reader reads that one
+  twice. Write "The cwd is the folder it starts in", not "That is the folder
+  it starts in". The same test counts these sentences in each crate and in
+  each test or tool folder. Every count is 0. On a page, such a sentence is
+  a compressed one.
 - **Frozen files keep their code, not their docs.** A frozen file holds a
   hand-written quote or heredoc lexer, whose code is never changed:
   - `crates/code/src/pre_parse_scan/` and every file under it;
@@ -262,7 +281,8 @@ crates depend on each other and how that is enforced is in
   counts the sentences over 30 words in each design page and each top-level
   page, and a page's count only goes down. It counts compressed sentences
   the same way. A design page over 800 lines starts with a "Read this
-  first" section, and the test checks that too.
+  first" section, and the test checks that too. No table cell holds more
+  than 60 words: a longer one is prose below its table.
 
 ## Words
 

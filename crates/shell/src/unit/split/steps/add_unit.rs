@@ -24,10 +24,10 @@ impl Split {
         // A reading with the words a brace list makes moves nothing: `ls {,}`
         // is `ls` with no words, which is not an autocd of `ls`.
         let autocd = self.autocd_on() && self.runs_as_cd(&unit);
-        unit.read_as.autocd = autocd && !self.readings.spelled;
+        unit.read_as.autocd = autocd && !self.readings.brace_reading;
         // Where it would be one and the line as written is not, the line is
         // somewhere dynamic.
-        if autocd && self.readings.spelled {
+        if autocd && self.readings.brace_reading {
             self.move_unknown("the folder an autocd moves it to");
         }
         let moved = moves_to(&unit);
@@ -42,11 +42,11 @@ impl Split {
 
     /// Gives `unit` what the line is like where it stands.
     ///
-    /// That is the folders it may be run from, the options it is read with, and
-    /// the variables it is given.
+    /// It gives the folders it may be run from, the options it is read with,
+    /// and the variables it is given.
     fn stamp(&mut self, unit: &mut Unit) {
-        if unit.line_part.0.is_none() && self.placing.is_some() {
-            unit.line_part = self.placing.placed_here();
+        if unit.line_part.0.is_none() && self.ranges.is_some() {
+            unit.line_part = self.ranges.placed_here();
         }
         self.locations.last_unit_shell = Some(unit.shell);
         unit.dir.clone_from(&self.locations.dir);
@@ -55,7 +55,7 @@ impl Split {
         unit.standing.adrift = self.locations.adrift;
         unit.argument_variables = self.program_env.argument_variables.clone();
         self.locations.last_cd_stayed.clear();
-        unit.standing.hidden = self.options.hidden();
+        unit.standing.dotglob = self.options.dotglob_on();
         unit.standing.repeated = self.depth.repeats > 0;
         self.note_call(unit);
         self.definitions.renaming |= unit
@@ -79,7 +79,7 @@ impl Split {
                 let certain = dotglob::in_shell(&unit.wrappers, flag) && unit.stage.is_none();
                 match on {
                     Some(true) => self.options.turn_flag_on(flag),
-                    Some(false) => self.show(flag, certain),
+                    Some(false) => self.turn_dotglob_off(flag, certain),
                     None => {}
                 }
             }
@@ -95,7 +95,7 @@ impl Split {
                 && unit.stage.is_none()
                 && self.depth.branches == 0
             {
-                self.options.hidden.extended = false;
+                self.options.dotglob_flags.extended = false;
             }
         }
     }
@@ -136,11 +136,11 @@ impl Split {
         if self.depth.repeats > 0 || self.locations.maybe_moved {
             self.cds.unsure_starts.insert(self.output.units.len());
         }
-        // Whether this one moved the line is not certain when it may not
-        // have run, or runs in a process of its own. That is a pipeline
-        // stage, or a command behind a wrapper that runs it as a program or
-        // in another shell. Examples are `env cd`, `nohup cd`,
-        // `coproc { cd; }` and `start cd`.
+        // Whether this one moved the line is not certain when it may not have
+        // run, or runs in a process of its own. Such a unit is a pipeline
+        // stage, or a command behind a wrapper that runs it as a program or in
+        // another shell. Examples are `env cd`, `nohup cd`, `coproc { cd; }`
+        // and `start cd`.
         if self.depth.branches > 0
             || self.depth.repeats > 0
             || unit.stage.is_some()
@@ -160,13 +160,14 @@ impl Split {
         }
         // The move a reading with a value makes leaves the line where the
         // command as written left it too, which is not a `cd` that failed.
-        let forced = self.readings.valued && !unsure;
+        let forced = self.readings.value_reading && !unsure;
         let alone = self.locations.elsewhere.is_empty() && !self.locations.adrift;
-        self.readings.valued_other = forced && (alone || self.readings.valued_other);
+        self.readings.other_folder_only_as_written =
+            forced && (alone || self.readings.other_folder_only_as_written);
         unsure | forced
     }
 
-    /// The folder `unit`'s `cd` goes to, `moved`, as its shell reads it.
+    /// Returns the folder `unit`'s `cd` goes to, `moved`, as its shell reads it.
     ///
     /// That takes in cmd's drive switches, a `cdable_vars` name and a `CDPATH`
     /// search.
@@ -223,9 +224,11 @@ impl Split {
     /// It also notes what the unit does to the environment of the programs
     /// after it.
     fn note_how_read(&mut self, unit: &mut Unit) {
-        unit.read_as.spelled = self.readings.spelled;
-        if self.readings.valued_other {
-            self.readings.valued_others.insert(self.output.units.len());
+        unit.read_as.spelled = self.readings.brace_reading;
+        if self.readings.other_folder_only_as_written {
+            self.readings
+                .units_elsewhere_as_written
+                .insert(self.output.units.len());
         }
         self.program_env.sets_environment |= sets_environment(unit)
             || (self.reading_shell.family.is_some()

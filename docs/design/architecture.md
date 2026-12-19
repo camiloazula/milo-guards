@@ -159,7 +159,7 @@ the whole answers:
 - `crates/guards/tests/agree/` runs every path of the file guard's case
   files through the shell guard.
 - `crates/guards/tests/agree_code/` runs code through the script guard and
-  the shell guard (`python3 -c`, `node -e`). That is every piece of code of
+  the shell guard (`python3 -c`, `node -e`). The code run is every piece of code of
   the code reader's and the shell guard's inline case files, and code it
   makes.
 
@@ -198,7 +198,7 @@ Every guard keeps these five promises.
 4. **What cannot be read is risky.** All of these come back risky, with a
    reason:
    - a program that is dynamic;
-   - a script a guard does not read;
+   - a script the line itself writes and then runs;
    - a line the grammar cannot parse;
    - input that is too deep or too long.
 
@@ -214,10 +214,21 @@ What enforces each promise, and where:
 | --- | --- |
 | No I/O, no environment | `tools/repo-check/tests/contract/` and the `disallowed-*` lists in `clippy.toml` |
 | Dependency direction | `tools/repo-check/tests/contract/` |
-| Never panics | each guard's `tests/robust.rs` (the shell guard's `tests/robust/`: seeded random noise through every grammar), and for the shell guard also `tests/timing/` (wider noise, and the time a line may take); the front door's `tests/promises.rs` (the case lines changed at random, through every entry point); the fuzz targets of `tools/fuzz`, which follow coverage, outside the gate (`just fuzz`); clippy warns on `unwrap`, `expect` and `panic!` outside tests |
+| Never panics | random input through every guard, fuzzing, and clippy (see the list below) |
 | What cannot be read is risky | each guard's `tests/robust.rs` (the shell guard's `tests/robust/`) for a line that is too long or too deeply nested; for the shell guard also `tests/limits/` for a line left open and for the limits; the guard's own tables of risky lines for the rest |
 | Deterministic | it follows from the first promise; `tests/promises.rs` and the fuzz targets also hold every entry point to the same answer twice |
 | No policy | no test of its own: a guard's API only reports findings |
+
+Never panics is held by:
+- each guard's `tests/robust.rs`, which sends seeded random noise through
+  every grammar (the shell guard's is `tests/robust/`);
+- the shell guard's `tests/timing/`, with wider noise and the time a line
+  may take;
+- the front door's `tests/promises.rs`, which changes the case lines at
+  random and sends them through every entry point;
+- the fuzz targets of `tools/fuzz`, which follow coverage, outside the gate
+  (`just fuzz`);
+- clippy, which warns on `unwrap`, `expect` and `panic!` outside tests.
 
 The code reader ([Code](code.md)) is not a guard, but keeps the promises the
 same way:

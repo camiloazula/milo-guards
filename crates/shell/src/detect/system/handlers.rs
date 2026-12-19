@@ -14,7 +14,7 @@ use crate::powershell::{Params, SET_ACL};
 use crate::unit::{has_flag, has_switch, operands, plain, Arg, Unit};
 use crate::{Rule, Shell};
 impl Checker<'_> {
-    /// A change of owner or permissions, which `verb` names, to each of `targets`.
+    /// Judges a change of owner or permissions, which `verb` names, to each of `targets`.
     pub(super) fn judge_permission_change(&mut self, unit: &Unit, targets: &[&Arg], verb: &str) {
         // `chown -RL` and `chmod -RL` follow the links they meet: a folder
         // holds what the links below it land on. Without `-L` they change
@@ -55,7 +55,7 @@ impl Checker<'_> {
         }
     }
 
-    /// A disk tool: format or repartition a disk, unless it only lists.
+    /// Judges a disk tool: format or repartition a disk, unless it only lists.
     pub(super) fn judge_disk_tool(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let listing = matches!(key, "fdisk" | "sfdisk" | "parted" | "gdisk")

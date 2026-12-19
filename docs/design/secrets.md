@@ -38,7 +38,7 @@ what was found, and nothing else in the answer repeats it:
   prefix is shorter than four characters (`sk-` and a random character after
   it), only the prefix is shown.
 - What begins with the secret itself shows its length alone: `… (8 chars)`.
-  That is a password, a card number, an id number, an address.
+  Such a secret is a password, a card number, an id number, an address.
 - A block of private key shows its first line, which is the same on every
   key: `-----BEGIN RSA PRIVATE KEY-----`.
 
@@ -516,7 +516,7 @@ does.
 ## Tests
 
 A text that holds no value shaped like a real key is a case of a case file.
-That is one text and its answer to a line
+A case is one text and its answer to a line
 ([CONTRIBUTING.md](../../CONTRIBUTING.md#case-files)). It goes in
 `tests/cases/<name>.cases`, beside the test file of its name, which checks
 it. Every case is also held to spans that agree with the findings.

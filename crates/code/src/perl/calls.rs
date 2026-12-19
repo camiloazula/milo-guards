@@ -34,7 +34,7 @@ enum Written {
 }
 
 impl PerlReader<'_, '_> {
-    /// A call: what its name does, and what it does with its arguments.
+    /// Reads a call: what its name does, and what it does with its arguments.
     pub(super) fn call(&mut self, call: &Shape<'_>) {
         if call.dynamic || call.name.starts_with("CORE::GLOBAL::") {
             self.unread(call.node);
@@ -258,8 +258,8 @@ impl PerlReader<'_, '_> {
         }
     }
 
-    /// The arguments of `rmtree` and `mkpath`: paths, and lists and arrays of
-    /// them.
+    /// Returns the arguments of `rmtree` and `mkpath`: paths, and lists and
+    /// arrays of them.
     ///
     /// The numbers and the options hash that may follow are left out.
     pub(super) fn tree_paths(&mut self, args: &[Node<'_>], act: fn(Arg) -> Act) {
@@ -277,7 +277,7 @@ impl PerlReader<'_, '_> {
 
     /// Whether `node` is a file handle, not a path.
     ///
-    /// That is a bareword, a glob or a reference to one.
+    /// A file handle is a bareword, a glob or a reference to one.
     pub(super) fn handle(&self, node: Node<'_>) -> bool {
         match node.kind() {
             node_kinds::BAREWORD | node_kinds::GLOB | node_kinds::FILEHANDLE => true,
@@ -303,7 +303,7 @@ impl PerlReader<'_, '_> {
         }
     }
 
-    /// The mode `chmod` is given: octal for a number literal.
+    /// Returns the mode `chmod` is given: octal for a number literal.
     pub(super) fn mode_of(&mut self, node: Node<'_>) -> Arg {
         let text = self.text(node).to_string();
         if node.kind() == node_kinds::NUMBER {

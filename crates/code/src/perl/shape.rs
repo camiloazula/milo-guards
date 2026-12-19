@@ -23,12 +23,12 @@ pub(super) struct Shape<'t> {
 }
 
 impl Shape<'_> {
-    /// The part of the name after its last `::`.
+    /// Returns the part of the name after its last `::`.
     pub(super) fn base(&self) -> &str {
         self.name.rsplit("::").next().unwrap_or_default()
     }
 
-    /// The part of the name before its last `::`, if it has one.
+    /// Returns the part of the name before its last `::`, if it has one.
     pub(super) fn qualified(&self) -> Option<&str> {
         self.name.rsplit_once("::").map(|(module, _)| module)
     }
@@ -41,7 +41,7 @@ impl Shape<'_> {
 }
 
 impl PerlReader<'_, '_> {
-    /// The arguments of a call node, flattened, comments left out.
+    /// Returns the arguments of a call node, flattened, comments left out.
     ///
     /// A list or a parenthesized list is flattened.
     pub(super) fn items<'t>(&self, node: Node<'t>) -> Vec<Node<'t>> {
@@ -64,7 +64,7 @@ impl PerlReader<'_, '_> {
         found
     }
 
-    /// What `node` is as a call, if it is one.
+    /// Returns what `node` is as a call, if it is one.
     pub(super) fn shape<'t>(&self, node: Node<'t>) -> Option<Shape<'t>> {
         let (function, args, indirect) = match node.kind() {
             node_kinds::FUNCTION_CALL_EXPRESSION

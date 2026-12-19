@@ -66,8 +66,9 @@ pub(super) fn parses(code: &str, budget: &Budget) -> bool {
 
 /// Whether `code` may hand a program it starts something to read on its input.
 ///
-/// That is an option `input`, `stdin` or `stdio` (`execSync(…, { input })`), or
-/// a `stdin` member (`child.stdin.write(…)`). Code that does not parse may.
+/// Such code gives an option `input`, `stdin` or `stdio` (`execSync(…, { input
+/// })`), or uses a `stdin` member (`child.stdin.write(…)`). Code that does not
+/// parse may.
 pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
     let code = end_hashbang(code);
     // Code not read, as code that does not parse, may.
@@ -151,10 +152,10 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
 
 /// Parses `code` as JavaScript, within what is left of `budget`.
 ///
-/// Some code is not read. That is code whose brackets and templates nest deeper
-/// than [`MAX_TREE_DEPTH`], as the text is read or on its bytes alone. It is
-/// also code with more than [`pre_parse_scan::MAX_AWAITED_SLASHES`] `await`s
-/// before a `/` (see [`pre_parse_scan::javascript`]). And it is code with more
+/// Some code is not read: code whose brackets and templates nest deeper than
+/// [`MAX_TREE_DEPTH`], as the text is read or on its bytes alone. Code with
+/// more than [`pre_parse_scan::MAX_AWAITED_SLASHES`] `await`s before a `/` is
+/// not read either (see [`pre_parse_scan::javascript`]). Nor is code with more
 /// than [`pre_parse_scan::MAX_ODD_SPACES`] spaces of
 /// [`pre_parse_scan::odd_space`] outside its strings and comments.
 pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
@@ -229,13 +230,13 @@ struct JavaScriptReader<'s> {
     constants: Constants,
     /// Every name the code binds itself.
     ///
-    /// That is a name set, looped over, a parameter, a function, a class or a
+    /// Such a name is set, looped over, a parameter, a function, a class or a
     /// `catch`. A call on one is a method of a value, not a function of a
     /// module.
     bound: HashSet<String>,
     /// The names the code defines as something to call.
     ///
-    /// That is a function, a class, or a name set to an arrow function. Their
+    /// These are functions, classes, and names set to an arrow function. Their
     /// own calls are read where written.
     callables: HashSet<String>,
     /// The names of the methods and functions the code defines.

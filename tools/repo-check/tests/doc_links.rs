@@ -36,14 +36,14 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The repository's root, two folders above this crate.
+/// Returns the repository's root, two folders above this crate.
 fn root() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     root.canonicalize().unwrap_or(root)
 }
 
-/// Every `.md` file under `dir`, but those in a folder named `target` or
-/// `.git`.
+/// Returns every `.md` file under `dir`, but those in a folder named `target`
+/// or `.git`.
 ///
 /// A link to a folder is not followed, so a loop cannot walk forever.
 fn markdown_files(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
@@ -68,8 +68,9 @@ fn markdown_files(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
     Ok(())
 }
 
-/// The lines of `text` that are not in a fenced code block, with their
-/// 1-based numbers.
+/// Returns the lines of `text` that are not in a fenced code block.
+///
+/// Each comes with its 1-based number.
 fn prose_lines(text: &str) -> Vec<(usize, &str)> {
     let mut fence: Option<(char, usize)> = None;
     let mut lines = Vec::new();
@@ -87,8 +88,9 @@ fn prose_lines(text: &str) -> Vec<(usize, &str)> {
     lines
 }
 
-/// `text` with each code span blanked, so a link written as an example in
-/// backticks is not read.
+/// Returns `text` with each code span blanked.
+///
+/// So a link written as an example in backticks is not read.
 ///
 /// A span may run over several lines.
 fn without_code_spans(text: &str) -> String {
@@ -132,8 +134,9 @@ fn without_code_spans(text: &str) -> String {
     out
 }
 
-/// The prose of `text` as paragraphs: the number of each paragraph's first
-/// line, and its lines joined by line breaks.
+/// Returns the prose of `text` as paragraphs.
+///
+/// Each is the number of its first line, and its lines joined by line breaks.
 ///
 /// A code span may cross lines, but never a paragraph.
 fn paragraphs(text: &str) -> Vec<(usize, String)> {
@@ -158,8 +161,10 @@ fn paragraphs(text: &str) -> Vec<(usize, String)> {
         .collect()
 }
 
-/// The lines of the prose of `text`, with their numbers and each code span
-/// blanked, as paragraphs: a span that starts in one line ends in a later one.
+/// Returns the prose lines of `text` as paragraphs, with their numbers and code
+/// spans blanked.
+///
+/// A span that starts in one line may end in a later one.
 fn link_lines(text: &str) -> Vec<(usize, String)> {
     let mut found = Vec::new();
     for (first, paragraph) in paragraphs(text) {
@@ -171,8 +176,9 @@ fn link_lines(text: &str) -> Vec<(usize, String)> {
     found
 }
 
-/// The text of each code span in the prose of `text`, with the number of the
-/// line it starts on.
+/// Returns the text of each code span in the prose of `text`.
+///
+/// Each comes with the number of the line it starts on.
 ///
 /// A line break inside a span reads as a space.
 fn code_spans(text: &str) -> Vec<(usize, String)> {
@@ -212,8 +218,9 @@ fn code_spans(text: &str) -> Vec<(usize, String)> {
     found
 }
 
-/// Code spans that look like a path of this repository but name a path in a
-/// caller's project, or a placeholder.
+/// Code spans that look like a repository path but are not one.
+///
+/// They name a path in a caller's project, or a placeholder.
 ///
 /// Each is an example in the prose.
 const NOT_THIS_REPOSITORY: [&str; 4] = [
@@ -227,8 +234,11 @@ const NOT_THIS_REPOSITORY: [&str; 4] = [
     "tools/format",
 ];
 
-/// The repository path a code span names, or nothing when the span is not
-/// one: see the module documentation. `top` holds the names at the root.
+/// Returns the repository path a code span names, or nothing when it names
+/// none.
+///
+/// The module documentation says which spans name one. `top` holds the names at
+/// the root.
 fn repository_path<'a>(span: &'a str, top: &HashSet<String>) -> Option<&'a str> {
     let placeholder =
         |c: char| c.is_whitespace() || "*?<>{}[]$|\\\"'".contains(c) || c == '\u{2026}';
@@ -257,9 +267,11 @@ fn is_history(shown: &str) -> bool {
     shown == "CHANGELOG.md" || shown.starts_with("docs/releases/")
 }
 
-/// The destination of each inline link `[text](destination)` and each
-/// reference definition `[label]: destination` in `line`, which has no code
-/// span (see [`link_lines`]).
+/// Returns the destination of each link in `line`.
+///
+/// It reads each inline link `[text](destination)` and each reference
+/// definition `[label]: destination`. The line has no code span (see
+/// [`link_lines`]).
 fn destinations(line: &str) -> Vec<String> {
     let mut found = Vec::new();
     let trimmed = line.trim_start();
@@ -311,8 +323,9 @@ fn is_external(destination: &str) -> bool {
     })
 }
 
-/// The text of a heading as it reads, without the Markdown around it:
-/// backticks and emphasis marks dropped, a link as its text.
+/// Returns the text of a heading as it reads, without the Markdown around it.
+///
+/// Backticks and emphasis marks are dropped, and a link reads as its text.
 fn heading_text(heading: &str) -> String {
     let mut text = String::new();
     let mut rest = heading;
@@ -335,8 +348,10 @@ fn heading_text(heading: &str) -> String {
     text.replace(['`', '*'], "")
 }
 
-/// GitHub's anchor for a heading: lower case, only letters, digits, `-` and
-/// `_` kept, each space a `-`.
+/// Returns GitHub's anchor for a heading.
+///
+/// It is in lower case, keeps only letters, digits, `-` and `_`, and makes each
+/// space a `-`.
 fn slug(heading: &str) -> String {
     heading_text(heading)
         .trim()
@@ -351,8 +366,10 @@ fn slug(heading: &str) -> String {
         .collect()
 }
 
-/// The anchors a Markdown text offers: one for each heading, numbered when
-/// the same heading comes again, and each `id` or `name` of an HTML anchor.
+/// Returns the anchors a Markdown text offers.
+///
+/// There is one for each heading, numbered when the same heading comes again.
+/// Each `id` or `name` of an HTML anchor is one too.
 fn anchors(text: &str) -> HashSet<String> {
     let mut seen: Vec<String> = Vec::new();
     let mut found = HashSet::new();
@@ -385,7 +402,7 @@ fn anchors(text: &str) -> HashSet<String> {
     found
 }
 
-/// `destination` with `%20`-style escapes read.
+/// Returns `destination` with `%20`-style escapes read.
 fn unescaped(destination: &str) -> String {
     let bytes = destination.as_bytes();
     let mut out = Vec::new();
@@ -409,8 +426,9 @@ fn unescaped(destination: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// What is wrong with `destination`, a link written in the file `from`, or
-/// nothing when it resolves.
+/// Returns what is wrong with `destination`, a link written in the file `from`.
+///
+/// It is nothing when the link resolves.
 fn broken(root: &Path, from: &Path, destination: &str) -> Result<Option<String>, String> {
     if is_external(destination) {
         return Ok(None);

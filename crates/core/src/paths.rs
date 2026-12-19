@@ -104,7 +104,7 @@ pub struct Paths {
 /// canonical or as the user wrote it, like the rest of [`Paths`]. One that
 /// starts with `~` is read from the home directory. Any other relative one
 /// is read from the first workspace folder, or from the home directory when
-/// there is none. It is never read from the working directory, which a
+/// there is none. It is never read from the working folder, which a
 /// caller may change from one call to the next. An empty `path` names
 /// nothing. A link below another may be named through the first link or
 /// where that one lands.
@@ -150,7 +150,7 @@ pub struct Link {
 }
 
 impl Link {
-    /// A link at `path` that points to `target`.
+    /// Returns a link at `path` that points to `target`.
     #[must_use]
     pub fn new(path: impl Into<PathBuf>, target: impl Into<PathBuf>) -> Self {
         Self {
@@ -159,7 +159,7 @@ impl Link {
         }
     }
 
-    /// A link at `path` whose target the caller could not read.
+    /// Returns a link at `path` whose target the caller could not read.
     ///
     /// Every path through it is dynamic. No guard calls such a path safe to
     /// read, write or delete.
@@ -229,13 +229,13 @@ pub const MOST_LINKS: usize = crate::resolve::MOST_LINKS;
 pub const MOST_LINK_PARTS: usize = crate::resolve::MOST_PARTS;
 
 impl Links {
-    /// The links, in the order they were named.
+    /// Returns the links, in the order they were named.
     #[must_use]
     pub fn as_slice(&self) -> &[Link] {
         &self.named
     }
 
-    /// How many links are named.
+    /// Returns how many links are named.
     #[must_use]
     pub fn len(&self) -> usize {
         self.named.len()
@@ -247,12 +247,12 @@ impl Links {
         self.named.is_empty()
     }
 
-    /// Each link, in the order they were named.
+    /// Returns each link, in the order they were named.
     pub fn iter(&self) -> std::slice::Iter<'_, Link> {
         self.named.iter()
     }
 
-    /// The tree for `paths`: the one kept, or one built now.
+    /// Returns the tree for `paths`: the one kept, or one built now.
     ///
     /// The kept tree is used when it was built for these paths. Otherwise a
     /// tree is built now, and kept when none was.
@@ -388,7 +388,7 @@ pub enum ProtectedKind {
 ///   root of a disk. Its `effect` answers `ReadsOnly(Reach::Beyond)` for a
 ///   line that only reads so (`grep -r KEY .`). The archive and the copy are
 ///   `Changes`. Once a secret is named inside the workspace, every reader that
-///   walks the working directory answers `Beyond` so. These readers are `git
+///   walks the working folder answers `Beyond` so. These readers are `git
 ///   status`, `git log`, `git diff`, `git ls-files` and the rest of git,
 ///   `find .`, `ls -R`, `rg`, `fd` and `Get-ChildItem -Recurse`.
 /// - A folder handed whole to a sender (`scp -r app host:`), for the same
@@ -430,7 +430,7 @@ pub struct Secret {
 }
 
 impl Secret {
-    /// A file that holds a secret, and the words a reason calls it by.
+    /// Returns a file that holds a secret, and the words a reason calls it by.
     ///
     /// As for [`Protected::file`], a folder marked as a file opens patterns
     /// below its name; when unsure, use [`Secret::folder`].
@@ -443,7 +443,8 @@ impl Secret {
         }
     }
 
-    /// A folder whose every file holds a secret, and what a reason calls it.
+    /// Returns a folder whose every file holds a secret, and what a reason
+    /// calls it.
     #[must_use]
     pub fn folder(path: impl Into<PathBuf>, words: impl Into<Cow<'static, str>>) -> Self {
         Self {
@@ -455,7 +456,7 @@ impl Secret {
 }
 
 impl Protected {
-    /// A protected file and the words a reason calls it by.
+    /// Returns a protected file and the words a reason calls it by.
     ///
     /// Marking a folder as a file opens patterns below its name: `c*/rules`
     /// is not a finding for a protected folder `cfg` marked as a file. Marking
@@ -470,7 +471,7 @@ impl Protected {
         }
     }
 
-    /// A protected folder and the words a reason calls it by.
+    /// Returns a protected folder and the words a reason calls it by.
     #[must_use]
     pub fn folder(path: impl Into<PathBuf>, words: impl Into<Cow<'static, str>>) -> Self {
         Self {
@@ -482,7 +483,7 @@ impl Protected {
 }
 
 impl Paths {
-    /// The directories for a working directory, a home directory and the
+    /// Returns the directories for a working folder, a home directory and the
     /// workspace folders.
     #[must_use]
     pub fn new<W: Into<PathBuf>>(
@@ -502,8 +503,8 @@ impl Paths {
         }
     }
 
-    /// These directories with `protected` added to what the caller treats as
-    /// its own.
+    /// Returns these directories with `protected` added to what the caller
+    /// treats as its own.
     ///
     /// Each call adds to the list.
     #[must_use]
@@ -513,8 +514,8 @@ impl Paths {
         self
     }
 
-    /// These directories with `secrets` added to what the caller knows holds a
-    /// secret.
+    /// Returns these directories with `secrets` added to what the caller knows
+    /// holds a secret.
     ///
     /// Each call adds to the list.
     #[must_use]
@@ -524,7 +525,7 @@ impl Paths {
         self
     }
 
-    /// These directories with `mounts` added to the drive mounts.
+    /// Returns these directories with `mounts` added to the drive mounts.
     ///
     /// The drive mounts are the folders this machine's POSIX paths show a
     /// Windows drive in. Each call adds to the list.
@@ -539,9 +540,9 @@ impl Paths {
     /// Windows paths. So for them the caller keeps directories spelled the
     /// Windows way (`C:\Users\me\dev\repo`). A POSIX line judged on those is also
     /// judged as spelled, where `/c/Users/me/dev/repo` is `C:\c\Users\...`,
-    /// beyond the workspace. On WSL, the working directory and the workspace
+    /// beyond the workspace. On WSL, the working folder and the workspace
     /// are spelled alike: a workspace spelled `C:\Users\me\repo` is not that
-    /// of a working directory spelled `/mnt/c/Users/me/repo`, as spelled.
+    /// of a working folder spelled `/mnt/c/Users/me/repo`, as spelled.
     ///
     /// ```
     /// use milo_guards_core::{Flavour, Paths, Place, Resolver, Sensitivity, Spelling, TopKind};
@@ -584,7 +585,8 @@ impl Paths {
         self
     }
 
-    /// Each drive mount the caller names, as the folder core reads it in.
+    /// Returns each drive mount the caller names, as the folder core reads it
+    /// in.
     ///
     /// Each is absolute, with its empty and `.` parts dropped and each `..`
     /// applied: `//mnt/./` is `/mnt`, `/cygdrive/.` is `/cygdrive`, `/./` is
@@ -609,7 +611,8 @@ impl Paths {
         })
     }
 
-    /// These directories with the user's Windows home directory set to `home`.
+    /// Returns these directories with the user's Windows home directory set to
+    /// `home`.
     ///
     /// It is for a machine whose own home directory is not it (WSL). A later
     /// call replaces it.
@@ -620,7 +623,7 @@ impl Paths {
         self
     }
 
-    /// These directories with `links` added to the links the caller has
+    /// Returns these directories with `links` added to the links the caller has
     /// resolved (see [`Links`]).
     ///
     /// Each call adds to the list; the tree of them is built when a guard first
@@ -633,8 +636,8 @@ impl Paths {
         self
     }
 
-    /// These directories as they are spelled, with no link, drive mount or
-    /// Windows home.
+    /// Returns these directories as they are spelled, with no link, drive mount
+    /// or Windows home.
     ///
     /// It is `None` when none of those is named. A guard judges its input
     /// on three sets: the directories it is given, these, and
@@ -661,12 +664,13 @@ impl Paths {
             })
     }
 
-    /// These directories with the links dropped, and the drive mounts and the
-    /// Windows home kept.
+    /// Returns these directories with the links dropped, keeping the drive
+    /// mounts and Windows home.
     ///
     /// It is `None` unless both links and one of those are named. Otherwise
-    /// it would be these directories or [`as_spelled`](Self::as_spelled). A guard judges on it too, so a link
-    /// never takes away what a mount says.
+    /// it would be these directories or [`as_spelled`](Self::as_spelled). A
+    /// guard judges on it too, so a link never hides a finding that a mount
+    /// brings.
     #[must_use]
     pub fn mounts_alone(&self) -> Option<Self> {
         (!self.links.is_empty() && (!self.drive_mounts.is_empty() || self.windows_home.is_some()))
@@ -676,7 +680,8 @@ impl Paths {
             })
     }
 
-    /// Every other set of these directories a guard judges its input on.
+    /// Returns every other set of these directories a guard judges its input
+    /// on.
     ///
     /// The guard keeps every finding of each. They are
     /// [`as_spelled`](Self::as_spelled) and

@@ -36,9 +36,10 @@ same `JudgedLine`: one split and one set of findings.
 - `again_for_extended_options` runs when a body may run with `extendedglob`
   or `autocd` on.
 
-The pre-parse limits run inside the split, not before it. The function `script_in` in
-`unit/driver.rs` calls `over_pre_parse_limit` on each script before it is
-parsed: the line itself, and every script nested in it.
+The pre-parse limits run inside the split, not before it. The function
+`script_in` in `unit/driver.rs` calls `may_read_script` on each script before
+it is parsed: the line itself, and every script nested in it.
+`may_read_script` calls `over_pre_parse_limit`.
 
 ## The modules
 
@@ -102,9 +103,9 @@ The answers only read the line's `Split`. `detect`, `effect` and `explain`
 are handed a `&Split`, and its `&self` methods are all they use. The test
 in `code_map.rs` keeps it so: no file of theirs names `&mut Split` or has an
 `impl Split` block. The file `located/split_ranges.rs` holds steps of
-`KeptRanges`, the `placing` group. The walk calls them through `Split`'s
-`launch`, `launch_at`, `place_finding` and `place_unread`, in
-`unit/split/steps/placing.rs`. One kind of code in the answers makes a
+`KeptRanges`, the `ranges` group. The walk calls them through `Split`'s
+`launch`, `launch_at`, `locate_finding` and `locate_unread`, in
+`unit/split/steps/ranges.rs`. One kind of code in the answers makes a
 `Split` of its own, in two files:
 
 - `detect/data/behind.rs` (`judge_remote_command`) and `detect/data/options.rs`
@@ -194,7 +195,7 @@ with it. Its steps run in this order:
 | `into_judged` | `Judging` | `detect/judge.rs` |
 
 `inherit_writes_from` runs only for a program a database client runs, which
-is judged as a line of its own. `judge_units` calls `judge_unit_with_views`
+is judged as a line of its own. `judge_units` calls `judge_unit_in_each_parsing`
 (`detect.rs`) for each unit. That calls `judge_unit` once for the unit, or
 once for each way a Windows host reads it.
 
@@ -232,6 +233,12 @@ the program judges it. They call methods in `detect/files/`,
 `detect/editors.rs`. A finding is added by `Checker::add_finding` in
 `detect/note_finding.rs`.
 
+A rule that changes what it found marks where its findings start with a
+`FindingsMark` (in `detect/note_finding.rs`). Each step only adds to the end
+of the findings, so a mark is all a step needs to name its own. The type's doc
+names the marks the judging of a unit takes: `unit_start`, `others_start`
+and `copy_start`.
+
 `detect.rs` holds `Checker`, its constructor, `judge_unit` and the list of
 rule files. The helpers the rules share are in files of their own:
 
@@ -246,7 +253,9 @@ rule files. The helpers the rules share are in files of their own:
 - `detect/send/copied_secrets.rs`: the copies a line makes, and the files
   they put a secret into;
 - `detect/shell_starts.rs`: which programs start a shell, and so run
-  `BASH_ENV`.
+  `BASH_ENV`;
+- `detect/word_owners.rs`: `FindingWords`, the word each finding is about,
+  found by where it is in memory (a group of `Checker`'s fields).
 
 ## How the methods of `Checker` are named
 
@@ -262,7 +271,7 @@ A method's name says what it does, so a call reads without opening its file:
     a dynamic folder.
 
   No other `judge_*` returns a `bool`.
-- `add_*` and `say_*` add one finding: `add_finding`, `say_secret_sent`.
+- `add_*` and `say_*` add one finding: `add_finding`, `add_secret_sent`.
 - `note_*` and `trace_*` record what the line writes, or where a secret
   flows, for the rules that run later: `note_writes`, `trace_secrets`.
 - A predicate asks a yes-or-no question. It starts with `is_`, `has_`,
@@ -282,7 +291,7 @@ the entry points against the source.
 
 | File | Type | Methods |
 | --- | --- | --- |
-| `detect.rs` | `Checker` | `judge_unit`, `judge_unit_as_read`, `judge_unit_with_views`, `new` |
+| `detect.rs` | `Checker` | `judge_unit`, `judge_unit_as_read`, `judge_unit_in_each_parsing`, `new` |
 | `detect/archives.rs` | `Checker` | `judge_archiver`, `judge_pack_and_remove` |
 | `detect/compressors.rs` | `Checker` | `files_written_beside`, `judge_compressor`, `judge_compressor_writes`, `judge_if_compressor_outputs`, `judge_windows_compress` |
 | `detect/containers_and_ssh.rs` | `Checker` | `device_reach`, `judge_mounts`, `judge_ssh_configuration`, `own_folder_writes`, `place_beyond_workspace` |
@@ -307,33 +316,33 @@ the entry points against the source.
 | `detect/git_and_embedded_code/git_commands.rs` | `Checker` | `git_subcommand`, `judge_git`, `judge_git_global_config` |
 | `detect/git_and_embedded_code/git_config.rs` | `Checker` | `judge_clone_config`, `judge_git_config_files`, `judge_git_config_includes`, `judge_template_hooks`, `judge_unread_config` |
 | `detect/git_and_embedded_code/git_hooks.rs` | `Checker` | `judge_hook_install`, `judge_husky`, `judge_pre_commit` |
-| `detect/git_and_embedded_code/git_repository.rs` | `Checker` | `is_beside_workspace`, `is_git_place_ours`, `judge_git_exec_path`, `judge_git_repository` |
+| `detect/git_and_embedded_code/git_repository.rs` | `Checker` | `is_beside_workspace`, `is_git_target_ours`, `judge_git_exec_path`, `judge_git_repository` |
 | `detect/git_and_embedded_code/git_work_tree.rs` | `Checker` | `judge_git_work_tree`, `work_tree_folders` |
 | `detect/judge.rs` | `Checker` | `inherit_writes_from`, `note_writes`, `take_writes_from` |
 | `detect/judge.rs` | `Judging` | `add_unread`, `fresh_write_findings`, `into_judged`, `judge_other_folders`, `judge_reads`, `judge_units`, `judge_writes`, `new`, `redirect_write_findings` |
 | `detect/landings.rs` | `Checker` | `imports_in_workspace`, `judge_changes_in`, `judge_make_folder`, `landing_of`, `protected_words_in`, `startup_file_words`, `write_landing_of` |
 | `detect/listings.rs` | `Checker` | `handed_files`, `is_handed_by_get_item`, `item_cmdlet_targets`, `items_of_list_cmdlet`, `listed_items`, `listed_paths` |
 | `detect/loads.rs` | `Checker` | `has_templates`, `is_in_manager_home`, `judge_loader_folders`, `judge_loads`, `judge_location_template`, `judge_rake_test_files`, `judge_ruby_loader_value`, `judge_ruby_loaders`, `option_loads` |
-| `detect/note_finding.rs` | `Checker` | `add_finding`, `add_finding_read_from`, `add_line_finding`, `copy_finding_word`, `hedge_as_unseen_option_since`, `ident_of`, `judge_loose_read`, `judge_values_of`, `judge_when_flagged`, `keep_new_findings_once`, `mark_moved_off`, `mark_moved_off_except` |
+| `detect/note_finding.rs` | `Checker` | `add_finding`, `add_finding_read_from`, `add_line_finding`, `drop_repeated_findings`, `findings_mark`, `findings_since`, `hedge_findings_since`, `judge_read_of_unknown_path`, `judge_values_of`, `judge_when_flagged`, `note_failed_cd_except`, `note_failed_cd_since`, `point_at_same_word`, `take_findings_since`, `word_of` |
 | `detect/patches.rs` | `Checker` | `judge_patch` |
 | `detect/pipeline_input.rs` | `Checker` | `feeding_stage`, `pipeline_places` |
 | `detect/processes/unix.rs` | `Checker` | `judge_killall`, `judge_killall_options`, `judge_pkill`, `judge_stop_all`, `judge_stop_named` |
 | `detect/processes/windows.rs` | `Checker` | `judge_get_process_listing`, `judge_if_get_process_starts`, `judge_stop_id`, `judge_stop_picked`, `judge_stop_process`, `judge_taskkill`, `judge_taskkill_filter`, `judge_tskill`, `judge_wmi_method`, `judge_wmic_process`, `process_pipeline` |
 | `detect/removes.rs` | `Checker` | `judge_delete`, `judge_delete_found`, `judge_delete_link`, `judge_delete_matching`, `judge_delete_one`, `judge_delete_picked`, `judge_move_away`, `judge_move_from`, `judge_move_link` |
 | `detect/resources.rs` | `Checker` | `judge_resources` |
-| `detect/runs.rs` | `Checker` | `add_run_written_finding`, `judge_extension_then_run`, `judge_loads_from`, `judge_program_then_run`, `judge_rake_loads`, `judge_ruby_folders`, `judge_ruby_tool_loads`, `judge_run_files`, `judge_run_scripts`, `judge_runs_descriptor`, `judge_runs_outside`, `judge_runs_outside_from`, `judge_runs_redirected_file`, `judge_runs_written`, `judge_runs_written_from`, `judge_startup_then_run`, `judge_tool_option_loads`, `judge_write_then_run`, `list_separator`, `writes_named_file` |
+| `detect/runs.rs` | `Checker` | `add_run_written_finding`, `judge_extension_then_run`, `judge_loads_from`, `judge_program_then_run`, `judge_rake_loads`, `judge_ruby_folders`, `judge_ruby_tool_loads`, `judge_run_files`, `judge_run_scripts`, `judge_runs_descriptor`, `judge_runs_outside`, `judge_runs_outside_from`, `judge_runs_redirected_file`, `judge_runs_written`, `judge_runs_written_from`, `judge_startup_then_run`, `judge_tool_option_loads`, `judge_write_then_run`, `path_list_separator`, `writes_named_file` |
 | `detect/runs_its_input.rs` | `Checker` | `judge_runs_its_input` |
 | `detect/secrets.rs` | `Checker` | `handed_by_stage_before`, `judge_files_opened`, `judge_if_secret_held_below`, `judge_if_secret_in_candidates`, `judge_if_secret_in_homes`, `judge_if_secret_in_substituted`, `judge_powershell_program_secret`, `judge_read_named`, `judge_redirected_read`, `judge_secret_in`, `judge_secrets`, `path_candidates` |
 | `detect/secrets/homes.rs` | `Checker` | `first_name_in_secret_folder`, `home_path_of`, `home_places`, `unit_with_homes_placed` |
-| `detect/send.rs` | `Checker` | `judge_emptied_names_sent`, `judge_input_sent`, `judge_secrets_sent`, `judge_sending_call`, `judge_uploads_sent`, `say_secret_sent`, `say_where_flow_gave_up`, `trace_secrets` |
+| `detect/send.rs` | `Checker` | `add_flow_given_up`, `add_secret_sent`, `judge_emptied_names_sent`, `judge_input_sent`, `judge_secrets_sent`, `judge_sending_call`, `judge_uploads_sent`, `trace_secrets` |
 | `detect/send/copied_secrets.rs` | `Checker` | `all_copies`, `copied_secret`, `placed_copy`, `writes_with_copied_secrets` |
 | `detect/send/copies.rs` | `Checker` | `judge_copied_sources_sent`, `judge_input_sources`, `judge_remote_copy`, `judge_sftp_batch`, `listed_secret`, `lists_dotfiles`, `secret_found_by_find`, `text_printed_before`, `workspace_found_by_find` |
-| `detect/send/secrets.rs` | `Checker` | `archived_secret`, `hit_named_as_written`, `place_behind_dynamic_folder`, `secret_named_by`, `secret_named_by_caller`, `secret_named_by_given_writes`, `secret_unit_reads`, `secret_words_of_place`, `unit_with_empty_values_dropped`, `unit_with_unknown_folders_named`, `unit_with_words_named`, `words_by_links`, `words_of_pattern`, `words_of_place`, `words_written`, `workspace_holder` |
-| `detect/send/trace.rs` | `Checker` | `can_send`, `function_calls`, `secret_variables`, `secret_writes`, `trace_calls`, `trace_here_texts`, `trace_redirects`, `trace_secrets_once`, `trace_unit_reads` |
+| `detect/send/secrets.rs` | `Checker` | `archived_secret`, `hit_if_holds_workspace`, `name_hit_as_written`, `place_behind_dynamic_folder`, `secret_named_by`, `secret_named_by_caller`, `secret_named_by_given_writes`, `secret_unit_reads`, `secret_words_of_place`, `unit_with_empty_values_dropped`, `unit_with_unknown_folders_named`, `unit_with_words_named`, `words_of_pattern`, `words_of_place`, `words_through_links`, `words_written` |
+| `detect/send/trace.rs` | `Checker` | `can_send`, `function_calls`, `pass_reads_on`, `secret_variables`, `secret_writes`, `trace_calls`, `trace_here_texts`, `trace_redirects`, `trace_secrets_once`, `trace_unit_reads` |
 | `detect/settings.rs` | `Checker` | `judge_macos_and_linux_settings` |
 | `detect/settings/daemons.rs` | `Checker` | `judge_chkconfig`, `judge_disable_service`, `judge_if_launchctl_defaults`, `judge_init_script`, `judge_init_script_run`, `judge_launchctl`, `judge_launchctl_stops`, `judge_rc_service`, `judge_rc_update`, `judge_service`, `judge_service_action`, `judge_stop_service`, `judge_sv`, `judge_systemctl`, `judge_update_rc`, `launchctl_paths`, `service_folder` |
 | `detect/settings/filters.rs` | `Checker` | `accepts_by_default`, `judge_firewall_cmd`, `judge_iptables`, `judge_nft`, `judge_pfctl`, `judge_socketfilterfw`, `judge_ufw` |
-| `detect/settings/firewall.rs` | `Checker` | `input_texts`, `loads_may_add_rules`, `nft_may_load_rules`, `restore_may_load_rules` |
+| `detect/settings/firewall.rs` | `Checker` | `loads_may_add_rules`, `nft_may_load_rules`, `restore_may_load_rules`, `texts_fed_to` |
 | `detect/settings/macos.rs` | `Checker` | `is_own_domain_file`, `judge_defaults`, `judge_hostname`, `judge_pmset`, `judge_set_commands`, `judge_set_options`, `judge_tmutil`, `may_be_machine_wide` |
 | `detect/settings/security.rs` | `Checker` | `judge_apparmor_parser`, `judge_auditctl`, `judge_bootctl`, `judge_csrutil`, `judge_efibootmgr`, `judge_grub_editenv`, `judge_grubby`, `judge_nvram`, `judge_selinux_file`, `judge_selinux_landing`, `judge_semanage`, `judge_semodule`, `judge_setenforce`, `judge_spctl`, `judge_sysctl` |
 | `detect/settings/services.rs` | `Checker` | `judge_brew_services`, `judge_dinitctl`, `judge_insserv`, `judge_rcctl`, `judge_s6_rc`, `judge_s6_svc`, `judge_sysrc` |
@@ -391,12 +400,12 @@ is in `unit/split/state/`, in the file named here.
 - `cds` (`cds.rs`): the `cd`s read, and where each is among the units.
 - `zsh_repeat` (`zsh_repeat.rs`): zsh's `repeat` bodies.
 - `effect_only` (`effect_only.rs`): what only `effect` reads.
-- `placing` (`located/ranges.rs`, type `KeptRanges`): the ranges `locate` asks
+- `ranges` (`located/ranges.rs`, type `KeptRanges`): the ranges `locate` asks
   for; empty otherwise.
 - `grammar` (`unit/driver.rs`): whether the grammar read the line cleanly; tests only.
 
 `unit/split/state/` also holds the types the groups are made of:
-`saved_places.rs` (`SavedLocation`, `Pwd`, `Moved`, `Exit`) and `location_stacks.rs`.
+`saved_locations.rs` (`SavedLocation`, `Pwd`, `Moved`, `Exit`) and `location_stacks.rs`.
 
 The steps that join groups are `impl Split` blocks in `unit/split/steps/`,
 one file to a kind of step:
@@ -410,7 +419,7 @@ one file to a kind of step:
 | `inline_code_notes.rs` | inline code: what it imports and reads, and code not read whole |
 | `lists_and_pipes.rs` | `&&` and `\|\|` lists and pipelines |
 | `opens_from.rs` | where a redirect or a started program opens its files from |
-| `placing.rs` | the ranges `locate` asks for: `launch`, `place_finding` and the `placing` group's methods |
+| `ranges.rs` | the ranges `locate` asks for: `launch`, `locate_finding` and the `ranges` group's methods |
 | `problems.rs` | findings: `problem` and the limits on readings with values |
 | `redirects.rs` | redirects: `write_at` and what a redirect reads |
 | `shell_flags.rs` | shell options that need more than their group: `extendedglob`, `autocd` |

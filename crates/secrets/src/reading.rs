@@ -96,12 +96,12 @@ impl<'a> Reading<'a> {
         }
     }
 
-    /// The text the table runs over.
+    /// Returns the text the table runs over.
     pub(crate) fn text(&self) -> &str {
         &self.text
     }
 
-    /// The text as it was written.
+    /// Returns the text as it was written.
     pub(crate) fn written(&self) -> &'a str {
         self.written
     }
@@ -112,7 +112,7 @@ impl<'a> Reading<'a> {
         !self.edits.is_empty()
     }
 
-    /// Where the byte `at` of the written text is in the read one.
+    /// Returns where the byte `at` of the written text is in the read one.
     ///
     /// It is the inverse of [`Reading::written_point`].
     pub(crate) fn read_point(&self, at: usize) -> usize {
@@ -129,12 +129,12 @@ impl<'a> Reading<'a> {
         }
     }
 
-    /// Where the byte `at` of the read text is in the written one.
+    /// Returns where the byte `at` of the read text is in the written one.
     pub(crate) fn written_point(&self, at: usize) -> usize {
         self.original_start(at)
     }
 
-    /// Where the byte `at` of the read text starts in the original.
+    /// Returns where the byte `at` of the read text starts in the original.
     fn original_start(&self, at: usize) -> usize {
         let count = self.edits.partition_point(|edit| edit.decoded <= at);
         match count.checked_sub(1).and_then(|last| self.edits.get(last)) {
@@ -144,8 +144,8 @@ impl<'a> Reading<'a> {
         }
     }
 
-    /// The range of the original that `start..end` of the read text was read
-    /// from.
+    /// Returns the range of the original that `start..end` of the read text was
+    /// read from.
     pub(crate) fn original(&self, start: usize, end: usize) -> (usize, usize) {
         if self.edits.is_empty() {
             return (start, end);
@@ -177,7 +177,8 @@ impl<'a> Reading<'a> {
     }
 }
 
-/// The character an escape at the start of `rest` stands for, and its length.
+/// Returns the character an escape at the start of `rest` stands for, and its
+/// length.
 ///
 /// The character is printable ASCII. The length is how many bytes the escape
 /// takes.
@@ -217,7 +218,7 @@ fn escape(rest: &str) -> Option<(usize, char)> {
     Some((length, c))
 }
 
-/// The number `digits` spell in hex, if they are all hex digits.
+/// Returns the number `digits` spell in hex, if they are all hex digits.
 fn hex(digits: &[u8]) -> Option<u32> {
     if digits.is_empty() {
         return None;

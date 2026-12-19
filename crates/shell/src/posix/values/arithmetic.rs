@@ -103,7 +103,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// The variables `${!x}`, written `text`, reads: `x`, and those the values
+    /// Returns the variables `${!x}`, written `text`, reads: `x`, and those the values
     /// of `x` name.
     ///
     /// A listing of names (`${!x*}`) reads none.

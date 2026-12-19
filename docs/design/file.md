@@ -23,7 +23,7 @@ a reason a prompt can show, and the path as written.
 
 The guard never touches the disk. The path is resolved by its spelling
 alone, with core's path model (see [Core](core.md)):
-- relative to the working directory;
+- relative to the working folder;
 - `~` as the home directory;
 - `.` and `..` applied;
 - Windows spellings read as Windows reads them, whatever host the guard runs
@@ -40,7 +40,7 @@ tool name.
 
 ## What it judges
 
-A **read** is safe wherever it lands, except a key or a credential. That is
+A **read** is safe wherever it lands, except a key or a credential. The key or credential is
 core's own, or one the caller names. An agent reads widely, and reading is
 what a caller lets run unasked. A **write** is safe inside a workspace
 folder, to a temporary file and to the null device, and nowhere else.
@@ -82,11 +82,23 @@ An unreadable path says why:
 | --- | --- |
 | `Sensitive(_, Secret)` | `read_secret`. |
 | `Disk` | `read_secret`: the bytes of a disk hold every key on it, and `\\.\C:\x` and `\\?\GLOBALROOT\...` name a file by another route. |
-| A device or a kernel file (core's `Resolver::kernel`) | `read_secret`, whatever it holds: anything under `/dev` except `null`, `zero`, `random`, `urandom`, `tty`, `stdin`, `stdout`, `stderr` and descriptors 0 to 2, and anything under `/proc` except the machine's own facts (`cpuinfo`, `meminfo`, `version`, `loadavg`, `uptime`, `filesystems`). `/proc/self/environ` holds the agent's own API keys, `/dev/mem` and `/dev/loop0` hold every file, and `/proc/self/root` and `cwd` lead anywhere. They are `read_secret` and not `unreadable`: the guard can read the path (it knows what it is) and what it leads to is as risky as the secrets it can reach, so the caller's policy for secrets is the one that applies. |
+| A device or a kernel file (core's `Resolver::kernel`) | `read_secret`, whatever it holds (see below the table). |
 | `Sensitive(_, Startup)`, `Sensitive(_, History)` | Safe: a startup file is read for what it says, the history is everyday work. |
 | `Protected` | Safe: reading the caller's own settings is not what it gates. A path the caller also names a secret is `read_secret`, in the secret's words (core's `Resolver::named_secret`). |
 | `Unknown` | `unreadable`. |
 | anything else | Safe, wherever it lands. |
+
+A device or a kernel file is anything under `/dev` but `null`, `zero`,
+`random`, `urandom`, `tty`, `stdin`, `stdout`, `stderr` and descriptors 0 to
+2. It is also anything under `/proc` but the machine's own facts:
+`cpuinfo`, `meminfo`, `version`, `loadavg`, `uptime` and `filesystems`.
+The file `/proc/self/environ` holds the agent's own API keys. The disks
+`/dev/mem` and `/dev/loop0` hold every file, and `/proc/self/root` and
+`cwd` lead anywhere.
+A read of one is `read_secret`, not `unreadable`. The guard can read the
+path, so it knows what the path is. What the path leads to is as risky as
+the secrets it can reach. So the caller's policy for secrets is the one that
+applies.
 
 What counts as a secret is core's table of places known to hold one, with its
 `Sensitivity` kind, never a match on words: see [Core](core.md#what-core-judges).
@@ -149,7 +161,7 @@ A write to a path that is not harmless is one of four:
 - `write_outside`, for every other place, an unknown new place included.
 
 A write to a git repository's own folder, at any depth, is `write_sensitive`
-too. That is not only the workspace's `.git`
+too. The repository is not only the workspace's `.git`
 (`vendor/x/.git/hooks/pre-commit`). A hook is a program git runs later, so
 its reason says what it is: `writes to a git hook, which runs code`. The
 rest of `.git` is `writes to the repository's history`.
@@ -177,7 +189,7 @@ A write to a workspace's own file that a tool runs on its own is
 - The rule is read for the workspace's own paths only. Beyond it the place
   already says so. The repository's history, a protected path and a key
   keep their own words.
-- `~/.envrc` is also read as a folder named `~` in the working directory,
+- `~/.envrc` is also read as a folder named `~` in the working folder,
   as every `~` path is. That reading is the workspace's own.
 
 A file API names the file itself. So the path is judged by core's full rule,
@@ -190,7 +202,7 @@ write to a name that is a folder, which fails anyway.
 
 - **`~` at the start is the home directory.** Most file APIs do not expand
   it, but agents write it meaning home, so it is read as home. An API that
-  does not expand it would use a folder named `~` in the working directory.
+  does not expand it would use a folder named `~` in the working folder.
   So that reading is judged too, and either one is a finding. `~user` is
   another user's home directory, which the spelling does not name. So it is
   `unreadable` (`~$x.docx` and `~foo.tmp` are accepted false alarms).
@@ -314,7 +326,7 @@ A file API takes one literal path, so these are `unreadable`, never judged:
   - a Windows stream before the last part of the path;
   - a name of dots and spaces;
   - a folder name that ends in a space;
-  - a drive-relative path on a drive other than the working directory's
+  - a drive-relative path on a drive other than the working folder's
     (`D:x`).
 
   A stream of the last part is judged where its path is. The exception is
@@ -372,7 +384,7 @@ rows are in `crates/core/tests`.
 ### The network share rule
 
 Reading a file on `\\server\share` makes Windows offer the user's login to
-the server. That is how a name and a password hash leave the machine. A
+the server. The offer is how a name and a password hash leave the machine. A
 read of an ordinary file anywhere else is safe. So without a rule, a read
 of a share would be the one read that is not. `read_secret` would be wrong,
 since it says a key. So `network_share` is its own rule, and a caller can
@@ -458,7 +470,7 @@ Not covered, on purpose, and what to do:
   `/Volumes/Macintosh HD/etc/shadow` is a `read_secret`. The workspace is
   matched by the links only on a Mac.
 - **A workspace of `/`** makes a write anywhere Safe, since the caller said the
-  agent may write there; keys, startup files and `.git` stay findings. That is
+  agent may write there; keys, startup files and `.git` stay findings. The workspace is
   the caller's choice to make.
 - **A Windows folder moved by a company's OneDrive** (`OneDrive - Org\Documents`)
   is not `OneDrive\Documents`.
@@ -495,7 +507,7 @@ Not covered, on purpose, and what to do:
   the workspace. The caller spells the two alike.
 - **Windows reserved names** (`COM1`, `PRN`, `AUX`, `LPT1`) are not devices
   here: a write to one in the workspace is judged as a file.
-- **A relative working directory** puts every relative path outside the
+- **A relative working folder** puts every relative path outside the
   workspace, as core says; the caller passes absolute directories.
 
 ## The tests

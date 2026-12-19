@@ -79,9 +79,9 @@ fn findstr_recursive(args: &[Arg]) -> bool {
 
 /// Returns whether a listing goes through every folder below the places it is given.
 ///
-/// - `Some(true)` when what it hands on is entries of those folders, as
+/// - `Some(true)` when what it passes on is entries of those folders, as
 ///   `find` does. The folder it started from is the place's parent.
-/// - `Some(false)` when it hands on the folders themselves.
+/// - `Some(false)` when it passes on the folders themselves.
 /// - `None` when it lists one level.
 pub(super) fn lists_down(unit: &Unit) -> Option<bool> {
     let args = unit.args.as_slice();

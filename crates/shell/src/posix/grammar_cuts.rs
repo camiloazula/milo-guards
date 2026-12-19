@@ -14,7 +14,7 @@ use crate::unit::{self, Arg};
 use crate::words::source_text;
 use crate::Rule;
 
-/// The second piece of a word the grammar cut, when `node` is its first.
+/// Returns the second piece of a word the grammar cut, when `node` is its first.
 ///
 /// The word holds an expansion, then more text, then a variable's `$`
 /// followed by a name and more text. The grammar reads it as a
@@ -84,7 +84,7 @@ pub(super) struct CutChain {
     pub(super) end: usize,
 }
 
-/// How many nodes after `node` are the rest of the word it starts.
+/// Returns how many nodes after `node` are the rest of the word it starts.
 ///
 /// It also gives where the word ends (see [`cut_after`]).
 pub(super) fn cut_chain(node: Node<'_>, source: &str) -> CutChain {
@@ -125,7 +125,7 @@ pub(super) fn cut_before(command: Node<'_>, name: Node<'_>, source: &str) -> boo
         .is_some_and(|next| next.id() == name.id())
 }
 
-/// What follows the name of a variable at the start of `text`.
+/// Returns what follows the name of a variable at the start of `text`.
 ///
 /// The `$` of that variable ends the piece before. Its name is a name, a
 /// digit or one of the signs a variable is named by. The answer is `None`
@@ -169,7 +169,8 @@ pub(super) fn names_redirect(word: Node<'_>, source: &str) -> bool {
             .is_some_and(|rest| rest.starts_with(['<', '>']))
 }
 
-/// The lone `-` words the grammar drops before each redirect that starts with a digit.
+/// Returns the lone `-` words the grammar drops before a redirect starting with
+/// a digit.
 ///
 /// So `python3 - 2>x foo` is the command `python3` and the redirect, with
 /// the `-` in no node. Each entry is by the node id of the redirect. It says
@@ -226,7 +227,7 @@ pub(super) fn dropped_dashes(
     }
 }
 
-/// The lone `-` words in the text between `from` and `to`.
+/// Returns the lone `-` words in the text between `from` and `to`.
 ///
 /// The `from` is the end of the node before a redirect, and `to` is where the
 /// redirect starts (see [`dropped_dashes`]). It is `None` when other text
@@ -256,7 +257,7 @@ fn gap_dashes(from: usize, to: usize, source: &str) -> Option<Vec<Range<usize>>>
     Some(dashes)
 }
 
-/// The words the grammar took into `redirect` that the shell reads as arguments.
+/// Returns the words the grammar took into `redirect` that the shell reads as arguments.
 ///
 /// They are arguments of the command (see [`Lost`]). They are:
 /// - the words after the first file of a file redirect. The grammar reads
@@ -348,7 +349,7 @@ impl PosixWalker<'_> {
         self.cut_in(ranges)
     }
 
-    /// The ranges of the redirects of `statement`, and of their named parts.
+    /// Returns the ranges of the redirects of `statement`, and of their named parts.
     ///
     /// The parts are the redirect and its file. A word cut after the file is
     /// not part of it.
@@ -433,7 +434,7 @@ impl PosixWalker<'_> {
         false
     }
 
-    /// The program of `command`, which the cut of a word left with none.
+    /// Returns the program of `command`, which the cut of a word left with none.
     ///
     /// See [`cut_after`]. This is for when a redirect on it holds words after
     /// its file (see [`Lost`]). The first of them that is no assignment is the

@@ -18,6 +18,13 @@ impl Checker<'_> {
     /// Returns one pass of [`Self::trace_secrets`].
     ///
     /// It starts with the files known so far to be written from a secret.
+    ///
+    /// It passes reads on to callers, commands and later stages twice, with
+    /// [`Self::pass_reads_on`]. The first round lets [`Self::secret_variables`]
+    /// see what a `read` in a later stage, or a `printf -v`, is handed. The
+    /// variables that then hold a secret feed the units that read them, so the
+    /// second round passes those reads on too. A variable that holds a secret
+    /// only through the second round is not looked for again in this pass.
     pub(super) fn trace_secrets_once(&self, written: HashMap<String, Hit>) -> Flow {
         let units = self.split.units();
         let nested = self.split.nested_runs();
@@ -33,7 +40,7 @@ impl Checker<'_> {
             ..Flow::default()
         };
         let calls = self.function_calls();
-        place_in_stages(&mut flow, self.split);
+        set_stages_of_nested_units(&mut flow, self.split);
         self.trace_redirects(&mut flow);
         self.trace_unit_reads(&mut flow);
         for (at, _) in &calls {
@@ -45,23 +52,32 @@ impl Checker<'_> {
                 },
             );
         }
-        self.trace_calls(&mut flow, &calls);
-        // What each pipeline's stages and each command's substitutions read
-        // so far, for the variables a `read` in a later stage or a `printf
-        // -v` sets.
-        handed(&mut flow, nested);
-        stages(&mut flow);
+        self.pass_reads_on(&mut flow, &calls, nested);
         flow.sourced = find_sourced(&flow, units);
         // A variable set from what a secret-reading command prints holds
         // the secret, and so does one set from that.
         let held = self.secret_variables(&flow);
         spread_held(&mut flow, units, &held);
         self.trace_here_texts(&mut flow, &held);
-        self.trace_calls(&mut flow, &calls);
-        handed(&mut flow, nested);
-        stages(&mut flow);
+        self.pass_reads_on(&mut flow, &calls, nested);
         hand_input_to_nested(&mut flow, nested);
         flow
+    }
+
+    /// Passes each read so far on to the calls, commands and stages that get it.
+    ///
+    /// A call reads what its bodies read. A command is fed what its
+    /// substitutions and the scripts it starts read. Each pipeline notes the
+    /// first secret one of its stages reads.
+    fn pass_reads_on(
+        &self,
+        flow: &mut Flow,
+        calls: &[(usize, &[Range<usize>])],
+        nested: &[NestedUnits],
+    ) {
+        self.trace_calls(flow, calls);
+        feed_commands_what_nested_runs_read(flow, nested);
+        note_first_read_of_each_pipeline(flow);
     }
 
     /// Notes what each redirect reads or writes.
@@ -122,7 +138,7 @@ impl Checker<'_> {
                         self.secret_unit_reads(&unit.in_folder(dir), flow.stdin(at), &flow.written)
                     })
                 })
-                // A `for` over words written out reads each in place of its
+                // A `for` over words written out reads each instead of its
                 // variable, as the read rule reads it.
                 .or_else(|| {
                     let enclosing: Vec<_> = self
@@ -172,7 +188,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Each unit that calls a function or an alias the line defines.
+    /// Returns each unit that calls a function or an alias the line defines.
     ///
     /// It comes with the bodies the call may run. A body runs where its call
     /// stands, in its stage of a pipeline.
@@ -189,14 +205,15 @@ impl Checker<'_> {
             .collect()
     }
 
-    /// What each body a call may run does.
+    /// Notes what each body a call may run does.
     ///
-    /// That is the first secret it reads, and whether it sends anything.
+    /// What a body does is the first secret it reads, and whether it sends
+    /// anything.
     ///
     /// It is found once for each body, however many calls run it. A body that
     /// calls another does what that one does. The calls between bodies are
     /// followed to any depth, each body once. Each call then reads what its
-    /// bodies read, in its own place in the line (`f | nc host 1`, `curl -d
+    /// bodies read, at its own position in the line (`f | nc host 1`, `curl -d
     /// "$(f)"`, `k=$(f)`). It is noted as sending when one of its bodies sends.
     fn trace_calls(&self, flow: &mut Flow, calls: &[(usize, &[Range<usize>])]) {
         if calls.is_empty() {
@@ -231,7 +248,7 @@ impl Checker<'_> {
         apply_to_calls(flow, calls, &ids, &read, &sends);
     }
 
-    /// The files the line writes from a secret it reads or is handed.
+    /// Returns the files the line writes from a secret it reads or is handed.
     ///
     /// They are by their key.
     ///
@@ -400,7 +417,7 @@ fn fed_names(split: &Split) -> HashMap<String, Vec<&Range<usize>>> {
     fed_names
 }
 
-/// The names a builtin sets from what it reads or is handed.
+/// Returns the names a builtin sets from what it reads or is handed.
 ///
 /// Each comes with the secret it holds then. Examples are `read k < .env`, `cat
 /// .env | while read l`, `mapfile -t a < .env` and `printf -v k '%s' "$(cat
@@ -430,12 +447,12 @@ pub(super) fn runs_for_find(unit: &Unit) -> bool {
     unit.wrappers.iter().any(|wrapper| wrapper == "find")
 }
 
-/// Places each pipeline inside a command in that command's stage.
+/// Puts each unit nested in a command into that command's pipeline stage.
 ///
-/// A pipeline inside a command that is a stage of another runs in that stage.
-/// The nearest command that holds it says which. Outer commands were noted
-/// last, and hand their place down first.
-fn place_in_stages(flow: &mut Flow, split: &Split) {
+/// A pipeline inside a command that is a stage of another runs in that stage,
+/// so that stage becomes its parent. The nearest command that holds it decides
+/// which. Outer commands were noted last, and hand their stage down first.
+fn set_stages_of_nested_units(flow: &mut Flow, split: &Split) {
     let units = split.units();
     for nested in split.nested_runs().iter().rev() {
         let outer = nested
@@ -465,7 +482,7 @@ fn place_in_stages(flow: &mut Flow, split: &Split) {
     }
 }
 
-/// The first unit that sources a secret into the shell, and the secret.
+/// Returns the first unit that sources a secret into the shell, and the secret.
 ///
 /// `source .env` sets variables from the file. `export $(cat .env)` sets
 /// them from what a substitution prints, which the line does not show. Any
@@ -524,10 +541,11 @@ fn hand_input_to_nested(flow: &mut Flow, nested: &[NestedUnits]) {
     }
 }
 
-/// Hands a command what runs for it reads.
+/// Feeds each command the secret its nested runs read.
 ///
-/// That is a substitution, or a script it starts (see [`Split::nested_runs`]).
-fn handed(flow: &mut Flow, nested: &[NestedUnits]) {
+/// A nested run is a substitution in the command, or a script it starts (see
+/// [`Split::nested_runs`]).
+fn feed_commands_what_nested_runs_read(flow: &mut Flow, nested: &[NestedUnits]) {
     for nested in nested {
         let hit = nested.inside.clone().find_map(|at| flow.own(at).cloned());
         if let Some(hit) = hit {
@@ -540,11 +558,11 @@ fn handed(flow: &mut Flow, nested: &[NestedUnits]) {
     }
 }
 
-/// The secret a pipeline's earlier stage reads, for each pipeline.
+/// Notes, for each pipeline, the first stage that reads a secret, and the secret.
 ///
-/// It is from the first stage that reads one or is handed one. It is also noted
-/// for each pipeline a stage of it runs in.
-fn stages(flow: &mut Flow) {
+/// The stage reads the secret itself or is fed it. The same is noted for each
+/// pipeline that the stage's pipeline runs in.
+fn note_first_read_of_each_pipeline(flow: &mut Flow) {
     for at in 0..flow.own.len() {
         let (Some(stage), Some(hit)) = (flow.stage_of(at), flow.own(at).or(flow.fed(at))) else {
             continue;
@@ -587,7 +605,7 @@ pub(super) fn sourced(flow: &Flow, at: usize, unit: &Unit) -> Option<Hit> {
 
 /// Returns whether a word of `export` or `declare` sets names from a substitution's output.
 ///
-/// The substitution's output is read as `NAME=VALUE` words (`export $(cat .env
+/// The substitution's output is taken as `NAME=VALUE` words (`export $(cat .env
 /// | xargs)`). Such a word is not an assignment of its own (`export k=$(cat
 /// .env)`, which sets `k` alone). The same holds for their like.
 fn sets_from_output(arg: &Arg) -> bool {
@@ -698,7 +716,7 @@ fn array_option(args: &[Arg]) -> Option<Arg> {
 /// Each body's id, by the start and end of its range of units.
 type BodyIds = HashMap<(usize, usize), usize>;
 
-/// For each unit index, the first unit from there on that reads a secret.
+/// Returns for each unit index, the first unit from there on that reads a secret.
 ///
 /// It must read it itself. It is `count` when none does.
 fn next_reads(flow: &Flow, count: usize) -> Vec<usize> {
@@ -713,7 +731,7 @@ fn next_reads(flow: &Flow, count: usize) -> Vec<usize> {
     next_read
 }
 
-/// For each unit index, how many units before it can send anything.
+/// Returns for each unit index, how many units before it can send anything.
 fn senders_before(units: &[Unit], flow: &Flow) -> Vec<usize> {
     let mut senders = vec![0usize; units.len() + 1];
     for (at, unit) in units.iter().enumerate() {
@@ -726,7 +744,7 @@ fn senders_before(units: &[Unit], flow: &Flow) -> Vec<usize> {
     senders
 }
 
-/// Every body the calls may run, once.
+/// Returns every body the calls may run, once.
 ///
 /// It gives each body's id by its range, and the bodies in the order of their
 /// ids.
@@ -793,7 +811,7 @@ fn spread_to_callers(callers: &[Vec<usize>], read: &mut [Option<Hit>], sends: &m
     }
 }
 
-/// Gives each call what its bodies read, in its own place in the line.
+/// Gives each call what its bodies read, at its own position in the line.
 ///
 /// A call is marked as sending when one of its bodies sends.
 fn apply_to_calls(

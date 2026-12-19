@@ -12,7 +12,7 @@ use super::call_kinds::{kind, member, module, JavaScriptCallKind, GLOBAL, THIS};
 use super::node_kinds;
 use super::JavaScriptReader;
 
-/// A JavaScript escape sequence's character.
+/// Returns a JavaScript escape sequence's character.
 ///
 /// The escape may be `\n`, `\x41`, `é`, `\u{1F600}`, or a legacy octal escape
 /// (`\57`, `\176`, `\0`). Sloppy mode, which `node -e` is, reads octal escapes.
@@ -66,7 +66,7 @@ pub(super) fn unescape(escape: &str) -> Option<String> {
 }
 
 impl JavaScriptReader<'_> {
-    /// The file the first argument names, written or read.
+    /// Notes the file the first argument names, as written or read.
     pub(super) fn open_file(&mut self, args: &JavaScriptArgs<'_>, writes_file: bool) {
         if writes_file {
             let target = self.target(args, 0);
@@ -78,7 +78,7 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// The paths the argument at `at` of a call that reads a file may name.
+    /// Returns the paths that the argument at `at` of a file read may name.
     ///
     /// A name the code sets to a string is read as each string it is set to.
     pub(super) fn read_target(&mut self, args: &JavaScriptArgs<'_>, at: usize) -> Vec<Arg> {
@@ -156,7 +156,7 @@ impl JavaScriptReader<'_> {
         found
     }
 
-    /// The dotted name the chain of assignments at `node` ends in.
+    /// Returns the dotted name the chain of assignments at `node` ends in.
     ///
     /// The name is the one `node` stands for, once the names bound by
     /// `require`, `import` and destructuring are put back: `fs.promises.rm`,
@@ -302,7 +302,8 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// A string literal, or a template without substitutions.
+    /// Returns the text of a string literal, or of a template without
+    /// substitutions.
     pub(super) fn literal(&mut self, node: Node<'_>) -> Option<String> {
         match node.kind() {
             node_kinds::STRING | node_kinds::TEMPLATE_STRING => self.value(node, 0),
@@ -310,19 +311,19 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// The text of a string, a path or a join, when the code gives it.
+    /// Returns the whole text of a string, a path or a join, if known.
     ///
     /// It is `None` when it is dynamic.
     pub(super) fn value(&mut self, node: Node<'_>, level: usize) -> Option<String> {
         self.parts(node, level).value()
     }
 
-    /// The text of a string, a path or a join, as far as known.
+    /// Returns the text of a string, a path or a join, as far as known.
     ///
     /// It is known as far as the code gives it.
     ///
-    /// That is all of it, or the start it is known to have (see [`Parts`]).
-    /// Where names are put back as their strings, one longer than
+    /// The text is all of the value, or the start it is known to have (see
+    /// [`Parts`]). Where names are put back as their strings, one longer than
     /// [`crate::MAX_STRING`] is not known.
     pub(super) fn parts(&mut self, node: Node<'_>, level: usize) -> Parts {
         let parts = self.parts_of(node, level);
@@ -372,7 +373,9 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// A `+` of two values: their texts joined; any other operator is unknown.
+    /// Returns the text of a `+` of two values: their texts joined.
+    ///
+    /// Any other operator is unknown.
     fn sum_parts(&mut self, node: Node<'_>, level: usize) -> Parts {
         let (Some(operator), Some(left), Some(right)) = (
             node.child_by_field_name("operator"),
@@ -395,7 +398,7 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// A template string's text, with each substitution's value put in.
+    /// Returns a template string's text, with each substitution's value put in.
     fn template_parts(&mut self, node: Node<'_>, level: usize) -> Parts {
         let mut text = String::new();
         let mut cursor = node.walk();
@@ -426,7 +429,9 @@ impl JavaScriptReader<'_> {
         Parts::whole(text)
     }
 
-    /// A string literal's text, with its escapes read; partial at one that is not.
+    /// Returns a string literal's text, with its escapes read.
+    ///
+    /// The text is partial at an escape that cannot be read.
     fn string_parts(&self, node: Node<'_>) -> Parts {
         let mut text = String::new();
         let mut cursor = node.walk();
@@ -443,7 +448,7 @@ impl JavaScriptReader<'_> {
         Parts::whole(text)
     }
 
-    /// The positional arguments of a call joined as `path.join` does.
+    /// Returns the positional arguments of a call joined as `path.join` does.
     ///
     /// They are joined up to a spread (`...args`), which may add any parts.
     pub(super) fn joined_args(&mut self, args: &JavaScriptArgs<'_>, level: usize) -> Parts {
@@ -459,7 +464,7 @@ impl JavaScriptReader<'_> {
         parts
     }
 
-    /// Each of `nodes` joined to `text` as `path.join` does.
+    /// Returns each of `nodes` joined to `text` as `path.join` does.
     ///
     /// The start is what is known when one of them is dynamic.
     pub(super) fn joined(&mut self, mut text: String, nodes: &[Node<'_>], level: usize) -> Parts {
@@ -511,8 +516,9 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// A method called on a value: `toString`, a string's `concat`, an array's
-    /// `join`.
+    /// Returns the text of a method called on a value.
+    ///
+    /// The methods are `toString`, a string's `concat`, and an array's `join`.
     ///
     /// Any other method is unknown.
     fn method_parts(
@@ -610,15 +616,15 @@ impl JavaScriptReader<'_> {
         Parts::whole(text)
     }
 
-    /// An argument as the rules take a path.
+    /// Returns an argument as the rules take a path.
     ///
-    /// That is its text, or what it is made of when it is dynamic.
+    /// The argument is its text, or what it is made of when it is dynamic.
     pub(super) fn arg(&mut self, node: Node<'_>) -> Arg {
         let value = self.value(node, 0);
         path(value, self.text(node))
     }
 
-    /// The path argument at `at`.
+    /// Returns the path argument at `at`.
     ///
     /// It is unknown when a spread may hold it, and `None` when the call has
     /// none.
@@ -630,9 +636,9 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// The operand of a call to `new Deno.Command(…)` or `Bun.file(…)`.
+    /// Returns the operand of a call to `new Deno.Command(…)` or `Bun.file(…)`.
     ///
-    /// That is what `node` is when it is such a call, with its first argument.
+    /// It is what `node` is when it is such a call, with its first argument.
     pub(super) fn constructed<'t>(
         &mut self,
         node: Node<'t>,

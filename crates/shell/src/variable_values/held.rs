@@ -27,9 +27,9 @@ pub(crate) struct Held {
     pub(crate) groups: Vec<Vec<unit::Binding>>,
     /// Whether a word is read with fewer values than the line gives.
     ///
-    /// That is when a variable has more than are kept, or the words expand
-    /// more variables than are read together. It is also when the values
-    /// make more readings than are read together.
+    /// A word is when a variable has more than are kept, or the words expand
+    /// more variables than are read together. It is also when the values make
+    /// more readings than are read together.
     pub(crate) lost: bool,
     /// Whether a word expands, outside quotes, a value split by the line's
     /// `IFS`.
@@ -41,7 +41,7 @@ pub(crate) struct Held {
     pub(crate) split_unknown: bool,
 }
 
-/// The values the line gives the variables the words `args` expand.
+/// Returns the values the line gives the variables the words `args` expand.
 ///
 /// They are given as loop bindings, to read the words with each value in place
 /// of its variable. This is for a dynamic word that expands variables the line
@@ -101,7 +101,7 @@ pub(crate) fn held(values: &Values, args: &[Arg]) -> Held {
     held
 }
 
-/// The source of `arg` when it is a dynamic word, which may expand variables.
+/// Returns the source of `arg` when it is a dynamic word, which may expand variables.
 fn expanding_source(arg: &Arg) -> Option<&str> {
     match arg {
         Arg::Unknown(source) => Some(source.as_str()),
@@ -110,7 +110,7 @@ fn expanding_source(arg: &Arg) -> Option<&str> {
     }
 }
 
-/// The variables the words `args` expand outside quotes, where a value
+/// Returns the variables the words `args` expand outside quotes, where a value
 /// splits.
 fn split_variables(args: &[Arg]) -> HashSet<String> {
     let mut split = HashSet::new();
@@ -125,7 +125,7 @@ fn split_variables(args: &[Arg]) -> HashSet<String> {
     split
 }
 
-/// How many readings the bindings at `of` make together.
+/// Returns how many readings the bindings at `of` make together.
 ///
 /// It is `None` when they make more than [`MOST_HELD_READINGS`], or when they
 /// are more than [`MOST_HELD_NAMES`].
@@ -196,7 +196,7 @@ impl Gathered {
 }
 
 impl Gathering<'_> {
-    /// The place of the binding of the variable `name`.
+    /// Returns the place of the binding of the variable `name`.
     ///
     /// The binding is made at the first word that expands it. It is `None` when
     /// the line gives the variable no value to read.

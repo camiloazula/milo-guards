@@ -235,14 +235,14 @@ const PERL: [&str; 52] = [
     "\u{a0}",
 ];
 
-/// Random code of `pieces` pieces of `alphabet`.
+/// Returns random code of `pieces` pieces of `alphabet`.
 fn made(random: &mut Lcg, alphabet: &[&str], pieces: usize) -> String {
     (0..pieces)
         .map(|_| alphabet[random.below(alphabet.len())])
         .collect()
 }
 
-/// The leaves of the tree of `text` in `language`, in order.
+/// Returns the leaves of the tree of `text` in `language`, in order.
 ///
 /// They go up to the grammar's first error.
 ///
@@ -313,7 +313,7 @@ fn leaves(language: Language, text: &str) -> Vec<(String, String, bool, usize, u
     out
 }
 
-/// The grammar's own counts of `text`.
+/// Returns the grammar's own counts of `text`.
 ///
 /// They are the most brackets it reads open at once, the stars it reads after
 /// an operator, and the `await`s it reads before a `/`.

@@ -100,7 +100,7 @@ impl ZipEnv {
     /// or `ZIP`.
     ///
     /// The name is compared in any case when `names` is `Folded`, as cmd and
-    /// PowerShell read the names of variables. Also say whether it is one. A
+    /// PowerShell read the names of variables. Also tell whether it is one. A
     /// `sure` value takes the place of the ones before it. One the line may not
     /// give is one more.
     pub(crate) fn set(&mut self, name: &str, value: &Arg, names: Names, sure: bool) -> bool {
@@ -122,7 +122,7 @@ impl ZipEnv {
 
     /// Adds `value` to the end of each value the line gave the variable.
     ///
-    /// That is what `ZIPOPT+=value` does.
+    /// This is what `ZIPOPT+=value` does.
     ///
     /// The values stay as they were too when the append is not `sure` to
     /// run. When the line gave none, `value` is its whole value.
@@ -201,7 +201,7 @@ impl ZipEnv {
         }
     }
 
-    /// The options `zip` reads before its own, from every value a variable may hold.
+    /// Returns the options `zip` reads before its own, from every value a variable may hold.
     ///
     /// `ZIP` counts unless every `ZIPOPT` the line may give is a value of words
     /// it knows. With no such value, or with a dynamic value, which may be

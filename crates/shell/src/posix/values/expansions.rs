@@ -177,7 +177,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// The name a `${…}` reads, and what follows it.
+    /// Returns the name a `${…}` reads, and what follows it.
     ///
     /// So `${!x[i]:-y}` is `x` with `!` and the index `i`, then `:-y`. A
     /// special or positional parameter (`${@:1}`, `${1:x}`) is a name too,

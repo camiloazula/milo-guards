@@ -38,7 +38,7 @@ Reading, inserting, creating, and a statement that picks its rows are safe.
 - an option or an operand;
 - a here-document or here-string fed to the client;
 - the text a piped `echo`, `printf` or `Write-Output` says;
-- what a stage that hands on its input passes on.
+- what a stage that passes on its input passes on.
 
 A `cat` reads its input, and passes the text fed to it on, in two cases:
 
@@ -86,7 +86,7 @@ The null device holds nothing (`psql -f /dev/null`, `psql … < /dev/null`).
 `nul` and `$null` count on Windows only, since on POSIX `nul` is a file like any other.
 
 A client given a statement that it runs and then exits does not read its input.
-That is `psql -c`, `mysql -e`, `clickhouse-client -q`, `sqlcmd -Q` and `cqlsh -e`.
+Such a client is `psql -c`, `mysql -e`, `clickhouse-client -q`, `sqlcmd -Q` and `cqlsh -e`.
 The exception is `-f -`, which makes its input a file of statements.
 `sqlcmd -q` and `mysql --init-command` go on to read it.
 
@@ -104,21 +104,21 @@ The input of a client is followed out of the line:
 
 - from a stage of a pipeline, to the stage before it;
 - from the first stage of a pipeline that runs in a stage of another (`echo … | (cat | psql)`), to the stage before that one;
-- from a command a client runs for (`sh -c psql`, a substitution), to that command's input. That is the text fed to it, and the files redirected onto it (`echo … | sh -c psql`, `sh -c psql < dump.sql`);
+- from a command a client runs for (`sh -c psql`, a substitution), to that command's input. The command's input is the text fed to it, and the files redirected onto it (`echo … | sh -c psql`, `sh -c psql < dump.sql`);
 - from the body of a function the line defines, to every call of it (`f() { psql; }; f < drop.sql`, `echo … | f`);
 - from the line itself, to an `exec` with no program before it that redirects the shell's input (`exec < drop.sql; psql`, `exec <<EOF`).
 
-### What each stage hands on
+### What each stage passes on
 
-The programs of a stage are read for what they hand on:
+The programs of a stage are read for what they pass on:
 
 - `echo`, `printf` and `Write-Output` with words say their text, as above.
-- A stage that hands on its input as it is passes on what it is given, read the same way. That is a `cat` that reads its input, and `tee`. In PowerShell it is `Out-String`, `Tee-Object`, `Write-Output` with no words, and `ForEach-Object { $_ }` (`%`). So `echo 'DROP TABLE t' | cat | psql` drops the table. And `echo 'SELECT 1' | tee log.txt | psql` is safe.
-- `grep` and `sed` (`gsed` too) hand on what they are given, which is read. But they leave lines out or change them. So `printf 'DELETE FROM t\nWHERE id = 1;'` through `grep -v WHERE` is a `DELETE` of every row. What they hand on is not shown.
+- A stage that passes on its input as it is passes on what it is given, read the same way. Such a stage is a `cat` that reads its input, and `tee`. In PowerShell it is `Out-String`, `Tee-Object`, `Write-Output` with no words, and `ForEach-Object { $_ }` (`%`). So `echo 'DROP TABLE t' | cat | psql` drops the table. And `echo 'SELECT 1' | tee log.txt | psql` is safe.
+- `grep` and `sed` (`gsed` too) pass on what they are given, which is read. But they leave lines out or change them. So `printf 'DELETE FROM t\nWHERE id = 1;'` through `grep -v WHERE` is a `DELETE` of every row. What they pass on is not shown.
 - `true`, `false`, `:`, `test`, `[`, `sleep` and `wait` print nothing.
-- Anything else hands on what the line does not show. That is a `cat` of files, `curl`, `gunzip -c`, `pg_dump`, `Get-Content`, cmd's `type`, or a function the line defines.
+- Anything else passes on what the line does not show. Such a stage is a `cat` of files, `curl`, `gunzip -c`, `pg_dump`, `Get-Content`, cmd's `type`, or a function the line defines.
 
-What one program of a stage hands on and another says (`{ printf DR; cat; }`) is a text that is not read as one.
+What one program of a stage passes on and another says (`{ printf DR; cat; }`) is a text that is not read as one.
 So it is not shown.
 
 With no command of its own, `redis-cli` runs the commands of its input.
@@ -130,7 +130,7 @@ Given a command (`redis-cli -x set k < value.txt`), its input is a value.
 On PowerShell, a value that is piped on says its text as `Write-Output` would:
 
 - a string or a here-string is read (`'DROP TABLE t' | psql`, `@'` … `'@ | psql`);
-- anything else says what is dynamic, so it is `unknown`. That is a variable, `(Get-Content q.sql)`, `$x.y`, or `"a" + "b"`.
+- anything else says what is dynamic, so it is `unknown`. Examples are a variable, `(Get-Content q.sql)`, `$x.y`, or `"a" + "b"`.
 
 In a double-quoted string or a double-quoted here-string, a backtick makes the character PowerShell gives it:
 
@@ -342,7 +342,7 @@ So `-InputFile nul` runs nothing.
 ### Quoted option words in PowerShell
 
 In PowerShell, a parameter word with quotes in it is the word with its quotes taken off.
-That is how PowerShell hands it to a native program.
+PowerShell passes it so to a native program.
 Examples are `mysql --execute='DROP TABLE t'` and `psql --command="DROP TABLE t"`.
 
 A variable or `$(…)` in it is an expansion, read as a POSIX shell's in a statement (below).
@@ -353,7 +353,7 @@ Every argument of a client is read so before its options are.
 So an option and its value in one double-quoted word is read as the option it is.
 Examples are `mysql "--execute=DROP TABLE $t"` and `psql "-c$q"`.
 A quoted option word the guard cannot read is a dynamic statement, never left out.
-That is one that holds a `$` or backtick as text.
+Such a word is one that holds a `$` or backtick as text.
 
 ## What destroys
 
@@ -467,7 +467,7 @@ The string after the connection, or the one string, is read as SQL.
 An argument that is not a literal, or `true`/`false`, is `unknown`.
 
 The body of a function or procedure is read as the statements it holds, as a `DO` body is.
-That is `CREATE [OR REPLACE] FUNCTION … AS $$ … $$`, or a string after `AS`, also with an `E` or `U&` before it.
+Such a body is `CREATE [OR REPLACE] FUNCTION … AS $$ … $$`, or a string after `AS`, also with an `E` or `U&` before it.
 What calls it (a `SELECT f()`, a trigger) need not be on the line.
 A `U&'…'` body that spells a character by its code (`\0065`), or names its own escape, is `unknown`.
 
@@ -602,7 +602,7 @@ These run a program (see "Files a client writes and programs it runs" below):
 - `\o`, `\g`, `\gx` or `\w` followed by `|`.
 
 A statement the reader has to guess at is `unknown`, never safe.
-That is a string, a comment or a `$$` string that is never closed.
+Such a statement is a string, a comment or a `$$` string that is never closed.
 
 ### Client variables
 
@@ -778,7 +778,7 @@ A line is read for at most these, and past any of them the program is `unknown`:
 ### A program the text does not show
 
 **A program the text does not show** is `unknown`, with the reason `runs a program from a database client`.
-That is one of these:
+Such a program is one of these:
 
 - a `\!`, `system` or `pager` with no command line: a shell, or the pager the environment names;
 - one with a shell expansion in it;

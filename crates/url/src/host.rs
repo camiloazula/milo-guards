@@ -16,8 +16,8 @@ pub(crate) enum Reach {
     ThisMachine,
     /// A machine on the local network.
     ///
-    /// That is a private, link-local, shared or unique-local address, or a name
-    /// only a local network answers.
+    /// Such a machine has a private, link-local, shared or unique-local
+    /// address, or a name only a local network answers.
     Network,
     /// An address in a range no public host has (documentation, benchmarking,
     /// multicast, reserved).
@@ -30,7 +30,7 @@ pub(crate) enum Reach {
 }
 
 impl Reach {
-    /// The words of a reason.
+    /// Returns the words of a reason.
     pub(crate) fn reason(self) -> &'static str {
         match self {
             Self::ThisMachine => "fetches your own machine",
@@ -55,7 +55,7 @@ pub(crate) enum Verdict {
     Unreadable(&'static str),
 }
 
-/// The provider of the metadata service at `endpoint`, if it is one.
+/// Returns the provider of the metadata service at `endpoint`, if it is one.
 fn metadata(endpoint: Endpoint) -> Option<&'static str> {
     METADATA
         .iter()
@@ -63,7 +63,7 @@ fn metadata(endpoint: Endpoint) -> Option<&'static str> {
         .map(|(_, provider)| *provider)
 }
 
-/// The provider of the metadata service called `name`, if it is one.
+/// Returns the provider of the metadata service called `name`, if it is one.
 fn metadata_name(name: &str) -> Option<&'static str> {
     METADATA
         .iter()
@@ -71,7 +71,7 @@ fn metadata_name(name: &str) -> Option<&'static str> {
         .map(|(_, provider)| *provider)
 }
 
-/// An IPv4 address, as its four octets.
+/// Returns an IPv4 address, as its four octets.
 pub(crate) fn v4(octets: [u8; 4]) -> Verdict {
     if let Some(provider) = metadata(Endpoint::V4(octets)) {
         return Verdict::Metadata(provider);
@@ -103,7 +103,7 @@ pub(crate) fn v4(octets: [u8; 4]) -> Verdict {
     Verdict::Local(reach)
 }
 
-/// An IPv6 address, as its eight groups.
+/// Returns an IPv6 address, as its eight groups.
 pub(crate) fn v6(s: [u16; 8]) -> Verdict {
     if let Some(provider) = metadata(Endpoint::V6(s)) {
         return Verdict::Metadata(provider);
@@ -141,7 +141,7 @@ pub(crate) fn v6(s: [u16; 8]) -> Verdict {
     }
 }
 
-/// The IPv4 address an IPv6 one carries, if it carries one.
+/// Returns the IPv4 address an IPv6 one carries, if it carries one.
 ///
 /// It reads these forms:
 ///
@@ -168,7 +168,7 @@ fn embedded_v4(s: [u16; 8]) -> Option<[u8; 4]> {
     }
 }
 
-/// A DNS name, lower case and in ASCII as the parser leaves it.
+/// Returns a DNS name, lower case and in ASCII as the parser leaves it.
 pub(crate) fn name(name: &str) -> Verdict {
     // One trailing dot is the root: `localhost.` is `localhost`.
     let name = name.strip_suffix('.').unwrap_or(name);

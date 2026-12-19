@@ -23,7 +23,7 @@ const ELEVATORS: [&str; 12] = [
 ];
 
 impl Checker<'_> {
-    /// A unit run as root or administrator, by its program or a wrapper of it.
+    /// Judges a unit run as root or administrator, by its program or a wrapper.
     pub(super) fn judge_elevated(&mut self, unit: &Unit, key: &str) {
         let elevator = unit
             .wrappers

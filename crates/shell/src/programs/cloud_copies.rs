@@ -5,7 +5,7 @@
 
 use crate::arg::Arg;
 
-/// How many words gcloud's release track takes.
+/// Returns how many words gcloud's release track takes.
 ///
 /// It is one for `alpha`, `beta` or `preview` as the first operand of
 /// `gcloud`, and none for any other word or program. The track stands before
@@ -16,7 +16,7 @@ pub(crate) fn gcloud_track(key: &str, first: Option<&str>) -> usize {
     usize::from(key == "gcloud" && matches!(first, Some("alpha" | "beta" | "preview")))
 }
 
-/// A copy tool's word that names a place of this machine as a remote one.
+/// Returns this machine's place that a copy tool's word names as a remote one.
 ///
 /// The answer is that place. Two forms do this:
 /// - rclone's `:local:PATH`, the `local` backend, with or without options

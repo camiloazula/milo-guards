@@ -289,7 +289,7 @@ fn noise(random: &mut Lcg, pieces: &[&str]) -> String {
         .collect()
 }
 
-/// What code that is understood may do to a file: open one.
+/// Whether `act` is what code that is understood may do to a file: open one.
 fn opens_only(act: &Act) -> bool {
     matches!(act, Act::Read(_) | Act::Write(_) | Act::Opaque(_))
 }
@@ -351,7 +351,7 @@ fn understood_code_only_ever_opens_a_file() {
     }
 }
 
-/// Code nested `depth` deep in each language.
+/// Returns code nested `depth` deep in each language.
 fn nested(language: Language, depth: usize) -> String {
     match language {
         Python => format!("print({}1{})", "(".repeat(depth), ")".repeat(depth)),
@@ -499,7 +499,7 @@ fn many_names_and_calls_end() {
     let _ = read(Perl, &perl);
 }
 
-/// Shapes of code nested `depth` deep, each followed by a statement.
+/// Returns shapes of code nested `depth` deep, each followed by a statement.
 ///
 /// The reader only reads the statement if it walks past the deep part. In
 /// Python it is a write.
@@ -665,7 +665,7 @@ const PUNCTUATION: [&str; 36] = [
     "'''",
 ];
 
-/// `code` changed in one to six places at random.
+/// Returns `code` changed in one to six places at random.
 ///
 /// A change puts a piece in, takes a character out or replaces it, repeats a
 /// few characters, or swaps two.

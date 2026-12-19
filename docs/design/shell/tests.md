@@ -56,12 +56,12 @@ module of the file in the crate's one folded binary.
 | `tests/send_secret.rs` and its case file | `send_secret` | suite, `send_secret::` |
 | `tests/named_secrets.rs` and its case file | the secrets a caller names: a read, a send, a pattern, a folder, both canonical spellings, PowerShell and cmd, a write, a path both protected and secret, and the same lines with none named | suite, `named_secrets::` |
 | `tests/inline.rs`, `tests/cases/inline.cases` | inline Python, JavaScript, Ruby and Perl: safe lines, what each rule finds, what stays `unknown`; in Rust, the path a finding names and code nested past the limit | suite, `inline::` |
-| `tests/inline_*.rs` and their case files | how code reaches an interpreter, the names and modules the reader follows, what is read whole, file calls, started programs, reads of a key, and the code's working directory; `inline_names.rs` also makes chains of names and lines of many strings | suite, `inline_<what>::` |
+| `tests/inline_*.rs` and their case files | how code reaches an interpreter, the names and modules the reader follows, what is read whole, file calls, started programs, reads of a key, and the code's working folder; `inline_names.rs` also makes chains of names and lines of many strings | suite, `inline_<what>::` |
 | `tests/inline_off.rs`, `tests/cases/inline_off.cases` | every inline line is `unknown` with the `inline` feature off; compiled only in that build | `just no-inline` |
 | `tests/locate.rs`, `tests/cases/locate.cases` | the range of a finding (`range=`, `at=`, `covering=`): a word as written, a word that reads like the target in another role, a target the rule made, a redirect, a pipeline, nested code, inline code, the line as passed; and every range of every case moving by exactly what is put in front of its line | suite, `locate::` |
 | `tests/effect.rs`, `tests/cases/effect.cases` | `effect`: a section of lines for each answer, and lines made long or nested deep | suite, `effect::` |
 | `tests/explain.rs` | what `explain` shows | suite, `explain::` |
-| `tests/reach.rs`, `tests/cases/reach.cases` | `Reach` for POSIX lines, in several workspaces (nothing protected, other working directories, a protected `.agent`, the home folder, one holding a folder of logins) | suite, `reach::` |
+| `tests/reach.rs`, `tests/cases/reach.cases` | `Reach` for POSIX lines, in several workspaces (nothing protected, other working folders, a protected `.agent`, the home folder, one holding a folder of logins) | suite, `reach::` |
 | `tests/reach_windows.rs` and its case file | the same for PowerShell and cmd | suite, `reach_windows::` |
 | `tests/paths/`, `tests/cases/paths.cases` | the rows of `effect_paths` in POSIX, PowerShell and cmd, and every way of reading against a table of links playing the disk; the case file holds the effect of the lines only `effect_paths` checks | `--test paths` |
 | `tests/paths_links.rs` and its case file | the `..` the list keeps (a link before a `..`, a `cd` listed folded and kept, an absolute operand after a `cd`); the case file holds the lines `effect` still judges by spelling | suite, `paths_links::` |
@@ -198,7 +198,7 @@ That a line is read at all is not the claim: a program the guard does not know i
 ### A line too long or too nested comes back unreadable
 
 **A line too long or too nested comes back unreadable**, and `Unknown` for `effect`.
-That is held in `tests/robust/`.
+The test of that is in `tests/robust/`.
 `tests/limits/` measures where the edges are.
 
 ### The time
@@ -217,7 +217,7 @@ How the timing tests run:
 #### Kinds of bound
 
 A fixed bound leaves room for a machine several times slower and busy with another gate.
-That is about ten times what an optimized build takes here.
+Such a bound is about ten times what an optimized build takes here.
 
 A shape that must be read in time that grows with its length is checked by comparing two lengths (`assert_linear`).
 It is not checked as one length against a fixed bound.
@@ -280,7 +280,7 @@ These are held to linear time:
 - Lines of values of a variable a program reads, with a command after each. So every command asks which library the line made it load. Examples are a `GIT_SSH_COMMAND` appended where it may not run, and `PAGER=a0; ls; PAGER=a1; ls;`.
 - PowerShell lines that use a name the line sets as an alias, in every command after it. The alias may be to a hundred commands, or to one.
 - A folder of half the line after a `cd`, and commands in the other half. The `cd` may be literal, through a variable, in a double-quoted string, or after `|| true`. It may come with `touch`, `cat`, a script, and a function called after it. `tests/memory.rs` also holds these to 64 MB.
-- Loops with a `cd`, and function bodies a `cd` comes after. That is one after another, a hundred deep around a long body, and a function called after `cd`s to many folders. It is also a `TRAPEXIT` function after many `cd`s that may fail.
+- Loops with a `cd`, and function bodies a `cd` comes after. The loops are one after another, a hundred deep around a long body, and a function called after `cd`s to many folders. It is also a `TRAPEXIT` function after many `cd`s that may fail.
 - cmd lines with the `'VBS` marker, read once as a comment and once more as the command. The markers come after spaces, after tabs, after quoted words, and with a caret already.
 
 ### The work a grammar is let do

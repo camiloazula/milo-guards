@@ -9,7 +9,7 @@ use super::options::{
 };
 use super::valued::{APPARMOR_LONG, APPARMOR_SHORT, AUDITCTL_VALUED, SEMANAGE_VALUED, SPCTL_LONG};
 use crate::detect::{hedged, Checker, CONTENTS};
-use crate::path::WILDCARD_MATCHES_DOT;
+use crate::path::DOTGLOB_ON;
 use crate::unit::{has_flag, operands, Arg};
 use crate::{Rule, Shell};
 use milo_guards_core::spelling::glob;
@@ -54,7 +54,7 @@ impl Checker<'_> {
         }
     }
 
-    /// A file copied or moved into a folder lands there at its own name.
+    /// Judges a file copied or moved into a folder, landing there at its own name.
     ///
     /// An example is `cp config /etc/selinux/`. A folder copied whole
     /// replaces what is below where it lands (`cp -r selinux /etc/`). Either
@@ -93,7 +93,7 @@ impl Checker<'_> {
                 Some(_) => return false,
             };
             leaves.iter().any(|leaf| {
-                *leaf == CONTENTS || glob::matches(leaf, name, Flavour::Posix, WILDCARD_MATCHES_DOT)
+                *leaf == CONTENTS || glob::matches(leaf, name, Flavour::Posix, DOTGLOB_ON)
             })
         });
         if lands {

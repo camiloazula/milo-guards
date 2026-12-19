@@ -96,7 +96,7 @@ pub(super) const DOPPLER_FLAGS: &[&str] = &[
     "version",
 ];
 
-/// How many words an option of `doppler` takes (see [`cobra_option`]).
+/// Returns how many words an option of `doppler` takes (see [`cobra_option`]).
 pub(super) fn doppler_option(text: &str) -> Option<usize> {
     cobra_option(text, DOPPLER_SHORT, "h", DOPPLER_LONG, DOPPLER_FLAGS)
 }

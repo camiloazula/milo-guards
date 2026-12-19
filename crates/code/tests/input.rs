@@ -1,5 +1,6 @@
-//! Whether code may hand a program it starts something to read on its
-//! input. The cases are in `tests/cases/input.cases`.
+//! Whether code may hand a program it starts something to read on its input.
+//!
+//! The cases are in `tests/cases/input.cases`.
 
 use crate::common;
 

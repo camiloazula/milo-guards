@@ -14,7 +14,7 @@ use crate::located::Source;
 use crate::unit::{Arg, Unit, MAX_LEN};
 use crate::Shell;
 
-/// The environment runners that run the command after `run`.
+/// Returns the environment runners that run the command after `run`.
 ///
 /// They are the runners of a project's or a tool's environment (`poetry run
 /// pytest`). Each comes with its options that take the next word, before `run`
@@ -131,7 +131,7 @@ pub(super) const MISE_VALUES: &[&str] = &[
     "--command",
 ];
 
-/// The line `mise exec -c` (`--command`) runs among `args`, the options of
+/// Returns the line `mise exec -c` (`--command`) runs among `args`, the options of
 /// `mise exec`.
 ///
 /// It is the next word, or the value joined to the option (`-c'cmd'`, `-c=cmd`,
@@ -158,7 +158,7 @@ pub(super) fn mise_command(args: &[Arg]) -> Option<Arg> {
     None
 }
 
-/// Where the command of `hatch run` starts, from `at`.
+/// Returns where the command of `hatch run` starts, from `at`.
 ///
 /// It starts past the matrix variables that pick its environments (`+py=3.12`,
 /// and `-py=3.10`, which leaves one out). It is `None` when only those follow.
@@ -175,7 +175,7 @@ pub(super) fn past_selectors(args: &[Arg], at: usize) -> Option<usize> {
     (at + skip < args.len()).then_some(at + skip)
 }
 
-/// The command `hatch run` is given, at `program`.
+/// Returns the command `hatch run` is given, at `program`.
 ///
 /// The environment it runs in may stand in front of it: `hatch run test:cov`
 /// runs `cov` in `test`.
@@ -282,7 +282,7 @@ const FOREACH_VALUES: [&str; 6] = [
     "--since",
 ];
 
-/// The words of yarn with `workspace NAME` or `workspaces foreach` taken off.
+/// Returns the words of yarn with `workspace NAME` or `workspaces foreach` taken off.
 ///
 /// `yarn workspace NAME CMD…` runs `yarn CMD…` in the workspace NAME. `yarn
 /// workspaces foreach [options] CMD…` runs it in each workspace. They are
@@ -334,7 +334,7 @@ const PACKAGE_PROGRAMS: [(&str, &str); 7] = [
     ("npm-run-all2", "npm-run-all"),
 ];
 
-/// The program a runner runs for the package `program` names, without its version.
+/// Returns the program a runner runs for the package `program` names, without its version.
 ///
 /// It is the program the package installs under another name. For a Python
 /// runner (`uvx`, `uv`, `pipx`), it is the name in front of a version
@@ -357,7 +357,7 @@ pub(super) fn package_program(key: &str, program: Arg) -> Arg {
     Arg::Known(name.unwrap_or(text))
 }
 
-/// The packages that run a command given as words, from where the command starts.
+/// Returns the packages that run a command given as words, from where the command starts.
 ///
 /// - `shx` runs a command of the `shelljs` package by its name, past its
 ///   options, which take no value (`shx rm -rf dist` is `rm -rf dist`).
@@ -371,7 +371,7 @@ pub(super) fn command_runner(key: &str, args: &[Arg]) -> Option<Launch> {
     Some(super::option_readers::runs(args, Some(start)))
 }
 
-/// The packages that run shell lines given as strings.
+/// Returns the packages that run shell lines given as strings.
 ///
 /// - `cross-env-shell` runs the words after its `NAME=value` words as one
 ///   line.
@@ -418,7 +418,7 @@ pub(super) fn line_runner(key: &str, unit: &Unit) -> Option<Launch> {
     }))
 }
 
-/// The lines `concurrently` runs, with their shortcuts spelt out.
+/// Returns the lines `concurrently` runs, with their shortcuts spelt out.
 ///
 /// With `-P` (`--passthrough-arguments`) the words after `--` are no lines:
 /// they fill in the placeholders of the lines (`{1}`, `{@}`, `{*}`), quoted as
@@ -551,7 +551,7 @@ const CONCURRENTLY_VALUES: &[&str] = &[
     "--teardown",
 ];
 
-/// The words of `args` that are lines to run.
+/// Returns the words of `args` that are lines to run.
 ///
 /// They are the words that are no option and no option's value, wherever they
 /// stand. The values of the options in `lines` are lines too. An option that
@@ -603,7 +603,7 @@ const SHORTCUTS: [(&str, &str); 6] = [
     ("deno:", "deno task "),
 ];
 
-/// The line `concurrently` runs for `line`, with its shortcut spelt out.
+/// Returns the line `concurrently` runs for `line`, with its shortcut spelt out.
 ///
 /// So `npm:dev:*` is `npm run dev:*`, whose pattern names scripts.
 fn shortcut(line: Arg) -> Arg {
@@ -619,7 +619,7 @@ fn shortcut(line: Arg) -> Arg {
         .unwrap_or(line)
 }
 
-/// The line `npm-run-all` runs for `line`.
+/// Returns the line `npm-run-all` runs for `line`.
 ///
 /// It runs `npm run` with the script the line names. So a name alone
 /// (`format`, `reboot`) is a script, not a program. So is a first word with

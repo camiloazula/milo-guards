@@ -1,4 +1,5 @@
-//! `Resolver::picks_secret`: which keys and credentials a pattern can name.
+//! Tests `Resolver::picks_secret`: which keys and credentials a pattern can
+//! name.
 //!
 //! A pattern is read as a protected path is: by the folder before its first
 //! wildcard part, and by what its parts can match below. A part is matched

@@ -24,15 +24,16 @@ mod common;
 use common::cases::{self, format, parse, Case, Expect, Instead};
 use milo_guards_shell::{Effect, Protected, Reach, Rule, Shell};
 
-/// The cases of `source`, which must be read.
+/// Returns the cases of `source`, which must be read.
 fn read(source: &str) -> Vec<Case> {
     let cases = parse("t.cases", source);
     assert!(cases.is_ok(), "refused: {cases:?}");
     cases.unwrap_or_default()
 }
 
-/// Why `source` is refused; empty when it is read, which fails the test's
-/// own check of what it holds.
+/// Returns why `source` is refused, or nothing when it is read.
+///
+/// An empty answer fails the test's own check of what it holds.
 fn refused(source: &str) -> String {
     parse("t.cases", source)
         .err()
@@ -391,8 +392,10 @@ fn every_case_file_is_checked_by_the_test_file_of_its_name() {
     assert!(unchecked.is_empty(), "{}", unchecked.join("\n"));
 }
 
-/// The source of the test of the case file `name` in `tests`: `NAME.rs`, or
-/// every file of the folder `NAME/` when the test is split into modules.
+/// Returns the source of the test of the case file `name` in `tests`.
+///
+/// That source is `NAME.rs`, or every file of the folder `NAME/` when the test
+/// is split into modules.
 fn test_source(tests: &std::path::Path, name: &str) -> String {
     let mut source = std::fs::read_to_string(tests.join(format!("{name}.rs"))).unwrap_or_default();
     let mut folders = vec![tests.join(name)];
@@ -412,8 +415,10 @@ fn test_source(tests: &std::path::Path, name: &str) -> String {
     source
 }
 
-/// The build a case file's test runs in: the `#![cfg(...)]` its test file
-/// starts with (`inline_off.rs` runs without the `inline` feature), or none.
+/// Returns the build a case file's test runs in, or none.
+///
+/// The build is the `#![cfg(...)]` its test file starts with. For example,
+/// `inline_off.rs` runs without the `inline` feature.
 fn build(name: &str) -> String {
     let tests = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
     let file = tests.join(format!("{name}.rs"));
@@ -430,8 +435,9 @@ fn build(name: &str) -> String {
         .to_string()
 }
 
-/// No case repeats one in another file checked in the same build; a line of
-/// a file checked in another build may get the same answer there.
+/// Checks that no case repeats one in another file checked in the same build.
+///
+/// A line of a file checked in another build may get the same answer there.
 #[test]
 fn no_case_repeats_another_across_files() {
     let all: Vec<(String, Case)> = format::names()
@@ -450,8 +456,10 @@ fn no_case_repeats_another_across_files() {
     assert!(repeats.is_empty(), "{}", repeats.join("\n"));
 }
 
-/// Every case of every case file, one to a line: where it is, the shell, the
-/// paths, the answer and the line as Rust writes a string, tab separated.
+/// Prints every case of every case file, one to a line.
+///
+/// Each line holds where the case is, the shell, the paths, the answer and the
+/// line as Rust writes a string, tab separated.
 #[test]
 #[ignore = "prints every case: run it by name with --ignored --nocapture"]
 fn dump() {

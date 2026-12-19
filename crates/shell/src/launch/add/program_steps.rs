@@ -84,7 +84,7 @@ pub(super) fn with_commands(split: &mut Split, key: &str, unit: &Unit, launched:
 
 /// Puts the options `ZIPOPT` (or `ZIP`) gives in front of `zip`'s own.
 ///
-/// That is how `zip` reads them. A dynamic value may hold any option, `-m`
+/// `zip` reads them in that order. A dynamic value may hold any option, `-m`
 /// among them.
 #[inline(never)]
 pub(super) fn zip_options(split: &mut Split, unit: &mut Unit) {
@@ -100,7 +100,7 @@ pub(super) fn zip_options(split: &mut Split, unit: &mut Unit) {
 /// The most work `find -exec` may be read to do for one line.
 ///
 /// It counts all the `find`s inside `find`s, in bytes of the program and
-/// arguments built to hand on, with `{}` replaced. Each level runs the
+/// arguments built to pass on, with `{}` replaced. Each level runs the
 /// program once for each place it searches. So the work could grow as fast
 /// as the line is long, or faster. Counting arguments would not do: one
 /// holding a thousand `{}` is a thousand times the bytes of one that holds

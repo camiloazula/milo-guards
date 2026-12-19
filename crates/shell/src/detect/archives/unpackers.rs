@@ -15,7 +15,7 @@
 //! These are read for the archive they write: `cpio -o -F`, `pax -w -f`,
 //! `rar a`, `jar cf`, `ditto -c`, `apack` and `python -m zipfile -c`.
 //!
-//! Each gives the folders as written, with `.` for the working directory.
+//! Each gives the folders as written, with `.` for the working folder.
 //! The caller judges them as the destination of `cp`. Each gives the
 //! archives as written, judged as any file written.
 
@@ -35,7 +35,7 @@ use atool::atool;
 
 /// Returns where the archiver `key` writes.
 ///
-/// That is the folder it unpacks into, if it does, and the archives it writes.
+/// It writes into the folder it unpacks into, if it does, and the archives it writes.
 pub(super) fn archiving(key: &str, args: &[Arg], shell: Shell) -> Archiving {
     match key {
         "cpio" | "gcpio" | "bsdcpio" => cpio(args, shell, key),
@@ -72,7 +72,7 @@ pub(super) fn archiving(key: &str, args: &[Arg], shell: Shell) -> Archiving {
     }
 }
 
-/// Returns the working directory, as a folder.
+/// Returns the working folder, as a folder.
 fn here() -> Arg {
     Arg::Known(".".to_string())
 }
@@ -88,7 +88,7 @@ fn copies(folders: Vec<Arg>) -> Unpack {
 /// What `cpio` is asked to do.
 ///
 /// Copy-in (`-i`, `--extract`) unpacks into the folder `-D` (`--directory`)
-/// names, or the working directory; listing (`-t`), writing to the screen
+/// names, or the working folder; listing (`-t`), writing to the screen
 /// (`--to-stdout`) and checking (`--only-verify-crc`) write nothing.
 /// Pass-through (`-p`) copies the files its input names into the folder of its
 /// first operand, under the one `-D` names. Copy-out (`-o`) writes the archive
@@ -116,7 +116,7 @@ struct Cpio {
 }
 
 impl Cpio {
-    /// The long option `name`, with its value attached with `=` if any.
+    /// Reads the long option `name`, with its value attached with `=` if any.
     ///
     /// GNU cpio takes a unique prefix. The modes and the options that write
     /// nothing are read only from a prefix no other option starts with.
@@ -163,7 +163,7 @@ impl Cpio {
         }
     }
 
-    /// A bundle of one-letter options (`-idm`, `-iD dir`, `-iDdir`).
+    /// Reads a bundle of one-letter options (`-idm`, `-iD dir`, `-iDdir`).
     fn short<'a>(&mut self, letters: &str, iter: &mut impl Iterator<Item = &'a Arg>) {
         // The letters that take a value, which ends the bundle.
         const VALUES: &str = "CDEFHIMORW";
@@ -335,7 +335,7 @@ fn ditto(args: &[Arg]) -> Archiving {
 
 /// Returns what `pax` is asked to do.
 ///
-/// - `-r` unpacks into the working directory, and restores a stored absolute
+/// - `-r` unpacks into the working folder, and restores a stored absolute
 ///   path as it is.
 /// - `-r -w` copies its operands into the folder of the last one.
 /// - `-w` alone writes the archive `-f` names, or its output.
@@ -466,7 +466,7 @@ impl<'a> Pax<'a> {
 /// An operand after the archive's name that ends with a separator is the
 /// folder. Any other may be a folder that exists, which the line does not show,
 /// so each is a folder. With none that ends with a separator, and no `-op`, the
-/// working directory is one too. The switch `-op<path>` names it as well, and
+/// working folder is one too. The switch `-op<path>` names it as well, and
 /// `-ep3` restores the full paths stored in the archive. Switches are single
 /// words, not case-sensitive, anywhere before `--`. A dynamic command may be
 /// `x`, and a dynamic switch may be `-op`.
@@ -528,7 +528,7 @@ fn rar(args: &[Arg]) -> Option<Unpack> {
 
 /// Returns the folder `unar` unpacks into.
 ///
-/// It is the value of `-o` (`-output-directory`), or the working directory. `-o
+/// It is the value of `-o` (`-output-directory`), or the working folder. `-o
 /// -` writes to the screen. Its options take one dash or two. A dynamic word
 /// that may be `-o` takes the word after it as the folder (`unar "$o" ~
 /// a.zip`). One that may split into words (`unar $OPTS a.zip`) may hold `-o`
@@ -596,7 +596,7 @@ fn unar(args: &[Arg], shell: Shell) -> Option<Unpack> {
 
 /// Returns what `jar` is asked to do.
 ///
-/// - `x` (`-x`, `--extract`) unpacks into the working directory, and into
+/// - `x` (`-x`, `--extract`) unpacks into the working folder, and into
 ///   the folder `-C` (`--dir`) names. A JDK from 21 on unpacks into that
 ///   folder instead.
 /// - `P` keeps the stored paths as they are.
@@ -943,9 +943,9 @@ fn zipfile(read: ModuleArgs) -> Option<Unpack> {
 
 /// Returns the folder `python -m tarfile -e ARCHIVE [FOLDER]` (`--extract`) unpacks into.
 ///
-/// It is the one named, or the working directory. A value attached to the option
+/// It is the one named, or the working folder. A value attached to the option
 /// (`--extract=a.tar`, `-ea.tar`) is the archive. Then argparse takes no other, so
-/// it unpacks into the working directory, and a word after it is judged too. The
+/// it unpacks into the working folder, and a word after it is judged too. The
 /// filter `--filter fully_trusted` keeps the stored paths as they are, and so may
 /// a dynamic filter. With no `--filter`, a Python before 3.14 keeps a stored
 /// absolute path. A dynamic mode may be `-e`.

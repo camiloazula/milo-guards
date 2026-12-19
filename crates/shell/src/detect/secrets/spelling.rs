@@ -11,7 +11,7 @@ use crate::words::QuotedChar;
 use crate::Shell;
 use std::borrow::Cow;
 
-/// Returns what a listing hands on, as places.
+/// Returns what a listing passes on, as places.
 ///
 /// The listings are `ls ~/.ssh`, `find ~/.ssh`, `fd`, `git ls-files` and `Get-ChildItem`.
 pub(super) fn lister(unit: &Unit) -> Option<Vec<Arg>> {
@@ -65,7 +65,7 @@ pub(super) fn one_path(arg: &Arg, shell: Shell) -> bool {
 ///
 /// - Itself.
 /// - A brace list in a POSIX shell (`~/.ssh/{id_rsa,x}`), spelled out.
-/// - Another user's home directory (`~alice/.ssh/id_rsa`), wherever a
+/// - Another user's home folder (`~alice/.ssh/id_rsa`), wherever a
 ///   system keeps one.
 /// - The folder a word is under when it only ends in something dynamic
 ///   (`~/.ssh/$f`). That lands in that folder whatever `$f` is.
@@ -143,7 +143,7 @@ pub(super) fn brace_expanded_args(
             Arg::Known(text) => words(text),
             Arg::Template { .. } | Arg::Input | Arg::Null => None,
         };
-        // A list that makes no word is read as the word it is written as.
+        // A list that makes no word is taken as the word it is written as.
         match list.filter(|list| !list.is_empty()) {
             Some(list) => {
                 changed = true;
@@ -177,7 +177,7 @@ pub(crate) fn brace_words(arg: &Arg, split: &Split) -> Option<Vec<Arg>> {
 
 /// Returns the words a brace list in `text` stands for.
 ///
-/// `text` is a word whose quotes are off. A brace in it is read as a bare one,
+/// `text` is a word whose quotes are off. A brace in it is taken as a bare one,
 /// as the shell reads `{a,b}`.
 pub(super) fn words(text: &str) -> Option<Vec<Arg>> {
     let chars: Vec<QuotedChar> = text.chars().map(QuotedChar::bare).collect();
@@ -188,7 +188,7 @@ pub(super) fn words(text: &str) -> Option<Vec<Arg>> {
 ///
 /// `~alice/.ssh/id_rsa` stands for the paths it can be (see
 /// [`crate::path::user_homes`]). `~-/.ssh/id_rsa`, a dynamic folder, stands
-/// for the home directory it may be (see [`crate::path::stack_home`]). Any
+/// for the home folder it may be (see [`crate::path::stack_home`]). Any
 /// other word is itself.
 pub(super) fn homes(arg: Arg) -> Vec<Arg> {
     let Arg::Known(text) = &arg else {

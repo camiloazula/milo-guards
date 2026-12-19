@@ -10,7 +10,7 @@ It ends with the commands an archiver runs.
 
 An archive unpacked into a folder writes into that folder.
 The folder is judged as the destination of `cp` is, by where it resolves (see Paths).
-With no folder given, it is the working directory, as moved by a `cd`.
+With no folder given, it is the working folder, as moved by a `cd`.
 
 The paths stored inside the archive are not in the line, and are not read.
 So a folder that holds a protected path is an `overwrite`, the workspace itself included.
@@ -20,7 +20,7 @@ An example is `tar -xf x.tar` in a workspace with a protected `.agent`.
 `tar -P` keeps the stored paths as stored, a leading `/` and `..` included, with a mode that extracts.
 Its other names are `--absolute-names`, and bsdtar's `--absolute-paths`, by any prefix of three letters or more.
 So the paths land anywhere, whatever folder `-C` names.
-That is `overwrite`, "unpacks to absolute paths only known when it runs".
+The finding is `overwrite`, "unpacks to absolute paths only known when it runs".
 `tar -cPf`, `tar -tPf` and `tar -xOPf` write no file, and stay safe.
 
 | Program | Folder | Writes nothing |
@@ -31,13 +31,24 @@ That is `overwrite`, "unpacks to absolute paths only known when it runs".
 | `Expand-Archive` | `-DestinationPath`, or the second positional argument (the first when `-Path` or `-LiteralPath` is named) | |
 | `cpio`, `gcpio`, `bsdcpio` | copy-in (`-i`, `--extract`): `-D dir`, `-Ddir`, `--directory=dir` (every one given); pass-through (`-p`, `--pass-through`) copies into its first operand, under `-D` | `-t`/`--list`, `-o`/`--create`, `--to-stdout`, `--only-verify-crc` |
 | `ditto` | `-x`: the last operand, after the archives; with neither `-x` nor `-c`, `ditto` copies into its last operand (`copies into …`), as `cp` copies into its destination | `-c` |
-| `pax` | `-r`: the working directory; `-r -w` copies into the last operand | `-w` alone, neither (a listing) |
-| `unrar`, `rar`, `WinRAR.exe` | `x` and `e` (any case): an operand after the archive's name that ends with `/` or `\`; any other, which may be a folder that exists; `-op<dir>`; the working directory when no operand ends with a separator and no `-op` is given | any other command (`l`, `t`, `p`, `a`) |
-| `unar` | `-o dir`, `-output-directory dir` (one dash or two); the working directory without one; the word after a dynamic word that may be `-o` | `-o -` (to the screen) |
-| `jar` | `x`, `-x`, `--extract`: the working directory, and `-C dir`, `--dir dir`, `--dir=dir`, which a JDK from 21 on unpacks into instead | `c`, `t`, `u`, `i`, `--list`, `--describe-module`, `--validate` |
-| `aunpack`, `atool -x` | `-X dir`, `-Xdir`, `--extract-to=dir`, `--extract-to dir`, from `--extract-` on, as Perl's `Getopt::Long` takes a unique prefix (`-X` alone also extracts with `atool`); the working directory without one; the word after a dynamic word that may be `-X` | `-S`/`--simulate`; `atool -l`, `-c`, `-d`; `arepack` (`atool -r`) unpacks only into a folder of its own |
-| `python -m zipfile`, `python -m tarfile` (any Python of the interpreter table) | `-e ARCHIVE DIR` (`--extract`, any prefix of it): every word after the archive; `tarfile` with no `DIR`, or with the archive attached to the option (`--extract=a.tar`, `-ea.tar`), unpacks into the working directory, and a word after an attached archive, which `argparse` refuses, is judged too; a single-dash word is a bundle of letters, as `argparse` reads it, so `-ve` is `-v -e` | `-l`, `-c`, `-t` (also in a bundle, `-vl`) |
-| .NET `ExtractToDirectory`, `ExtractToFile` (PowerShell) | the second argument of a static call, made with `::` (`[IO.Compression.ZipFile]::ExtractToDirectory('x.zip', $HOME)`, `ZipFileExtensions`, `[Formats.Tar.TarFile]`, a type held in a variable, `$t::ExtractToDirectory(…)`, or in parentheses), the first of one called on an archive or an entry with `.` (`$zip.ExtractToDirectory(dir)`, `$entry.ExtractToFile(path)`), both of the first two when the operator cannot be read; judged as `Expand-Archive -DestinationPath` of the folder, `Out-File -FilePath` of the file | |
+| `pax` | `-r`: the working folder; `-r -w` copies into the last operand | `-w` alone, neither (a listing) |
+| `unrar`, `rar`, `WinRAR.exe` | `x` and `e` (any case): an operand after the archive's name that ends with `/` or `\`; any other, which may be a folder that exists; `-op<dir>`; the working folder when no operand ends with a separator and no `-op` is given | any other command (`l`, `t`, `p`, `a`) |
+| `unar` | `-o dir`, `-output-directory dir` (one dash or two); the working folder without one; the word after a dynamic word that may be `-o` | `-o -` (to the screen) |
+| `jar` | `x`, `-x`, `--extract`: the working folder, and `-C dir`, `--dir dir`, `--dir=dir`, which a JDK from 21 on unpacks into instead | `c`, `t`, `u`, `i`, `--list`, `--describe-module`, `--validate` |
+| `aunpack`, `atool -x` | `-X dir`, `-Xdir`, `--extract-to=dir`, `--extract-to dir`, from `--extract-` on, as Perl's `Getopt::Long` takes a unique prefix (`-X` alone also extracts with `atool`); the working folder without one; the word after a dynamic word that may be `-X` | `-S`/`--simulate`; `atool -l`, `-c`, `-d`; `arepack` (`atool -r`) unpacks only into a folder of its own |
+| `python -m zipfile`, `python -m tarfile` (any Python of the interpreter table) | `-e ARCHIVE DIR` (`--extract`, any prefix of it): every word after the archive (see below the table) | `-l`, `-c`, `-t` (also in a bundle, `-vl`) |
+| .NET `ExtractToDirectory`, `ExtractToFile` (PowerShell) | the second argument of a static call made with `::`, the first of one called with `.`, or both (see below the table) | |
+
+More of the Python and .NET rows:
+- `tarfile` unpacks into the working folder with no `DIR`.
+  It does so too with the archive attached to the option (`--extract=a.tar`, `-ea.tar`).
+  A word after an attached archive, which `argparse` refuses, is judged too.
+- A single-dash word is a bundle of letters, as `argparse` reads it, so `-ve` is `-v -e`.
+- A static .NET call is made with `::`: `[IO.Compression.ZipFile]::ExtractToDirectory('x.zip', $HOME)`.
+  The type may be `ZipFileExtensions`, `[Formats.Tar.TarFile]`, a type held in a variable (`$t::ExtractToDirectory(…)`), or one in parentheses.
+- A call with `.` is on an archive or an entry: `$zip.ExtractToDirectory(dir)`, `$entry.ExtractToFile(path)`.
+- Both of the first two arguments are judged when the operator cannot be read.
+- The folder is judged as `Expand-Archive -DestinationPath` judges it, and the file as `Out-File -FilePath` does.
 
 ### tar's long options and modes
 
@@ -80,7 +91,7 @@ The other unpackers read their folder as `tar` does, with the choices below.
 
 - `cpio "$mode" -D ~`;
 - `jar "$mode" a.jar`, from the home directory;
-- `pax "$mode"`, into the working directory, and into the last operand when there are two;
+- `pax "$mode"`, into the working folder, and into the last operand when there are two;
 - a `python -m zipfile` or `tarfile` line with no mode read but a dynamic one. It unpacks into a dynamic folder.
 
 `ditto` with a dynamic argument, and no `-c`, unpacks into its last operand.
@@ -98,11 +109,11 @@ So `unrar x a.rar notes.txt ~/` and `unrar x a.rar ~` unpack into the home direc
 And `unrar x a.rar build/` is safe.
 A dynamic switch that may be `-op` names a dynamic folder.
 
-**`jar x` with `-C`** is judged into both the working directory and the folder `-C` names.
-A JDK before 21 unpacks into the working directory, whatever `-C` says.
+**`jar x` with `-C`** is judged into both the working folder and the folder `-C` names.
+A JDK before 21 unpacks into the working folder, whatever `-C` says.
 
 **The stored paths may be kept as they are**, so they land anywhere.
-That is "unpacks to absolute paths only known when it runs".
+The reason is "unpacks to absolute paths only known when it runs".
 These keep them:
 
 - `cpio --absolute-filenames` (GNU), or `--insecure` (bsdcpio);
@@ -111,7 +122,7 @@ These keep them:
 - `python -m tarfile --filter fully_trusted`, or a dynamic filter.
 
 `pax -s` renames each stored path by a rule that only meets the names when it runs.
-That is "unpacks to paths only known when it runs", and `copies to …` with `-rw`.
+The reason is "unpacks to paths only known when it runs", and `copies to …` with `-rw`.
 
 **Some unpackers restore an absolute path stored in the archive as it is, by default:**
 
@@ -122,7 +133,7 @@ That is "unpacks to paths only known when it runs", and `copies to …` with `-r
 The stored paths are not in the line, so such a line may write anywhere.
 So it is `overwrite`, "unpacks to absolute paths only known when it runs", wherever it unpacks.
 So `cpio -idm < a.cpio`, `pax -r -f a.pax` and `python3 -m tarfile -e a.tar` are `overwrite` in the workspace too.
-That is the cautious choice.
+Judging so is the cautious choice.
 
 `cpio` may be GNU cpio or bsdcpio, and is read as GNU cpio.
 `bsdcpio` strips the leading `/` unless `--insecure` is given.
@@ -138,7 +149,7 @@ The program `pax` has no option that does, other than a rename of its own (`-s`)
 
 **Archives written.**
 `cpio -o`, `ditto -c`, `pax -w` and `jar c` write an archive.
-That is judged in [Archives and compressed files written](#archives-and-compressed-files-written).
+Such a write is judged in [Archives and compressed files written](#archives-and-compressed-files-written).
 Plain `ditto src dst` copies `src` into `dst`, which is judged as the destination of `cp`.
 So `ditto src ~` copies into the home directory.
 
@@ -256,7 +267,7 @@ The exception is when `-o` names a file:
 - `brotli -o x -c` writes `x` too.
 
 So a file `-o` names is always judged.
-That is the cautious reading of `zstd -o x -c`, which writes to the screen.
+Judging it so is the cautious reading of `zstd -o x -c`, which writes to the screen.
 The program `pixz` ignores `-c`, and `bzip3` writes a second operand with it.
 The readers `zcat`, `xzcat`, `bzcat`, `zstdcat` and `lz4cat` only read.
 
@@ -287,7 +298,7 @@ The program refuses it, but `bzip2` writes `x.out`.
 ### Windows' own `compress`
 
 Windows' own `compress` keeps the files it compresses.
-That is `compress.exe`, in cmd and PowerShell.
+The program is `compress.exe`, in cmd and PowerShell.
 It writes its last operand, a file or a folder.
 So `compress.exe -r src C:\Windows\x` writes to a system folder.
 
@@ -320,7 +331,7 @@ Either may be one of these:
 
 - `-d`; both names are written;
 - the option that deletes, in a program that keeps the file by default. So `zstd "--$X" ~/x` "may delete …";
-- one that names the file, folder or suffix it writes. That is then a dynamic file, "may write to a file only known when it runs with an option only known when it runs".
+- one that names the file, folder or suffix it writes. The file it writes is then a dynamic file, "may write to a file only known when it runs with an option only known when it runs".
 
 One that may choose the format of `zopfli` (`zopfli "--$f" x`) writes the name with each suffix.
 
@@ -352,11 +363,32 @@ So `tar -cf x.tar ~` is `read_secret`: it reads your home directory, and the key
 
 | Program | Option | Members |
 | --- | --- | --- |
-| `tar`, `gtar`, `bsdtar` | `--remove-files` (a prefix of three letters or more), when the mode makes or adds to an archive: `-c`, `-r`, `-u` or their long forms | the operands, and `--add-file` (`--add-file=f`); an operand after `-C dir` (`-Cdir`, `--directory`) is under `dir`, and a later `-C` is under the one before, up to 512 bytes, past which it is a dynamic path; a long option that is a prefix of `--incremental` (`--inc`) or is `--mod` (bsdtar's `--modification-time`) takes no value, though bsdtar's `--include` and GNU's `--mode` do; every operand after `--`; `-T`/`--files-from` name members in a file the line does not show, which is a dynamic path |
-| `zip` | `-m` anywhere in a bundle (`-mr`, `-rm`), `--move`, also from `ZIPOPT` | the operands after the archive's name, except those that follow a bare `-x`/`--exclude` up to a lone `@` or the end of the line (`-xpat`, `-x=pat` and `--exclude=pat` are one value and open no list); the patterns that follow a bare `-i`/`--include` choose among the files under each operand, so each is judged under each (`zip -mr logs.zip . -i '*.log'` deletes `./*.log`), and with no operand they are the members; with neither, `-u`, `-f` and `-FS` (`--update`, `--freshen`, `--filesync`) take the files the archive lists, which are under the working directory (`*`: `cd ~ && zip -um x.zip` deletes in your home directory); `-@`/`--names-stdin` names members the line does not show; `-db`, `-sb`, `-ws` and `-li` are flags that take no value; `-UN` (`-UN=v`, `-UNv`, `-UN v`) and `--unicode` take a value, which is not an option |
-| `7z`, `7za`, `7zr`, `7zz` | `-sdel` (any case), with command `a` or `u` | the operands after the archive's name, `-i!pattern` (also `-ir!`, `-ir0!`), and `@list` files, whose members the line does not show; with no operand and no `-i`, `a` and `u` pack everything in the working directory, so the member is `*`, unless `-si` (`-si{name}`, any case) packs the input instead of files |
-| `rar` | command `m` or `mf` (any case); `a`, `u` or `f` with `-df`, `-dr` (to the recycle bin) or `-dw` (wiped), any case, anywhere before `--` | the operands after the archive's name, and `@list` files, whose members the line does not show; with none, everything in the working directory (`*`). A dynamic command may be `m`, and a dynamic switch that may start with `-d` may be `-df` |
+| `tar`, `gtar`, `bsdtar` | `--remove-files` (a prefix of three letters or more), when the mode makes or adds to an archive: `-c`, `-r`, `-u` or their long forms | the operands, `--add-file` (`--add-file=f`) and every operand after `--` (see the `tar` notes below) |
+| `zip` | `-m` anywhere in a bundle (`-mr`, `-rm`), `--move`, also from `ZIPOPT` | the operands after the archive's name, but those of an exclude list (see the `zip` notes below) |
+| `7z`, `7za`, `7zr`, `7zz` | `-sdel` (any case), with command `a` or `u` | the operands after the archive's name, `-i!pattern` (also `-ir!`, `-ir0!`), and `@list` files, whose members the line does not show; with no operand and no `-i`, `a` and `u` pack everything in the working folder, so the member is `*`, unless `-si` (`-si{name}`, any case) packs the input instead of files |
+| `rar` | command `m` or `mf` (any case); `a`, `u` or `f` with `-df`, `-dr` (to the recycle bin) or `-dw` (wiped), any case, anywhere before `--` | the operands after the archive's name, and `@list` files, whose members the line does not show; with none, everything in the working folder (`*`). A dynamic command may be `m`, and a dynamic switch that may start with `-d` may be `-df` |
 | `rsync` | `--remove-source-files`, `--remove-sent-files` | every source, the operands but the last: one on this machine is judged as `rm` judges it, and one on another (`host:path`) is a `delete` ("deletes files on another machine") |
+
+The `tar` notes:
+- An operand after `-C dir` (`-Cdir`, `--directory`) is under `dir`.
+  A later `-C` is under the one before, up to 512 bytes.
+  Past that, the operand is a dynamic path.
+- A long option that is a prefix of `--incremental` (`--inc`) takes no value.
+  Nor does `--mod` (bsdtar's `--modification-time`), though bsdtar's `--include` and GNU's `--mode` do.
+- `-T`/`--files-from` name members in a file the line does not show, which is a dynamic path.
+
+The `zip` notes:
+- A bare `-x`/`--exclude` opens an exclude list, up to a lone `@` or the end of the line.
+  The words in it are not members.
+  `-xpat`, `-x=pat` and `--exclude=pat` are one value each, and open no list.
+- The patterns after a bare `-i`/`--include` choose among the files under each operand.
+  So each pattern is judged under each operand: `zip -mr logs.zip . -i '*.log'` deletes `./*.log`.
+  With no operand, the patterns are the members.
+- With neither operands nor patterns, `-u`, `-f` and `-FS` (`--update`, `--freshen`, `--filesync`) take the files the archive lists.
+  Those are under the working folder, so the member is `*`: `cd ~ && zip -um x.zip` deletes in your home directory.
+- `-@`/`--names-stdin` names members the line does not show.
+- `-db`, `-sb`, `-ws` and `-li` are flags that take no value.
+- `-UN` (`-UN=v`, `-UNv`, `-UN v`) and `--unicode` take a value, which is not an option.
 
 ### Dynamic options and operands
 
@@ -429,7 +461,7 @@ After them, it reads it as the name of a file to pack.
 
 A line cannot show which `tar` runs.
 So the guard reads `tar`, `gtar` and `bsdtar` alike, as GNU tar.
-That is a cautious choice, not how bsdtar behaves.
+Reading it so is a cautious choice, not how bsdtar behaves.
 So `bsdtar -cf x.tar ~ --remove-files` is `delete`.
 
 ### `ZIPOPT` and `ZIP`
@@ -460,7 +492,7 @@ The options of every value held are read, up to eight of them.
 More is "gives zip options too long to read".
 
 A value that a declaration that may fail gives is no value the line surely gives.
-That is below, with `TF_CLI_ARGS`.
+Such a value is judged below, with `TF_CLI_ARGS`.
 
 An unquoted `set` in cmd ends its value at `&` and `&&`.
 What follows runs in the same cmd.
@@ -490,13 +522,24 @@ A dynamic one is `unknown`, "runs a command only known when it runs".
 
 | Program | The command |
 | --- | --- |
-| `tar`, `gtar`, `bsdtar` | `--to-command` (a filter for each member), `-I` and `--use-compress-program` (the compressor; `-I` is a file of members to bsdtar, so to `tar`, which may be either, it is both, unless its program is a known compressor such as `zstd`, `xz` or `pigz`), `--checkpoint-action=exec=…` (a dynamic value is a command, unless it starts with an action that runs none: `bell`, `dot`, `.`, `echo`, `sleep`, `totals`, `ttyout`, `wait`), `-F`, `--info-script` and `--new-volume-script` (run at the end of each volume), `--rsh-command` (the remote shell); each long option may be a unique prefix (`--to-com`, `--use-comp`) |
+| `tar`, `gtar`, `bsdtar` | `--to-command`, `-I`, `--use-compress-program`, `--checkpoint-action=exec=…`, `-F`, `--info-script`, `--new-volume-script` and `--rsh-command` (see below the table) |
 | `zip` | `-TT command`, `-TTcommand`, `-TT=command`, `--unzip-command` (`=command`): what tests the archive |
+
+What each `tar` option runs:
+- `--to-command` runs a filter for each member.
+- `-I` and `--use-compress-program` run the compressor.
+  To bsdtar, `-I` is a file of members instead.
+  So to `tar`, which may be either, it is both, unless its program is a known compressor such as `zstd`, `xz` or `pigz`.
+- `--checkpoint-action=exec=…` runs a command.
+  A dynamic value is a command too, unless it starts with an action that runs none: `bell`, `dot`, `.`, `echo`, `sleep`, `totals`, `ttyout` or `wait`.
+- `-F`, `--info-script` and `--new-volume-script` run at the end of each volume.
+- `--rsh-command` runs the remote shell.
+- Each long option may be a unique prefix (`--to-com`, `--use-comp`).
 
 A filter, a checkpoint's command and a volume script run where `tar` is when it runs them.
 A `-C` before them changes that.
 So with any `-C` on the line, the command is judged from a dynamic folder.
-That is as the command of `git submodule foreach` is.
+The command of `git submodule foreach` is judged the same way.
 The rest of the line is where it was.
 
 `--rmt-command` is not read.

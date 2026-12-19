@@ -47,7 +47,7 @@ impl RubyReader<'_, '_> {
         }
     }
 
-    /// What a call is made on, as the table of calls reads it.
+    /// Returns what a call is made on, as the table of calls reads it.
     ///
     /// A call of a function of `FileUtils` that the code `include`s is made on
     /// it.
@@ -66,8 +66,8 @@ impl RubyReader<'_, '_> {
 
     /// Whether the call `name` on `owner` loads code the reader cannot read.
     ///
-    /// That is a `require`, a call that reaches code another way, a load path
-    /// written, or code loaded from data.
+    /// Such a call is a `require`, a call that reaches code another way, a load
+    /// path written, or code loaded from data.
     fn loads_code(&self, call: Node<'_>, owner: Owner<'_>, name: &str) -> bool {
         // A load path a `require` looks in, written (`$LOAD_PATH.unshift`).
         let load_path = call
@@ -316,7 +316,7 @@ impl RubyReader<'_, '_> {
         }
     }
 
-    /// A path given to a call with no row, which may open it.
+    /// Reads a path given to a call with no row, which may open it.
     ///
     /// The reader has no row for the call.
     pub(super) fn opaque(&mut self, args: &[Node<'_>]) {

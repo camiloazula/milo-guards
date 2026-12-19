@@ -181,8 +181,8 @@ fn git_reads_the_repository_at_the_working_directory_or_where_c_goes() {
             // A revision may be a path, and `REV:path` is from the root of the
             // repository.
             //
-            // The line does not say where that root is. So it is read from the
-            // working directory and from every workspace folder.
+            // The line does not tell where that root is. So it is read from the
+            // working folder and from every workspace folder.
             (
                 "git show HEAD:a.rs",
                 Some(&[ROOT, "/home/me/work/repo/a.rs"]),
@@ -346,7 +346,7 @@ fn beyond_lines_are_listed_too() {
             ),
         ],
     );
-    // From outside the workspace, the working directory is beyond and listed.
+    // From outside the workspace, the working folder is beyond and listed.
     let outside = Paths::new("/etc", "/home/me", [ROOT]);
     check(Shell::Posix, &outside, &[("ls", Some(&["/etc"]))]);
 }
@@ -482,7 +482,7 @@ fn cmd_paths_are_windows_paths() {
                 "type \\\\?\\C:\\Users\\me\\dev\\repo\\y",
                 Some(&[r"C:\Users\me\dev\repo\y"]),
             ),
-            // cmd's working directory on another drive is not shown.
+            // cmd's working folder on another drive is not shown.
             ("type D:x", None),
             ("del a.txt", None),
             ("type \\\\server\\share\\x", None),
@@ -503,7 +503,7 @@ fn a_workspace_that_is_the_home_folder_lists_what_is_read_there() {
     );
 }
 
-/// More lines are in `tests/cases/paths.cases`.
+/// Checks the cases of `tests/cases/paths.cases`.
 ///
 /// They are lines that mix shells' habits and the spellings of paths, and the
 /// effect of the lines the link test below reads. Every case there, as

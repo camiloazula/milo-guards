@@ -9,7 +9,7 @@ use super::{
 };
 
 impl Judge {
-    /// The `cd` a command line starts with when the code has moved.
+    /// Returns the `cd` a command line starts with when the code has moved.
     ///
     /// The code runs the line from another directory than where it started, in
     /// the machine's shell.
@@ -41,7 +41,7 @@ impl Judge {
         }
     }
 
-    /// A finding that the code starts a program, with its command line.
+    /// Adds a finding that the code starts a program, with its command line.
     ///
     /// Without a line, a second `unknown` finding says why.
     pub(super) fn run(&mut self, reason: &str, line: Option<String>, shown: String) {
@@ -52,9 +52,9 @@ impl Judge {
         }
     }
 
-    /// A command line run by the machine's shell.
+    /// Judges a command line run by the machine's shell.
     ///
-    /// That is `sh` on a POSIX machine and `cmd` on Windows.
+    /// The machine's shell is `sh` on a POSIX machine and `cmd` on Windows.
     pub(super) fn script(&mut self, script: &Arg, cwd: Cwd) {
         if cwd == Cwd::Dynamic {
             self.add_about(Rule::Unknown, UNPLACED_RUN, script);
@@ -79,7 +79,7 @@ impl Judge {
         self.run("runs a command in a shell", line, text.clone());
     }
 
-    /// A program and its arguments, run without a shell.
+    /// Judges a program and its arguments, run without a shell.
     pub(super) fn program(&mut self, words: &[Arg], cwd: Cwd) {
         let Some(program) = words.first() else {
             return;
@@ -153,7 +153,7 @@ pub(super) enum WordAt {
 }
 
 impl WordAt {
-    /// Where the word at position `at` of a command line stands.
+    /// Returns where the word at position `at` of a command line stands.
     fn of(at: usize) -> Self {
         if at == 0 {
             Self::Program
@@ -174,7 +174,7 @@ pub(super) fn cmd_reads_as_its_own(name: &str) -> bool {
             .any(|word| name.eq_ignore_ascii_case(word))
 }
 
-/// The word `text` as one word of a POSIX shell line.
+/// Returns the word `text` as one word of a POSIX shell line.
 ///
 /// It is as it is when every character is one a shell reads as itself or as
 /// a pattern. So the shell guard reads a `~`, a wildcard and a brace list in
@@ -203,7 +203,7 @@ pub(super) fn quoted(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
 
-/// The word `text` as one word of a cmd line.
+/// Returns the word `text` as one word of a cmd line.
 ///
 /// cmd hands the program the word as it is.
 ///

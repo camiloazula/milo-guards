@@ -28,12 +28,12 @@ impl Resolver {
     /// This is for a folder read with everything below it, and for a pattern. Only a folder the
     /// caller named has something below its name for a pattern to go into.
     ///
-    /// With `deep`, what the path names is read with everything below it.
-    /// That is a recursive search, or a listing of every name. So a folder
-    /// holding a secret reaches it, and so does a pattern that picks a folder
-    /// holding one. Without `deep` only what the path names is read. A folder
-    /// is not opened. A pattern reaches a secret only when it picks the
-    /// secret itself, or goes below it.
+    /// With `deep`, what the path names is read with everything below it, as a
+    /// recursive search or a listing of every name does. So a folder holding a
+    /// secret reaches it, and so does a pattern that picks a folder holding
+    /// one. Without `deep` only what the path names is read. A folder is not
+    /// opened. A pattern reaches a secret only when it picks the secret itself,
+    /// or goes below it.
     ///
     /// A pattern is read as the shell reads it, with `hidden` for a shell whose
     /// wildcards match a leading dot (`dotglob`); Windows wildcards always do.
@@ -50,7 +50,7 @@ impl Resolver {
         hidden: bool,
         deep: bool,
     ) -> bool {
-        let hidden = Dotglob::from(hidden);
+        let dotglob = Dotglob::from(hidden);
         let depth = Depth::from(deep);
         let long = self.plain(path, flavour);
         let path = long.as_deref().map_or(path, Spelling::Plain);
@@ -63,7 +63,7 @@ impl Resolver {
                 return true;
             };
             let tail = cut.tail.clone().unwrap_or_default();
-            if self.reaches_at(&cut.loc, &tail, flavour, hidden, depth) {
+            if self.reaches_at(&cut.loc, &tail, flavour, dotglob, depth) {
                 return true;
             }
             // A folder read all the way down that holds a mount's folder reads
@@ -75,12 +75,12 @@ impl Resolver {
                     .map(|&letter| Loc::of_root(Root::Drive(letter)));
                 if drives
                     .into_iter()
-                    .any(|drive| self.reaches_at(&drive, &[], flavour, hidden, Depth::Deep))
+                    .any(|drive| self.reaches_at(&drive, &[], flavour, dotglob, Depth::Deep))
                 {
                     return true;
                 }
             }
-            self.picked_reaches(path, &cut, flavour, hidden, depth)
+            self.picked_reaches(path, &cut, flavour, dotglob, depth)
         })
     }
 
@@ -100,26 +100,26 @@ impl Resolver {
     /// Whether a pattern reaches a secret through a drive in a mount it can
     /// pick.
     ///
-    /// That is what the drive's path lands on, or what the rest of the pattern
-    /// reaches there.
+    /// It reaches what the drive's path lands on, or what the rest of the
+    /// pattern reaches there.
     pub(super) fn picked_reaches(
         &self,
         path: Spelling<'_>,
         cut: &Cut,
         flavour: Flavour,
-        hidden: Dotglob,
+        dotglob: Dotglob,
         deep: Depth,
     ) -> bool {
-        self.picked(path, cut, flavour, hidden)
+        self.picked(path, cut, flavour, dotglob)
             .into_iter()
             .any(|reading| match reading {
                 // The drive's path itself is a secret: `place` says it of the
                 // pattern's own path, and of this one nothing does.
                 Some((loc, None)) => {
                     self.secret_at(&loc.clone().firm()).is_some()
-                        || self.reaches_at(&loc, &[], flavour, hidden, deep)
+                        || self.reaches_at(&loc, &[], flavour, dotglob, deep)
                 }
-                Some((loc, Some(tail))) => self.reaches_at(&loc, &tail, flavour, hidden, deep),
+                Some((loc, Some(tail))) => self.reaches_at(&loc, &tail, flavour, dotglob, deep),
                 None => true,
             })
     }
@@ -134,7 +134,7 @@ impl Resolver {
         loc: &Loc,
         tail: &[String],
         flavour: Flavour,
-        hidden: Dotglob,
+        dotglob: Dotglob,
         deep: Depth,
     ) -> bool {
         let stripped = loc.stripped();
@@ -167,7 +167,7 @@ impl Resolver {
                 || (deep.is_deep() && secrets().any(|secret| above(folder, secret.loc)));
         }
         let windows = folder.windows();
-        let hidden = hidden.on(flavour);
+        let dotglob = dotglob.on(flavour);
         let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
         holds_homes
             || secrets().any(
@@ -184,14 +184,14 @@ impl Resolver {
                             Reach::AllNames
                         };
                         picks(&tail, names, reach, is_folder, &|part, name| {
-                            matches(part, name, flavour, hidden, windows)
+                            matches(part, name, flavour, dotglob, windows)
                         })
                     }
                 },
             )
     }
 
-    /// The words of a key or a credential `loc` is, or is under.
+    /// Returns the words of a key or a credential `loc` is, or is under.
     ///
     /// It is one the caller named, or one core knows of.
     pub(super) fn secret_at(&self, loc: &Loc) -> Option<Cow<'static, str>> {
@@ -218,7 +218,7 @@ impl Resolver {
             })
     }
 
-    /// The words of a protected path that a pattern can pick, by name.
+    /// Returns the words of a protected path that a pattern can pick, by name.
     ///
     /// The argument `folder` is where the pattern starts, the folder before
     /// its first wildcard part. Then `tail` is the pattern's parts from
@@ -239,7 +239,7 @@ impl Resolver {
         place: &Place,
         holding: Holding,
     ) -> Option<Cow<'static, str>> {
-        let NameRules { flavour, hidden } = matching;
+        let NameRules { flavour, dotglob } = matching;
         let tail = tail?;
         if matches!(
             place,
@@ -252,7 +252,7 @@ impl Resolver {
         ) {
             return None;
         }
-        let hidden = hidden.on(flavour);
+        let dotglob = dotglob.on(flavour);
         let folders = holding.is_judged() && place.harmless();
         self.protected.iter().find_map(|protected| {
             let NamedPlace {
@@ -269,7 +269,7 @@ impl Resolver {
             let reach = |reach: Reach| {
                 let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
                 picks(&tail, names, reach, *is_folder, &|part, name| {
-                    matches(part, name, flavour, hidden, windows)
+                    matches(part, name, flavour, dotglob, windows)
                 })
             };
             (reach(Reach::AllNames) || (folders && reach(Reach::OrAFolderAbove)))

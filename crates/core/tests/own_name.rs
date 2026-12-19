@@ -1,4 +1,5 @@
-//! `Resolver::is_own_name`: whether a name is the user the home directory is.
+//! Tests `Resolver::is_own_name`: whether a name is the user the home directory
+//! is.
 //!
 //! The caller gives that home directory. Case is ignored on a Mac and on
 //! Windows only.

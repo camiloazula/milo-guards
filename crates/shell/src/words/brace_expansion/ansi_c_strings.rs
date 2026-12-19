@@ -5,7 +5,7 @@
 
 use crate::arg::Arg;
 
-/// The text of `source`, one ANSI-C string written whole, as the shell reads
+/// Returns the text of `source`, one ANSI-C string written whole, as the shell reads
 /// it.
 ///
 /// An example is `$'a\nb'`. It is `None` for anything else, or a string that
@@ -16,7 +16,7 @@ pub(crate) fn ansi_text(source: &str) -> Option<String> {
     iter.next().is_none().then(|| decoded.into_iter().collect())
 }
 
-/// The code or script text an argument written as one ANSI-C word hands its program.
+/// Returns the code or script text that one ANSI-C word hands its program.
 ///
 /// An example is `$'print(1)\\nx'`. The reader keeps such a word as dynamic,
 /// since a `~` it makes is no home directory. Code and a script have no such
@@ -30,7 +30,7 @@ pub(crate) fn ansi_word(arg: &Arg) -> Option<String> {
     }
 }
 
-/// The characters of an ANSI-C string (`$'…'`), up to its closing quote.
+/// Returns the characters of an ANSI-C string (`$'…'`), up to its closing quote.
 ///
 /// The reading starts after its opening quote has been read.
 ///
@@ -113,7 +113,7 @@ fn escape(iter: &mut std::iter::Peekable<std::str::Chars<'_>>, e: char) -> AnsiE
     AnsiEscape::Decoded(decoded)
 }
 
-/// The number in `radix` that the digits next in `iter` write.
+/// Returns the number in `radix` that the digits next in `iter` write.
 ///
 /// At most `most` digits are read, counting a `first` already read. It also
 /// gives how many there were.

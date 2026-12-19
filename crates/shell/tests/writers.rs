@@ -1,5 +1,6 @@
-//! Programs that write a file the line names, beyond the redirects, copies and
-//! cmdlets other files hold.
+//! Programs that write a file the line names, beyond what other files test.
+//!
+//! The redirects, copies and cmdlets are in other files.
 //!
 //! Each destination is judged where it lands. So one beyond the workspace, in a
 //! startup place, or protected is `overwrite`. One inside the workspace stays
@@ -14,8 +15,9 @@ fn every_case_holds() {
     common::cases::check("writers");
 }
 
-/// A file only known when it runs, joined to its option, is the finding's
-/// target as in the next word.
+/// Checks that a dynamic file joined to its option is the finding's target.
+///
+/// It is the target as it is in the next word.
 ///
 /// The target is what was written, without the quote that opened the word.
 #[test]

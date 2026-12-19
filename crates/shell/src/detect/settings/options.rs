@@ -71,7 +71,7 @@ pub(super) enum ShortOptionValue<'a> {
     Next(&'a Arg),
 }
 
-/// The short options of `args` as `getopt` reads them.
+/// Returns the short options of `args` as `getopt` reads them.
 ///
 /// Each letter of a bundle is read in order. A letter in `takes_value` takes
 /// the rest of the bundle, or else the next argument, as its value, and that
@@ -173,7 +173,7 @@ pub(super) fn unknown_option(args: &[Arg], valued: impl Fn(&str) -> bool) -> boo
 /// Returns whether a dynamic argument may be an option.
 ///
 /// It may when what it starts with for certain is nothing, or a `-`
-/// (`app-$name` is not one). What a pipeline hands on (`xargs`) may be
+/// (`app-$name` is not one). What a pipeline passes on (`xargs`) may be
 /// anything.
 pub(super) fn may_be_option(arg: &Arg) -> bool {
     let start = literal_start(arg);

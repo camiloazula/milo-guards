@@ -1,5 +1,6 @@
-//! Code read whole that does nothing risky is safe. The cases are in
-//! `tests/cases/safe.cases`.
+//! Code read whole that does nothing risky is safe.
+//!
+//! The cases are in `tests/cases/safe.cases`.
 
 use crate::common;
 

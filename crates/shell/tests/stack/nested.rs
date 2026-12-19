@@ -4,8 +4,8 @@ use crate::tables::{BUDGETS, EDGES, FLAT, NESTERS};
 use crate::{nest, nested_line, read_every_way, too_deep, MAX_LINE, MAX_TREE_DEPTH, STACK};
 use milo_guards_shell::Shell;
 
-/// Lines of each nesting construct at the most levels the guard reads, and at
-/// one more.
+/// Returns lines of each nesting construct at the guard's most levels, and one
+/// more.
 ///
 /// Each is within the length limit. With them come the names of the constructs
 /// that read at every count there is: flat ones, which have no edge. Each edge
@@ -46,12 +46,12 @@ pub(crate) fn nesters_at_their_edge(
     (lines, flat)
 }
 
-/// `line` as the one word of `starter`, in single quotes.
+/// Returns `line` as the one word of `starter`, in single quotes.
 pub(crate) fn quoted(line: &str) -> String {
     format!("'{}'", line.replace('\'', "'\\''"))
 }
 
-/// `line` as the one word of `sh -c`, in double quotes.
+/// Returns `line` as the one word of `sh -c`, in double quotes.
 pub(crate) fn double_quoted(line: &str) -> String {
     format!(
         "\"{}\"",
@@ -62,8 +62,9 @@ pub(crate) fn double_quoted(line: &str) -> String {
     )
 }
 
-/// Lines in which a script starts a script, `levels` times, each inside `count`
-/// of a nesting construct.
+/// Returns lines in which a script starts a script, `levels` times.
+///
+/// Each script is inside `count` of a nesting construct.
 ///
 /// The scripts are read while the walk of the lines around them is still on the
 /// stack.
@@ -79,7 +80,7 @@ pub(crate) fn scripts_in_scripts() -> Vec<(String, Shell, String)> {
     lines
 }
 
-/// The POSIX lines of [`scripts_in_scripts`]: a shell in a shell, nested.
+/// Adds the POSIX lines of [`scripts_in_scripts`]: a shell in a shell, nested.
 fn posix_scripts_in_scripts(add: &mut impl FnMut(String, Shell, String)) {
     let count = 397;
     // A shell in a shell, as a word in single or double quotes, `eval`, a
@@ -118,7 +119,7 @@ fn posix_scripts_in_scripts(add: &mut impl FnMut(String, Shell, String)) {
     }
 }
 
-/// The PowerShell lines of [`scripts_in_scripts`]: `iex` and `pwsh -c`,
+/// Adds the PowerShell lines of [`scripts_in_scripts`]: `iex` and `pwsh -c`,
 /// nested.
 fn powershell_scripts_in_scripts(add: &mut impl FnMut(String, Shell, String)) {
     // PowerShell: a script of `iex` or `pwsh -c` inside a long chain of
@@ -154,7 +155,7 @@ fn powershell_scripts_in_scripts(add: &mut impl FnMut(String, Shell, String)) {
     }
 }
 
-/// The cmd lines of [`scripts_in_scripts`]: `call` and `cmd /c`, nested.
+/// Adds the cmd lines of [`scripts_in_scripts`]: `call` and `cmd /c`, nested.
 fn cmd_scripts_in_scripts(add: &mut impl FnMut(String, Shell, String)) {
     // cmd: `call` as far as it reads, and `cmd /c` around each kind.
     add(
@@ -181,9 +182,11 @@ fn cmd_scripts_in_scripts(add: &mut impl FnMut(String, Shell, String)) {
     }
 }
 
-/// `inner` inside `count` of `open` and `close`, inside a shell of `sh -c`
-/// inside the same, `scripts` times: the line and its scripts share the
-/// budget of levels.
+/// Returns `inner` inside `count` of `open` and `close`, in nested `sh -c`
+/// scripts.
+///
+/// The scripts nest `scripts` times. The line and its scripts share the budget
+/// of levels.
 pub(crate) fn scripts_under(
     open: &str,
     close: &str,
@@ -198,12 +201,12 @@ pub(crate) fn scripts_under(
     line
 }
 
-/// Lines at the worst case of the shared budget.
+/// Returns lines at the worst case of the shared budget.
 ///
 /// They are `scripts` shells in shells, each inside as many levels as the whole
-/// still reads. That is about 400 over `scripts + 1`, the most the sum of the
-/// levels allows each. In `scripts_in_scripts`, each is inside 397, and the
-/// inner scripts are refused at once.
+/// still reads. Each is inside about 400 over `scripts + 1` levels, the most
+/// the sum of the levels allows each. In `scripts_in_scripts`, each is inside
+/// 397, and the inner scripts are refused at once.
 ///
 /// The levels are subshells, `if`s and `$(…)`s around `echo x`. They also wrap
 /// Python as `-c` and as a here-document, whose code is read only under 100
@@ -261,9 +264,11 @@ pub(crate) fn shared_budget() -> Vec<(String, Shell, String)> {
     lines
 }
 
-/// Inline code of Python under subshells, just below and above the levels
-/// the guard reads code under, and under 390 of them, as a here-document and
-/// as `python3 -c`.
+/// Returns inline Python code under subshells, as a here-document and as
+/// `python3 -c`.
+///
+/// The subshells are just below and above the levels the guard reads code
+/// under, and 390 deep.
 pub(crate) fn code_under_subshells() -> Vec<(String, Shell, String)> {
     let code = format!("x = {}\n", nest("(", "a", ")", 399));
     let mut lines = Vec::new();

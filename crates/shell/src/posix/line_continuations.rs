@@ -18,7 +18,7 @@ fn qualifier_char(c: char) -> bool {
     (c.is_ascii_alphanumeric() && !"eP".contains(c)) || ".^/@=%*,-".contains(c)
 }
 
-/// How many characters of `rest` make a zsh glob qualifier that holds `D`.
+/// Returns how many characters of `rest` make a zsh glob qualifier that holds `D`.
 ///
 /// The text `rest` is the text after a `(`. The qualifier is like `*git(D)`
 /// or `*(.D)`, and the count includes the `)`. The text in front of the `(`,
@@ -171,7 +171,7 @@ struct BodyLine {
 }
 
 impl BodyLine {
-    /// The pieces of the physical lines the line is made of.
+    /// Returns the pieces of the physical lines the line is made of.
     fn pieces(&self) -> Vec<&str> {
         let mut start = 0;
         let mut pieces = Vec::new();
@@ -426,7 +426,7 @@ impl Joiner {
         }
     }
 
-    /// A backslash: with a line break after it, both are taken out.
+    /// Copies a backslash, and takes it out with a line break after it.
     fn backslash(&mut self) {
         match self.chars.get(self.at) {
             Some('\n') => {
@@ -445,7 +445,7 @@ impl Joiner {
         }
     }
 
-    /// A backtick, which opens a substitution or closes the one open.
+    /// Copies a backtick, which opens a substitution or closes the one open.
     fn backtick(&mut self, c: char) {
         self.joined.push(c);
         if let Some(&Open {
@@ -465,7 +465,7 @@ impl Joiner {
         }
     }
 
-    /// A `)`, which ends the substitution open when its parentheses are
+    /// Copies a `)`, which ends the open substitution when its parentheses are
     /// all closed.
     fn close_paren(&mut self, c: char) {
         self.joined.push(c);
@@ -491,7 +491,7 @@ impl Joiner {
             .is_none_or(|before| before.is_whitespace() || ";&|()<>".contains(before))
     }
 
-    /// A comment, which is copied to the end of its line.
+    /// Copies a comment to the end of its line.
     fn comment(&mut self, c: char) {
         self.joined.push(c);
         while let Some(&next) = self.chars.get(self.at).filter(|next| **next != '\n') {
@@ -565,8 +565,9 @@ impl Joiner {
         word
     }
 
-    /// The part of a here-document's word in `quote`, copied into `text`:
-    /// whether the quote closes.
+    /// Copies the part of a here-document's word in `quote` into `text`.
+    ///
+    /// The answer is whether the quote closes.
     fn quoted_part(&mut self, quote: char, text: &mut String) -> bool {
         while let Some(&inner) = self.chars.get(self.at) {
             self.joined.push(inner);
@@ -602,7 +603,7 @@ impl Joiner {
         }
     }
 
-    /// One line of the body of `heredoc`: whether it is the delimiter.
+    /// Reads one line of the body of `heredoc`: whether it is the delimiter.
     fn heredoc_line(&mut self, heredoc: &PendingHeredoc) -> bool {
         let line = self.body_line(heredoc.quoted);
         self.joined.push_str(&line.text);
@@ -686,7 +687,7 @@ pub(super) struct Joined {
 }
 
 impl Joined {
-    /// The cuts as edits of `line`, the text it was made of, in bytes.
+    /// Returns the cuts as edits of `line`, the text it was made of, in bytes.
     pub(super) fn edits(&self, line: &str) -> Vec<crate::located::Edit> {
         if self.cuts.is_empty() {
             return Vec::new();
@@ -775,7 +776,7 @@ fn near_delimiter(line: &str, delimiter: &str) -> bool {
     word.replace(['\'', '"', '\\'], "") == delimiter
 }
 
-/// The code of each backtick substitution in the body of an unquoted
+/// Returns the code of each backtick substitution in the body of an unquoted
 /// here-document.
 ///
 /// The shell runs that code, and the grammar does not read it. The ranges

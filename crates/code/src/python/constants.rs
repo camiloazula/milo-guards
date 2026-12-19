@@ -57,7 +57,7 @@ impl PythonReader<'_> {
         // string it is set to: those names are not worked out whole.
         let bindings = self.bindings(root, CodeScope::Top);
         if bindings.too_deep {
-            self.constants.everything();
+            self.constants.mark_all_unresolved();
         }
         self.bound.extend(bindings.all);
         for name in bindings.loose {
@@ -83,7 +83,7 @@ impl PythonReader<'_> {
         let mut round = 0;
         loop {
             if round == MAX_ROUNDS {
-                self.constants.everything();
+                self.constants.mark_all_unresolved();
             }
             self.constants.start_round();
             self.note_round(&found, &ends);
@@ -94,7 +94,8 @@ impl PythonReader<'_> {
         }
     }
 
-    /// One round of noting the strings the names are set to ([`Self::collect_constants`]).
+    /// Runs one round of noting the strings the names are set to
+    /// ([`Self::collect_constants`]).
     pub(super) fn note_round<'t>(&mut self, found: &[Node<'t>], ends: &HashMap<usize, Node<'t>>) {
         self.cache.constants_on = true;
         for &node in found {
@@ -167,7 +168,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// The strings `value` sets a name to.
+    /// Returns the strings `value` sets a name to.
     ///
     /// For a loop (`for f in ['a', 'b']`) these are each in turn.
     fn values_set(&mut self, value: Node<'_>, looped: bool) -> PythonValuesSet {
@@ -208,7 +209,7 @@ impl PythonReader<'_> {
         set
     }
 
-    /// The names a binding pattern sets.
+    /// Collects the names a binding pattern sets.
     ///
     /// Examples are `x`, `x, y`, `(x, y)`, `[x, *y]`, `**kw` and an `as`
     /// target. What is assigned to an attribute or an item binds no name.
@@ -247,7 +248,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// Every name `root` binds, and those of them that are `loose`.
+    /// Returns every name `root` binds, and those of them that are `loose`.
     ///
     /// A loose name is not set to a string the reader can work out whole.
     /// These are loose:
@@ -296,8 +297,9 @@ impl PythonReader<'_> {
         bindings
     }
 
-    /// The names one binding `node` sets; `None` when it binds nothing
-    /// (`x: int`).
+    /// Returns the names one binding `node` sets.
+    ///
+    /// It is `None` when the node binds nothing (`x: int`).
     fn names_bound(&mut self, node: Node<'_>) -> Option<NamesBound> {
         let mut bound = NamesBound::default();
         let names = &mut bound.names;
@@ -345,7 +347,7 @@ impl PythonReader<'_> {
         Some(bound)
     }
 
-    /// The names an assignment sets.
+    /// Returns the names an assignment sets.
     ///
     /// They are noted as callable when it sets them to a `lambda`. It is `None`
     /// for `x: int`, which binds nothing.
@@ -362,7 +364,7 @@ impl PythonReader<'_> {
         Some(bound)
     }
 
-    /// The name a `def` or a `class` sets, noted as callable.
+    /// Collects the name a `def` or a `class` sets, noted as callable.
     ///
     /// A `def`'s name is also noted as a method.
     fn definition_bound(&mut self, node: Node<'_>, names: &mut Vec<String>) {
@@ -421,7 +423,8 @@ impl PythonReader<'_> {
         }
     }
 
-    /// The arguments of `node` that are code it runs in this code's names.
+    /// Returns the arguments of `node` that are code it runs in this code's
+    /// names.
     ///
     /// The node is a call, or Python 2's `exec` statement. There are none when
     /// it runs none.
@@ -471,9 +474,9 @@ impl PythonReader<'_> {
 
     /// Whether `node` is a `pathlib` path.
     ///
-    /// That is `Path(…)`, `Path.home()`, a name the code set to one, and what a
-    /// path's own methods and `/` make of it. A method such as `open` of any
-    /// other object is not known to open a file.
+    /// Such paths are `Path(…)`, `Path.home()`, a name the code set to one, and
+    /// what a path's own methods and `/` make of it. A method such as `open` of
+    /// any other object is not known to open a file.
     pub(super) fn path_like(&mut self, node: Node<'_>, level: usize) -> bool {
         if level > 8 {
             return false;
@@ -528,8 +531,8 @@ impl PythonReader<'_> {
         }
     }
 
-    /// What the call of `function` makes: `TAR`, `ZIP`, `CONFIG`, `PATH`, or
-    /// none.
+    /// Returns what the call of `function` makes: `TAR`, `ZIP`, `CONFIG`,
+    /// `PATH`, or none.
     pub(super) fn class_of(&mut self, function: Node<'_>) -> u8 {
         match self.qualified(function, 0).as_deref() {
             Some(
@@ -569,7 +572,8 @@ impl PythonReader<'_> {
         }
     }
 
-    /// The folder that what `node` lists is under, when the code gives it.
+    /// Returns the folder that what `node` lists is under, when the code gives
+    /// it.
     ///
     /// The calls `Path(d).glob(…)`, `.rglob(…)`, `.iterdir()` and
     /// `glob.glob(d + '/*')` list paths that start with it. So a name a loop sets to each is

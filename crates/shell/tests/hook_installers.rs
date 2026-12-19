@@ -1,5 +1,6 @@
-//! A program that installs a git hook is judged as the write it makes is, in
-//! the same rule and words.
+//! A program that installs a git hook is judged as the write it makes is.
+//!
+//! The finding has the same rule and words.
 //!
 //! That covers:
 //! - installing a hook: `pre-commit install`, `lefthook install`,

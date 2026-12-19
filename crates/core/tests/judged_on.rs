@@ -23,7 +23,7 @@ fn link() -> Link {
     Link::new("/home/me/repo/keys", "/home/me/.ssh")
 }
 
-/// What a set of directories names, to tell two apart.
+/// Returns what a set of directories names, to tell two apart.
 fn named(paths: &Paths) -> (usize, usize, bool) {
     (
         paths.links.len(),

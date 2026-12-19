@@ -120,7 +120,7 @@ Some commands read a word by where it stands:
   or an action, unless it is a test's value. So `find ~ -name x "$A"` may be
   `-delete`, while `find . -name "$p"` stays a search.
 - A `git push` refspec that starts with `+` or `:` forces or deletes the
-  branch, whatever follows: `git push origin "+$B"`, `":$B"`. That is as
+  branch, whatever follows: `git push origin "+$B"`, `":$B"`. It forces as
   `+main` does.
 - A word that starts as an option is no member of an archive.
 - `cp`, `install`, `mv` and `ln` read `--target-directory=$T`,
@@ -294,7 +294,7 @@ line, as the variables above are.
 A value outside the workspace, or a dynamic one, makes the line
 `unknown`, "takes git config from a file the guard does not read". Examples
 are `GIT_CONFIG_GLOBAL=/tmp/x git status`, `HOME=/tmp/x git status` and
-`HOME=$(mktemp -d) git init`. That is as `HOME=/tmp/x curl` is for curl's
+`HOME=$(mktemp -d) git init`. The same holds for `HOME=/tmp/x curl` for curl's
 options file (see [What reads](secrets.md#what-reads)).
 
 These values are the project's own, or the user's own config, and stay as
@@ -304,7 +304,7 @@ usual:
 - a value that is empty, or the null device:
   `GIT_CONFIG_GLOBAL=/dev/null git status` reads no config;
 - the place git reads the user's own config from when it is not told
-  (#483). That is a `HOME` (`USERPROFILE`) set to the home directory itself:
+  (#483). The place is a `HOME` (`USERPROFILE`) set to the home directory itself:
   `HOME=~`, `HOME=$HOME`, `$env:HOME="$env:USERPROFILE"`, cmd's
   `set HOME=%USERPROFILE%`. It is also an `XDG_CONFIG_HOME` of `~/.config`, and
   a
@@ -315,7 +315,7 @@ usual:
   `GIT_CONFIG_GLOBAL=$PWD/gitconfig`, `HOME=$(pwd)`.
 
 A `~` the shell leaves as it is is a folder of that name where git runs,
-`./~`. That is relative, so it is `unknown`. Such a `~` is quoted or escaped
+`./~`. Such a folder is relative, so it is `unknown`. Such a `~` is quoted or escaped
 in a POSIX shell (`GIT_CONFIG_GLOBAL='~/.gitconfig'`). It is any `~` in cmd
 and in a PowerShell string. It is one the walk does not see expanded, as in
 a word `env` is given.
@@ -350,7 +350,7 @@ show the folders in between:
 - `cd /tmp; env -C /work/app HOME=$PWD git status`;
 - `cd /tmp; HOME=$PWD bash -c 'cd /work/app && git status'`.
 
-Such a value is `unknown`. That is a cautious answer where the folder is the
+Such a value is `unknown`. Such an answer is a cautious answer where the folder is the
 workspace's: `export HOME=$PWD; git status`.
 
 Such a value is one more the variable may hold. A value the line gives after
@@ -484,7 +484,7 @@ stands. `rm $n` deletes a dynamic path. And `cp a $n` and
 
 PowerShell puts a variable's value in a bare word in argument mode, as in a
 double-quoted string. So the reader takes a bare word that holds `$name`,
-`${…}` or `$(…)` as dynamic. That is not so after a backtick,
+`${…}` or `$(…)` as dynamic. The word is not dynamic after a backtick,
 nor inside single quotes. So `dd if=/dev/zero of=$d` is `wipe_disk`, `rm -r x$d`
 a `delete`, and `cp a x$d` an `overwrite`.
 
@@ -543,11 +543,11 @@ So the same line could be read one way on one host and another way on the next.
 
 So the grammar is handed none of these characters.
 Each character past ASCII is written as `_` once for each byte it has.
-That is a name's character to every scanner, the way the grammar's own lexer reads it in a word.
+The `_` is a name's character to every scanner, the way the grammar's own lexer reads it in a word.
 There is one exception: right after the letters, digits and `_` of a `$NAME`.
 There a shell ends the name at a character past ASCII.
 So the grammar is handed a character of the same length that is no name's character.
-That is U+00A1, U+2020 or U+1F600, which no library classes as a space, a letter or a digit.
+The character is U+00A1, U+2020 or U+1F600, which no library classes as a space, a letter or a digit.
 The words are still read from the text as written, so a target never shows what the grammar was handed.
 A letter, a file name, a word of another script or an emoji is therefore read as its ASCII twin is.
 The line gets its answer.
@@ -593,7 +593,7 @@ So two delimiters that differ only there would end each other's body.
 A command after the first would then be read as text.
 
 The line is still read, with a blank written as a space.
-That is where a library that reads it so ends the delimiter at it.
+The space is where a library that reads it so ends the delimiter at it.
 What the line does beside such a here-document is found with that finding, never alone.
 
 #### Shifts that look like here-documents
@@ -677,7 +677,7 @@ Notes on xonsh:
 - `xonsh -V` prints.
 
 Python, JavaScript, Ruby and Perl given inline are read, and what they do is judged.
-That is `python3 -c`, `node -e`, `bun -e`, `deno eval`, `ruby -e` and `perl -e`.
+The interpreters are given code by `python3 -c`, `node -e`, `bun -e`, `deno eval`, `ruby -e` and `perl -e`.
 But a line is safe only for code read whole:
 
 - written whole on the line;
@@ -720,7 +720,7 @@ The second case is a hook set on `$ExecutionContext.InvokeCommand`.
 That holds by assignment or by its `set_` method, `LocationChangedAction` among them.
 
 The third case is code built from text.
-That is `[scriptblock]::Create(…)`, `NewScriptBlock`, `InvokeScript` and `ExpandString`, whose `$( )` subexpressions run.
+Such code is built by `[scriptblock]::Create(…)`, `NewScriptBlock`, `InvokeScript` and `ExpandString`, whose `$( )` subexpressions run.
 
 A block written out is read where it stands.
 So is a string written out as the text of the code.
@@ -736,7 +736,7 @@ A property read (`$row.$col`) has no call, and is not risky.
 Some members of the session may be a hook or a method that runs code:
 
 - a member named only when it runs;
-- a member reached by a way the guard cannot name. That is its `psobject`, `psbase`, `psadapted` or `psextended`, an item by index, or the result of a call.
+- a member reached by a way the guard cannot name. Such a way is its `psobject`, `psbase`, `psadapted` or `psextended`, an item by index, or the result of a call.
 
 A call of such a member, or an assignment to one, is `unknown` in two cases.
 The first is when it comes after a member that leads to the session (`InvokeCommand`, `SessionState`, `SessionStateProxy`).
@@ -763,7 +763,7 @@ Examples:
 - `$x.psobject.Properties['CommandNotFoundAction'].Value = $b`;
 - `$x.GetType().GetProperty('PreCommandLookupAction').SetValue($x, $b)`.
 
-That is the hook on any object.
+The member is the hook on any object.
 It is `unknown` unless its block is written out, which then runs later.
 
 #### Create, Invoke and downloads
@@ -819,7 +819,7 @@ The same rules hold for these:
 - `.Where(…)` and `.ForEach(…)`, whose argument may be a block.
 
 A dynamic script file is `unknown` too.
-That is `-FilePath $f`, and also `-LiteralPath` on `Start-Job`.
+Such a file is `-FilePath $f`, and also `-LiteralPath` on `Start-Job`.
 It counts when given to `Invoke-Command`, `Start-Job`, `Start-ThreadJob` or `Register-ScheduledJob`.
 
 #### Cmdlets given no block
@@ -829,7 +829,7 @@ One of these cmdlets may be given nothing in a block's place:
 - no block;
 - no argument by position;
 - no splat;
-- nothing that stands in for a block. That is `-FilePath`, `-DefinitionName` and `-DefinitionPath` on `Start-Job`, `-MemberName`, `Where-Object -Property`, and `Set-PSReadLineKeyHandler -Function`.
+- nothing that stands in for a block. The thing that stands in is `-FilePath`, `-DefinitionName` and `-DefinitionPath` on `Start-Job`, `-MemberName`, `Where-Object -Property`, and `Set-PSReadLineKeyHandler -Function`.
 
 Then it takes its block from `$PSDefaultParameterValues`, set anywhere in the session, or fails.
 So `Invoke-Command`, `Start-Job -Name x` and `Get-ChildItem | Where-Object` are `unknown`.

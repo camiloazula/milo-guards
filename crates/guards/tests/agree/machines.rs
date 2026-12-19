@@ -1,4 +1,6 @@
-//! The two guards agree on every path of the cases, on declared, named, mounted and linked machines.
+//! Checks that the two guards agree on every path of the cases, on each machine.
+//!
+//! The machines are declared, named, mounted and linked.
 
 use crate::paths::{
     case_files, declared_in, disagree, machines, paths_of, paths_of_the_cases, shells_of,
@@ -34,8 +36,9 @@ fn the_shell_and_the_file_guard_agree_on_every_path_of_the_file_guards_cases() {
     );
 }
 
-/// Whether `paths` names what changes where a path lands or what it is: a
-/// secret, a link, a drive mount or a Windows home.
+/// Whether `paths` names what changes where a path lands or what it is.
+///
+/// It does when it names a secret, a link, a drive mount or a Windows home.
 pub(crate) fn names_more(paths: &Paths) -> bool {
     !paths.secrets.is_empty()
         || !paths.links.is_empty()
@@ -43,11 +46,11 @@ pub(crate) fn names_more(paths: &Paths) -> bool {
         || paths.windows_home.is_some()
 }
 
-/// The same, on each machine a case file declares with something named.
+/// Checks the same on each machine a case file declares with something named.
 ///
-/// That is a secret, a link, a drive mount or a Windows home. What the caller
-/// names changes what a read is. The two guards must still give one answer for
-/// every path of that file.
+/// Such a name is a secret, a link, a drive mount or a Windows home. What the
+/// caller names changes what a read is. The two guards must still give one
+/// answer for every path of that file.
 #[test]
 fn the_shell_and_the_file_guard_agree_on_the_machines_the_cases_declare() {
     let (mut wrong, mut judged, mut flagged) = (Vec::new(), 0_usize, 0_usize);
@@ -83,7 +86,7 @@ fn the_shell_and_the_file_guard_agree_on_the_machines_the_cases_declare() {
     );
 }
 
-/// The machines a case names by default, each with secrets named.
+/// Returns the machines a case names by default, each with secrets named.
 ///
 /// The secrets are a file in the workspace, a folder beside the home
 /// directory's keys, and a file in a temporary folder. So every spelling of the
@@ -126,9 +129,11 @@ pub(crate) fn named_machines() -> Vec<Paths> {
     ]
 }
 
-/// Every spelling of the file guard's `posix.cases` and `windows.cases`, on
-/// each machine with secrets named: the two guards give one answer for each,
-/// with none left out.
+/// Checks every spelling of the file guard's `posix.cases` and `windows.cases`,
+/// with secrets named.
+///
+/// On each machine with secrets named, the two guards give one answer for each
+/// spelling, with none left out.
 #[test]
 fn the_shell_and_the_file_guard_agree_on_every_spelling_where_secrets_are_named() {
     let mut spellings: BTreeSet<String> = BTreeSet::new();
@@ -201,9 +206,10 @@ fn the_shell_and_the_file_guard_agree_on_every_spelling_where_secrets_are_named(
     );
 }
 
-/// The POSIX machine a case names by default on WSL, the drives under
-/// `/mnt` and the Windows home named, and the Windows one in Git Bash, its
-/// drives under `/`.
+/// Returns the POSIX machine a case names by default on WSL and in Git Bash.
+///
+/// On WSL the drives are under `/mnt` and the Windows home is named. In Git
+/// Bash the drives are under `/`.
 pub(crate) fn mounted_machines() -> Vec<Paths> {
     let machines = machines();
     vec![
@@ -215,8 +221,8 @@ pub(crate) fn mounted_machines() -> Vec<Paths> {
     ]
 }
 
-/// Every spelling of the file guard's `posix.cases` and `windows.cases`, on
-/// each machine with its drive mounts named.
+/// Checks every spelling of the file guard's `posix.cases` and `windows.cases`,
+/// with drive mounts named.
 ///
 /// Each spelling of a path under the home directory is also written through the
 /// mounted drive: `/mnt/c/Users/me/...` for `/home/me/...`. The two guards must
@@ -284,8 +290,9 @@ fn the_shell_and_the_file_guard_agree_on_every_spelling_through_mounts() {
     );
 }
 
-/// The machines a case names by default, each with a link to the home
-/// directory's SSH folder.
+/// Returns the machines a case names by default, each linked to the SSH folder.
+///
+/// The link goes to the home directory's SSH folder.
 ///
 /// The link is from the workspace. On the POSIX machine, which is WSL, the
 /// drives under `/mnt` and the Windows home are named too.
@@ -309,8 +316,9 @@ pub(crate) fn linked_machines() -> Vec<Paths> {
     ]
 }
 
-/// Every spelling of the file guard's `posix.cases` and `windows.cases`, on
-/// each machine with links named.
+/// Checks every spelling of the file guard's `posix.cases` and `windows.cases`.
+///
+/// Each is checked on each machine with links named.
 ///
 /// Each spelling of a key under the home directory is also written through
 /// those links: `keys/...` for `~/.ssh/...`, and `up/...` for `~/...`. On WSL

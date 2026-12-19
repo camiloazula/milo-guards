@@ -10,7 +10,7 @@ pub mod shapes;
 
 use milo_guards_code::{Act, Arg, Language};
 
-/// An argument as a case spells it.
+/// Returns an argument as a case spells it.
 ///
 /// It is the value when the code gives it, `?` when it is dynamic, and
 /// `FOLDER*` for a path somewhere in a folder.
@@ -22,7 +22,7 @@ pub fn arg(arg: &Arg) -> String {
     }
 }
 
-/// An act as a case spells it.
+/// Returns an act as a case spells it.
 pub fn show(act: &Act) -> String {
     match act {
         Act::Remove(path) => format!("remove {}", arg(path)),

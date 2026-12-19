@@ -1,6 +1,6 @@
 //! Whether a redirect may fail or lose a descriptor.
 //!
-//! It also says what the walk drops for it.
+//! It also tells what the walk drops for it.
 
 use std::ops::Range;
 
@@ -22,7 +22,7 @@ impl PosixWalker<'_> {
     ///
     /// Any other file may not exist, or not be one the line may open. A copy of
     /// a descriptor (`>&2`, `3>&1`) may be of one that is closed. The line does
-    /// not say which it closed or opened. A dynamic word may be anything.
+    /// not tell which it closed or opened. A dynamic word may be anything.
     pub(super) fn redirects_may_fail(&self, node: Node<'_>) -> bool {
         let mut cursor = node.walk();
         let mut fails = false;
@@ -92,7 +92,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// The lone `-` words the grammar dropped before `redirect`.
+    /// Returns the lone `-` words the grammar dropped before `redirect`.
     ///
     /// Most redirects have none (see [`dropped_dashes`]). The answer is `None`
     /// when other text stands before it.
@@ -247,7 +247,7 @@ impl PosixWalker<'_> {
         });
     }
 
-    /// How `redirect` names its file, as [`Self::opens_by_folder`] says.
+    /// Returns how `redirect` names its file, as [`Self::opens_by_folder`] gives.
     pub(super) fn file_naming(&self, redirect: Node<'_>) -> FileNaming {
         if self.opens_by_folder(redirect) {
             FileNaming::ByFolder

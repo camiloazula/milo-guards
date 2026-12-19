@@ -10,7 +10,7 @@ use crate::programs::archives::{git_reached, may_be_switch, NameCase, Recursion,
 use crate::unit::{may_be_option, Arg};
 use crate::Shell;
 
-/// Returns the folders `7z x` and `7z e` unpack into: `-oDIR`, or the working directory.
+/// Returns the folders `7z x` and `7z e` unpack into: `-oDIR`, or the working folder.
 pub(super) fn seven_zip(args: &[Arg]) -> Option<Vec<Arg>> {
     let command = args.iter().find_map(|arg| {
         arg.known()
@@ -174,7 +174,7 @@ pub(super) fn seven_zip_removes(args: &[Arg], shell: Shell) -> Removed {
         ..
     } = read;
     // Given no names and no `-i`, `a` and `u` pack everything under the
-    // working directory (the default wildcard `*`). An argument that may be
+    // working folder (the default wildcard `*`). An argument that may be
     // a switch leaves it as one reading, so it stays when the operands that
     // are certain are no more than the command and the archive.
     let all_known = members.iter().all(|member| member.known().is_some());
@@ -440,7 +440,7 @@ pub(crate) fn rar_written(args: &[Arg]) -> ArchivesWritten {
 /// They are those of `m` and `mf`. They are also those of `a`, `u` and `f`
 /// given `-df`, `-dr` (to the recycle bin) or `-dw` (wiped). They are the
 /// operands after the archive's name, and the lists named with `@`. With
-/// none, they are everything under the working directory (`*`). Switches are
+/// none, they are everything under the working folder (`*`). Switches are
 /// single words, not case-sensitive, and may stand anywhere before `--`. A
 /// dynamic command may be `m`, and a dynamic switch may be `-df`.
 pub(super) fn rar_removes(args: &[Arg]) -> Vec<Arg> {

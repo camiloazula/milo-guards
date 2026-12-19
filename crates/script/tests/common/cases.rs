@@ -94,13 +94,13 @@ pub enum Instead {
 }
 
 impl Instead {
-    /// What `instead` on a finding says this is.
+    /// Returns what `instead` on a finding says this is.
     fn of(instead: Option<&String>) -> Self {
         instead.map_or(Self::Nothing, |text| Self::Says(text.clone()))
     }
 }
 
-/// The word a case file writes a language with.
+/// Returns the word a case file writes a language with.
 pub fn language_name(language: Language) -> &'static str {
     match language {
         Language::Python => "python",
@@ -111,7 +111,8 @@ pub fn language_name(language: Language) -> &'static str {
 }
 
 impl Expect {
-    /// The answer as a case file writes it, its fields in a fixed order.
+    /// Returns the answer as a case file writes it, its fields in a fixed
+    /// order.
     pub fn spelled(&self) -> String {
         let names = |rules: &[Rule]| {
             rules
@@ -162,7 +163,7 @@ impl Expect {
     }
 }
 
-/// Every case of the file named `name`, checked.
+/// Checks every case of the file named `name`.
 ///
 /// A missing file, a refused line and a wrong case each fail the test, named by
 /// file and line.
@@ -170,17 +171,18 @@ pub fn check(name: &str) {
     runner::check_cases(name, cases, wrong);
 }
 
-/// The cases of the file named `name`; every refusal fails the test.
+/// Returns the cases of the file named `name`; every refusal fails the test.
 pub fn load(name: &str) -> Vec<Case> {
     runner::load_cases(name, cases)
 }
 
-/// The cases of `source`, the text of the file `file`, or every refusal.
+/// Returns the cases of `source`, the text of the file `file`, or every
+/// refusal.
 pub fn parse(file: &str, source: &str) -> Result<Vec<Case>, Vec<String>> {
     format::parse(file, source).and_then(|records| cases(&records))
 }
 
-/// The key a repeated case shares with the first.
+/// Returns the key a repeated case shares with the first.
 ///
 /// It is the language, the paths, the code judged and the answer.
 pub fn key(case: &Case) -> (&'static str, String, String, Expect) {
@@ -192,7 +194,7 @@ pub fn key(case: &Case) -> (&'static str, String, String, Expect) {
     )
 }
 
-/// One line for a case, its fields tab separated.
+/// Returns one line for a case, its fields tab separated.
 ///
 /// The fields are where it is, the language, the paths, the answer, and the
 /// code as Rust writes a string.
@@ -207,7 +209,7 @@ pub fn dumped(case: &Case) -> String {
     )
 }
 
-/// What is wrong with `case`.
+/// Returns what is wrong with `case`.
 ///
 /// There is one message for each expectation it misses, and one for a reason
 /// that is not one plain sentence. There is one more when the same code gets
@@ -283,7 +285,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
     wrong
 }
 
-/// The expectations about the finding `of` that its words miss.
+/// Returns the expectations about the finding `of` that its words miss.
 ///
 /// They are its `reason`, its `target` and its `instead`.
 fn missed_words(expect: &Expect, of: Option<&milo_guards_script::Finding>) -> Vec<String> {
@@ -310,7 +312,7 @@ fn missed_words(expect: &Expect, of: Option<&milo_guards_script::Finding>) -> Ve
     missed
 }
 
-/// The cases of `records`, or every refusal.
+/// Returns the cases of `records`, or every refusal.
 ///
 /// A refusal is an unknown word or field, a malformed answer, an unknown
 /// language or machine, or a repeated case.
@@ -340,7 +342,7 @@ fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
     )
 }
 
-/// The language, paths (with their name) and answer of a case's words.
+/// Returns the language, paths (with their name) and answer of a case's words.
 fn case(
     words: &[Word],
     machines: &HashMap<String, Paths>,
@@ -364,7 +366,7 @@ fn case(
     Ok((language, (machine.to_string(), paths), expect))
 }
 
-/// `expect` with the word `name` (and its `value`) added.
+/// Returns `expect` with the word `name` (and its `value`) added.
 fn answer(expect: &mut Expect, name: &str, value: Option<&str>) -> Result<(), String> {
     match (name, value) {
         ("safe", None) => expect.safe = true,

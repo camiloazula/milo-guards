@@ -17,13 +17,13 @@ use std::path::{Path, PathBuf};
 /// The most lines a `.rs` file may have.
 const MOST_LINES: usize = 1_000;
 
-/// The repository's root, two folders above this crate.
+/// Returns the repository's root, two folders above this crate.
 fn root() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     root.canonicalize().unwrap_or(root)
 }
 
-/// Every `.rs` file under `dir`, but those in a folder named `target`.
+/// Returns every `.rs` file under `dir`, but those in a folder named `target`.
 ///
 /// An entry that cannot be read fails the walk rather than being skipped.
 fn sources(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
@@ -47,7 +47,7 @@ fn sources(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
     Ok(())
 }
 
-/// A line for each of `files` (a path and its line count) over `most`.
+/// Returns a line for each of `files` (a path and its line count) over `most`.
 fn too_long(files: &[(String, usize)], most: usize) -> Vec<String> {
     files
         .iter()

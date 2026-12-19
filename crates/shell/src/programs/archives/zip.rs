@@ -1,13 +1,13 @@
 //! What `zip` and `unzip` are asked to do.
 //!
-//! That is the archive, the members and the files `-m` removes.
+//! This covers the archive, the members and the files `-m` removes.
 
 use super::{git_reached, long_option, may_be_switch, NameCase, Recursion, Removed};
 use crate::arg::{could_be, may_be_option, may_split, Arg};
 use crate::path::within;
 use crate::Shell;
 
-/// The folder `unzip` unpacks into.
+/// Returns the folder `unzip` unpacks into.
 ///
 /// It is `-d dir` (`-ddir`, in a bundle such as `-od dir`), or the working
 /// directory. Listing, testing and unpacking to the screen write nothing.
@@ -115,7 +115,7 @@ impl Zip {
     }
 }
 
-/// What `zip` is asked to do.
+/// Returns what `zip` is asked to do.
 ///
 /// Its members are the operands after the archive's name, and the names it
 /// reads from its input (`-@`).
@@ -124,7 +124,7 @@ impl Zip {
 /// - Those that follow a bare `-i` only choose among the files under each
 ///   operand. They stand in for the operands when none is given.
 /// - With no operand and no pattern, `-u`, `-f` and `-FS` take the files the
-///   archive lists, which are under the working directory (`*`).
+///   archive lists, which are under the working folder (`*`).
 /// - `-xpat` and `--exclude=pat` are one value and open no list.
 ///
 /// An argument that only a run can show, inside a list, may end it, since it
@@ -163,12 +163,12 @@ struct ZipTakes {
 /// Where the names `zip` works on come from, besides its operands.
 #[derive(Default)]
 struct Sources {
-    /// Says whether `-@` (`--names-stdin`) reads the names from its input.
+    /// Whether `-@` (`--names-stdin`) reads the names from its input.
     from_input: bool,
-    /// Says whether `-u`, `-f` or `-FS` take the archive's own entries, with no
+    /// Whether `-u`, `-f` or `-FS` take the archive's own entries, with no
     /// names given.
     listed: bool,
-    /// Says whether `-sf` (`--show-files`) only shows what an archive holds.
+    /// Whether `-sf` (`--show-files`) only shows what an archive holds.
     shows: bool,
 }
 
@@ -220,7 +220,7 @@ impl<'a> ZipReader<'a> {
         }
     }
 
-    /// An argument that is no option: an operand, or a name in a list.
+    /// Reads an argument that is no option: an operand, or a name in a list.
     fn operand(&mut self, arg: &Arg) {
         // A lone `@` ends a list and is no operand.
         if self.list.is_some() && arg.known() == Some("@") {
@@ -239,7 +239,8 @@ impl<'a> ZipReader<'a> {
         }
     }
 
-    /// An option, long or a bundle of short ones, or the `--` that ends them.
+    /// Reads an option, long or a bundle of short ones, or the `--` ending
+    /// them.
     fn option(&mut self, text: &str) {
         self.list = None;
         if text == "--" {
@@ -251,7 +252,7 @@ impl<'a> ZipReader<'a> {
         }
     }
 
-    /// The next argument, taken as the value of an option.
+    /// Returns the next argument, taken as the value of an option.
     fn value(&mut self, attached: Option<&str>) -> Option<Arg> {
         match attached {
             Some(value) => Some(Arg::Known(value.to_string())),
@@ -259,7 +260,7 @@ impl<'a> ZipReader<'a> {
         }
     }
 
-    /// A long option, `long` without its dashes.
+    /// Reads a long option, `long` without its dashes.
     fn long_option(&mut self, long: &str) {
         let (name, attached) = match long.split_once('=') {
             Some((name, value)) => (name, Some(value)),
@@ -299,7 +300,7 @@ impl<'a> ZipReader<'a> {
         }
     }
 
-    /// A bundle of short options, `letters` without its dash.
+    /// Reads a bundle of short options, `letters` without its dash.
     fn short_options(&mut self, letters: &str) {
         self.sources.shows |= letters == "sf";
         let mut before = None;
@@ -335,9 +336,9 @@ impl<'a> ZipReader<'a> {
         }
     }
 
-    /// What one option letter does, and how it takes a value.
+    /// Returns what one option letter does, and how it takes a value.
     ///
-    /// `rest` is the bundle after it, and `after_f` says whether `F` came
+    /// `rest` is the bundle after it, and `after_f` tells whether `F` came
     /// before it. A value stands in the next argument when nothing follows the
     /// option's name. It is the rest of this one when something does. Either
     /// way it ends the bundle.
@@ -407,7 +408,7 @@ impl<'a> ZipReader<'a> {
         takes
     }
 
-    /// What the arguments came to: the archive written, and the members.
+    /// Returns what the arguments came to: the archive written, and the members.
     fn finish(mut self, unread: bool) -> Zip {
         // The archive it writes is its first operand, unless it only shows
         // one.
@@ -443,8 +444,8 @@ impl<'a> ZipReader<'a> {
     }
 }
 
-/// The files `zip` adds: the `operands`, or what the patterns of `-i`
-/// pick under each.
+/// Returns the files `zip` adds: the `operands`, or what `-i` patterns pick
+/// under each.
 fn members_of(operands: Vec<Arg>, included: Vec<Arg>, shell: Shell) -> Vec<Arg> {
     if operands.is_empty() {
         included
@@ -484,7 +485,7 @@ fn pairs_fit(operands: &[Arg], patterns: &[Arg]) -> bool {
     pairs <= ZIP_PAIRS_LIMIT && joined <= ZIP_PAIRS_BYTES
 }
 
-/// The readable start of an argument, as far as it is text.
+/// Returns the readable start of an argument, as far as it is text.
 ///
 /// For a known argument it is the value. For a dynamic one it is the text as
 /// written (`-p"$PASS"` starts with `-p`).

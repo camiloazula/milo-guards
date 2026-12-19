@@ -1,5 +1,7 @@
-//! What the random-line tests of `robust/`, `limits.rs` and `timing/`
-//! share: a seeded generator, the pieces of syntax they join, and the shells.
+//! What the random-line tests of `robust/`, `limits.rs` and `timing/` share.
+//!
+//! They share a seeded generator, the pieces of syntax they join, and the
+//! shells.
 
 #![allow(dead_code, unreachable_pub)]
 
@@ -10,7 +12,7 @@ pub use milo_guards_testkit::lcg::Lcg;
 
 /// More syntax than `PIECES`.
 ///
-/// That is quotes and substitutions left open, here-documents with no end, and
+/// It adds quotes and substitutions left open, here-documents with no end, and
 /// here-strings. It is also control and Unicode edge characters, PowerShell and
 /// cmd metacharacters, the keywords that open a block, and a few plain words.
 pub const WIDE_PIECES: [&str; 76] = [
@@ -110,8 +112,12 @@ pub fn paths_for(shell: Shell) -> milo_guards_shell::Paths {
     }
 }
 
-/// A line cut where it may split a character, with bytes no text holds
-/// joined on, read back the way `String::from_utf8_lossy` does.
+/// Returns a line cut where it may split a character, with stray bytes joined
+/// on.
+///
+/// No text holds those bytes.
+///
+/// The line is read back the way `String::from_utf8_lossy` does.
 pub fn lossy(line: &str, random: &mut Lcg) -> String {
     let mut bytes = line.as_bytes().to_vec();
     if !bytes.is_empty() && random.next().is_multiple_of(2) {
@@ -123,7 +129,7 @@ pub fn lossy(line: &str, random: &mut Lcg) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-/// The wide noise `robust/` judges and `timing/` times.
+/// Returns the wide noise `robust/` judges and `timing/` times.
 ///
 /// It is 4,500 lines of up to 32 of [`WIDE_PIECES`], joined with or without
 /// spaces. A third of them are cut, or have stray bytes joined on ([`lossy`]).

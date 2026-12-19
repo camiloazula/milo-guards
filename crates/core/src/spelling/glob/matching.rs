@@ -33,13 +33,13 @@ pub(super) fn can_match_cmd<'a>(
     })
 }
 
-/// The tokens of a cmd pattern, and which of them can match nothing.
+/// Returns the tokens of a cmd pattern, and which of them can match nothing.
 ///
 /// These can match nothing:
 ///
 /// - a `?` in a run at the end or just before a `.`;
-/// - a `.` followed by `*` or `?`. That is cmd's DOS dot, which can match
-///   nothing at the end of a name. Any such dot is taken to, to err to Risky;
+/// - a `.` followed by `*` or `?`: cmd's DOS dot, which can match nothing at
+///   the end of a name. Any such dot is taken to, to err to Risky;
 /// - cmd's own `>` and `"`, anywhere.
 pub(super) fn cmd_tokens(pattern: &str, dos: DosWildcards) -> (Vec<Token>, Vec<bool>) {
     let tokens = tokens_in(pattern, Flavour::Windows, Brackets::Bash, dos);
@@ -101,7 +101,8 @@ pub(super) fn matches_by(
     run(tokens, optional, start, len, takes)[tokens.len()]
 }
 
-/// The token positions `tokens` can stand at after reading `len` characters.
+/// Returns the token positions `tokens` can stand at after reading `len`
+/// characters.
 ///
 /// See [`matches_by`]. It starts from the positions marked in `states`.
 pub(super) fn run(
@@ -198,10 +199,10 @@ pub(super) fn settle(
 ///   Names compare without case, by the Unicode lower and upper case of each
 ///   character, so that `ı` and `İ` count as an `i`.
 ///
-/// `hidden` says whether a wildcard can match a name's leading dot, as
-/// PowerShell and cmd wildcards do. When it is `false`, the POSIX rule holds:
-/// a name that starts with `.` is matched only by a pattern that starts with
-/// a literal `.`.
+/// `hidden` is the dotglob setting: whether a wildcard can match a name's
+/// leading dot, as PowerShell and cmd wildcards do. When it is `false`, the
+/// POSIX rule holds: a name that starts with `.` is matched only by a pattern
+/// that starts with a literal `.`.
 #[must_use]
 pub fn matches(pattern: &str, name: &str, flavour: Flavour, hidden: bool) -> bool {
     matches_case(pattern, name, flavour, hidden.into(), Case::Sensitive)
@@ -219,7 +220,9 @@ pub(crate) fn matches_dotglob(
 
 /// Answers [`matches()`] with names compared without case on POSIX too.
 ///
-/// That is how `find -iname` and `-ipath` compare them.
+/// This is how `find -iname` and `-ipath` compare them.
+///
+/// `hidden` is the dotglob setting, as for [`matches()`].
 #[must_use]
 pub fn matches_ignoring_case(pattern: &str, name: &str, flavour: Flavour, hidden: bool) -> bool {
     matches_case(pattern, name, flavour, hidden.into(), Case::Folded)
@@ -233,6 +236,8 @@ pub fn matches_ignoring_case(pattern: &str, name: &str, flavour: Flavour, hidden
 /// it, its lower case or its upper case, each read with case. So
 /// `[!R]ules.md` matches `rules.md`, which a fold of both would refuse. On
 /// Windows names compare without case, as in [`matches()`].
+///
+/// `hidden` is the dotglob setting, as for [`matches()`].
 #[must_use]
 pub fn matches_in_any_case(pattern: &str, name: &str, flavour: Flavour, hidden: bool) -> bool {
     if flavour == Flavour::Windows {

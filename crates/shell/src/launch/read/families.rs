@@ -76,8 +76,9 @@ impl Hands {
     }
 }
 
-/// The unit a wrapper named `key` runs: the program at `start`, handed what
-/// `hands` says.
+/// Returns the unit a wrapper named `key` runs: the program at `start`.
+///
+/// The program is handed what `hands` says.
 pub(in crate::launch) fn inner(unit: Unit, key: String, start: usize, hands: &Hands) -> Unit {
     let mut lookalikes = unit.lookalikes_after(start);
     // A `time` written quoted or escaped is the program, wherever it stands,
@@ -155,7 +156,7 @@ impl<'a> ProgramCall<'a> {
         self.unit.shell == Shell::Posix
     }
 
-    /// The operands of the words that start a command of their own.
+    /// Returns the operands of the words that start a command of their own.
     fn operands(&self) -> CommandPrefixArgs<'a> {
         CommandPrefixArgs::of(self.unit, self.fish)
     }
@@ -173,7 +174,7 @@ pub(in crate::launch) struct Launched {
     pub(in crate::launch) fish: bool,
 }
 
-/// What the program `key` of `unit` runs, if it runs another.
+/// Returns what the program `key` of `unit` runs, if it runs another.
 pub(in crate::launch) fn launch(key: &str, unit: &Unit, launched: Launched) -> Launch {
     let call = ProgramCall {
         key,
@@ -188,7 +189,7 @@ pub(in crate::launch) fn launch(key: &str, unit: &Unit, launched: Launched) -> L
         .unwrap_or(Launch::Itself)
 }
 
-/// The families of programs that [`launch`] asks in turn.
+/// Returns the families of programs that [`launch`] asks in turn.
 ///
 /// The first that knows the program answers, so a program two of them could
 /// read is read by the earlier one.
@@ -217,7 +218,7 @@ const FAMILIES: &[fn(&ProgramCall<'_>) -> Option<Launch>] = &[
     file_finders,
 ];
 
-/// What `rails`, `rake`, `spring rails` and `ruby bin/rails` run.
+/// Returns what `rails`, `rake`, `spring rails` and `ruby bin/rails` run.
 ///
 /// It also gives the template `LOCATION` of the environment names.
 fn rails_or_rake(call: &ProgramCall<'_>) -> Option<Launch> {
@@ -236,7 +237,7 @@ fn rails_or_rake(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// The template the variable `LOCATION` names for the arguments `rest` of
+/// Returns the template the variable `LOCATION` names for the arguments `rest` of
 /// `rails` or `rake`.
 ///
 /// Every value it is given may be the template, and the riskiest of them counts
@@ -262,8 +263,10 @@ fn template_of_environment(unit: &Unit, rest: &[Arg]) -> Option<Launch> {
     template
 }
 
-/// The wrappers that run the program after their own options and nothing
-/// else (see [`SimpleWrapper`]).
+/// Reads the wrappers that run the program after their own options (see
+/// [`SimpleWrapper`]).
+///
+/// They do nothing else.
 fn options_only_wrappers(call: &ProgramCall<'_>) -> Option<Launch> {
     SimpleWrapper::named(call.key, call.unit.shell).map(|wrapper| wrapper.launch(call.args))
 }
@@ -294,7 +297,7 @@ fn privilege(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// The programs that run a script given in one of their options.
+/// Returns the programs that run a script given in one of their options.
 ///
 /// They are `rsync -e`, zsh's `emulate -c` and `su -c`.
 fn script_options(call: &ProgramCall<'_>) -> Option<Launch> {
@@ -374,7 +377,7 @@ fn spawners(call: &ProgramCall<'_>) -> Option<Launch> {
     }
 }
 
-/// Tracers, runners in a guest or with secrets, and similar tools.
+/// Reads tracers, runners in a guest or with secrets, and similar tools.
 ///
 /// Each runs the program after its own options.
 fn tool_runners(call: &ProgramCall<'_>) -> Option<Launch> {
@@ -446,7 +449,7 @@ fn multi_call(call: &ProgramCall<'_>) -> Option<Launch> {
     (call.not_cmd() && MULTI_CALL.contains(&call.key)).then(|| runs(call.args, Some(0)))
 }
 
-/// The words that start a command of their own, which the grammar reads apart.
+/// Returns the words that start a command of their own, which the grammar reads apart.
 ///
 /// The grammar does not read them as it does a program. They are fish's
 /// `and`, zsh's `noglob` and `repeat`, `coproc`, a group or a negation, and
@@ -510,7 +513,7 @@ fn command_starts(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// Sandboxes and fakers, which map the file system or the clock.
+/// Reads sandboxes and fakers, which map the file system or the clock.
 ///
 /// They do so for the program they run.
 fn sandboxes(call: &ProgramCall<'_>) -> Option<Launch> {
@@ -528,7 +531,7 @@ fn sandboxes(call: &ProgramCall<'_>) -> Option<Launch> {
     }
 }
 
-/// The programs that run a command given as an argument, an option or input.
+/// Returns the programs that run a command given as an argument, an option or input.
 ///
 /// They are `entr`, `man`, `fzf`, `tmux`, `at` and `watch`.
 fn given_commands(call: &ProgramCall<'_>) -> Option<Launch> {
@@ -573,7 +576,7 @@ fn given_commands(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// The builtins that run a script or read one: `eval`, `trap`, `source` and
+/// Returns the builtins that run a script or read one: `eval`, `trap`, `source` and
 /// `.`.
 fn shell_builtins(call: &ProgramCall<'_>) -> Option<Launch> {
     if !call.posix() {
@@ -595,7 +598,7 @@ fn shell_builtins(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// The package runners, and the packages that run a command.
+/// Returns the package runners, and the packages that run a command.
 ///
 /// Each starts the program it names.
 fn package_runners(call: &ProgramCall<'_>) -> Option<Launch> {
@@ -629,7 +632,7 @@ fn package_runners(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// The programs that run commands through a shell besides their own work.
+/// Returns the programs that run commands through a shell besides their own work.
 ///
 /// They are archivers, `aria2c`, `mapfile`, `install --strip-program`, `split
 /// --filter` and `git`.
@@ -650,7 +653,7 @@ fn commands_in_options(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// The shells and the interpreters.
+/// Returns the shells and the interpreters.
 ///
 /// They run a script or code given to them, or read it from their input.
 fn scripting_programs(call: &ProgramCall<'_>) -> Option<Launch> {
@@ -666,7 +669,7 @@ fn scripting_programs(call: &ProgramCall<'_>) -> Option<Launch> {
         // This holds under cmd and PowerShell too. There the code they are
         // given is not read, and that comes back as `unknown`. A line with
         // nothing to run (`python --version`, a bare `python`) reads its input
-        // only where it did before. That is under any shell but cmd, and
+        // only where it did before. It reads it under any shell but cmd, and
         // anywhere when something is piped into it or a file is redirected onto
         // it.
         key if is_interpreter(key) => {
@@ -676,7 +679,7 @@ fn scripting_programs(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// The shells and commands of Windows that run a script: `cmd`,
+/// Returns the shells and commands of Windows that run a script: `cmd`,
 /// `powershell` and `Invoke-Expression`.
 fn windows_shells(call: &ProgramCall<'_>) -> Option<Launch> {
     let ProgramCall { unit, args, .. } = *call;
@@ -693,7 +696,7 @@ fn windows_shells(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// An editor handed an input, which reads its commands or keys from there.
+/// Returns an editor handed an input, which reads its commands or keys from there.
 ///
 /// The keys are the ones it is typed.
 fn editor(call: &ProgramCall<'_>) -> Option<Launch> {
@@ -709,7 +712,7 @@ fn editor(call: &ProgramCall<'_>) -> Option<Launch> {
     )
 }
 
-/// The commands that start another program on Windows: `Start-Process`,
+/// Returns the commands that start another program on Windows: `Start-Process`,
 /// cmd's `start` and `runas`.
 fn windows_starts(call: &ProgramCall<'_>) -> Option<Launch> {
     let ProgramCall { unit, args, .. } = *call;
@@ -724,7 +727,7 @@ fn windows_starts(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// Windows' console hosts and runners, from any shell of Windows.
+/// Reads Windows' console hosts and runners, from any shell of Windows.
 ///
 /// They hand the command after their own options on.
 fn windows_launchers(call: &ProgramCall<'_>) -> Option<Launch> {
@@ -813,7 +816,7 @@ pub(super) fn started_in(
     in_folder(folder, launch)
 }
 
-/// The commands `su` runs, each `-c` or `--command`, wherever it stands in the
+/// Returns the commands `su` runs, each `-c` or `--command`, wherever it stands in the
 /// options.
 ///
 /// The util-linux `su` runs the last, and each one is read so that no other can

@@ -319,7 +319,7 @@ So `judge_address(a)` is `judge("http://a/")` whenever that URL's host is
 an address. For an IPv6 address with no brackets it is
 `judge("http://[a]/")`. The two differ only on the cautious side:
 - A text that holds what a URL holds around its host is `unreadable` here.
-  That is `/`, `?`, `#`, `\` or `@`: `8.8.8.8/32`, `8.8.8.8?x`,
+  Such a part is `/`, `?`, `#`, `\` or `@`: `8.8.8.8/32`, `8.8.8.8?x`,
   `user@127.0.0.1`. The URL may be safe, or have another finding.
 - A zone is no part of a URL to the parser (`judge` calls
   `[fe80::1%25en0]` unreadable). Here it is read on an address that is a

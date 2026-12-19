@@ -29,8 +29,8 @@ pub(super) const DISK_DEVICES: [&str; 11] = [
 ///
 /// - a key or a credential (`Secret`);
 /// - a file that runs or configures what runs later (`Startup`);
-/// - the repository's history (`History`). That is not here: a workspace's
-///   own `.git` is told by its name.
+/// - the repository's history (`History`), which is not here: a workspace's own
+///   `.git` is told by its name.
 ///
 /// This lists the places known to hold secrets; it is not a proof that
 /// nowhere else does.
@@ -360,8 +360,8 @@ pub(super) const WINDOWS_SYSTEM: [&str; 4] = [
 
 /// What a POSIX system keeps readable in `/dev`.
 ///
-/// That is what discards, what is random or zero, and the terminal and standard
-/// streams. Every other device is a way to the disk or the memory.
+/// These are what discards, what is random or zero, and the terminal and
+/// standard streams. Every other device is a way to the disk or the memory.
 pub(super) const DEV_READABLE: [&str; 8] = [
     "null", "zero", "random", "urandom", "tty", "stdin", "stdout", "stderr",
 ];

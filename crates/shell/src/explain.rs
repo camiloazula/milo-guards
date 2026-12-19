@@ -39,7 +39,7 @@ pub struct ArgExplanation {
     /// `'a b'`, `git reset --hard` for the script of
     /// `bash -c 'git reset --hard'`. An unknown or template argument keeps its
     /// source text (`"$X"`, quotes and all), since it has no value yet. For
-    /// what a pipeline hands on, it is a placeholder (`<input>`).
+    /// what a pipeline passes on, it is a placeholder (`<input>`).
     pub written: String,
     /// How its value is known.
     pub kind: ArgKind,
@@ -51,7 +51,7 @@ pub struct ArgExplanation {
     /// inside the workspace; the rules decide which are paths.
     ///
     /// `None` for an option (`-rf`, `/s`), a dynamic value, and what a pipeline
-    /// hands on. In a POSIX shell nothing after the first `--` is an option: in
+    /// passes on. In a POSIX shell nothing after the first `--` is an option: in
     /// `rm -- -rf`, `--` is not placed and `-rf` is.
     pub resolved: Option<String>,
 }
@@ -81,9 +81,9 @@ pub struct UnitExplanation {
     /// It is the number the depth limit counts:
     /// - `0` for the line itself;
     /// - one more for each `bash -c`, `eval` or `cmd /c`;
-    /// - one more for a part of the line that the grammar reads again. That is
-    ///   what follows the `&&` in cmd's `set X=1 && del y`, or the stage after
-    ///   `--%` in PowerShell.
+    /// - one more for a part of the line that the grammar reads again. Examples
+    ///   are what follows the `&&` in cmd's `set X=1 && del y`, and the stage
+    ///   after `--%` in PowerShell.
     pub depth: usize,
     /// The program as written, after its wrappers came off.
     pub program: String,
@@ -162,20 +162,20 @@ pub struct Explanation {
 }
 
 impl Explanation {
-    /// Every finding of the line, each once, in the order `judge`
+    /// Returns every finding of the line, each once, in the order `judge`
     /// reports them.
     #[must_use]
     pub fn findings(&self) -> &[Finding] {
         &self.findings
     }
 
-    /// What `judge` answers for the line: safe when there is no finding.
+    /// Returns what `judge` answers for the line: safe when there is no finding.
     pub fn assessment(&self) -> Assessment {
         self.findings.iter().cloned().collect()
     }
 }
 
-/// The name of a shell in the tree.
+/// Returns the name of a shell in the tree.
 const fn shell_name(shell: Shell) -> &'static str {
     match shell {
         Shell::Posix => "posix",
@@ -236,7 +236,7 @@ fn redirects(
                 &write.target,
                 Scope {
                     dir: write.dir.as_deref(),
-                    hidden: write.hidden,
+                    dotglob: write.dotglob,
                 },
                 write.shell,
                 resolver,
@@ -321,13 +321,13 @@ fn of_unit<'a>(
                 },
                 resolved: arg.known().filter(|_| !option).and_then(|text| {
                     placed
-                        .entry((dir, shell_name(unit.shell), unit.standing.hidden, text))
+                        .entry((dir, shell_name(unit.shell), unit.standing.dotglob, text))
                         .or_insert_with(|| {
                             resolved(
                                 arg,
                                 Scope {
                                     dir: unit.dir.as_deref(),
-                                    hidden: unit.standing.hidden,
+                                    dotglob: unit.standing.dotglob,
                                 },
                                 unit.shell,
                                 resolver,
@@ -340,7 +340,7 @@ fn of_unit<'a>(
             .collect(),
         wrappers: unit.wrappers.clone(),
         dir: folder(unit.dir.as_ref(), folders),
-        hidden: unit.standing.hidden,
+        hidden: unit.standing.dotglob,
         stage: unit.stage.map(|stage| PipelineStage {
             pipeline: stage.pipeline,
             index: stage.index,
@@ -355,7 +355,7 @@ fn of_unit<'a>(
 /// text of it.
 type ExplainedFolders = HashMap<*const Arg, Arc<str>>;
 
-/// The text of `dir`, shared with every unit that runs from the same folder.
+/// Returns the text of `dir`, shared with every unit that runs from the same folder.
 ///
 /// The key is the address of the shared [`Arg`], which `split` holds while the
 /// map lives, so it names one folder.
@@ -447,7 +447,7 @@ impl fmt::Display for Escaped<'_> {
 }
 
 impl fmt::Display for Explanation {
-    /// A short indented tree of the line, its units, redirects and findings.
+    /// Returns a short indented tree of the line, its units, redirects and findings.
     ///
     /// Each unit comes with what it was read as and what it found. Then come
     /// the redirects, and what the line found itself. A folder is written in

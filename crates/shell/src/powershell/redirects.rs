@@ -136,7 +136,7 @@ pub(super) fn bare_redirect(text: &str) -> Bare<'_> {
 }
 
 impl<'a> PowerShellWalker<'a> {
-    /// A redirect.
+    /// Walks a redirect.
     ///
     /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
@@ -145,7 +145,7 @@ impl<'a> PowerShellWalker<'a> {
         self.children(node, None, level);
     }
 
-    /// A word that may be a redirect, which the guard cannot place.
+    /// Notes a word that may be a redirect, which the guard cannot place.
     pub(super) fn unclear_redirect(&mut self, node: Node<'_>) {
         self.split.problem(
             Rule::Unknown,
@@ -154,7 +154,7 @@ impl<'a> PowerShellWalker<'a> {
         );
     }
 
-    /// One part of a command (see [`Self::command_children`]).
+    /// Walks one part of a command (see [`Self::command_children`]).
     pub(super) fn command_child(&mut self, child: Node<'_>, level: usize, state: &mut Redirects) {
         let kind = child.kind();
         // A parameter after a `1>` (`1> --hard`) may or may not be the file
@@ -184,7 +184,7 @@ impl<'a> PowerShellWalker<'a> {
         self.redirect_child(child, &bare, target, level, state);
     }
 
-    /// How a part of a command holds a `>`.
+    /// Returns how a part of a command holds a `>`.
     ///
     /// This is when it is not the file a `1>` is followed by (`target`).
     fn bare_kind(&self, child: Node<'_>, target: bool) -> Bare<'a> {
@@ -281,7 +281,7 @@ impl<'a> PowerShellWalker<'a> {
         }
     }
 
-    /// The file glued to a redirect operator (`..\x.txt` in `1>..\x.txt`).
+    /// Returns the file glued to a redirect operator (`..\x.txt` in `1>..\x.txt`).
     ///
     /// A variable by itself is read as one. Anything else with a `$` in it is
     /// dynamic.
@@ -298,7 +298,7 @@ impl<'a> PowerShellWalker<'a> {
         }
     }
 
-    /// A redirect to a file: `>`, `>>`, `2>`, `*>`.
+    /// Notes a redirect to a file: `>`, `>>`, `2>`, `*>`.
     ///
     /// A merge (`2>&1`) writes nothing, and neither does the `<` the grammar
     /// reads as one, which makes the line unreadable (see [`refused_input`]).

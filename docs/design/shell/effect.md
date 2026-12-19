@@ -129,7 +129,7 @@ Protected paths are about writes, and do not count here.
   - Anywhere else is the home folder, a system folder, a folder that holds the workspace (`..`), a disk, the registry, or anywhere outside the workspace.
   - It is also a temporary folder itself (`ls /tmp`). A file inside it is `Workspace`.
   - A **secret** is core's `Sensitivity::Secret`, even inside the workspace.
-    That is a key or a credential: `~/.ssh`, `~/.aws`, `~/.netrc` and the rest of core's list.
+    A secret is a key or a credential: `~/.ssh`, `~/.aws`, `~/.netrc` and the rest of core's list.
     It is also a secret the caller names in `Paths::secrets`, also when it is protected too.
   - That covers a workspace that is the home folder, or one that holds a folder of logins.
     It also covers one with an `.env` the caller names.
@@ -150,21 +150,21 @@ The places are these:
 - the folder a `cd`, `pushd` or `Set-Location` goes into.
   Going in is a read, so `cd ~` is `Beyond` even as a line of its own.
   That matters for a caller that keeps the shell between lines;
-- **the working directory, when a reader with no file operand reads it without being told.**
+- **the working folder, when a reader with no file operand reads it without being told.**
   - The readers `ls`, `du`, `fd`, `find` with no start, `rg PATTERN`, `grep -r PATTERN`, and `Get-ChildItem` and `dir` with no path read the folder the line runs in.
-    That is the caller's `cwd`, moved by every `cd` the guard follows, the way `judge` follows it.
-  - The program `git` reads the repository at the working directory, or at the folder `-C` names.
+    That folder is the caller's `cwd`, moved by every `cd` the guard follows, the way `judge` follows it.
+  - The program `git` reads the repository at the working folder, or at the folder `-C` names.
     It is chained: `-C a -C b` is `a/b`, and an absolute one starts over.
   - A line run from outside the workspace is `Beyond`.
     So is one run after `cd ~`, or after a `cd ..` past the workspace's root;
 - the shell's own expansion of a wildcard in an operand of a program that opens nothing (`echo ~/.ssh/*` lists a folder);
 - for `find`, the file `-newer`, `-anewer`, `-cnewer` and `-samefile` name;
 - for `git`, the revisions and pathspecs after the subcommand, read as paths.
-  - Some are relative to the repository's root, not to the working directory.
+  - Some are relative to the repository's root, not to the working folder.
     These are `:/x`, `:(top)x` and every magic pathspec, and `:x` and `:0:x` (the index).
     So is `REV:x`, unless `x` starts `./` or `../`.
   - The guard does not know where the root is.
-    So such a path is judged from the working directory and from each workspace folder, and a `Beyond` reading wins.
+    So such a path is judged from the working folder and from each workspace folder, and a `Beyond` reading wins.
 
 Lines that read nothing (`echo hi`, `pwd`, `true`, `which cargo`, `basename x`, `printf`) are `Workspace` from anywhere.
 So are readers of their input given no operand: `cat`, `head`, `tail`, `wc`, `sort`, and `grep PATTERN` with no file.
@@ -189,7 +189,7 @@ Anything recursive or unknown is deep, a reader added later included.
 A flag counts by any prefix of its long name, as GNU programs and PowerShell read it (`diff --rec`, `ls --recurs`, `gci -Rec`).
 A dynamic argument could be one.
 A deep read of a folder that holds no secret stays `Workspace`.
-That is nearly every project folder.
+Such a folder is nearly every project folder.
 
 A *listing of names* (`ls -R`, `find .`, `git ls-files`, `fd`, `du -a`) is deep too.
 It shows where a secret is, so a listing that reaches one is `Beyond`.
@@ -225,7 +225,7 @@ A protected path or a startup file is the workspace's own only when it is inside
 
 It is judged by the spelling alone, as the paths are.
 
-### Readers of the working directory
+### Readers of the working folder
 
 Whitelist, not blacklist.
 Only the readers known to read just their operands or their input are left out of the working-directory rule:
@@ -234,7 +234,7 @@ Only the readers known to read just their operands or their input are left out o
 - in PowerShell, `Get-Content`, `Select-String`, `Get-Item`, `Test-Path` and `Resolve-Path`;
 - in cmd, `type` and `findstr`.
 
-Any other reader, and any reader added to the table later, is taken to read the working directory when it has no operand.
+Any other reader, and any reader added to the table later, is taken to read the working folder when it has no operand.
 A reader whose implicit input cannot be placed is `Beyond`: `df` with no operand reports every mounted disk.
 
 ### What stays open
@@ -247,7 +247,7 @@ What stays open, and a caller should know:
 - `git diff`, `git log -p` and `git blame` read the content of every tracked file, and a secret that is committed is among them.
   The guard reads `git show HEAD:.ssh/x`, and a pathspec that names it, as paths, so they are `Beyond`.
   The bare `git diff` is not.
-  The repository git finds above the working directory is read too, and the guard cannot see where it is.
+  The repository git finds above the working folder is read too, and the guard cannot see where it is.
   So a workspace that is not itself a repository, inside one that is, reads beyond it.
 - `test`, `[` and `[[ ... ]]` check that a file exists and read nothing.
 - A POSIX `*` over the home folder (`cat */x` run in it) is `Beyond`, because the folder is the home folder.
@@ -295,13 +295,41 @@ For that comparison the `..` of the list are applied, as `effect` applies them.
 | `how` | Which reads | What the caller checks on disk |
 | --- | --- | --- |
 | `Exact` | A file operand, a `<` source, a folder a lister lists, a `cd` target, a path `git` takes. | Canonicalize the path, which follows each link before the `..` after it: when it does not exist, canonicalize its nearest existing ancestor and put the rest of the names back. |
-| `Glob(rest)` | A pattern the shell expands: `path` is the fixed folder it expands in and `rest` what follows it, as written (`src/*/x.rs` is `src` and `*/x.rs`; `*.rs` is the working directory and `*.rs`; `.a*/x` is the working directory and `.a*/x`, the leading dot kept; `C:\*` is `C:\` and `*`). A `for` over a pattern is the same, and so is a pathspec `git` expands. | Expand `path` + separator + `rest` on disk the way the shell does (a wildcard may match a leading dot: match it, to be safe), and canonicalize the folder and every match. The expansion crosses links, so a link shows in a match. |
-| `Tree { follows_links: false }` | A folder walked by one of the readers known to stay out of links, given only flags its own list says do not change that: `grep -r` (not `-R`, `-S`), `rg` and `fd` (not `-L`, `--follow`), `find` (not `-L`, `-follow`, `-xtype`, `-exec`, `-ok`), `ls -R` and `du` (not `-L`, `-H`, `--dereference`), and the repository `git` reads (not `--no-index`). `find -H` and `grep -O` follow only the folder named on the command line, which is the root: they stay here. | Canonicalize the root. That is the whole check: such a reader does not cross a link it meets below it. |
-| `Tree { follows_links: true }` | A folder walked by a reader that opens what it finds through links: `grep -R` and `grep -rS`, `rg -L` and `--follow`, `fd -L`, `find -L`, `-follow` and `-exec`, `ls -RL`, `du -L`, `diff -r`, and any reader the guard does not know to stay out of links (every PowerShell and cmd walk included). It fails closed: a walker on the list that is given any flag its list does not name, an abbreviation of a flag included (`ls -R --recurs`), follows. Also the folder of a lister whose names a later stage opens: `ls src \| xargs cat`, `git ls-files \| xargs cat`, `find src -print0 \| xargs -0 grep x`, `Get-ChildItem \| Get-Content`. | A link anywhere below the root can lead out, which only walking the folder shows. A caller may simply treat the line as reading beyond the workspace, or walk the folder and canonicalize every entry. |
+| `Glob(rest)` | A pattern the shell expands: `path` is the fixed folder it expands in, and `rest` what follows it, as written (examples below). A `for` over a pattern is the same, and so is a pathspec `git` expands. | Expand `path` + separator + `rest` on disk the way the shell does (a wildcard may match a leading dot: match it, to be safe), and canonicalize the folder and every match. The expansion crosses links, so a link shows in a match. |
+| `Tree { follows_links: false }` | A folder walked by one of the readers known to stay out of links, given only flags its own list says do not change that (the list is below). | Canonicalize the root. Nothing more is needed: such a reader does not cross a link it meets below it. |
+| `Tree { follows_links: true }` | A folder walked by a reader that opens what it finds through links, and the folder of a lister whose names a later stage opens (the lists are below). | A link anywhere below the root can lead out, which only walking the folder shows. A caller may simply treat the line as reading beyond the workspace, or walk the folder and canonicalize every entry. |
+
+A `Glob` splits a pattern so:
+- `src/*/x.rs` is `src` and `*/x.rs`;
+- `*.rs` is the working folder and `*.rs`;
+- `.a*/x` is the working folder and `.a*/x`, the leading dot kept;
+- `C:\*` is `C:\` and `*`.
+
+The readers known to stay out of links, each with the flags that make it follow:
+- `grep -r` (not `-R`, `-S`);
+- `rg` and `fd` (not `-L`, `--follow`);
+- `find` (not `-L`, `-follow`, `-xtype`, `-exec`, `-ok`);
+- `ls -R` and `du` (not `-L`, `-H`, `--dereference`);
+- the repository `git` reads (not `--no-index`).
+
+`find -H` and `grep -O` follow only the folder named on the command line, which is the root.
+So they stay out of links too.
+
+The readers that follow links:
+- `grep -R` and `grep -rS`, `rg -L` and `--follow`, `fd -L`;
+- `find -L`, `-follow` and `-exec`, `ls -RL`, `du -L`, `diff -r`;
+- any reader the guard does not know to stay out of links, every PowerShell and cmd walk included.
+
+The list fails closed.
+A walker on the first list follows when it is given any flag its list does not name.
+An abbreviation of a flag counts too (`ls -R --recurs`).
+
+The listers whose names a later stage opens include `ls src | xargs cat` and `git ls-files | xargs cat`.
+They include `find src -print0 | xargs -0 grep x` and `Get-ChildItem | Get-Content` too.
 
 Where the same place is read in more than one way, the entry that asks the most is kept.
 A walk that follows links wins over a walk that does not, and either wins over an exact path.
-A pattern whose matches are walked through links, or whose listing is handed on, is the walk from its folder.
+A pattern whose matches are walked through links, or whose listing goes to a later stage, is the walk from its folder.
 
 A caller treats the line as reading beyond the workspace when anything these checks find leaves it.
 It compares with the workspace folders after canonicalizing them too.
@@ -319,13 +347,13 @@ And `effect_paths` lists it like any other.
 
 - **What it holds** is what [What a line reads](#reach) lists:
   - every operand and `<` source, a lister's folder, and a `cd` target;
-  - the working directory, when a reader reads it without being told;
+  - the working folder, when a reader reads it without being told;
   - the root of a deep read (`rg TODO src` is `src`);
-  - the repository at the working directory, or the folder `-C` chains;
+  - the repository at the working folder, or the folder `-C` chains;
   - a `git` revision or pathspec as `effect` places it.
-    So `git show HEAD:a.rs` also lists `a.rs`, from the working directory and from every workspace folder.
+    So `git show HEAD:a.rs` also lists `a.rs`, from the working folder and from every workspace folder.
 - **Absolute, with every `..` kept.** Each path is the one the system opens:
-  - the working directory after the `cd`s it follows;
+  - the working folder after the `cd`s it follows;
   - `~` expanded and `.` dropped;
   - a Windows long path as the plain path it names;
   - every `..` left where the line wrote it.
@@ -344,13 +372,13 @@ And `effect_paths` lists it like any other.
 - **No path, not listed.** A read that is not a place on a disk has no path:
   - the null device and other devices;
   - a registry hive or another PowerShell drive;
-  - a path on another drive's own working directory (`D:x` from `C:`).
+  - a path on another drive's own working folder (`D:x` from `C:`).
 
   Each is judged by its place already: the null device is `Workspace`, the rest `Beyond`.
   `cat /dev/null` is `Some([])`, as `echo hi` is.
 - **`Beyond` lines are listed too**, with every read, not only the one that made it `Beyond`.
 - **Over-listing** is on the safe side:
-  - `cat '~/x'` lists the home folder's `x` and the working directory's `~/x`, since the guard reads the quoted `~` both ways;
+  - `cat '~/x'` lists the home folder's `x` and the working folder's `~/x`, since the guard reads the quoted `~` both ways;
   - `cat 0< x` lists a path `0`;
   - a git revision is listed as a path (`HEAD~1`).
 
@@ -551,7 +579,7 @@ Each runs a program or touches the network from configuration the guard cannot s
 
 - Package managers and build tools (`cargo`, `npm`, `pip`, `make`, `brew`, `dotnet`, ...) are `Changes` whatever their subcommand.
   Some subcommands are dynamic.
-  That is `Unknown` for `cargo`, `npm`, `pnpm`, `yarn`, `uv`, `pipx`, and a runner of a project's environment (`poetry`, `pdm`, `hatch`, `conda`, `pixi`, `pipenv`, `volta`).
+  A dynamic subcommand is `Unknown` for `cargo`, `npm`, `pnpm`, `yarn`, `uv`, `pipx`, and a runner of a project's environment (`poetry`, `pdm`, `hatch`, `conda`, `pixi`, `pipenv`, `volta`).
   It may be a command that runs a program, or a program the tool finds by that name.
 - A program named with a folder is the program the shell finds by that name only in a system folder.
   The system folders are `/bin`, `/usr/bin`, `/usr/local/bin` and `/opt/homebrew/bin`.
@@ -576,7 +604,7 @@ Each runs a program or touches the network from configuration the guard cannot s
 #### Dynamic paths
 
 **A dynamic path makes the line `Unknown`.**
-That is a reader's file operand, or the source of a `<` redirect.
+Such a path is a reader's file operand, or the source of a `<` redirect.
 Examples are `cat $f`, `cat < "$F"`, `cat "$(pwd)/x"`, `grep x "$f"`, `type %X%`, `Get-Content $x` and `cat ~root/x`.
 Such a path may name anything, a network device or a share included, and what cannot be read is not reads-only.
 
@@ -678,7 +706,7 @@ And `sort /O`, `more`,
 #### Pipelines into a reader
 
 **A pipeline into a reader** hands it paths.
-That is `xargs cat`, and in PowerShell `Get-Item`, `Get-ChildItem`, `Test-Path`, `Resolve-Path`, `Get-Content` and `Select-String` with no path of their own.
+Such a reader is `xargs cat`, and in PowerShell `Get-Item`, `Get-ChildItem`, `Test-Path`, `Resolve-Path`, `Get-Content` and `Select-String` with no path of their own.
 So the stage before it must list known places:
 
 - `ls`, `fd`, `dir`, `Get-ChildItem` or `git ls-files`;
@@ -737,7 +765,7 @@ The names are these:
   `/dev/tcp/HOST/PORT` or `/dev/udp/HOST/PORT`, as an operand or as the source of a `<` redirect (`cat < /dev/tcp/evil.example/80`).
   A spelling that hides it, such as `/dev/$'\x74'cp/...` or `/dev/${X}tcp/...`, is a dynamic path;
 - in PowerShell and cmd, a UNC path, which offers the user's credentials to the server.
-  That is `\\server\share`,
+  Such a path is `\\server\share`,
   `//server/share`, `\\?\UNC\server\share` and `\\.\UNC\server\share`.
   It is also `GLOBALROOT` after `\\?\` or `\\.\`, which reaches the share through the device namespace.
 

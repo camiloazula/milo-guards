@@ -298,7 +298,7 @@ act: `Opaque`, `Downloaded` or `Loads`. The reader does not follow:
   `process`, `Deno` or `Bun`;
 - an alias of a call it cannot follow: `r = os.remove`,
   `map(fs.unlinkSync, files)`;
-- a module handed on as a value;
+- a module passed on as a value;
 - a dynamic process id, which may be every process;
 - a name bound by nested code, and a name written with an escape or not in
   ASCII.
@@ -347,7 +347,7 @@ are given:
 
 - A literal string is a `Code` of Ruby, read again as Python's `exec` is.
 - Anything the code fetches from the network is a `Downloaded`, the guards'
-  `run_downloaded`. That is `Net::HTTP`, `URI`, `OpenURI`, the HTTP clients,
+  `run_downloaded`. It covers `Net::HTTP`, `URI`, `OpenURI`, the HTTP clients,
   a URL of `http:`, `https:` or `ftp:`, or a name set to one.
 - Anything else is an `Unread`.
 
@@ -660,7 +660,7 @@ understood only when all of these hold.
    - The code is ASCII. So no encoding Ruby may read it in reads it
      otherwise: not a magic comment, nor the locale `ruby -e` reads code in.
    - It holds no literal that the grammar may read otherwise than Ruby does,
-     or that runs. That is a heredoc, a `%` literal (`%q(…)`, `%w[…]`), a
+     or that runs. Such a literal is a heredoc, a `%` literal (`%q(…)`, `%w[…]`), a
      regular expression, a command string (`` `…` ``, `%x(…)`), a character
      (`?a`), a symbol with `#{…}`, and `__END__`.
    - An escape in a string is one of these:
@@ -837,8 +837,7 @@ which the guards answer as code too deeply nested to read, never safe.
 
 A long name the walk works out costs work by its bytes. A name that is not
 an identifier (a member, a call, a chain of assignments) spends one unit of
-the walk for each 256 bytes it is long (`WALK_NAME_BYTES`). That is beside
-the unit for working it out.
+the walk for each 256 bytes it is long (`WALK_NAME_BYTES`). The charge comes on top of the unit for working it out.
 
 - A plain identifier is not charged. Its copies are held by the measured
   shape of a long name read many times (131 ms and 48 MB at 64 KiB).
@@ -873,8 +872,7 @@ bound a caller holds code to. The measures behind 64 KiB, and the smaller
 limits they replaced, are in the [0.4.0 release notes](../releases/0.4.0.md#how-the-code-readers-length-limit-came-to-64-kib).
 
 The reader's own tests of its budget (`tests/parse_budget.rs`,
-`tests/argument_lists.rs`) read code at every size from 1 KiB to 64 KiB. That
-is the length the budget was measured to (`MEASURED_LEN`). The limit may not
+`tests/argument_lists.rs`) read code at every size from 1 KiB to 64 KiB. The limit is the length the budget was measured to (`MEASURED_LEN`). The limit may not
 fall below it: a check as the crate builds holds that. So the budget stays
 held to every shape it stops, at every length it was measured at.
 
@@ -917,7 +915,7 @@ are of those runs. The repository's own tests then hold the shapes at 64 KiB,
 as set out after the tables. The shapes were:
 
 - every shape of `tests/parse_budget.rs`, `tests/timing.rs` and
-  `tests/stack.rs`, and every row of the scan's table below. That is 1,336 to
+  `tests/stack.rs`, and every row of the scan's table below. The shapes number 1,336 to
   1,374 for each length, in Python, JavaScript and Ruby. Among them are:
   - Python the grammar reads two ways at once;
   - `await` read as a name between operators, with a list's element every
@@ -958,7 +956,7 @@ as set out after the tables. The shapes were:
 each of the lines after it.
 
 - Without a bound, each read gives back the whole name, and each is kept.
-  That is 546 MB at 64 KiB, growing with the square of the length (139 MB at
+  The names kept come to 546 MB at 64 KiB, growing with the square of the length (139 MB at
   32 KiB).
 - What bounds it: the names kept are held to 32 MiB (`NAMES_KEPT`).
   Past that, a name is worked out again where it is asked.
@@ -981,7 +979,7 @@ of two strings of 3.8 KB, and `r('rm', [a0, a1, a2, a3])` repeated.
 - Each call is 16 lists of 15 KB, within the bound of one call. In all,
   4,900 of them took the shell guard 0.33 s.
 - What bounds it: the bytes of the lists of all the calls of a piece of
-  code are held together. That is `LISTED_BYTES`: 16 for each byte of the
+  code are held together. The bound is `LISTED_BYTES`: 16 for each byte of the
   code, and 256 KiB, each word counting at least 8. The calls past them are one list
   each. The reading goes on, never stopped for the count: 20 ms through the
   shell guard ([#403](https://github.com/camiloazula/milo-guards/issues/403)).
@@ -1237,24 +1235,147 @@ The scan only ever refuses code, which is then not parsed:
 | --- | --- | --- |
 | the code's length | 64 KiB (`MAX_LEN`): past it, not read | code longer than the reader reads (see [The length limit](#the-length-limit)) |
 | the openers left open at once: brackets; in Python each string in a format string's field, and each field; in JavaScript each template and `${…}` field, and each JSX element and `{…}` in one | 400 (`MAX_TREE_DEPTH`): past it, not read | the parser's recursion back through its stack, as deep as what is left open, as it merges the ways it reads the code |
-| the brackets (`(`, `[`, `{`) left open at once, counted so that no misreading lowers the count: every opener counts, in strings and comments too; a closer closes the last opener where the reading of the text saw code and no comment may be open by the bytes alone (after a `#`, `//`, `<!--` or `-->` on its line, or between `/*` and `*/`), and anywhere else only an opener of its kind with nothing between them that could start or end a string, a comment, a regular expression, a template's text or JSX | 2,000 (`MAX_RAW_DEPTH`): past it, not read | the same, where the reading of the text was misled: closers inside a comment once cancelled the openers before them, so blocks nested some thousands deep to the grammar overflowed a thread of 1 MiB; tree-sitter's parse overflowed one at some 11,000 blocks nested by labels, the least of any shape the other bounds let through |
-| in JavaScript, on the bytes alone, the word `await` (wherever it stands, after a `.` or `...` too) followed, past anything that is not part of a name, and past an HTML-like comment read both as one, to where the grammar ends it (a line feed, U+2028 or U+2029; it runs past a carriage return), and as none, by a `/`, in strings and comments too | 4 (`MAX_AWAITED_SLASHES`): past it, not read | an `await` read both as a name divided and as the keyword before a regular expression |
+| the brackets (`(`, `[`, `{`) left open at once, counted on the bytes so that no misreading lowers the count (note 1) | 2,000 (`MAX_RAW_DEPTH`): past it, not read | the same, where the reading of the text was misled (note 1) |
+| in JavaScript, on the bytes alone, the word `await` followed by a `/`, in strings and comments too (note 2) | 4 (`MAX_AWAITED_SLASHES`): past it, not read | an `await` read both as a name divided and as the keyword before a regular expression |
 | in Python, a star (`*`, not `**`) after an operator (but an assignment, plain or augmented) or after `not`, `and`, `or`, `is`, `if`, `elif`, `else`, `while`, `with`, `assert`, `del` or `await`, in code and in format strings' fields | 4 (`MAX_STARS_AFTER_OPERATORS`): past it, code that does not parse | Python read two ways at once that never part |
-| in Python, on the bytes alone, a star or `**` after an operator (`==`, `!=`, `<=`, `>=` and `:=` among them, but not an assignment) or one of those keywords, past anything between them that is not part of a name, an operator or a bracket (spaces of any kind, line ends, a NUL, a backslash, quotes) and past a comment (a line before that holds a `#` is read both as a comment and as none), in strings and comments too | 256 (`MAX_RAW_STARS`): past it, not read | the same, where the reading of the text was misled (a comment between each operator and its star, repeated behind a misleading head, took gigabytes at 8 KB); 256 such stars in the costliest shape cost 22 ms and 40 MB read whole |
+| in Python, on the bytes alone, a star or `**` after an operator or one of those keywords, in strings and comments too (note 3) | 256 (`MAX_RAW_STARS`): past it, not read | the same, where the reading of the text was misled (note 3) |
 | a space a grammar passes over that is not an ASCII space, tab, line end or form feed (Unicode's white space, the vertical tab, U+200B, U+2060 and U+FEFF but a byte-order mark at the start), outside the strings and comments | 4 (`MAX_ODD_SPACES`): past it, not read | a scan that reads such a space otherwise than the grammar does: a zero-width space between an operator and its star is a name to such a scan and nothing to the grammar (9 KB would take most of a second and a gigabyte), and one after `await` would hide the `await` from a `/` |
-| in JavaScript, a space or a blank past ASCII (Unicode's white space, U+180E, U+200B to U+200D, U+2060, U+FEFF, and a character past U+FFFF whose low 16 bits are one) where the grammar's scanner may ask the host's C library about it: outside strings, templates' text, regular expressions and comments, and everywhere after a place the scan cannot tell code from them (a `/` after a `)`, `]`, `}`, `++`, `--`, `await`, `yield`, `of` or `let`; a `<` where an operand goes or at the start of a line; `<!--` and `-->`); and any character past ASCII right after a `?.`, or after a `.`, `in` or `instanceof` that starts a line (after a line break, white space and comments), where the lookahead of an automatic semicolon asks of a digit or a letter | any: not read, and `refusal` says why | tree-sitter-javascript's scanner asks `iswspace` at the start of a token, after a statement and in a JSX text, `iswalpha` after `in` and `instanceof` and `iswdigit` after a `.` in the lookahead of an automatic semicolon, and the libraries disagree past ASCII (glibc's and Apple's C locale class no other character, musl's and Microsoft's class Unicode's, Microsoft's by the low 16 bits of one past U+FFFF), so one code was read one way on one host and another way on the next; a letter, an identifier, an emoji or a word of another script anywhere else is read as its ASCII twin is |
+| in JavaScript, a space or a blank past ASCII where the grammar's scanner may ask the host's C library about it, and a character past ASCII after a few tokens (note 4) | any: not read, and `refusal` says why | code read one way on one host and another way on the next (note 4) |
 | in Python, a backtick outside the strings and comments | any: code that does not parse (Python 3 reads none) | tree-sitter-python takes one for a string's quote, so a scan that does not would hide every star after it behind a triple-quoted string it takes to run to the end (a few KB would take most of a second and hundreds of MB) |
-| in Ruby, the openers left open at once: brackets, the blocks a keyword opens to its `end` (`begin`, `do`, `def`, `class`, `module`, `case`, and `if`, `unless`, `while`, `until`, `for` where they start an expression, not where they end a statement: `x if y`, `return if y`; a loop's `do` is its own), each literal (a string, a symbol, a regular expression, a command string, a `%` literal), each `#{…}` field and the body of a heredoc, one at a time | 400 (`MAX_TREE_DEPTH`): past it, not read | the parser's recursion back through its stack, the reader's walk and the strings it works out |
+| in Ruby, the openers left open at once: brackets, the blocks a keyword opens to its `end`, each literal, each `#{…}` field and the body of a heredoc (note 5) | 400 (`MAX_TREE_DEPTH`): past it, not read | the parser's recursion back through its stack, the reader's walk and the strings it works out |
 | in Ruby, the literals open at once, one inside the other's `#{…}` | 64 (`MAX_RUBY_LITERALS`): past it, not read | tree-sitter-ruby's scanner keeps them in a state of 1 KB, five bytes each, and past some 200 keeps none and reads what follows as code |
 | in Ruby, how deep a `%` literal nests its own delimiter (`%q(((…)))`) | 200 (`MAX_RUBY_NESTING`): past it, not read | the scanner keeps the count in a byte, which comes back to nothing past 255 |
-| in Ruby, a heredoc's word (`<<~WORD`, `<<"WORD"`): its length, and whether it is ASCII; a quoted word a line's end cuts, an empty one | 64 bytes of ASCII (`MAX_HEREDOC_WORD`): past it, not read | the scanner keeps the length in a byte: a word longer than it holds fails an assertion that aborts the process, and a long one fills its state; it reads a word not in ASCII by its bytes and compares it by its characters, so it never finds the end (`x = <<"É"`), and the rest of the code is the heredoc's text, where Ruby runs it |
+| in Ruby, a heredoc's word (`<<~WORD`, `<<"WORD"`): its length, and whether it is ASCII; a quoted word a line's end cuts, an empty one | 64 bytes of ASCII (`MAX_HEREDOC_WORD`): past it, not read | a word the scanner cannot hold, or whose end it never finds (note 6) |
 | in Ruby, the heredocs a line starts, open at once | 8 (`MAX_HEREDOCS`): past it, not read | their words share the scanner's state with the literals |
-| in Ruby, a character past ASCII where the grammar's scanner may ask the host's C library about it: a space (Unicode's white space, U+180E, U+200B to U+200D, U+2060, U+FEFF, and a character past U+FFFF whose low 16 bits are one) in the words of a `%w`, `%W`, `%i` or `%I` literal and after a `\`, a `&` and a `*`; any character right after a `-`, after the flags of a regular expression (`/a/é`, `%r{a}é`), and after `#$`, `#$-`, `#@` and `#@@` in a literal that reads `#{…}` (a string, a symbol, a regular expression, a command string, a `%` literal, a heredoc's body); and a name that holds one and ends at a `:` (not `::`) or a `!` (not `!=`), a hash key `café: 1` or a call `café!`; a control U+001C to U+001F in a `%w` literal and after a `\`, `&` and `*` (JavaScript's code too); and every one after a place the scan is unsure of: a `:` after a name and a space with a `?` open (`a ? b :c`), a name given a literal or a heredoc after the colon of a conditional, a lone carriage return in or after a heredoc's start, a `%` literal's kind and delimiter right after a name, and the other places the scan is unsure of (see below) | any: not read, and `refusal` says why | tree-sitter-ruby's scanner asks `iswspace` in the words of a `%w` and after a `\`, a `&`, a `*` and a `**`, `iswdigit` after a `-`, `iswlower` after a regular expression, `iswalpha`, `iswalnum` and `iswdigit` after `#$` and `#@`, and `iswalpha`, `iswupper` and `iswalnum` at the start and through a word to see whether a `:` or a `!` ends it, and the libraries disagree (see JavaScript's above), so one code was read one way on one host and another way on the next; a character past ASCII in a string, a comment, a document, a heredoc's body, a `%` literal's text (but a space in a `%w`), or in a name that no `:` or `!` ends, is read as its ASCII twin is. A heredoc's word past ASCII (`<<~é`) is refused already, as one the scanner cuts to bytes |
+| in Ruby, a character past ASCII where the grammar's scanner may ask the host's C library about it, and every character after a place the scan is unsure of (note 7) | any: not read, and `refusal` says why | code read one way on one host and another way on the next (note 7) |
 | in Perl, the openers left open at once (brackets), counted on the bytes alone so that no misreading lowers the count (see JavaScript's above) | 400 (`MAX_TREE_DEPTH`): past it, not read | the parser's recursion back through its stack and the reader's walk; the count is higher than the grammar's in real code, since a closer cancels an opener only with nothing between them that could start or end a string, a pattern or a comment |
-| in Perl, the bytes that may push a quote of the grammar's scanner: `'`, `"`, a backtick, `/`, `<`, and the words `q`, `qq`, `qw`, `qr`, `qx`, `m`, `s`, `tr` and `y` (whole words), counted on the whole text, strings, comments and pod included, but for the two quotes of a plain string (a `'`, `"` or backtick after a blank, a comma, `=`, `;` or an opening bracket, with its closer on the same line and no `)`, `?{`, escape-free backslash, or sigil that is not a plain variable between them), which are not counted | 40 (`MAX_PERL_QUOTES`): past it, not read | the scanner's stack of quotes is held in the 1 KB the runtime gives its state, 16 bytes each, and past 43 it keeps the outer ones and reads the closers of the rest as theirs (`print qq{@{[ qq{@{[ …` nested 44 deep parses with an error). In a parse that reads the code whole the stack is the nesting of the quotes, and in the state of an error any `'`, `"`, backtick, `/` and `<` with a closer after it pushes one, a few tokens before the reader stops the parse, so a sound bound has to count the bytes; only a pair that is a push and its pop, or two bytes that push nothing, with nothing between that could start code, may be left out (the page below says why) |
+| in Perl, the bytes that may push a quote of the grammar's scanner, but the two quotes of a plain string (note 8) | 40 (`MAX_PERL_QUOTES`): past it, not read | a stack of quotes that outgrows the scanner's state (note 8) |
 | in Perl, the `<<` in all | 7: past it, not read | the scanner queues 8 heredocs and writes a ninth over the eighth, so the heredocs after it read as the eighth's body |
 | in Perl, a heredoc's word (`<<WORD`, `<<~WORD`, `<<\WORD`, `<<"WORD"`) in characters; a quoted word a line's end or the code's end cuts | 8 (`MAX_HEREDOC_WORD`): past it, not read | the scanner keeps a word's length and its first 8 characters and compares a body's line by them, so a longer word ends at a line that merely starts as it does; a quoted word with a line's end in it is one the grammar reads and Perl does not |
-| in Perl, a blank past ASCII (Unicode's white space, U+180E, U+200B to U+200D, U+2060, U+FEFF, and a character past U+FFFF whose low 16 bits are one) or a control U+001C to U+001F, anywhere in the code | any: not read, and `refusal` says why | the scanner asks `iswspace` (`scanner.c:1036`) of the character after a sigil or an arrow in a string, a pattern or a heredoc that interpolates (`"a@ b"`), and the libraries disagree (see JavaScript's above). It is the only call into the host's C library in ts-parser-perl 2.1.2; every other class of a character is read by its own tables (`tsp_unicode.h`). The scan does not tell a string from code, so it counts them everywhere |
+| in Perl, a blank past ASCII (Unicode's white space, U+180E, U+200B to U+200D, U+2060, U+FEFF, and a character past U+FFFF whose low 16 bits are one) or a control U+001C to U+001F, anywhere in the code | any: not read, and `refusal` says why | code read one way on one host and another way on the next (note 9) |
+
+The notes on the rows:
+
+1. **Brackets on the bytes.** Every opener counts, in strings and comments
+   too. A closer closes the last opener where the reading of the text saw
+   code, and no comment may be open by the bytes alone. A comment may be
+   open after a `#`, `//`, `<!--` or `-->` on its line, or between `/*` and
+   `*/`. Anywhere else, a closer closes only an opener of its kind. It does
+   so only with nothing between them that could start or end a string, a
+   comment, a regular expression, a template's text or JSX. The bound stops a
+   misled reading. Closers inside a comment once cancelled the openers before
+   them. So blocks nested some thousands deep to the grammar overflowed a
+   thread of 1 MiB. Tree-sitter's parse overflowed one at some 11,000 blocks
+   nested by labels. No shape the other bounds let through overflows it with
+   fewer.
+2. **`await` and a slash.** The word counts wherever it stands, after a `.`
+   or `...` too. The scan looks past anything after it that is not part of a
+   name, for a `/`. It looks past an HTML-like comment there too, taken both
+   as a comment and as none. Taken as a comment, it runs to where the grammar
+   ends it: a line feed, U+2028 or U+2029, but not a carriage return.
+3. **Python's stars on the bytes.** The operators include `==`, `!=`, `<=`,
+   `>=` and `:=`, but not an assignment. Between the operator and its star,
+   the scan passes anything that is not part of a name, an operator or a
+   bracket. That covers spaces of any kind, line ends, a NUL, a backslash and
+   quotes. It passes a comment too: a line before that holds a `#` is taken
+   both as a comment and as none. The bound stops a misled reading. A comment
+   between each operator and its star, repeated behind a misleading head,
+   took gigabytes at 8 KB. At the bound, stars in the costliest shape cost
+   22 ms and 40 MB read whole.
+4. **JavaScript and the C library.** The blanks are Unicode's white space,
+   U+180E, U+200B to U+200D, U+2060 and U+FEFF. A character past U+FFFF
+   whose low 16 bits are one of them counts too. The scan counts them outside
+   strings, templates' text, regular expressions and comments. It counts
+   them everywhere after a place where it cannot tell code from those:
+   - a `/` after a `)`, `]`, `}`, `++`, `--`, `await`, `yield`, `of` or
+     `let`;
+   - a `<` where an operand goes, or at the start of a line;
+   - `<!--` and `-->`.
+
+   It also counts any character past ASCII right after a `?.`. It counts one
+   after a `.`, `in` or `instanceof` that starts a line, past line breaks,
+   white space and comments. There the lookahead of an automatic semicolon
+   asks of a digit or a letter.
+
+   The scanner of tree-sitter-javascript asks `iswspace` at the start of a
+   token, after a statement and in a JSX text. It asks `iswalpha` after `in`
+   and `instanceof`. It asks `iswdigit` after a `.` in the lookahead of an
+   automatic semicolon. The C libraries disagree past ASCII. The C locales of
+   glibc and Apple class no other character. Those of musl and Microsoft
+   class Unicode's, and Microsoft's classes a character past U+FFFF by its
+   low 16 bits. So one code was read one way on one host and another way on
+   the next. Anywhere else, a letter, an identifier, an emoji or a word of
+   another script is taken as its ASCII twin is.
+5. **Ruby's openers.** A keyword block runs to its `end`. The keywords are
+   `begin`, `do`, `def`, `class`, `module` and `case`. The words `if`,
+   `unless`, `while`, `until` and `for` open one where they start an
+   expression. They open none where they end a statement: `x if y`,
+   `return if y`. A loop's `do` is its own. A literal is a string, a symbol,
+   a regular expression, a command string or a `%` literal. Each counts one
+   at a time.
+6. **Ruby's heredoc word.** The scanner keeps the word's length in a byte. A
+   word longer than a byte holds fails an assertion that aborts the process.
+   A long one fills the scanner's state. The scanner reads a word not in
+   ASCII by its bytes, and compares it by its characters. So it never finds
+   the end (`x = <<"É"`). The rest of the code is then the heredoc's text,
+   where Ruby runs it.
+7. **Ruby and the C library.** The scan counts:
+   - a space past ASCII, as in note 4, in the words of a `%w`, `%W`, `%i` or
+     `%I` literal, and after a `\`, a `&` and a `*`;
+   - any character past ASCII right after a `-`, and after the flags of a
+     regular expression (`/a/é`, `%r{a}é`);
+   - one after `#$`, `#$-`, `#@` and `#@@` in a literal that reads `#{…}`,
+     such as a string, a `%` literal or a heredoc's body;
+   - one in a name that ends at a `:` (not `::`) or a `!` (not `!=`), such
+     as a hash key `café: 1` or a call `café!`;
+   - a control U+001C to U+001F in a `%w` literal, and after a `\`, `&` and
+     `*`, in JavaScript's code too;
+   - every character after a place the scan is unsure of.
+
+   One such place is a `:` after a name and a space with a `?` open
+   (`a ? b :c`). Another is a name given a literal or a heredoc after the
+   colon of a conditional. They include a lone carriage return in or after a heredoc's
+   start, and a `%` literal's kind and delimiter right after a name. The
+   other places the scan is unsure of are below.
+
+   The scanner of tree-sitter-ruby asks `iswspace` in the words of a `%w`,
+   and after a `\`, a `&`, a `*` and a `**`. It asks `iswdigit` after a `-`,
+   and `iswlower` after a regular expression. It asks `iswalpha`, `iswalnum`
+   and `iswdigit` after `#$` and `#@`. It asks `iswalpha`, `iswupper` and
+   `iswalnum` through a word, to see whether a `:` or a `!` ends it. The
+   libraries disagree, as note 4 says. So one code was read one way on one
+   host and another way on the next.
+
+   Anywhere else, a character past ASCII is taken as its ASCII twin is. That
+   holds in a string, a comment, a document and a heredoc's body. It holds in
+   a `%` literal's text, but for a space in a `%w`, and in a name that no `:`
+   or `!` ends. A heredoc's word past ASCII (`<<~é`) is refused already, as
+   one the scanner cuts to bytes.
+8. **Perl's quotes.** The bytes are `'`, `"`, a backtick, `/`, `<`, and the
+   whole words `q`, `qq`, `qw`, `qr`, `qx`, `m`, `s`, `tr` and `y`. They are
+   counted on the whole text, strings, comments and pod included. The two
+   quotes of a plain string are not counted. A plain string opens with a
+   `'`, `"` or backtick after a blank, a comma, `=`, `;` or an opening
+   bracket. Its closer is on the same line. Between them is no `)`, no `?{`,
+   no escape-free backslash and no sigil but a plain variable's.
+
+   The scanner holds its stack of quotes in the 1 KB the runtime gives its
+   state, 16 bytes each. Past 43, it keeps the outer ones and takes the
+   closers of the rest as theirs. So `print qq{@{[ qq{@{[ …` nested 44 deep
+   parses with an error. In a parse that reads the code whole, the stack is
+   the nesting of the quotes. In the state of an error, any `'`, `"`,
+   backtick, `/` and `<` with a closer after it pushes one. It does so a few
+   tokens before the reader stops the parse. So a sound bound has to count
+   the bytes. Only two kinds of pair may be left out: a push and its pop, or
+   two bytes that push nothing. Either needs nothing between them that could
+   start code. The page below says why.
+9. **Perl and the C library.** The scanner asks `iswspace` (`scanner.c:1036`)
+   of the character after a sigil or an arrow. It does so in a string, a
+   pattern or a heredoc that interpolates (`"a@ b"`). The libraries disagree,
+   as note 4 says. This call is the only one into the host's C library in
+   ts-parser-perl 2.1.2. Every other class of a character comes from the
+   parser's own tables (`tsp_unicode.h`). The scan does not tell a string
+   from code, so it counts the blanks everywhere.
 
 #### Where the grammars ask the C library
 
@@ -1335,7 +1456,7 @@ a local (above). It is kept to code that is no everyday code.
 
 #### Where the scan cannot tell
 
-Where the scan cannot tell what the text is, it only counts more. That is:
+Where the scan cannot tell what the text is, it only counts more. The places are:
 
 - a `/` after a `}`, or after `await`, `yield`, `of` or `let`, which may
   divide or start a regular expression;
@@ -1663,7 +1784,7 @@ ts-parser-perl 2.1.2's `src/scanner.c` was read whole.
   write past any of them.
 - **Aborts.** It has no `assert`, `abort` or `exit` of its own. The `assert`s
   of `tree_sitter/array.h` are the one thing in its reach: an index past the
-  size, and `array_back` of an empty array. That is why the quotes are bounded
+  size, and `array_back` of an empty array. So the quotes are bounded
   below what its state holds.
 - **State.** Its serialization is bounded to the runtime's 1,024 bytes (the
   quotes are cut to 43), and it deserializes what it serialized.
@@ -1696,11 +1817,11 @@ only when the first quote of its kind after it (past a backslash's escapes)
 reads as a closer, and pops at that one.
 
 - **A quote that is no push** leaves the other quote as a count of its own,
-  or a pop between them. That is a quote in a comment, a pod, a heredoc or a
+  or a pop between them. Such a quote is one in a comment, a pod, a heredoc or a
   format, which are whole lines and end the pair's line. It is also a quote in
   a string or a pattern, which end between the two, or hold both.
 - **What could put code between two quotes of a string** is left out of the
-  pairs, so that the second quote counts as a push. That is:
+  pairs, so that the second quote counts as a push. The things left out are:
   - an interpolation that is not a plain name (`$h{…}`, `$a[…]`, `$r->…`,
     `@{…}`, `${…}`);
   - a `(?{` in a pattern;

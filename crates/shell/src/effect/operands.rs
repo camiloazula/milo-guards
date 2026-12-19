@@ -1,10 +1,10 @@
 //! Which arguments of a reader are places it opens, for [`super::of`].
 //!
-//! It also says whether the guard can name each place. A reader of a dynamic
+//! It also tells whether the guard can name each place. A reader of a dynamic
 //! place may read a network device or a share, so it is not reads-only. But
 //! only what the program opens as a file is a place. A pattern, a count or an
 //! author is not one (`grep "$P" .`, `head -n "$N" x`). Each reader's table
-//! entry says which arguments are places.
+//! entry tells which arguments are places.
 
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
@@ -12,7 +12,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use super::paths::Landed;
 use super::reach::{self, Manner};
-use super::{git, git_subcommand, OptionKind};
+use super::{git, git_subcommand, RawEffect};
 use crate::path::{Access, Place, Scope, ShellResolver};
 use crate::unit::{Arg, Stage, Unit};
 use crate::Shell;
@@ -36,7 +36,7 @@ pub(super) struct Context<'a> {
     pub(super) resolver: &'a ShellResolver,
     /// The first unit at each pipeline stage, for what a stage is handed.
     pub(super) producers: HashMap<(usize, usize), &'a Unit>,
-    /// Whether a read of the line landed beyond the workspace so far, for
+    /// Whether a pass over the line landed beyond the workspace so far, for
     /// [`super::Reach`].
     pub(super) beyond: Cell<bool>,
     /// Whether a read was lost on its way.
@@ -56,7 +56,7 @@ pub(super) struct Context<'a> {
     pub(super) followed: RefCell<BTreeSet<(usize, usize)>>,
     /// The stage of the unit being read.
     pub(super) stage: Cell<Option<Stage>>,
-    /// Whether the line keeps the physical path as its working directory
+    /// Whether the line keeps the physical path as its working folder
     /// (`cd -P`) somewhere.
     ///
     /// A `cd` of it may follow links before it applies a `..`. The flag is
@@ -77,13 +77,13 @@ pub(super) struct Context<'a> {
     /// A unit is read from each folder a `cd` before it may have left the
     /// line in. A folder stays one of those for the units after it, so the
     /// same place is asked for again.
-    pub(super) placed: RefCell<HashMap<PlaceKey, (OptionKind, Option<Place>)>>,
+    pub(super) placed: RefCell<HashMap<PlaceKey, (RawEffect, Option<Place>)>>,
     /// Where each folder a `cd` goes into lands, asked once for the same
     /// reason.
     pub(super) entered: RefCell<HashMap<PlaceKey, Place>>,
 }
 
-/// Where `target` lands, a folder that a `cd` from `scope`'s folder goes into.
+/// Returns where `target` lands, a folder that a `cd` from `scope`'s folder goes into.
 ///
 /// It is asked once for each (see [`Context::entered`]).
 pub(super) fn entered(
@@ -96,7 +96,7 @@ pub(super) fn entered(
         shell,
         dir: scope.dir.cloned(),
         arg: target.clone(),
-        hidden: scope.hidden,
+        dotglob: scope.dotglob,
     };
     if let Some(place) = context.entered.borrow().get(&key) {
         return place.clone();
@@ -123,7 +123,7 @@ pub(super) struct PlaceKey {
     /// The argument.
     arg: Arg,
     /// Whether a wildcard in it matches names that start with a dot.
-    hidden: bool,
+    dotglob: bool,
 }
 
 /// Whether reading `arg`, written from `dir`, reads a nameable place on this
@@ -144,10 +144,10 @@ pub(super) fn place_effect(
     dir: Option<&Arg>,
     arg: &Arg,
     how: Manner,
-) -> OptionKind {
+) -> RawEffect {
     let scope = Scope {
         dir,
-        hidden: how.hidden,
+        dotglob: how.dotglob,
     };
     let (kind, place) = placed(context, shell, scope, arg);
     if let Some(place) = place {
@@ -163,12 +163,12 @@ fn placed(
     shell: Shell,
     scope: Scope<'_>,
     arg: &Arg,
-) -> (OptionKind, Option<Place>) {
+) -> (RawEffect, Option<Place>) {
     let key = PlaceKey {
         shell,
         dir: scope.dir.cloned(),
         arg: arg.clone(),
-        hidden: scope.hidden,
+        dotglob: scope.dotglob,
     };
     if let Some(found) = context.placed.borrow().get(&key) {
         return found.clone();
@@ -186,13 +186,13 @@ pub(super) fn place_kind(
     shell: Shell,
     scope: Scope<'_>,
     arg: &Arg,
-) -> (OptionKind, Option<Place>) {
+) -> (RawEffect, Option<Place>) {
     // PowerShell's `$null` is the null device, which holds nothing.
     if matches!(arg, Arg::Null) {
-        return (OptionKind::Reads, Some(Place::Null));
+        return (RawEffect::Reads, Some(Place::Null));
     }
     let Some(text) = arg.known() else {
-        return (OptionKind::Unknown, None);
+        return (RawEffect::Unknown, None);
     };
     // PowerShell expands a variable inside a bare token (`--contents=$p`),
     // which its parse reads as written (`2>$null` is the null device).
@@ -202,13 +202,13 @@ pub(super) fn place_kind(
         || (shell == Shell::Posix && names_network_device(text))
         || resolver.network(scope.dir, arg, shell)
     {
-        return (OptionKind::Unknown, None);
+        return (RawEffect::Unknown, None);
     }
     let place = resolver.place(scope, arg, shell, Access::Item);
     if matches!(place, Place::Unknown) || resolver.other_home(text, shell) {
-        (OptionKind::Unknown, Some(Place::Unknown))
+        (RawEffect::Unknown, Some(Place::Unknown))
     } else {
-        (OptionKind::Reads, Some(place))
+        (RawEffect::Reads, Some(place))
     }
 }
 
@@ -224,8 +224,8 @@ pub(super) fn names_network_device(text: &str) -> bool {
 /// known folders and stays known. A dynamic path (`cat $f`) does not. A name of
 /// the network anywhere in the arguments is not reading. What a pipeline hands
 /// the unit counts when the stages before it list known places.
-pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> OptionKind {
-    let mut effect = OptionKind::Reads;
+pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> RawEffect {
+    let mut effect = RawEffect::Reads;
     // A value inside an argument (`--exclude-from=\\evil\s\x`, `-O//evil/s/x`,
     // `/f:\\evil\x`) is checked for the spelling of a network device or a
     // share, like a whole argument, whatever option it belongs to.
@@ -239,7 +239,7 @@ pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> OptionK
                 )
         });
         if network {
-            effect = OptionKind::Unknown;
+            effect = RawEffect::Unknown;
         }
     }
     let opened = path_args(unit, key);
@@ -249,27 +249,27 @@ pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> OptionK
     for dir in &opened.dirs {
         let scope = Scope {
             dir: unit.dir.as_deref(),
-            hidden: unit.standing.hidden,
+            dotglob: unit.standing.dotglob,
         };
-        if placed(context, unit.shell, scope, dir).0 == OptionKind::Unknown {
-            effect = OptionKind::Unknown;
+        if placed(context, unit.shell, scope, dir).0 == RawEffect::Unknown {
+            effect = RawEffect::Unknown;
         }
     }
     for arg in &opened.places {
         let own = match arg.as_ref() {
-            // What a listing hands on is read where it was listed, which is
+            // What a listing passes on is read where it was listed, which is
             // judged there.
-            Arg::Input if fed_by_listing(unit, context, Handed::Names) => OptionKind::Reads,
-            Arg::Input => OptionKind::Unknown,
+            Arg::Input if fed_by_listing(unit, context, Handed::Names) => RawEffect::Reads,
+            Arg::Input => RawEffect::Unknown,
             known => place_effect(context, unit.shell, unit.dir.as_deref(), known, how),
         };
-        if own == OptionKind::Unknown {
-            effect = OptionKind::Unknown;
+        if own == RawEffect::Unknown {
+            effect = RawEffect::Unknown;
         }
     }
     // A cmdlet that takes a path from the pipeline, by value or by property
-    // name, reads whatever an earlier stage hands it. That is a path only
-    // when that stage lists known places.
+    // name, reads whatever an earlier stage hands it. What it reads is a path
+    // only when that stage lists known places.
     if unit.shell == Shell::PowerShell && binds_pipeline(key) {
         let takes = if matches!(key, "select-string" | "sls") {
             Handed::NamesOrText
@@ -278,18 +278,18 @@ pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> OptionK
         };
         let handed = unit.stage.is_some_and(|stage| stage.index > 0);
         if handed && !fed_by_listing(unit, context, takes) {
-            effect = OptionKind::Unknown;
+            effect = RawEffect::Unknown;
         }
     }
     // Where it reads without being told, and what its operands reach that
     // the table does not call a place.
-    if reach::reads(unit, key, &opened, how, context) == OptionKind::Unknown {
-        effect = OptionKind::Unknown;
+    if reach::reads(unit, key, &opened, how, context) == RawEffect::Unknown {
+        effect = RawEffect::Unknown;
     }
     effect
 }
 
-/// An argument, and the values inside it.
+/// Returns an argument, and the values inside it.
 ///
 /// The values are what follows the first `=` or `:`, and what is attached to a
 /// short option (`-Ovalue`).
@@ -309,7 +309,7 @@ fn values(text: &str) -> impl Iterator<Item = &str> {
     .flatten()
 }
 
-/// The PowerShell cmdlets whose path parameters take pipeline input.
+/// Whether `key` is a PowerShell cmdlet whose path parameters take pipeline input.
 pub(crate) fn binds_pipeline(key: &str) -> bool {
     matches!(
         key,
@@ -326,7 +326,7 @@ pub(crate) fn binds_pipeline(key: &str) -> bool {
     )
 }
 
-/// Programs that print or test their arguments and open none of them.
+/// Whether the program prints or tests its arguments and opens none of them.
 pub(super) fn takes_no_paths(shell: Shell, key: &str) -> bool {
     match shell {
         Shell::Posix => matches!(
@@ -359,7 +359,7 @@ pub(super) fn takes_no_paths(shell: Shell, key: &str) -> bool {
     }
 }
 
-// What a pipeline hands on.
+// What a pipeline passes on.
 
 /// Whether the unit's output is the names of what is in known places.
 ///
@@ -385,7 +385,7 @@ pub(crate) fn lists(unit: &Unit) -> bool {
 
 /// Whether the unit only selects, orders or shows part of what it is handed.
 ///
-/// Then what it hands on is still what the stage before it listed. It reads
+/// Then what it passes on is still what the stage before it listed. It reads
 /// no file of its own.
 pub(crate) fn passes(unit: &Unit) -> bool {
     let Some(key) = unit.key() else {
@@ -431,8 +431,8 @@ enum Handed {
 /// Whether what the stage before `unit` hands it is names from a listing.
 ///
 /// The names may pass through any stage that only passes them on. With
-/// [`Handed::NamesOrText`], strings and search results count as well. That is
-/// for a cmdlet that searches them rather than opens them.
+/// [`Handed::NamesOrText`], strings and search results count as well, for a
+/// cmdlet that searches them rather than opens them.
 ///
 /// It also notes the stage that lists, in `context.followed`, for the paths.
 fn fed_by_listing(unit: &Unit, context: &Context<'_>, handed: Handed) -> bool {
@@ -472,7 +472,7 @@ fn fed_by_listing(unit: &Unit, context: &Context<'_>, handed: Handed) -> bool {
 
 // The path arguments of each reader.
 
-/// The places a program opens to show or pass on what is in them.
+/// Returns the places a program opens to show or pass on what is in them.
 ///
 /// This is for the programs that [`path_args`] does not know, because
 /// `effect` does not call them reads-only. The answer is `None` for any
@@ -521,7 +521,7 @@ pub(crate) fn extra_paths<'a>(unit: &'a Unit, key: &str) -> Option<Vec<Cow<'a, A
     Some(paths_of(args, spec).places)
 }
 
-/// The places `openssl` reads, by the options that name them.
+/// Returns the places `openssl` reads, by the options that name them.
 ///
 /// They are the file after `-in`, `-inkey`, `-key`, `-keyfile`, `-cert`,
 /// `-certfile`, `-CAfile` and `-passin file:`. Its options have one dash.
@@ -548,7 +548,7 @@ pub(crate) fn openssl_paths(args: &[Arg]) -> Vec<Cow<'_, Arg>> {
     paths
 }
 
-/// What the operands of a `git` command name that it reads.
+/// Returns what the operands of a `git` command name that it reads.
 ///
 /// It is what [`path_args`] gives, without the folder `-C` names, which git
 /// only looks in.
@@ -571,7 +571,7 @@ pub(crate) fn git_reads(args: &[Arg]) -> Vec<Cow<'_, Arg>> {
         .collect()
 }
 
-/// The arguments of a program that are places.
+/// Returns the arguments of a program that are places.
 ///
 /// They are its operands, and the values of the options that take a file.
 /// A valued option may take something that is not a place, or a pattern.
@@ -624,7 +624,7 @@ fn paths_of<'a>(args: &'a [Arg], spec: &OperandSpec) -> Opened<'a> {
     }
 }
 
-/// A known text as an argument that is a place.
+/// Returns a known text as an argument that is a place.
 fn known_place<'a>(text: &str) -> Cow<'a, Arg> {
     Cow::Owned(Arg::Known(text.to_string()))
 }
@@ -724,7 +724,7 @@ fn bundle_paths<'a>(
     given
 }
 
-/// A PowerShell bare word with its quotes taken off as PowerShell takes them.
+/// Returns a PowerShell bare word with its quotes taken off as PowerShell takes them.
 ///
 /// So `--contents="\\evil\s"` reaches the program as `--contents=\\evil\s`. A
 /// doubled quote inside quotes of its kind is one. A backtick escapes the next
@@ -755,7 +755,7 @@ pub(super) fn unquoted(text: &str) -> String {
     }
 }
 
-/// What an option takes from the next word, as a place to judge.
+/// Returns what an option takes from the next word, as a place to judge.
 ///
 /// It takes nothing when the word is data that is known or quoted, unless
 /// it is the value of an option that names a file ([`NextWordValue::File`]).
@@ -779,8 +779,8 @@ enum NextWordValue {
 
 /// Whether the value of `arg` is only data.
 ///
-/// It is when it is known, or when every expansion is inside double quotes,
-/// where it stays one word.
+/// The value must be known, or have every expansion inside double quotes, where
+/// it stays one word.
 pub(super) fn inert(arg: &Arg) -> bool {
     match arg {
         Arg::Known(_) => true,

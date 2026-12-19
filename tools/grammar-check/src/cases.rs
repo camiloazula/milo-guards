@@ -33,8 +33,10 @@ pub enum Word {
     Field(String, String),
 }
 
-/// The records of `source`, the text of the file `file`, or every line that
-/// is refused, each named by its file and line.
+/// Returns the records of `source`, the text of the file `file`.
+///
+/// It returns every line that is refused instead, each named by its file and
+/// line.
 pub fn parse(file: &str, source: &str) -> Result<Vec<Record>, Vec<String>> {
     let mut records = Vec::new();
     let mut refused = Vec::new();
@@ -59,7 +61,9 @@ pub fn parse(file: &str, source: &str) -> Result<Vec<Record>, Vec<String>> {
 
 type LineParts = (Vec<Word>, Option<String>);
 
-/// The words and text of one line; `None` when it is blank or a comment.
+/// Returns the words and text of one line.
+///
+/// It is `None` when the line is blank or a comment.
 ///
 /// The words are read one by one. The text starts at the first `| ` that stands
 /// where a word would, or at a last `|`, for an empty text. So a quoted value
@@ -99,8 +103,10 @@ fn record(line: &str) -> Result<Option<LineParts>, String> {
     }
 }
 
-/// The first word of `text`, bare or `name=value` with the value quoted
-/// when it holds a space, and what follows it.
+/// Returns the first word of `text`, and what follows it.
+///
+/// The word is bare or `name=value`, with the value quoted when it holds a
+/// space.
 fn take_word(text: &str) -> Result<(Word, &str), String> {
     let end = text.find(' ').unwrap_or(text.len());
     let Some((name, value)) = text.split_once('=').filter(|(name, _)| name.len() < end) else {
@@ -155,8 +161,10 @@ pub enum Quoting {
     Quoted,
 }
 
-/// Returns `text` with its escapes read: `\\`, `\n`, `\t`, `\r`, `\s`, `\u{HEX}`,
-/// and `\"` when `quoting` is [`Quoting::Quoted`]. Any other is refused.
+/// Returns `text` with its escapes read.
+///
+/// The escapes are `\\`, `\n`, `\t`, `\r`, `\s`, `\u{HEX}`, and `\"` when
+/// `quoting` is [`Quoting::Quoted`]. Any other is refused.
 pub fn decode(text: &str, quoting: Quoting) -> Result<String, String> {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars();
@@ -189,7 +197,9 @@ pub fn decode(text: &str, quoting: Quoting) -> Result<String, String> {
     Ok(out)
 }
 
-/// `text` as a case file writes it, on one line: what [`decode`] reads back.
+/// Returns `text` as a case file writes it, on one line.
+///
+/// The function [`decode`] reads it back.
 #[must_use]
 pub fn encode(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -211,7 +221,7 @@ pub fn encode(text: &str) -> String {
     out
 }
 
-/// A character that shows as nothing, or as a space that is not one.
+/// Whether `c` shows as nothing, or as a space that is not one.
 fn invisible(c: char) -> bool {
     matches!(
         c,
@@ -219,7 +229,7 @@ fn invisible(c: char) -> bool {
     )
 }
 
-/// The first word of a case, `KIND[@PATHS]`, as its two parts.
+/// Returns the first word of a case, `KIND[@PATHS]`, as its two parts.
 #[must_use]
 pub fn head(words: &[Word]) -> Option<(&str, Option<&str>)> {
     let Some(Word::Bare(first)) = words.first() else {
@@ -232,8 +242,10 @@ pub fn head(words: &[Word]) -> Option<(&str, Option<&str>)> {
     }
 }
 
-/// The items that repeat an earlier one: each `(at, key)` whose key an
-/// earlier item has, named with where the first one is.
+/// Returns the items that repeat an earlier one.
+///
+/// Each is an `(at, key)` whose key an earlier item has, named with where the
+/// first one is.
 pub fn repeated<K: Eq + Hash>(items: impl IntoIterator<Item = (String, K)>) -> Vec<String> {
     let mut seen: HashMap<K, String> = HashMap::new();
     let mut repeats = Vec::new();

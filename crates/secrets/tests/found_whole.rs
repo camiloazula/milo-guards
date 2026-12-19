@@ -32,27 +32,27 @@ fn a_mongodb_atlas_uri_is_found_whole() {
     nothing_wrong(&bad);
 }
 
-/// A fake AWS access key id.
+/// Returns a fake AWS access key id.
 fn aws_id() -> String {
     format!("AKIA{}", "Q7FAKE2TESTK3YZW")
 }
 
-/// A fake AWS secret access key.
+/// Returns a fake AWS secret access key.
 fn aws_secret() -> String {
     fill("FakeSecretAccessKey9Test/+", 40)
 }
 
-/// A fake GitHub token.
+/// Returns a fake GitHub token.
 fn github_token() -> String {
     format!("ghp_{}", fill("FakeGitHubToken0123x", 36))
 }
 
-/// A fake Anthropic key.
+/// Returns a fake Anthropic key.
 fn anthropic_key() -> String {
     format!("sk-ant-api03-{}", fill("FakeAnthropicKey_09-", 95))
 }
 
-/// A fake JWT.
+/// Returns a fake JWT.
 fn fake_jwt() -> String {
     format!(
         "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmYWtlIn0.{}",
@@ -60,14 +60,14 @@ fn fake_jwt() -> String {
     )
 }
 
-/// The four body lines of a fake key.
+/// Returns the four body lines of a fake key.
 fn key_body() -> Vec<String> {
     (0..4)
         .map(|n| fill(&format!("FakeKeyBody{n}+/"), 64))
         .collect()
 }
 
-/// A private key in each PEM dress, a PGP, `PuTTY` and SSH2 key.
+/// Checks a private key in each PEM dress, a PGP, `PuTTY` and SSH2 key.
 fn pem_keys(bad: &mut Vec<String>) {
     let body = key_body();
     // PEM
@@ -128,7 +128,7 @@ fn pem_keys(bad: &mut Vec<String>) {
     p(bad, "ssh.com ssh2", &ssh2, &body[0]);
 }
 
-/// An AWS key id and secret in each dress, and escaped.
+/// Checks an AWS key id and secret in each dress, and escaped.
 fn aws_keys(bad: &mut Vec<String>) {
     let aws = aws_id();
     let awssec = aws_secret();
@@ -194,7 +194,7 @@ fn aws_keys(bad: &mut Vec<String>) {
     p(bad, "gh zero-width", &format!("t {zw} t"), &zw);
 }
 
-/// A GitHub, Anthropic and JWT token.
+/// Checks a GitHub, Anthropic and JWT token.
 fn github_and_token_formats(bad: &mut Vec<String>) {
     let gh = github_token();
     let ant = anthropic_key();
@@ -225,7 +225,7 @@ fn github_and_token_formats(bad: &mut Vec<String>) {
     );
 }
 
-/// Slack, Discord and Telegram tokens.
+/// Checks Slack, Discord and Telegram tokens.
 fn chat_tokens(bad: &mut Vec<String>) {
     // slack, discord, telegram
     let slackhook = format!(
@@ -268,7 +268,7 @@ fn chat_tokens(bad: &mut Vec<String>) {
     );
 }
 
-/// An Azure storage key and SAS signature.
+/// Checks an Azure storage key and SAS signature.
 fn azure_keys(bad: &mut Vec<String>) {
     // azure
     let azk = format!("{}==", fill("FakeAzureStorageKey0123+/", 86));
@@ -285,7 +285,7 @@ fn azure_keys(bad: &mut Vec<String>) {
     );
 }
 
-/// Basic and bearer headers, Docker and npm credentials.
+/// Checks basic and bearer headers, Docker and npm credentials.
 fn authorization_headers(bad: &mut Vec<String>) {
     // headers
     let basic = "ZmFrZXVzZXI6ZmFrZXBhc3M5"; // fakeuser:fakepass9
@@ -319,7 +319,7 @@ fn authorization_headers(bad: &mut Vec<String>) {
     );
 }
 
-/// Keys known by their prefix, and one beside multibyte text.
+/// Checks keys known by their prefix, and one beside multibyte text.
 fn provider_prefixes(bad: &mut Vec<String>) {
     let gh = github_token();
     // provider prefixes

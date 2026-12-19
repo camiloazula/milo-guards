@@ -118,7 +118,7 @@ pub(crate) struct Outcome {
     pub(crate) judged: usize,
     /// How many moves the places the code is judged from were built of.
     ///
-    /// That is what the list of places costs, in all.
+    /// The count is what the list of places costs, in all.
     pub(crate) place_moves: usize,
     /// How many bytes of paths were joined, in all.
     pub(crate) joined_bytes: usize,
@@ -231,7 +231,7 @@ enum Cwd {
 
 /// Whether the code being read parses.
 ///
-/// The reader reports code that does not parse as its first act. That is
+/// The reader reports code that does not parse as its first act. That act is
 /// already a finding, so it is not judged again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Syntax {
@@ -241,11 +241,11 @@ enum Syntax {
     Broken,
 }
 
-/// Whether a wildcard in the code's paths matches a leading dot.
+/// The dotglob setting for the code's paths: core's `hidden` flag.
 ///
-/// This is the `hidden` flag core's resolver takes. The code's wildcards
-/// follow the POSIX rule, as a shell without `dotglob` does: they do not.
-const WILDCARD_MATCHES_DOT: bool = false;
+/// It is off: the code's wildcards follow the POSIX rule, as a shell without
+/// `dotglob` does, and do not match a leading dot.
+const DOTGLOB: bool = false;
 
 /// How a command line starts when the code runs it from where it is.
 enum Moved {
@@ -260,7 +260,7 @@ enum Moved {
 /// A directory the code is in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Dir {
-    /// Where it starts: the working directory of the `Paths`.
+    /// Where it starts: the working folder of the `Paths`.
     Start,
     /// A directory the code moved to, as the code spells it.
     ///
@@ -323,7 +323,9 @@ fn finding(rule: Rule, reason: impl Into<String>, target: Option<String>) -> Fin
     }
 }
 
-/// A piece of code short enough to show in a prompt: its first line, cut.
+/// Returns a piece of code short enough to show in a prompt.
+///
+/// The piece is its first line, cut.
 ///
 /// The answer is `None` for code with nothing on its first line.
 fn shown(code: &str) -> Option<String> {
@@ -497,7 +499,7 @@ impl Judge {
             })
     }
 
-    /// Where the code may be when it makes an act.
+    /// Returns where the code may be when it makes an act.
     ///
     /// Each place is the moves that lead there from where it starts. It is
     /// just the start (one place, no moves) when the code never changes

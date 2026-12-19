@@ -64,13 +64,14 @@ pub const MAX_AWAITED_SLASHES: usize = crate::pre_parse_scan::MAX_AWAITED_SLASHE
 /// These are spaces a grammar passes over. Past them the code is not read.
 pub const MAX_ODD_SPACES: usize = crate::pre_parse_scan::MAX_ODD_SPACES;
 
-/// What the scan of `code` in `language` finds before its parse.
+/// Returns what the scan of `code` in `language` finds before its parse.
 ///
-/// Each is counted up to one past its bound. That is how deep its openers nest,
-/// up to one past the reader's `MAX_TREE_DEPTH`. It is also its marks of a
-/// costly shape: in Python the stars where Python allows none, in JavaScript
-/// the `await`s before a `/`. And it is the spaces other than ASCII ones
-/// outside its strings and comments, and, in Python, its backticks there.
+/// Each is counted up to one past its bound. The first is how deep its openers
+/// nest, up to one past the reader's `MAX_TREE_DEPTH`. The second is its marks
+/// of a costly shape: in Python the stars where Python allows none, in
+/// JavaScript the `await`s before a `/`. The last is the spaces other than
+/// ASCII ones outside its strings and comments, and, in Python, its backticks
+/// there.
 #[must_use]
 pub fn scan(language: Language, code: &str) -> ScanCounts {
     let scanned = scanned(language, code);
@@ -96,7 +97,8 @@ pub struct ScanCounts {
     pub backticks: usize,
 }
 
-/// The depth and the marks the scan of `code` counts on its bytes alone.
+/// Returns the depth and the marks the scan of `code` counts on its bytes
+/// alone.
 ///
 /// The code is in `language`.
 ///
@@ -131,7 +133,7 @@ pub const MAX_RAW_STARS: usize = crate::pre_parse_scan::MAX_RAW_STARS;
 /// They are counted so that no misreading of the text lowers the count.
 pub const MAX_RAW_DEPTH: usize = crate::pre_parse_scan::MAX_RAW_DEPTH;
 
-/// The text of `code` the grammar of `language` is handed.
+/// Returns the text of `code` the grammar of `language` is handed.
 ///
 /// Python has its line ends as the interpreter reads them. JavaScript has a
 /// hashbang line ended where the language ends it. Ruby is as it is.
@@ -305,13 +307,13 @@ pub fn stops(language: Language, code: &str) -> (bool, Work) {
     (budget.is_spent(), budget.spent().into())
 }
 
-/// What the readings within `budget` have done so far.
+/// Returns what the readings within `budget` have done so far.
 #[must_use]
 pub fn spent(budget: &crate::Budget) -> Work {
     budget.spent().into()
 }
 
-/// The first thing Perl's raw text shows past what the scanner holds.
+/// Returns the first thing Perl's raw text shows past what the scanner holds.
 ///
 /// It is what the raw text of Perl `code` shows past what ts-parser-perl's
 /// scanner holds, read with no context (see the scan's `PerlRaw`). It is the name
@@ -326,7 +328,7 @@ pub fn perl_raw(code: &str) -> Option<&'static str> {
     })
 }
 
-/// The first thing Ruby's raw text shows past what the scanner holds.
+/// Returns the first thing Ruby's raw text shows past what the scanner holds.
 ///
 /// It is what the raw text of Ruby `code` shows past what tree-sitter-ruby's
 /// scanner holds, read with no context (see the scan's `RubyRaw`). It is the name

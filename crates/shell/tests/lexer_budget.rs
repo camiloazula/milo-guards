@@ -1,5 +1,6 @@
-//! Lines cmd's grammar reads in quadratic time below its lexer's budget, held
-//! to that count, not to the clock.
+//! Lines cmd's grammar reads in quadratic time below its lexer's budget.
+//!
+//! They are held to that count, not to the clock.
 //!
 //! The budget is of what the lexer is handed (`MAX_LEXED` in
 //! `src/unit/limits.rs`). The count is the same number on every machine, so
@@ -37,8 +38,10 @@ use common::windows;
 use milo_guards_shell::testing::{lexed, LEXED_PIECE, MAX_LEXED, MAX_LEXED_BASE};
 use milo_guards_shell::{Assessment, Paths, Rule, Shell};
 
-/// The sizes, in KB, each row is read at: from a line its lexer reads far
-/// below the budget to the length limit.
+/// The sizes, in KB, each row is read at.
+///
+/// They go from a line its lexer reads far below the budget to the length
+/// limit.
 const SIZES: [usize; 7] = [1, 2, 4, 8, 16, 32, 64];
 
 /// How far past the budget the bytes handed may go.
@@ -49,8 +52,7 @@ const SIZES: [usize; 7] = [1, 2, 4, 8, 16, 32, 64];
 /// until the parse stops. The most measured is 263.
 const OVERRUN: usize = 2 * LEXED_PIECE;
 
-/// The most bytes a line may be handed, written out rather than read from the
-/// budget.
+/// The most bytes a line may be handed, written out, not read from the budget.
 ///
 /// So raising `MAX_LEXED` or `MAX_LEXED_BASE` fails here and needs a measured
 /// reason. The figure is the budget of today at the length limit, plus
@@ -58,8 +60,7 @@ const OVERRUN: usize = 2 * LEXED_PIECE;
 /// 4 MiB: 6,291,488 bytes. The most measured is 6,291,610.
 const MOST_HANDED: usize = 6_292_000;
 
-/// What the guard says of a line its lexer is handed more than the budget
-/// for.
+/// The answer for a line whose lexer is handed more than the budget.
 const STOPPED: &str = "takes too long to read";
 
 /// What the guard says of a line the grammar reads with an error in it.
@@ -68,21 +69,25 @@ const IN_FULL: &str = "cannot be read in full";
 /// What the guard says of a line nested deeper than it reads.
 const TOO_DEEP: &str = "nests too deeply to read";
 
-/// The answer to a row at a size: the rules found, in order and each once,
-/// and the reason of the first finding.
+/// The answer to a row at a size.
+///
+/// It holds the rules found, in order and each once, and the reason of the
+/// first finding.
 type Answer = (&'static [Rule], &'static str);
 
-/// A row: what starts the line, what is repeated after it to fill the
-/// line, and the answer at a size in KB.
+/// Returns a row of the table.
+///
+/// It holds what starts the line, what is repeated after it to fill the line,
+/// and the answer at a size in KB.
 type Row = (&'static str, &'static str, fn(usize) -> Answer);
 
-/// `unit` repeated after `head` to fill `size` bytes.
+/// Returns `unit` repeated after `head` to fill `size` bytes.
 fn fit(head: &str, unit: &str, size: usize) -> String {
     format!("{head}{}", unit.repeat((size - head.len()) / unit.len()))
 }
 
-/// The rules of `answer`, in order and each once, and the reason of its
-/// first finding.
+/// Returns the rules of `answer`, in order and each once, and its first
+/// finding's reason.
 fn read(answer: &Assessment) -> (Vec<Rule>, &str) {
     let Assessment::Risky(found) = answer else {
         return (Vec::new(), "safe");
@@ -96,8 +101,9 @@ fn read(answer: &Assessment) -> (Vec<Rule>, &str) {
     (rules, found.first().map_or("", |f| f.reason.as_str()))
 }
 
-/// What is wrong with the line of `head` and `unit` at `kb` KB, read as
-/// cmd: each way it differs from `answer`, the budget or the ceiling.
+/// Returns what is wrong with the cmd line of `head` and `unit` at `kb` KB.
+///
+/// It lists each way the line differs from `answer`, the budget or the ceiling.
 fn wrong_at(
     head: &str,
     unit: &str,

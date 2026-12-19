@@ -62,10 +62,11 @@ use judge::nested;
 pub(crate) use judge::{findings, Judged};
 use landings::beyond_workspace;
 use listings::{hidden_matches, listed, Pattern};
+use note_finding::FindingsMark;
 use pipeline_index::PipelineIndex;
 use runs::script_operand;
 use shell_starts::{interactive, leaves_programs, respells, starts_no_shell, WINDOWS_EXTENSIONS};
-use word_owners::{address, CurrentUnit, Owners};
+use word_owners::FindingWords;
 pub(crate) use wording::{hedged, UNREAD_OPTION};
 use wording::{named, named_in_unknown_folder};
 use writes::CONTENTS;
@@ -84,7 +85,7 @@ const MOST_OPTION_VALUES: usize = 32;
 
 /// The state of one judging of a line, shared by every rule.
 ///
-/// Most fields are caches, each worked out once for the line. Two groups have
+/// Most fields are caches, each worked out once for the line. Three groups have
 /// types of their own, whose fields only their methods reach:
 /// - [`LineWrites`] (`line_writes`) tracks the files the line writes. The
 ///   `note_` methods in `detect/judge.rs` and `detect/written_patterns.rs`
@@ -92,6 +93,9 @@ const MOST_OPTION_VALUES: usize = 32;
 /// - [`PipelineIndex`] (`pipeline_index`) indexes the stages of the line's
 ///   pipelines. It is built in [`Checker::new`], and the rules that read a
 ///   stage's input look up in it.
+/// - [`FindingWords`] (`finding_words`) notes the word each finding is about,
+///   when the line is read for its ranges. The methods in
+///   `detect/note_finding.rs` and [`Checker::judge_unit_as_read`] use it.
 struct Checker<'a> {
     split: &'a Split,
     resolver: &'a ShellResolver,
@@ -153,32 +157,11 @@ struct Checker<'a> {
     /// An example is what the line's flow of secrets comes to. Their ranges
     /// cover the whole line, not the unit.
     line_findings: Vec<Finding>,
-    /// Where in memory each unit's arguments and program, and each redirect's file, are.
-    ///
-    /// It is filled only when the line is read for its ranges (see [`Owners`]).
-    word_owners: Owners,
-    /// Where in memory the words of the unit being judged are.
-    ///
-    /// It is set only when the line is read for its ranges.
-    current_unit: Option<CurrentUnit>,
     /// The word of the line each finding's rule judged, if any.
     ///
-    /// It is `Some` only when the line is read for its ranges (see
-    /// [`Checker::add_finding`]).
-    finding_words: Option<HashMap<Finding, Option<Ident>>>,
-    /// The arguments rules are judging by what they expand to, innermost last.
-    ///
-    /// Examples are `{a,b}`, a pattern and a variable's values (see
-    /// [`Checker::judge_values_of`]).
-    expanding_args: Vec<ExpandingArg>,
-}
-
-/// An argument a rule is judging by what it expands to.
-struct ExpandingArg {
-    /// Which word of the line the argument is, when the line is read for ranges.
-    word: Option<Owned>,
-    /// The argument's text.
-    text: String,
+    /// It is the group of finding ranges. It works only when the line is read
+    /// for its ranges (see [`Checker::add_finding`]).
+    finding_words: FindingWords,
 }
 
 impl<'a> Checker<'a> {
@@ -186,7 +169,7 @@ impl<'a> Checker<'a> {
     ///
     /// The stages of its pipelines are indexed once (see [`PipelineIndex`]).
     fn new(split: &'a Split, resolver: &'a ShellResolver) -> Self {
-        let mut checker = Checker {
+        Checker {
             split,
             resolver,
             found: Vec::new(),
@@ -202,16 +185,8 @@ impl<'a> Checker<'a> {
                 || split.is_any_reassigned(|name| !leaves_programs(name))
                 || split.units().iter().any(respells),
             line_findings: Vec::new(),
-            word_owners: Owners::default(),
-            current_unit: None,
-            finding_words: None,
-            expanding_args: Vec::new(),
-        };
-        if split.is_locating() {
-            checker.word_owners = Owners::of(split);
-            checker.finding_words = Some(HashMap::new());
+            finding_words: FindingWords::of(split),
         }
-        checker
     }
 }
 
@@ -229,37 +204,37 @@ enum OptionArity {
 enum WrittenRuns {
     /// The rules judge them, since this is the unit itself.
     Judged,
-    /// The rules do not judge them.
+    /// The rules skip them.
     ///
     /// This is a copy of the unit in another folder, and the unit itself judges
     /// them.
-    LeftToUnit,
+    Skipped,
 }
 
 impl Checker<'_> {
-    /// Judges `unit`, the one at `at`, in each way its program may read its words.
+    /// Judges `unit`, the one at `at`, in each way its program may parse its words.
     ///
-    /// A Windows program in Git Bash reads its words in other ways, called
-    /// views. Each view, or else the unit itself, goes to
+    /// A Windows program in Git Bash parses its words in its own ways. Each of
+    /// those parsings, or else the unit itself, goes to
     /// [`Self::judge_unit_as_read`].
     ///
     /// `runs` says whether to also judge a run of a file the line wrote. A copy
     /// of the unit in another folder the line may be in leaves that run to the
     /// unit itself (see [`Unit::others`]).
-    fn judge_unit_with_views(&mut self, at: usize, unit: &Unit, runs: WrittenRuns) {
+    fn judge_unit_in_each_parsing(&mut self, at: usize, unit: &Unit, runs: WrittenRuns) {
         // A Windows program on the `PATH` that a POSIX line runs on Windows is
         // judged as cmd's rules judge it (`xcopy -E src dst` in Git Bash). They
         // judge the words the program is given (see [`crate::git_bash`]), in
-        // place of the POSIX rules. A finding that two views both make is
+        // place of the POSIX rules. A finding that two parsings both make is
         // kept once.
         if self.split.on_windows() || self.resolver.mounted() {
-            let views = crate::git_bash::views(unit, self.split.slashed_words(), self.resolver);
-            if !views.is_empty() {
-                let before = self.found.len();
-                for view in &views {
-                    let mine = self.found.len();
-                    self.judge_unit_as_read(at, view, runs);
-                    self.keep_new_findings_once(before, mine);
+            let parsings = crate::git_bash::views(unit, self.split.slashed_words(), self.resolver);
+            if !parsings.is_empty() {
+                let unit_start = self.findings_mark();
+                for parsed in &parsings {
+                    let copy_start = self.findings_mark();
+                    self.judge_unit_as_read(at, parsed, runs);
+                    self.drop_repeated_findings(unit_start, copy_start);
                 }
                 return;
             }
@@ -282,24 +257,16 @@ impl Checker<'_> {
         self.judge_unit_as_read(at, unit, runs);
     }
 
-    /// Judges `unit` as one reading of it, with its words' addresses noted.
+    /// Judges `unit`, or one parsing of it, with its words' addresses noted.
     ///
-    /// [`Self::judge_unit_with_views`] calls it for the unit or for each view
-    /// of it. While the rules run, the unit is the current one, so a finding
+    /// [`Self::judge_unit_in_each_parsing`] calls it for the unit or for each
+    /// parsing of it. While the rules run, the unit is the current one, so a finding
     /// about one of its words points at that word. It calls
     /// [`Self::judge_unit`].
     fn judge_unit_as_read(&mut self, at: usize, unit: &Unit, runs: WrittenRuns) {
-        let outer = self.current_unit;
-        if self.finding_words.is_some() {
-            self.current_unit = Some(CurrentUnit {
-                args: unit.args.first().map_or(0, address),
-                len: unit.args.len(),
-                program: address(&unit.program),
-                at,
-            });
-        }
+        let outer = self.finding_words.enter_unit(at, unit);
         self.judge_unit(at, unit, runs);
-        self.current_unit = outer;
+        self.finding_words.leave_unit(outer);
     }
 
     /// Runs every family of rules on `unit`, one call each.

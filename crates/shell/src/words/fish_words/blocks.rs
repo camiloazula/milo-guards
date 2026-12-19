@@ -4,7 +4,7 @@
 
 use super::{BlockSpelling, Ended, Fail, FishChars, FishFrame, FishWord, FishWords};
 
-/// The word `words` is in ends at `by`, which is not yet spelled.
+/// Ends the word `words` is in at `by`, which is not yet spelled.
 ///
 /// `by` is `None` at the end of the code. A `begin` that opens a block (see the
 /// module's docs) is spelled `{`, with the `;` that follows it taken off. An
@@ -80,7 +80,8 @@ fn close_block(out: &mut String, start: usize, groups: &mut usize) -> Result<(),
 
 /// Fails when the command word `word`, ended at `by`, is an unsure keyword.
 ///
-/// That is a `begin` or an `end` the grammar may not read as fish does.
+/// An unsure keyword is a `begin` or an `end` the grammar may not read as fish
+/// does.
 fn unsure_keyword(
     word: &FishWord,
     out: &str,

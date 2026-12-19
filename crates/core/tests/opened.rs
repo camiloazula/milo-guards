@@ -1,9 +1,10 @@
-//! `Resolver::opened`: the absolute path the system opens, with every `..`
-//! kept where it was written. The system applies a `..` after it has followed
-//! the link before it, so a caller that checks the disk needs the `..` that
-//! `Resolver::absolute` applies by spelling. The cases are in
-//! `tests/cases/opened.cases`; what is left here holds the two answers to
-//! each other.
+//! Tests `Resolver::opened`: the absolute path the system opens.
+//!
+//! Every `..` is kept where it was written. The system applies a `..` after it
+//! has followed the link before it, so a caller that checks the disk needs the
+//! `..` that `Resolver::absolute` applies by spelling. The cases are in
+//! `tests/cases/opened.cases`; what is left here holds the two answers to each
+//! other.
 
 use crate::common;
 

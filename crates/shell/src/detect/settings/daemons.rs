@@ -142,7 +142,7 @@ impl Checker<'_> {
         }
     }
 
-    /// One service a stop names.
+    /// Judges one service a stop names.
     ///
     /// Some stops end what a unit serves: a unit that runs a process the system
     /// needs (`systemd-logind`), and a unit the sessions or systemd run in
@@ -234,7 +234,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The `action` of `service`, `invoke-rc.d` or an init script on the
+    /// Judges the `action` of `service`, `invoke-rc.d` or an init script on the
     /// service `name`.
     ///
     /// - A stop ([`stops`]) is `systemctl stop`.
@@ -305,7 +305,7 @@ impl Checker<'_> {
             return;
         };
         // `-c` runs its operand as a line of its own, and no script. That line
-        // is read as one. Bash's `-rcfile` is an option of its own, not a
+        // is taken as one. Bash's `-rcfile` is an option of its own, not a
         // cluster of flags.
         let dashed = dashed_options(key, &args[..at]);
         let command = args[..at].iter().enumerate().any(|(at, arg)| {
@@ -323,7 +323,7 @@ impl Checker<'_> {
         }
     }
 
-    /// A program run from an init script folder is the service of its name.
+    /// Judges a program run from an init script folder as the service of its name.
     ///
     /// Examples are `/etc/init.d/ufw stop` and `/etc/rc.d/pf stop`. Its first
     /// operand is the action, as in `service ufw stop`. One run from a runlevel
@@ -466,7 +466,7 @@ impl Checker<'_> {
     ///
     /// They are `bootout`, `unload`, `remove` and `disable`.
     ///
-    /// The one thing read as the user's own is a plist inside the workspace,
+    /// The one thing taken as the user's own is a plist inside the workspace,
     /// which the workspace installed.
     pub(super) fn judge_launchctl(&mut self, unit: &Unit) {
         let words = operands(&unit.args, &["-S", "-D"]);

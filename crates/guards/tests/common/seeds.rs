@@ -1,5 +1,4 @@
-//! The text of every case of the repository, each as an input of the target of
-//! its guard.
+//! Turns the text of every case into an input of its guard's fuzz target.
 //!
 //! The fuzz targets start from these: `tools/fuzz` writes their seed corpus
 //! from this. The gate's `tests/promises.rs` changes them at random.
@@ -55,16 +54,17 @@ pub struct Seed {
 }
 
 impl Seed {
-    /// The input, as [`super::promises::decode`] reads it.
+    /// Returns the input, as [`super::promises::decode`] reads it.
     #[must_use]
     pub fn bytes(&self) -> Vec<u8> {
         encode(self.choice, &self.text)
     }
 }
 
-/// The machine of [`super::promises::machine`] nearest the one `name` names.
+/// Returns the machine of [`super::promises::machine`] nearest the one `name`
+/// names.
 ///
-/// That is a test machine by its name, or a machine a `paths` line declared, by
+/// It is a test machine by its name, or a machine a `paths` line declared, by
 /// the one it starts from or by its home. It is `default` for none.
 fn machine_named(name: Option<&str>, declared: &HashMap<String, u8>, default: u8) -> u8 {
     match name {
@@ -76,7 +76,7 @@ fn machine_named(name: Option<&str>, declared: &HashMap<String, u8>, default: u8
     }
 }
 
-/// The machine a `paths` line declares, as the nearest test machine.
+/// Returns the machine a `paths` line declares, as the nearest test machine.
 fn declared_machine(words: &[Word], declared: &HashMap<String, u8>) -> Option<(String, u8)> {
     let declaration = format::declaration(words).ok()?;
     let index = match (&declaration.base, &declaration.home) {
@@ -96,8 +96,9 @@ fn declared_machine(words: &[Word], declared: &HashMap<String, u8>) -> Option<(S
     Some((declaration.name, index))
 }
 
-/// The seed of a case of the crate `folder`, with the words `words` and the
-/// text `text`, if its target is one of the fuzz targets'.
+/// Returns the seed of a case of the crate `folder`, if it seeds a target.
+///
+/// The case has the words `words` and the text `text`.
 fn seed(folder: &str, words: &[Word], text: &str, declared: &HashMap<String, u8>) -> Option<Seed> {
     let Some(Word::Bare(first)) = words.first() else {
         // A case of the URL guard or the secrets guard that names no paths
@@ -179,8 +180,10 @@ fn seed(folder: &str, words: &[Word], text: &str, declared: &HashMap<String, u8>
     })
 }
 
-/// Every case of the repository at `root` as a seed, in the order the case
-/// files are named and read, or why a file could not be read.
+/// Returns every case of the repository at `root` as a seed.
+///
+/// The seeds are in the order the case files are named and read. It returns why
+/// a file could not be read, if one cannot.
 pub fn read(root: &Path) -> Result<Vec<Seed>, String> {
     let mut found = Vec::new();
     for folder in CRATES {

@@ -1,6 +1,7 @@
-//! Code that does not parse is unreadable. The cases are in
-//! `tests/cases/unreadable.cases`; code too long or too deep is in
-//! `tests/robust.rs`.
+//! Code that does not parse is unreadable.
+//!
+//! The cases are in `tests/cases/unreadable.cases`; code too long or too deep
+//! is in `tests/robust.rs`.
 
 use crate::common;
 

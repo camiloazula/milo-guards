@@ -5,8 +5,8 @@ use crate::{dated, nightly, read, FUZZ_TOOLCHAIN, NIGHTLY};
 use std::fs;
 use std::path::Path;
 
-/// The quoted values of the list `key = [...]` in the `[workspace]` table of
-/// `manifest`.
+/// Returns the quoted values of the list `key = [...]` in `manifest`'s
+/// `[workspace]`.
 pub(crate) fn workspace_list(manifest: &str, key: &str) -> Vec<String> {
     let table: Vec<&str> = manifest
         .lines()
@@ -44,10 +44,12 @@ pub(crate) fn holds_git(path: &Path) -> bool {
     fs::symlink_metadata(path.join(".git")).is_ok()
 }
 
-/// The folders, from the root, that a member or exclude `pattern` of the
-/// workspace names.
+/// Returns the folders that a member or exclude `pattern` of the workspace
+/// names.
 ///
-/// That is the folder itself, or each real folder a trailing `/*` matches. A
+/// Each is a path from the root.
+///
+/// It names the folder itself, or each real folder a trailing `/*` matches. A
 /// folder that holds another checkout is left out.
 pub(crate) fn workspace_folders(root: &Path, pattern: &str) -> Result<Vec<String>, String> {
     if pattern.contains(['?', '[', '{']) || pattern.trim_end_matches("/*").contains('*') {

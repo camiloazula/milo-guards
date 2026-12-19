@@ -11,8 +11,8 @@ fn the_longest_folder_a_line_is_followed_into_is_the_limit() {
     // the `cd`s lead to.
     //
     // Past 1,024 bytes, or 128 separators, once its `..` are folded, that
-    // folder is only known when it runs. So a delete in it is a delete of a
-    // place only known then.
+    // folder is dynamic. So a delete in it is a delete of a place only known
+    // then.
     let deletes = |line: &str| {
         judge(line, Shell::Posix, &posix())
             .findings()

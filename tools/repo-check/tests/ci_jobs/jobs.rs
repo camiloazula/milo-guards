@@ -39,8 +39,9 @@ fn ci_runs_every_recipe_of_verify_with_timing_in_a_job_of_its_own() -> Result<()
     Ok(())
 }
 
-/// The comment right above the job `name` of `workflow`, its lines joined
-/// by a space, without their `#`.
+/// Returns the comment right above the job `name` of `workflow`.
+///
+/// Its lines are joined by a space, without their `#`.
 pub(crate) fn comment_above(workflow: &str, name: &str) -> Result<String, String> {
     let lines: Vec<&str> = workflow.lines().collect();
     let at = lines
@@ -272,7 +273,8 @@ fn ci_runs_each_recipe_that_needs_the_network_alone_in_a_job_of_its_own() -> Res
     Ok(())
 }
 
-/// The value of the justfile variable `name` (`name := "value"`), unquoted.
+/// Returns the value of the justfile variable `name` (`name := "value"`),
+/// unquoted.
 pub(crate) fn variable(justfile: &str, name: &str) -> Result<String, String> {
     let head = format!("{name} := ");
     justfile
@@ -282,8 +284,11 @@ pub(crate) fn variable(justfile: &str, name: &str) -> Result<String, String> {
         .ok_or_else(|| format!("the justfile has no variable `{name} := \"…\"`"))
 }
 
-/// The text of the section `## title` of a changelog, up to the next `## `,
-/// or nothing when it has no such section.
+/// Returns the text of the section `## title` of a changelog.
+///
+/// The section runs up to the next `## `.
+///
+/// It is empty when the changelog has no such section.
 pub(crate) fn section<'a>(changelog: &'a str, title: &str) -> Vec<&'a str> {
     let head = format!("## {title}");
     changelog
@@ -424,9 +429,10 @@ pub(crate) fn full_version(version: &str) -> bool {
             .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// Every version `doc` installs `tool` at, `cargo install --locked
-/// tool@VERSION`, the version read to the white space or the end of the
-/// line after it.
+/// Returns every version `doc` installs `tool` at, as `cargo install --locked
+/// tool@VERSION`.
+///
+/// The version is read to the white space or the end of the line after it.
 pub(crate) fn installed<'a>(doc: &'a str, tool: &str) -> Vec<&'a str> {
     let head = format!("cargo install --locked {tool}@");
     doc.lines()

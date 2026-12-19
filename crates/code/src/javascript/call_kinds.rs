@@ -54,7 +54,7 @@ pub(super) enum JavaScriptCallKind {
     Require,
 }
 
-/// The module `name` names, once Node's spellings are one.
+/// Returns the module `name` names, once Node's spellings are one.
 ///
 /// The spellings are `node:fs`, `fs/promises`, and `fs-extra`, which has `fs`'s
 /// calls too.
@@ -77,7 +77,7 @@ enum FsModule {
     Extra,
 }
 
-/// What the call `name` is, when the reader knows it.
+/// Returns what the call `name` is, when the reader knows it.
 pub(super) fn kind(name: &str) -> Option<JavaScriptCallKind> {
     if let Some(kind) = whole(name) {
         return Some(kind);
@@ -117,7 +117,7 @@ pub(super) fn kind(name: &str) -> Option<JavaScriptCallKind> {
     })
 }
 
-/// The calls known by their whole name.
+/// Returns the calls known by their whole name.
 #[allow(clippy::too_many_lines, reason = "a table of call names, one arm each")]
 pub(super) fn whole(name: &str) -> Option<JavaScriptCallKind> {
     Some(match name {
@@ -290,9 +290,10 @@ pub(super) const GLOBAL: &str = "globalThis";
 /// follow.
 pub(super) const THIS: &str = "this";
 
-/// What a name stands for in code that has bound nothing.
+/// Returns what a name stands for in code that has bound nothing.
 ///
-/// That is itself, and the global object under its other names.
+/// A global name stands for itself, and the global object for itself under its
+/// other names.
 pub(super) fn fresh(name: &str) -> String {
     if matches!(name, "global" | "window") {
         GLOBAL.to_string()

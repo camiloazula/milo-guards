@@ -294,7 +294,7 @@ const NPX_SWITCHES: [&str; 10] = [
     "h",
 ];
 
-/// The most steps one word is read for.
+/// Returns the most steps one word is read for.
 ///
 /// A shorthand stands for words that are not shorthands. So a word of `n`
 /// letters (`-yyyy`) is read as at most two words per letter, one more for a
@@ -304,7 +304,7 @@ fn max_steps(word: &str) -> usize {
     4 * word.len() + 8
 }
 
-/// The setting of npm's config that `name` stands for.
+/// Returns the setting of npm's config that `name` stands for.
 ///
 /// A start of a name that no other name starts with stands for it.
 fn setting(name: &str) -> Option<&'static str> {
@@ -324,7 +324,7 @@ fn shorthand(name: &str) -> Option<&'static [&'static str]> {
         .map(|(_, words)| *words)
 }
 
-/// The words a name stands for when it is not a setting of its own.
+/// Returns the words a name stands for when it is not a setting itself.
 ///
 /// This is how nopt resolves one. It may be a shorthand, single-letter
 /// shorthands run together (`-yg`), or an unambiguous start of a shorthand's
@@ -382,14 +382,14 @@ fn takes_word(key: &str, word: &str) -> bool {
     }
 }
 
-/// How `npm` (and `npm exec`) read one word that starts with a dash.
+/// Returns how `npm` (and `npm exec`) read one word that starts with a dash.
 ///
 /// The word after it is given too.
 pub(super) fn npm_word(text: &str, next: Option<&Arg>) -> WrapperWord {
     read_npm(text, next, NpmReader::Npm, "call").word
 }
 
-/// How `npm exec` reads one word `npx` hands it.
+/// Returns how `npm exec` reads one word `npx` hands it.
 ///
 /// It reads it the same, after `npx` has rewritten some words and taken out
 /// others.
@@ -412,7 +412,7 @@ enum NpmReader {
 }
 
 impl NpmReader {
-    /// The reader [`Self::Npx`] when `npx`, otherwise [`Self::Npm`].
+    /// Returns the reader [`Self::Npx`] when `npx`, otherwise [`Self::Npm`].
     fn of(npx: bool) -> Self {
         if npx {
             Self::Npx
@@ -431,7 +431,7 @@ struct DashWordRead {
     call: Option<Arg>,
 }
 
-/// The script `npm exec` and `npx` run for `--call` (`-c`).
+/// Returns the script `npm exec` and `npx` run for `--call` (`-c`).
 ///
 /// It is looked for among `words`, the options before the program, read as
 /// [`read_npm`] reads each one. The option may be anywhere in them, also before
@@ -443,7 +443,7 @@ pub(super) fn call_script(words: &[Arg], npx: bool) -> Option<Arg> {
         .next()
 }
 
-/// The folder `npm exec` and `npx` run the program in, given by `--prefix`.
+/// Returns the folder `npm exec` and `npx` run the program in, given by `--prefix`.
 ///
 /// `--prefix` (`-C`) is looked for among `words`, the options before the
 /// program. It is read as [`call_script`] reads `--call`, and the last one
@@ -452,7 +452,7 @@ pub(super) fn prefix_folder(words: &[Arg], npx: bool) -> Option<Arg> {
     setting_values(words, NpmReader::of(npx), "prefix").pop()
 }
 
-/// The values the setting `wanted` is given among `words`, in order.
+/// Returns the values the setting `wanted` is given among `words`, in order.
 ///
 /// Each word is read as [`read_npm`] reads it.
 fn setting_values(words: &[Arg], reader: NpmReader, wanted: &str) -> Vec<Arg> {
@@ -555,7 +555,7 @@ struct NpmRead<'n> {
 }
 
 impl NpmRead<'_> {
-    /// What was read, as the `word` it is.
+    /// Returns what was read, as the `word` it is.
     fn of(self, word: WrapperWord) -> DashWordRead {
         DashWordRead {
             word,
@@ -612,7 +612,7 @@ enum NpxOption<'a> {
     Npm(&'a str),
 }
 
-/// Who reads the option `name` that `npx` is given.
+/// Returns who reads the option `name` that `npx` is given.
 ///
 /// `npm`, `node-arg` and `n` take the word after them.
 fn npx_option(name: &str) -> NpxOption<'_> {
@@ -639,7 +639,7 @@ fn without_negations(mut name: &str) -> (&str, bool) {
     (name, negated)
 }
 
-/// Where the program of `npx` starts in `args`.
+/// Returns where the program of `npx` starts in `args`.
 ///
 /// It is the first word `npm exec` leaves unread, when `npx` has put its `--`
 /// before the word its own pass takes for the program.
@@ -648,7 +648,7 @@ pub(super) fn npx_start(args: &[Arg]) -> Option<usize> {
     Some(after_options_by(&args[..end], npx_lead_word).unwrap_or(end))
 }
 
-/// How `npx`'s own pass reads one word that starts with a dash.
+/// Returns how `npx`'s own pass reads one word that starts with a dash.
 ///
 /// The word after it is given too.
 fn npx_word(text: &str, next: Option<&Arg>) -> WrapperWord {

@@ -10,7 +10,7 @@ use crate::{Finding, Rule, Shell};
 impl Split {
     /// Notes a word the guard reads as two.
     ///
-    /// That is one the grammar cut apart at an escaped blank. It is said once
+    /// The grammar cut such a word apart at an escaped blank. It is noted once
     /// for the line.
     pub(crate) fn read_as_two(&mut self, target: Option<&str>) {
         if self.notices.first(Notice::TwoWords) {
@@ -18,7 +18,7 @@ impl Split {
         }
     }
 
-    /// The command `unit` read with the values the line gives its variables.
+    /// Returns the command `unit` read with the values the line gives its variables.
     ///
     /// The values stand in place of the variables the command expands. There is
     /// one reading for each combination of values. A variable the line sets to
@@ -64,7 +64,7 @@ impl Split {
             .collect()
     }
 
-    /// The copies of `unit` that [`Self::valued_units`] reads.
+    /// Returns the copies of `unit` that [`Self::valued_units`] reads.
     ///
     /// They have the values put in place of the variables its arguments expand.
     fn valued_copies(&mut self, unit: &Unit) -> Vec<Unit> {
@@ -99,7 +99,7 @@ impl Split {
 
     /// Counts what reading `unit` again with the values of `group` costs.
     ///
-    /// It says whether the line may still spend it.
+    /// It tells whether the line may still spend it.
     fn spend_on_values(&mut self, unit: &Unit, group: &[Binding]) -> bool {
         // What reading the command again costs is in the words it comes
         // to once the values are split. So what a line may spend on it is
@@ -137,8 +137,8 @@ impl Split {
 
     /// Notes that the line gives its commands too many valued readings.
     ///
-    /// That is more readings with the values of their variables than the guard
-    /// makes. It is noted once for the line.
+    /// Too many means more readings with the values of their variables than the
+    /// guard makes. It is noted once for the line.
     pub(crate) fn too_many_values(&mut self, target: Option<&str>) {
         if self.notices.first(Notice::ValuedReadings) {
             self.problem(
@@ -151,8 +151,8 @@ impl Split {
 
     /// Notes a word the guard does not spell out.
     ///
-    /// That is a brace list it cannot read, or one in a command it reads as
-    /// written only. It is said once for the line.
+    /// Such a word is a brace list it cannot read, or one in a command it reads
+    /// as written only. It is noted once for the line.
     pub(crate) fn unspelled(&mut self, target: Option<&str>) {
         if self.notices.first(Notice::UnspelledBraces) {
             self.problem(
@@ -163,15 +163,15 @@ impl Split {
         }
     }
 
-    /// Notes a finding of `rule` about `target`, as [`Message`] says it.
+    /// Notes a finding of `rule` about `target`, as [`Message`] gives it.
     pub(crate) fn problem(&mut self, rule: Rule, said: impl Into<Message>, target: Option<&str>) {
-        self.place_finding(target);
+        self.locate_finding(target);
         self.output
             .findings
             .push(said.into().finding(rule, target.map(str::to_string)));
     }
 
-    /// Adds `finding` to what splitting found, placed where the walk is.
+    /// Adds `finding` to what splitting found, located where the walk is.
     #[cfg_attr(
         not(feature = "inline"),
         allow(
@@ -180,7 +180,7 @@ impl Split {
         )
     )]
     pub(crate) fn add_finding(&mut self, finding: Finding) {
-        self.place_finding(None);
+        self.locate_finding(None);
         self.output.findings.push(finding);
     }
 }

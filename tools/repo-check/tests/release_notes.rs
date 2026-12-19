@@ -23,14 +23,15 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// A file at the repository root, or a message saying which one is missing.
+/// Returns a file at the repository root, or a message saying which one is
+/// missing.
 fn read(relative: &str) -> Result<String, String> {
     let path = root().join(relative);
     fs::read_to_string(&path)
         .map_err(|e| format!("cannot read {relative} ({e}) at {}", path.display()))
 }
 
-/// `X.Y.Z` as three numbers, or `None` for anything else.
+/// Returns `X.Y.Z` as three numbers, or `None` for anything else.
 fn version(text: &str) -> Option<(u64, u64, u64)> {
     let mut parts = text.split('.');
     let major = parts.next()?.parse().ok()?;
@@ -39,7 +40,7 @@ fn version(text: &str) -> Option<(u64, u64, u64)> {
     parts.next().is_none().then_some((major, minor, patch))
 }
 
-/// Every version the changelog has a section for: `## X.Y.Z (date)`.
+/// Returns every version the changelog has a section for: `## X.Y.Z (date)`.
 fn released(changelog: &str) -> Result<Vec<String>, String> {
     let mut versions = Vec::new();
     for line in changelog.lines() {
@@ -60,7 +61,7 @@ fn released(changelog: &str) -> Result<Vec<String>, String> {
     Ok(versions)
 }
 
-/// The version of every page in `docs/releases`.
+/// Returns the version of every page in `docs/releases`.
 fn pages() -> Result<BTreeSet<String>, String> {
     let folder = root().join("docs/releases");
     let entries =

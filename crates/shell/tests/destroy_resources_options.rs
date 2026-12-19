@@ -5,8 +5,8 @@
 //!   find it;
 //! - a rehearsal or a help flag makes it safe only where the tool reads it as
 //!   one;
-//! - a word only known when it runs is unknown where a verb could be, and split
-//!   where the shell splits it;
+//! - a dynamic word is unknown where a verb could be, and split where the shell
+//!   splits it;
 //! - a loop removes every item it reaches;
 //! - kubectl's replica count is read as kubectl reads it.
 //!

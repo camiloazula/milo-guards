@@ -1,6 +1,6 @@
 //! The one reader of a program's options.
 //!
-//! An [`OptionSpec`] says how the program reads them. [`OptionArgs`] answers
+//! An [`OptionSpec`] tells how the program reads them. [`OptionArgs`] answers
 //! what an argument list gives.
 //!
 //! Every question about options goes through it: whether a flag is given,
@@ -51,7 +51,7 @@ pub(crate) struct OptionSpec<'a> {
     ///
     /// The program then reads an option by any prefix of its name that no other
     /// option starts with, as GNU programs do. When this is empty, a long
-    /// option is read as written.
+    /// option is taken as written.
     abbreviable: &'a [&'a str],
     /// Whether `--` ends the options.
     dashes_end: bool,
@@ -68,7 +68,7 @@ impl Default for OptionSpec<'_> {
 }
 
 impl<'a> OptionSpec<'a> {
-    /// A program that reads its options as GNU `getopt_long` does.
+    /// Returns a program that reads its options as GNU `getopt_long` does.
     ///
     /// None of its options takes a value.
     pub(crate) const fn new() -> Self {
@@ -84,51 +84,50 @@ impl<'a> OptionSpec<'a> {
         }
     }
 
-    /// The short options that take a value.
+    /// Returns the short options that take a value.
     pub(crate) const fn shorts(mut self, letters: &'a str) -> Self {
         self.short_values = letters;
         self
     }
 
-    /// The short options that take a value unless the next word is a known
-    /// option.
+    /// Sets the short options that take a value unless a known option follows.
     pub(crate) const fn looking_at(mut self, letters: &'a str) -> Self {
         self.looked_at = letters;
         self
     }
 
-    /// The long options that take a value, without their `--`.
+    /// Returns the long options that take a value, without their `--`.
     pub(crate) const fn longs(mut self, names: &'a [&'a str]) -> Self {
         self.long_values = names;
         self
     }
 
-    /// The words, as written, that take the next word as their value.
+    /// Returns the words, as written, that take the next word as their value.
     pub(crate) const fn words(mut self, words: &'a [&'a str]) -> Self {
         self.value_words = words;
         self
     }
 
-    /// The long options of the program, read by any unique prefix of their
+    /// Returns the long options of the program, read by any unique prefix of their
     /// names.
     pub(crate) const fn abbreviable(mut self, all: &'a [&'a str]) -> Self {
         self.abbreviable = all;
         self
     }
 
-    /// A program whose word with one dash is one option, never a bundle.
+    /// Returns a program whose word with one dash is one option, never a bundle.
     pub(crate) const fn unbundled(mut self) -> Self {
         self.bundled = false;
         self
     }
 
-    /// A program, or a caller wary enough, that reads an option past a `--`.
+    /// Returns a program, or a caller wary enough, that reads an option past a `--`.
     pub(crate) const fn past_dashes(mut self) -> Self {
         self.dashes_end = false;
         self
     }
 
-    /// A program whose first operand ends its options.
+    /// Returns a program whose first operand ends its options.
     ///
     /// An example is a wrapper, whose operand is the program it runs.
     pub(crate) const fn until_operand(mut self) -> Self {
@@ -136,7 +135,7 @@ impl<'a> OptionSpec<'a> {
         self
     }
 
-    /// The spec of a wrapper that takes `values` with a value.
+    /// Returns the spec of a wrapper that takes `values` with a value.
     ///
     /// The `values` are words, as written. Every other word that starts with a
     /// dash is read as one option.
@@ -144,7 +143,7 @@ impl<'a> OptionSpec<'a> {
         Self::new().words(values).unbundled().until_operand()
     }
 
-    /// The spec of a program that reads options as `getopt` does.
+    /// Returns the spec of a program that reads options as `getopt` does.
     ///
     /// It reads short letters in a bundle, and stops at its first operand.
     pub(crate) const fn getopt(short: &'a str, long: &'a [&'a str]) -> Self {
@@ -233,7 +232,7 @@ struct Reader<'a, 's> {
 }
 
 impl<'a, 's> OptionArgs<'a, 's> {
-    /// The options and operands of `args`, read as `spec` says.
+    /// Returns the options and operands of `args`, read as `spec` sets.
     pub(crate) fn read(args: &'a [Arg], spec: OptionSpec<'s>) -> Self {
         let mut reader = Reader {
             parsed: Self {
@@ -254,18 +253,18 @@ impl<'a, 's> OptionArgs<'a, 's> {
         reader.parsed
     }
 
-    /// The index of the first operand, or the program a wrapper runs.
+    /// Returns the index of the first operand, or the program a wrapper runs.
     pub(crate) fn first_operand(&self) -> Option<usize> {
         self.operands.first().copied()
     }
 
-    /// The operands, in order.
+    /// Returns the operands, in order.
     pub(crate) fn operands(&self) -> impl Iterator<Item = &'a Arg> + '_ {
         let args = self.args;
         self.operands.iter().map(move |at| &args[*at])
     }
 
-    /// The dynamic words that stand among the options.
+    /// Returns the dynamic words that stand among the options.
     ///
     /// Each may be an option, so no answer of "absent" is certain while there
     /// is one.
@@ -274,7 +273,7 @@ impl<'a, 's> OptionArgs<'a, 's> {
         self.unknown.iter().map(move |at| &args[*at])
     }
 
-    /// The long options given, as written and without their `=value`, in
+    /// Returns the long options given, as written and without their `=value`, in
     /// order.
     pub(crate) fn long_names(&self) -> impl Iterator<Item = &'a str> + '_ {
         self.items.iter().filter_map(|item| match item {
@@ -286,7 +285,7 @@ impl<'a, 's> OptionArgs<'a, 's> {
         })
     }
 
-    /// The short options given, each letter of a bundle in order.
+    /// Returns the short options given, each letter of a bundle in order.
     ///
     /// Each comes with its value when it takes one.
     pub(crate) fn short_options(&self) -> Vec<(char, Option<OptionValue<'a>>)> {
@@ -317,7 +316,7 @@ impl<'a, 's> OptionArgs<'a, 's> {
         })
     }
 
-    /// The values of the options `short` and `long` name, in order.
+    /// Returns the values of the options `short` and `long` name, in order.
     ///
     /// A value is the word after the option, or the text attached to it. A
     /// value attached to a dynamic word (`--long=$X`, `-K$X`) is that word's
@@ -345,7 +344,7 @@ impl<'a, 's> OptionArgs<'a, 's> {
         values
     }
 
-    /// The value of the first of `words` given as an option.
+    /// Returns the value of the first of `words` given as an option.
     ///
     /// The option is matched exactly as written (`/F`). Its value is the word after
     /// it.
@@ -359,7 +358,7 @@ impl<'a, 's> OptionArgs<'a, 's> {
         })
     }
 
-    /// The value of the last option `short` or `long` names that is surely
+    /// Returns the value of the last option `short` or `long` names that is surely
     /// given.
     ///
     /// It is `None` when that one has no value. A later option replaces an
@@ -433,7 +432,7 @@ impl<'a> Reader<'a, '_> {
         true
     }
 
-    /// Every word from `from` is an operand: the options ended.
+    /// Marks every word from `from` as an operand, since the options ended.
     fn operands_from(&mut self, from: usize) -> bool {
         self.parsed.operands.extend(from..self.parsed.args.len());
         false
@@ -445,7 +444,7 @@ impl<'a> Reader<'a, '_> {
             .push(Item::Option(GivenOption { name, value }));
     }
 
-    /// The next word as a value, passing over it.
+    /// Returns the next word as a value, passing over it.
     fn next_value(&mut self) -> Option<OptionValue<'a>> {
         let next = self.parsed.args.get(self.at);
         self.at += 1;
@@ -513,7 +512,7 @@ pub(crate) fn has_flag(args: &[Arg], short: Option<char>, long: Option<&str>) ->
     OptionArgs::read(args, OptionSpec::new()).flag(short, long)
 }
 
-/// The values a POSIX-style option is given, in order.
+/// Returns the values a POSIX-style option is given, in order.
 ///
 /// It reads:
 /// - `--long value` and `--long=value` for each of `long`;
@@ -532,7 +531,7 @@ pub(crate) fn option_values(args: &[Arg], short: &str, long: &[&str], valued: &s
     OptionArgs::read(args, spec).values(short, long)
 }
 
-/// The index of the first argument after a wrapper's options.
+/// Returns the index of the first argument after a wrapper's options.
 ///
 /// The `values` name the words that take the next argument as their value.
 /// Every other word of two or more characters that starts with a dash is one

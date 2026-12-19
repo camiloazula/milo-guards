@@ -86,7 +86,7 @@ pub(super) fn in_linux(folder: Option<&Arg>, launch: Launch) -> Launch {
     Launch::In(folder, Some(Shell::Posix), Box::new(launch))
 }
 
-/// The Linux path WSL reads a `--cd` folder as.
+/// Returns the Linux path WSL reads a `--cd` folder as.
 ///
 /// An absolute Windows path (`C:\Windows`, `C:/Windows`, `C:`) goes under
 /// `/mnt/` and its drive letter, with its backslashes as slashes.
@@ -105,7 +105,7 @@ pub(super) fn linux_path(text: &str) -> String {
     text.to_string()
 }
 
-/// The line `wsl` hands its Linux shell, read the two ways [`wsl`] says.
+/// Returns the line `wsl` hands its Linux shell, read the two ways [`wsl`] says.
 pub(super) fn linux_line(words: &[Arg]) -> Launch {
     if words.is_empty() {
         return Launch::Itself;
@@ -122,7 +122,7 @@ pub(super) fn linux_line(words: &[Arg]) -> Launch {
     }
 }
 
-/// Arguments made into a Windows command line.
+/// Returns arguments made into a Windows command line.
 ///
 /// One with a space, or an empty one, goes in double quotes. A double quote in
 /// one goes after a backslash.
@@ -172,7 +172,7 @@ pub(super) const LIMACTL_FLAGS: &[&str] = &[
     "start",
 ];
 
-/// How many words an option of `limactl` takes (see [`cobra_option`]).
+/// Returns how many words an option of `limactl` takes (see [`cobra_option`]).
 pub(super) fn limactl_option(text: &str) -> Option<usize> {
     cobra_option(text, "", "hv", LIMACTL_VALUES, LIMACTL_FLAGS)
 }
@@ -203,7 +203,7 @@ pub(crate) fn limactl(args: &[Arg]) -> Launch {
     guest_command(args, args.get(sub + 1..instance).unwrap_or_default(), start)
 }
 
-/// The command `limactl shell` runs from `start`, with its options `own`.
+/// Returns the command `limactl shell` runs from `start`, with its options `own`.
 ///
 /// Lima quotes each word and hands the line to the machine's shell. But it
 /// leaves the leading words with a `=` as assignments, their names unquoted.
@@ -245,7 +245,7 @@ pub(super) fn guest_command(args: &[Arg], own: &[Arg], start: usize) -> Launch {
     }
 }
 
-/// The line Lima builds from the words of a command.
+/// Returns the line Lima builds from the words of a command.
 ///
 /// Each leading word with a `=` keeps its name as it is, with its value quoted.
 /// Every other word is quoted.

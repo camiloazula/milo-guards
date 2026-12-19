@@ -1,6 +1,6 @@
 //! The database clients this rule reads.
 //!
-//! For each, this says how it takes its statements on the command line.
+//! For each, it records how it takes its statements on the command line.
 
 use super::reader::Dialect;
 

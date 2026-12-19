@@ -14,7 +14,7 @@ use crate::powershell::node_kinds;
 use crate::unit::{self, Arg, Unit};
 use crate::Shell;
 
-/// The drive a `New-PSDrive` makes.
+/// Returns the drive a `New-PSDrive` makes.
 ///
 /// - Its name, when it is written out, by `-Name` or the first place.
 /// - Whether its provider is the registry, by `-PSProvider` or the place

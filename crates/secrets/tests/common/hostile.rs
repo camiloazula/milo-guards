@@ -1,8 +1,9 @@
-//! Hostile texts: what a read that rescans or backtracks would take a long
-//! time over. `robust.rs` checks the answers they get, and `timing.rs` the
-//! time they take.
+//! Holds hostile texts: what a read that rescans or backtracks would take long
+//! over.
+//!
+//! `robust.rs` checks the answers they get, and `timing.rs` the time they take.
 
-/// A hostile text of about `size` bytes, by name.
+/// Returns a hostile text of about `size` bytes, by name.
 pub fn hostile(name: &str, size: usize) -> String {
     let repeat = |unit: &str| unit.repeat(size / unit.len() + 1);
     match name {

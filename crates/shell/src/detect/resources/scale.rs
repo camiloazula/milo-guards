@@ -1,6 +1,6 @@
 //! Scaling a workload down to nothing, which destroys it.
 //!
-//! That is a replica count of zero, or a dynamic one.
+//! The rules find a replica count of zero, or a dynamic one.
 
 use super::args::{is_one_of, words, written};
 use super::Say;
@@ -99,7 +99,7 @@ fn number(text: &str) -> Replicas {
 
 /// Returns whether `digits` (no sign) is a zero that `ParseInt(…, 0, …)` takes.
 ///
-/// That is a prefix, then only zeros and underscores. Each underscore comes
+/// Such a zero is a prefix, then only zeros and underscores. Each underscore comes
 /// after a digit or the prefix, and none is last (Go's `underscoreOK`).
 fn zero_in_base_zero(digits: &str) -> bool {
     let bytes = digits.as_bytes();

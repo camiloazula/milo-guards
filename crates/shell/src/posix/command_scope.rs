@@ -20,16 +20,15 @@ pub(super) enum UnitReading {
 
 /// What a command takes of the split while it is added.
 ///
-/// That is the environment its assignments give it, the values its wrappers
-/// note, the `(D)` qualifier of its words, and the glob option it hands on.
-/// The method [`Self::close`] puts all of it back, at one place, so that none
-/// is missed.
+/// It takes the environment its assignments give it, the values its wrappers
+/// note, the `(D)` qualifier of its words, and the glob option it passes on. The
+/// method [`Self::close`] puts all of it back, at one place, so that none is
+/// missed.
 pub(super) struct CommandScope {
-    /// Whether an earlier command handed its shell the option that shows hidden
-    /// files.
+    /// Whether an earlier command handed its shell dotglob.
     ///
     /// That command came before this one (see `Split::scope_dotglob`).
-    hidden: bool,
+    dotglob: bool,
     /// The values noted before the command's own, taken off at the end.
     ///
     /// The command's own are what its assignments and the builtin it runs note.
@@ -57,12 +56,12 @@ impl CommandScope {
     /// When `hides`, it hands its shell the option that shows hidden files. The
     /// assignments are in its environment until [`Self::close`].
     pub(super) fn open(split: &mut Split, hides: bool, environed: usize) -> Self {
-        let hidden = split.scope_dotglob(hides);
+        let dotglob = split.scope_dotglob(hides);
         let values = split.variables_mark();
         // Inline code is not read whole by a program given an environment.
         split.enter_own_environments(environed);
         Self {
-            hidden,
+            dotglob,
             values,
             environed,
             words: None,
@@ -90,7 +89,7 @@ impl CommandScope {
         }
         split.leave_variables(&self.values);
         split.restore_carried();
-        split.unscope_dotglob(self.hidden);
+        split.unscope_dotglob(self.dotglob);
     }
 }
 
@@ -104,16 +103,16 @@ impl PosixWalker<'_> {
     }
 
     /// Runs `body` as the reading of a command `reading` names (see
-    /// [`Split::in_spelled_reading`]).
+    /// [`Split::in_brace_reading`]).
     pub(super) fn with_reading<R>(
         &mut self,
         reading: UnitReading,
         body: impl FnOnce(&mut Self) -> R,
     ) -> R {
         let spelled = reading == UnitReading::Spelled;
-        let before = self.split.enter_spelled(spelled);
+        let before = self.split.set_brace_reading(spelled);
         let result = body(self);
-        self.split.back_to_spelled(before);
+        self.split.restore_brace_reading(before);
         result
     }
 
@@ -132,7 +131,7 @@ impl PosixWalker<'_> {
     /// Runs `body` reading from where the commands in `units` start.
     ///
     /// The line is put back after it (see [`Split::enter_start`]). The `read`
-    /// flag says whether what `body` reads holds anything that runs.
+    /// flag tells whether what `body` reads holds anything that runs.
     pub(super) fn with_start<R>(
         &mut self,
         units: &Range<usize>,

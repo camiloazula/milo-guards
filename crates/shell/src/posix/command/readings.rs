@@ -79,7 +79,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// The `unit` read with the words its brace lists make in place of its own.
+    /// Returns `unit` with the words its brace lists make in place of its own.
     ///
     /// Those words are `spelled`. The `program_word` is the word of its
     /// program.
@@ -165,11 +165,11 @@ impl PosixWalker<'_> {
     /// It is read as a brace-list reading is: what it would change twice is
     /// left out.
     fn add_valued(&mut self, unit: Unit) {
-        let valued = self.split.enter_valued();
+        let valued = self.split.start_value_reading();
         self.with_reading(UnitReading::Spelled, |walker| {
             launch::add(walker.split, unit, walker.depth);
         });
-        self.split.back_to_valued(valued);
+        self.split.restore_value_reading(valued);
     }
 
     /// Adds `unit`, if there is one.
@@ -187,7 +187,7 @@ impl PosixWalker<'_> {
         });
     }
 
-    /// What zsh reads the word at `node` as, with `extendedglob` on.
+    /// Returns what zsh reads the word at `node` as, with `extendedglob` on.
     ///
     /// It is given only when that differs from the word as written.
     ///
@@ -217,7 +217,7 @@ impl PosixWalker<'_> {
     }
 }
 
-/// Which of `len` arguments are marked as holding a lookalike character:
+/// Returns which of `len` arguments are marked as holding a lookalike character:
 /// those at `lookalikes`.
 fn lookalike_marks(len: usize, lookalikes: &[usize]) -> Vec<bool> {
     let mut looks = vec![false; len];

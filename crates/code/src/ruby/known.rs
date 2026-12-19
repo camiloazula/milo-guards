@@ -76,7 +76,7 @@ pub(super) enum Known {
     Nothing,
 }
 
-/// The row of the call `name` made on `owner`, if the reader has one.
+/// Returns the row of the call `name` made on `owner`, if the reader has one.
 pub(super) fn known(owner: Owner<'_>, name: &str) -> Option<Known> {
     Some(match (owner, name) {
         (Owner::Kernel | Owner::Constant("Process"), run) if RUNS.contains(&run) => Known::Spawn,

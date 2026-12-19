@@ -23,7 +23,8 @@ pub(super) fn is_function(kind: &str) -> bool {
 /// The argument a `require` call names its module in, when there is one.
 pub(super) struct Source<'t>(pub(super) Option<Node<'t>>);
 
-/// The argument that names the module when a call to `name` is a `require`.
+/// Returns the argument that names the module when a call to `name` is a
+/// `require`.
 ///
 /// That includes `process.getBuiltinModule`, Bun's `import.meta.require`,
 /// `require.call(this, 'fs')` and `require.apply(this, ['fs'])`. It is `None`
