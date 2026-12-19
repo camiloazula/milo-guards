@@ -18,6 +18,10 @@ they were written in.
 
 ## Unreleased
 
+## 0.4.1 (2026-12-19)
+
+A patch release: the code inside every crate is restructured for readers, and nothing a caller compiles against or a guard answers changes. Upgrade steps: [docs/releases/0.4.1.md](docs/releases/0.4.1.md).
+
 ### Changed
 
 - CONTRIBUTING.md starts with a quick start and a table of contents, and stale facts are fixed; no guard answer changes ([#559](https://github.com/camiloazula/milo-guards/pull/559)).
@@ -32,6 +36,22 @@ they were written in.
 - The docs show how to debug a verdict with the `explain` example, list the steps of a new rule and where each rule's cases live, put CI policy under For maintainers, and fix stale test paths, which a check of backticked paths now keeps right; no guard answer changes ([#574](https://github.com/camiloazula/milo-guards/pull/574)).
 - `milo-guards-shell`: private types and fields whose names collided or said little are renamed, and a unit's per-argument marks are kept in one list; no guard answer changes ([#576](https://github.com/camiloazula/milo-guards/pull/576)).
 - Every function over 80 lines in the crates and tools is split into named steps, and the line limit in `clippy.toml` goes down from 100 to 80; no guard answer changes ([#577](https://github.com/camiloazula/milo-guards/pull/577)).
+- GUIDELINES.md gains a rule for comments, and the comments of core, code, file, url, secrets and script follow it; no guard answer changes ([#569](https://github.com/camiloazula/milo-guards/pull/569)).
+- `milo-guards-shell`: the comments of the walk are split into short sentences; no guard answer changes ([#570](https://github.com/camiloazula/milo-guards/pull/570)).
+- `milo-guards-shell`: the comments of the rules and the launch readers are split into short sentences; no guard answer changes ([#572](https://github.com/camiloazula/milo-guards/pull/572)).
+- Each crate's test files build as one `suite` test binary, so the crate links once; no guard answer changes ([#573](https://github.com/camiloazula/milo-guards/pull/573)).
+- `milo-guards-shell`: what the guard knows about programs has one home, so the split stage never imports the rules; no guard answer changes ([#575](https://github.com/camiloazula/milo-guards/pull/575)).
+- Readability round 2: private types renamed, functions held to 80 lines, comment sentences held to 30 words; no guard answer changes ([#579](https://github.com/camiloazula/milo-guards/pull/579)).
+- Readability round 3: the shell's layers made plain, an onboarding path, `docs/maintainers.md`, code maps for core and code, and design pages in short sentences; no guard answer changes ([#583](https://github.com/camiloazula/milo-guards/pull/583)).
+- Readability round 3b: named structs in place of positional tuples, clearer private names and shorter dispatchers; no guard answer changes ([#585](https://github.com/camiloazula/milo-guards/pull/585)).
+- Readability round 4: the shell's `Split` state made private, enums in place of bare bools, docs held to 30-word sentences; no guard answer changes ([#587](https://github.com/camiloazula/milo-guards/pull/587)).
+- Readability round 5: enums for the shell's bools, unique type names and short functions; no guard answer changes ([#590](https://github.com/camiloazula/milo-guards/pull/590)).
+- Readability round 6: `Split` behind named methods, clearer names and plain words in comments; no guard answer changes ([#593](https://github.com/camiloazula/milo-guards/pull/593)).
+- Readability rounds 6b to 7b: plain comments in every crate, clearer checker names and no bare bools left; no guard answer changes ([#599](https://github.com/camiloazula/milo-guards/pull/599)).
+- Readability round 8: named types for bools, doc summaries that lead with a verb, and grouped checker fields; no guard answer changes ([#605](https://github.com/camiloazula/milo-guards/pull/605)).
+- Readability round 9: doc summaries in the third person, named bools and plain checker names; no guard answer changes ([#607](https://github.com/camiloazula/milo-guards/pull/607)).
+- Readability round 10: verb-led doc summaries in every crate, plain prose, and comment rules for the tests and tools; no guard answer changes ([#610](https://github.com/camiloazula/milo-guards/pull/610)).
+- CI: the GitHub Actions the workflows use are bumped; no guard answer changes ([#555](https://github.com/camiloazula/milo-guards/pull/555)).
 
 ## 0.4.0 (2026-12-12)
 
