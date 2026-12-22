@@ -85,8 +85,8 @@ Core decides how paths are spelled by the home alone ([Core](../core.md#the-reso
 With the home `/home/me`, the folder `//home/me/repo` is a POSIX machine's.
 A POSIX home itself written with two `/` reads as a share's, as core reads it.
 
-With the working folder on a share, a drive's word is read both ways.
-It is a name in the share as written, and the drive's path as Windows reads it.
+With the working folder on a share, a word that starts with a drive is read both ways, and so is a device or an administrative share (`//./…`, `//host/C$/…`).
+It is a name in the share as written, and the path of the drive or device as Windows reads it.
 The line keeps every finding of each.
 A relative word stays in the share the line runs in.
 A share has no drive, so `C:x` there is a path from a folder the guard does not know.
