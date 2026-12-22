@@ -20,7 +20,7 @@ they were written in.
 
 ### Security
 
-- `milo-guards-shell`: on Windows, a POSIX line's paths are also read as Windows reads them: either separator, also after a variable, a drive's own folder, a `cd` to a drive after another `cd`, names that end in a dot or a space, streams, short names, shares in file tests, and drives given to `scp` and `rsync`; every finding of each reading is kept.
+- `milo-guards-shell`: on Windows, a POSIX line's paths are also read as Windows reads them: either separator, also after a variable, a drive's own folder, a `cd` to a drive after another `cd`, names that end in a dot or a space, streams, short names, shares in file tests, and drives given to `scp` and `rsync`; every finding of each reading is kept ([#613](https://github.com/camiloazula/milo-guards/pull/613)).
 
 ## 0.4.1 (2026-12-19)
 
