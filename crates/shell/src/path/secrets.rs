@@ -39,8 +39,8 @@ impl ShellResolver {
         // A share of a dynamic server may be this machine's disk (see
         // `share_on_unknown_server`). On a Windows machine, the path after it
         // is read as that drive's.
-        if shell != Shell::Posix || self.cwd_drive.is_some() {
-            if let Some(path) = share_on_unknown_server(arg, shell) {
+        if let Some(path) = share_on_unknown_server(arg, shell) {
+            if shell != Shell::Posix || self.takes_as_windows() {
                 return self.secret(None, &path, shell, dotglob);
             }
         }
@@ -66,7 +66,7 @@ impl ShellResolver {
         // From a dynamic folder, a name may be one in the home directory, which
         // that folder may be. It may also be one the caller named, wherever it
         // is.
-        let windows = shell != Shell::Posix || self.cwd_drive.is_some();
+        let windows = shell != Shell::Posix || self.takes_as_windows();
         let folder = dir.map(|dir| self.slashed(dir, shell));
         let name = self.slashed(arg, shell);
         for home in in_unknown_folders(folder.as_deref(), &name, shell, windows) {

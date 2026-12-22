@@ -288,9 +288,13 @@ pub fn path_disagreement(shell: Shell, paths: &Paths, line: &str) -> Option<Stri
         return None;
     }
     // The paths are spelled as the machine spells them: the Windows way on
-    // a Windows machine, in a POSIX shell there too (Git Bash).
-    let windows =
-        shell != Shell::Posix || paths.cwd.to_string_lossy().as_bytes().get(1) == Some(&b':');
+    // a Windows machine, in a POSIX shell there too (Git Bash). A folder that
+    // starts with two separators is listed as a share is spelled.
+    let cwd = paths.cwd.to_string_lossy();
+    let windows = shell != Shell::Posix
+        || cwd.as_bytes().get(1) == Some(&b':')
+        || cwd.starts_with("//")
+        || cwd.starts_with(r"\\");
     listed?
         .iter()
         .map(|read| read.path.to_string_lossy().into_owned())
@@ -342,6 +346,10 @@ fn stays(path: &str, paths: &Paths, windows: bool) -> bool {
             text.to_string()
         };
         let mut text = text.as_str();
+        // A long path's share is the share.
+        if let Some(share) = text.strip_prefix("//?/unc").filter(|_| windows) {
+            text = share;
+        }
         for link in [
             "/system/volumes/data",
             "/volumes/macintosh hd - data",

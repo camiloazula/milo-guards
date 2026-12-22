@@ -462,7 +462,7 @@ fn judge_other_ways(
 ///
 /// See [`judge_other_ways`].
 fn reads_as_windows_too(resolver: &path::ShellResolver, purpose: Purpose) -> bool {
-    resolver.windows_reads_otherwise() || purpose == Purpose::Effect && resolver.on_drive()
+    resolver.windows_reads_otherwise() || purpose == Purpose::Effect && resolver.in_windows_folder()
 }
 
 /// Returns the resolver that places the paths of `split` against `paths`.

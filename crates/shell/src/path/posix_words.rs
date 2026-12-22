@@ -6,8 +6,12 @@
 
 use std::borrow::Cow;
 
-use super::shares::{starts_with_admin_share, starts_with_device_prefix, starts_with_drive};
-use super::{drive_of, within, ShellResolver, FOUND, WHOLE};
+use milo_guards_core::Flavour;
+
+use super::shares::{
+    share_parts, starts_with_admin_share, starts_with_device_prefix, starts_with_drive,
+};
+use super::{directory_drive, drive_of, within, ShellResolver, FOUND, WHOLE};
 use crate::arg::Arg;
 use crate::Shell;
 
@@ -18,8 +22,38 @@ use crate::Shell;
 pub(super) enum PosixWords {
     /// As the POSIX shell spells them.
     AsPosix,
-    /// As Windows reads them, on a machine whose working folder is on a drive.
+    /// As Windows reads them, on a Windows machine.
     AsWindows,
+}
+
+/// What the working folder of a Windows machine is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum WindowsFolder {
+    /// A drive.
+    ///
+    /// Both readings take a word that starts with a drive as Windows' own.
+    Drive,
+    /// A share.
+    ///
+    /// Such a word is also read as written, as a name in the share.
+    Share,
+}
+
+impl WindowsFolder {
+    /// Returns what `cwd`, a working folder, is on, on a Windows machine.
+    ///
+    /// A drive says so on its own. Two separators do not: `//srv/x` is also a
+    /// POSIX folder. So a share counts only when `machine`, core's flavour of
+    /// the home, is Windows'. It is `None` on any other machine.
+    pub(super) fn of(cwd: &str, machine: Flavour) -> Option<Self> {
+        if directory_drive(cwd).is_some() {
+            return Some(Self::Drive);
+        }
+        // `.` and `?` are no server: `//./x` is a device, `//?/x` a long path.
+        let share = share_parts(cwd)
+            .is_some_and(|parts| !matches!(parts.host, "" | "." | "?") && !parts.share.is_empty());
+        (share && machine == Flavour::Windows).then_some(Self::Share)
+    }
 }
 
 /// Which end of a copy a word names.
@@ -64,9 +98,26 @@ impl ShellResolver {
         self.saw_windows_spelled.get()
     }
 
-    /// Whether the working folder is on a drive, as on a Windows machine.
-    pub(crate) fn on_drive(&self) -> bool {
-        self.cwd_drive.is_some()
+    /// Whether the working folder is a Windows machine's, on a drive or a share.
+    pub(crate) fn in_windows_folder(&self) -> bool {
+        self.folder.is_some()
+    }
+
+    /// Whether this reading takes a Windows machine's word as Windows does.
+    ///
+    /// Such a word starts with a drive, or names a place below a dynamic
+    /// folder. With the working folder on a drive, both readings take it so.
+    /// On a share only the second does, so the line keeps what it finds as
+    /// written. Asking on a share makes the line be read both ways.
+    pub(super) fn takes_as_windows(&self) -> bool {
+        match self.folder {
+            None => false,
+            Some(WindowsFolder::Drive) => true,
+            Some(WindowsFolder::Share) => {
+                self.saw_windows_spelled.set(true);
+                self.reads_as_windows()
+            }
+        }
     }
 
     /// Returns `dir`, the folder `cd`s built, as Windows reads it.
@@ -82,7 +133,7 @@ impl ShellResolver {
     ///
     /// Only the Windows reading takes it so.
     fn restarted<'a>(&self, dir: &'a Arg) -> Cow<'a, Arg> {
-        let Some(text) = dir.known().filter(|_| self.on_drive()) else {
+        let Some(text) = dir.known().filter(|_| self.in_windows_folder()) else {
             return Cow::Borrowed(dir);
         };
         let Some(at) = last_restart(text) else {
@@ -141,7 +192,7 @@ impl ShellResolver {
             Arg::Unknown(text) | Arg::Template { text, .. } => text,
             Arg::Known(_) | Arg::Input | Arg::Null => return Cow::Borrowed(arg),
         };
-        if !dynamic.contains('\\') || shell != Shell::Posix || !self.on_drive() {
+        if !dynamic.contains('\\') || shell != Shell::Posix || !self.in_windows_folder() {
             return Cow::Borrowed(arg);
         }
         self.saw_windows_spelled.set(true);
@@ -161,8 +212,9 @@ impl ShellResolver {
     /// a drive. So the Windows reading takes a drive as cmd does:
     ///
     /// - a source with any letter, so what it holds is read here;
-    /// - a destination on the working folder's drive only. Another letter may
-    ///   be a host, and the copy then sends what it takes.
+    /// - a destination on the working folder's drive only, or with that folder
+    ///   on a share, on the home's. Another letter may be a host, and the copy
+    ///   then sends what it takes.
     pub(crate) fn drive_shell(&self, arg: &Arg, shell: Shell, end: CopyEnd) -> Shell {
         let drive = arg
             .known()
@@ -170,9 +222,9 @@ impl ShellResolver {
             .and_then(drive_of);
         let here = match end {
             CopyEnd::Source => drive.is_some(),
-            CopyEnd::Destination => drive.is_some() && drive == self.cwd_drive,
+            CopyEnd::Destination => drive.is_some() && drive == self.copy_drive,
         };
-        if shell != Shell::Posix || !self.on_drive() || !here {
+        if shell != Shell::Posix || !self.in_windows_folder() || !here {
             return shell;
         }
         self.saw_windows_spelled.set(true);
@@ -185,8 +237,7 @@ impl ShellResolver {
 
     /// Returns the shell whose spelling `text` is read in.
     ///
-    /// On a Windows machine, with the working folder on a drive, some
-    /// POSIX words are the Windows path:
+    /// On a Windows machine some POSIX words are the Windows path:
     /// - a word that starts with a drive and a separator (`C:/Users/me`,
     ///   `C:\Users\me`);
     /// - a word that starts with the prefix of the device namespace or of a
@@ -196,16 +247,23 @@ impl ShellResolver {
     ///
     /// Git Bash, MSYS2 and Cygwin open the first two so, and pass them on so
     /// to a Windows program. Such a word is read as cmd reads a path, since it
-    /// is one of Windows'. Any other text is read as `shell` reads it.
+    /// is one of Windows'. With the working folder on a share, only the Windows
+    /// reading takes it so (see
+    /// [`takes_as_windows`](Self::takes_as_windows)). Any other text is read as
+    /// `shell` reads it.
     fn spelling_shell(&self, text: &str, shell: Shell) -> Shell {
-        if shell != Shell::Posix || self.cwd_drive.is_none() {
+        if shell != Shell::Posix || !self.in_windows_folder() {
             return shell;
         }
         if starts_with_drive(text)
             || starts_with_admin_share(text)
             || starts_with_device_prefix(text)
         {
-            return Shell::Cmd;
+            return if self.takes_as_windows() {
+                Shell::Cmd
+            } else {
+                shell
+            };
         }
         if !windows_spelled(text) {
             return shell;
@@ -300,7 +358,8 @@ impl ShellResolver {
                     && !rest.starts_with(WHOLE)
             })
         };
-        let share = shell == Shell::Posix && self.on_drive() && arg.known().is_some_and(server);
+        let share =
+            shell == Shell::Posix && self.in_windows_folder() && arg.known().is_some_and(server);
         if !share {
             return read;
         }
@@ -478,7 +537,24 @@ fn short_name_shaped(part: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::windows_spelled;
+    use milo_guards_core::Flavour;
+
+    use super::{windows_spelled, WindowsFolder};
+
+    #[test]
+    fn a_folder_is_a_windows_machines_by_a_drive_or_by_a_share_and_home() {
+        let windows = |cwd| WindowsFolder::of(cwd, Flavour::Windows);
+        for cwd in [r"C:\x", "c:/x", r"\\?\C:\x", "//?/C:/x"] {
+            assert_eq!(windows(cwd), Some(WindowsFolder::Drive), "{cwd}");
+        }
+        for cwd in [r"\\h\s", "//h/s/x", r"\\?\UNC\h\s", "//?/unc/h/s"] {
+            assert_eq!(windows(cwd), Some(WindowsFolder::Share), "{cwd}");
+            assert_eq!(WindowsFolder::of(cwd, Flavour::Posix), None, "{cwd}");
+        }
+        for cwd in ["/x", "//", "//h", "///h/s", "//./h/s", "//?/h/s", "x"] {
+            assert_eq!(windows(cwd), None, "{cwd}");
+        }
+    }
 
     #[test]
     fn a_word_windows_reads_otherwise_is_told_by_its_shape() {

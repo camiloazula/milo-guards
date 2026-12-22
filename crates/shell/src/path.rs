@@ -43,7 +43,7 @@ pub(crate) use self::names::{
 };
 use self::names::{marked_folder, spelled_flavour};
 pub(crate) use self::posix_words::CopyEnd;
-use self::posix_words::PosixWords;
+use self::posix_words::{PosixWords, WindowsFolder};
 pub(crate) use self::protected::Replaces;
 use self::shares::Linked;
 pub(crate) use self::shares::{
@@ -128,6 +128,16 @@ pub(crate) struct ShellResolver {
     ///
     /// It is `None` when the working folder is on no drive.
     cwd_drive: Option<char>,
+    /// What the working folder is on, on a Windows machine.
+    ///
+    /// It is `None` on any other machine.
+    folder: Option<WindowsFolder>,
+    /// The drive a copy's destination is read on (see
+    /// [`ShellResolver::drive_shell`]).
+    ///
+    /// It is the working folder's. With that folder on a share, it is the
+    /// home's.
+    copy_drive: Option<char>,
     /// Whether the caller names the root of Git Bash or Cygwin as a drive
     /// mount.
     ///
@@ -276,6 +286,11 @@ impl ShellResolver {
 
     pub(crate) fn new(paths: &Paths) -> Self {
         let core = milo_guards_core::Resolver::new(paths);
+        let cwd = paths.cwd.to_string_lossy();
+        let cwd_drive = directory_drive(&cwd);
+        let folder = WindowsFolder::of(&cwd, core.flavour());
+        let home_drive = directory_drive(&paths.home.to_string_lossy());
+        let share_drive = home_drive.filter(|_| folder == Some(WindowsFolder::Share));
         Self {
             clear: if core.cwd_is_clear() {
                 Clear::Yes
@@ -293,7 +308,9 @@ impl ShellResolver {
                 Linked::Named
             },
             core,
-            cwd_drive: directory_drive(&paths.cwd.to_string_lossy()),
+            cwd_drive,
+            folder,
+            copy_drive: cwd_drive.or(share_drive),
             mounted: mounts_windows(paths),
             mounts: paths
                 .drive_mount_folders()
