@@ -10,7 +10,7 @@ use milo_guards_core::{Place, Sensitivity, Spelling};
 
 use super::{
     brace_list, device, flavour, in_temp, in_unknown_folders, plain_relative,
-    share_on_unknown_server, start, within, without_streams, Clear, Hold, PathStart, ShellResolver,
+    share_on_unknown_server, start, without_streams, Clear, Hold, PathStart, ShellResolver,
     DOTGLOB_ON, SYSTEM_SECRETS,
 };
 use crate::arg::Arg;
@@ -44,7 +44,7 @@ impl ShellResolver {
                 return self.secret(None, &path, shell, dotglob);
             }
         }
-        let shell = self.spelling_shell_of(dir, arg, shell);
+        let (joined, shell) = self.read_from(dir, arg, shell);
         // Most words are a name in the workspace, which is no secret, unless
         // the caller named one there: then it is only looked up among those.
         if let Some(text) = arg
@@ -67,7 +67,9 @@ impl ShellResolver {
         // that folder may be. It may also be one the caller named, wherever it
         // is.
         let windows = shell != Shell::Posix || self.cwd_drive.is_some();
-        for home in in_unknown_folders(dir, arg, shell, windows) {
+        let folder = dir.map(|dir| self.slashed(dir, shell));
+        let name = self.slashed(arg, shell);
+        for home in in_unknown_folders(folder.as_deref(), &name, shell, windows) {
             if let Some(words) = self.secret(None, &home, shell, dotglob) {
                 return Some(words);
             }
@@ -78,14 +80,7 @@ impl ShellResolver {
         if let Some(words) = self.named_from_unknown_folder(dir, arg, shell, dotglob) {
             return Some(words);
         }
-        let owned;
-        let arg = if dir.is_some() {
-            owned = within(dir, arg, shell);
-            &owned
-        } else {
-            arg
-        };
-        self.secret_of_path(arg.known()?, shell, dotglob)
+        self.secret_of_path(joined.known()?, shell, dotglob)
     }
 
     /// Returns the secret `text` names, as [`Self::secret`] gives.
@@ -167,8 +162,8 @@ impl ShellResolver {
         if !self.named {
             return None;
         }
-        let shell = self.spelling_shell_of(dir, arg, shell);
-        self.named_secret_of(within(dir, arg, shell).known()?, shell)
+        let (arg, shell) = self.read_from(dir, arg, shell);
+        self.named_secret_of(arg.known()?, shell)
     }
 
     /// Returns the secret the caller named that `text` is or can pick.
@@ -210,6 +205,7 @@ impl ShellResolver {
         if !self.named || dir?.known().is_some() || brace_list(arg.known()?) {
             return None;
         }
+        let arg = self.slashed(arg, shell);
         let text = arg.known()?;
         self.core
             .named_secret_in_unknown_folder(text, flavour(shell), dotglob)
@@ -352,12 +348,13 @@ impl ShellResolver {
         shell: Shell,
         dotglob: bool,
     ) -> Option<Cow<'static, str>> {
-        let shell = self.spelling_shell_of(dir, arg, shell);
-        self.picks(within(dir, arg, shell).known()?, shell, dotglob)
+        let (arg, shell) = self.read_from(dir, arg, shell);
+        self.picks(arg.known()?, shell, dotglob)
     }
 
     pub(super) fn named_secret_of(&self, text: &str, shell: Shell) -> Option<Cow<'static, str>> {
-        let shell = self.spelling_shell(text, shell);
+        let (text, shell) = self.respelled(text, shell);
+        let text = &*text;
         if !self.named
             || brace_list(text)
             || device(text, shell).is_some()
@@ -395,7 +392,8 @@ impl ShellResolver {
         shell: Shell,
         dotglob: bool,
     ) -> Option<Cow<'static, str>> {
-        let shell = self.spelling_shell(text, shell);
+        let (text, shell) = self.respelled(text, shell);
+        let text = &*text;
         if !glob::has_wildcard(text) || brace_list(text) {
             return None;
         }

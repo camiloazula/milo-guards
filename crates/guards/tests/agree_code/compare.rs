@@ -2,8 +2,7 @@
 
 use crate::cases::Code;
 use crate::tables::{
-    BY_DESIGN, FILE_ACTS, MAPPED, UNREAD_FULLY, UNREAD_HERE, WINDOWS_MAPPED, WINDOWS_PATHS,
-    WINDOWS_PROGRAM,
+    BY_DESIGN, FILE_ACTS, MAPPED, UNREAD_FULLY, UNREAD_HERE, WINDOWS_MAPPED, WINDOWS_PROGRAM,
 };
 use crate::Said;
 use milo_guards::code::declares_other_encoding;
@@ -165,9 +164,6 @@ pub(crate) fn compare(case: &Code) -> Compared {
     // Without those findings, the two say the same. Or the shell guard says
     // only that it does not read the code whole.
     let only_unread = theirs.iter().all(|said| said.1 == UNREAD_FULLY);
-    if windows && ours != theirs && only_unread && !ours.is_empty() && !script.is_safe() {
-        return Compared::ByDesign(vec![WINDOWS_PATHS]);
-    }
     let same = ours == theirs || (!designed.is_empty() && ours.is_empty() && only_unread);
     let safe_alike =
         script.is_safe() == shell.is_safe() || (!designed.is_empty() && shell.is_safe());

@@ -525,13 +525,12 @@ built, and the bytes joined for each act.
   keeps the target.
 - **Python 2 is read as Python 3** (see [What is safe](#what-is-safe)).
 - **Paths are spelled as on the machine `Paths` describes.** The shell
-  guard reads the paths of inline code as POSIX shell words, whatever the
-  machine. So on a Windows machine the two read a Windows-spelled path of
-  inline code differently.
+  guard reads a path of inline code as a POSIX shell word. On a Windows
+  machine it also reads it as Windows does
+  ([Words Windows reads otherwise](shell/paths.md#words-windows-reads-otherwise)).
   - This guard places `C:\Users\me` where the machine has it.
     `shutil.rmtree('C:\\Users\\me')` is `delete`, `deletes your home directory`;
     `machines.cases` holds its answers.
-  - The shell guard's inline reading does not.
   - A program the code starts is a POSIX unit to the shell guard's inline
     reading. This guard gives a line for cmd.
 
@@ -618,9 +617,7 @@ differ only so:
 - the `unknown` for a word known in part, where the shell guard finds the
   program reads a key (which it then drops);
 - a read of a path that cannot be placed: `unknown` here, not judged by the
-  shell guard's inline reading;
-- a Windows path on a Windows machine that this guard finds risky. The
-  shell guard places it as a POSIX name and finds nothing.
+  shell guard's inline reading.
 
 Each of these says more here, never less.
 

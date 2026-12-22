@@ -58,15 +58,6 @@ pub(crate) const BY_DESIGN: [(&str, &str, &str); 5] = [
     ),
 ];
 
-/// Why some code on a Windows machine differs by design.
-///
-/// The script guard finds its Windows paths risky, and the shell guard finds
-/// nothing in them.
-pub(crate) const WINDOWS_PATHS: &str =
-    "a Windows path on a Windows machine (a drive, a stream, the NT \
-     prefix): the shell guard's inline reading places it as a POSIX name, and finds nothing, \
-     where the script guard reads it as Windows does";
-
 /// Why a program the code starts on Windows may differ beyond its file acts.
 ///
 /// The script guard's target is read by cmd, which runs it there. The shell

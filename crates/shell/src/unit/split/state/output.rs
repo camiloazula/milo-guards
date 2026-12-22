@@ -107,6 +107,11 @@ pub(crate) struct Output {
     pub(in crate::unit) unsure_writes: Vec<Write>,
     /// The files redirected from (`< file`), where the line was.
     pub(in crate::unit) reads: Vec<RedirectRead>,
+    /// The words of file tests that may name a share, and where the line was.
+    ///
+    /// An example is `//host/share/x` in `[ -f //host/share/x ]`. A test is no
+    /// unit, so only `effect` asks about them.
+    pub(in crate::unit) tested: Vec<(Dir, Arg)>,
     /// What runs for a command inside its own arguments.
     pub(in crate::unit) nested: Vec<NestedUnits>,
     /// The variables set from a substitution.
@@ -193,6 +198,11 @@ impl Output {
     /// Returns the files redirected from (`< file`).
     pub(in crate::unit) fn reads(&self) -> &[RedirectRead] {
         &self.reads
+    }
+
+    /// Returns the words of file tests that may name a share.
+    pub(in crate::unit) fn tested(&self) -> &[(Dir, Arg)] {
+        &self.tested
     }
 
     /// Returns what runs for a command inside its own arguments.
@@ -627,6 +637,19 @@ impl Split {
     /// Returns the programs the line runs, in the order the walk read them.
     pub(crate) fn units(&self) -> &[Unit] {
         self.output.units()
+    }
+
+    /// Returns the words of file tests that may name a share.
+    ///
+    /// Each comes with the folder the line was in.
+    pub(crate) fn tested(&self) -> &[(Dir, Arg)] {
+        self.output.tested()
+    }
+
+    /// Notes `word`, which a file test looks up, where the line is.
+    pub(crate) fn note_tested(&mut self, word: Arg) {
+        let dir = self.locations.dir.clone();
+        self.output.tested.push((dir, word));
     }
 
     /// Returns what inline code that is not read whole comes to.

@@ -264,6 +264,7 @@ impl Checker<'_> {
             .iter()
             .enumerate()
             .map(|(at, arg)| {
+                let arg = &*self.resolver.slashed(arg, unit.shell);
                 // A file the AWS command line reads is named after its
                 // scheme, which is read where the upload is judged.
                 if aws.then(|| aws_file(arg)).flatten().is_some() {
@@ -446,7 +447,7 @@ impl Checker<'_> {
             crate::detect::secrets::Via::Plain,
         );
         let arg = homed.as_ref().unwrap_or(arg);
-        crate::detect::named_in_unknown_folder(arg)
+        crate::detect::named_in_unknown_folder(&self.resolver.slashed(arg, unit.shell))
             .or(homed)
             .or(share)
     }
@@ -499,9 +500,12 @@ impl Checker<'_> {
         if is_environ(text) {
             return PlaceWords::Secret(Cow::Borrowed(ENVIRONMENT));
         }
+        // The name is read by the rules of the shell the word is read in: a
+        // Windows one drops a stream and the dots and spaces at its end.
+        let (_, read) = self.resolver.respelled(text, unit.shell);
         if let Some(words) = secret_name(
             text,
-            unit.shell,
+            read,
             Matching {
                 hidden: unit.standing.dotglob,
                 glob,
@@ -564,7 +568,12 @@ impl Checker<'_> {
             })
             .flatten()
             .or_else(|| {
-                crate::path::in_unknown_folders(unit.dir.as_deref(), arg, unit.shell, windows)
+                let folder = unit
+                    .dir
+                    .as_deref()
+                    .map(|dir| self.resolver.slashed(dir, unit.shell));
+                let name = self.resolver.slashed(arg, unit.shell);
+                crate::path::in_unknown_folders(folder.as_deref(), &name, unit.shell, windows)
                     .iter()
                     .find_map(|homed| {
                         self.secret_words_of_place(unit, homed).or_else(|| {

@@ -77,6 +77,75 @@ So `rm -rf C:/Users/me` deletes the home directory, and `cat 'C:\Users\me\.ssh\i
 The inline code of such a line reads it the same way (`python3 -c "open(r'C:\Users\me\.ssh\id_rsa')"`).
 On a POSIX machine the word is a relative name, as it was.
 
+### Words Windows reads otherwise
+
+The guard cannot know which program `PATH` gives for a name, one of Git Bash's or one of Windows'.
+So on a Windows machine a POSIX word that Windows reads otherwise is read both ways.
+The line is judged with the word as written, and again with it read as `cmd` reads it.
+It keeps every finding of each, and `effect` is the most cautious of the two.
+So the second reading never makes an answer less serious, and `effect_paths` lists what both read.
+
+A word is read the second way when it:
+
+- starts with a drive and no separator (`C:x`, `D:`), a path from that drive's own working folder;
+- holds a `\`, a separator to Windows (`'..\.ssh\id_rsa'`);
+- has a part that ends in a dot or a space (`.git./config`, `'.ssh /id_rsa'`);
+- has a part with the shape of a short name (`GIT~1/config`);
+- has a part that names a stream (`'.ssh::$INDEX_ALLOCATION/id_rsa'`).
+
+A `:` names no stream in these:
+
+- a URL with no `..` part (`http://h:80/x`);
+- the remote that starts a word (`git@host:x/y.git`, `[::1]:/tmp`);
+- a character class (`log[[:digit:]]*.txt`).
+
+The parts `.` and `..` are read the same both ways.
+[Names as Windows reads them](#names-as-windows-reads-them) says what each name is then.
+A drive's own folder is read as `cmd` reads it ([Drive-relative paths](#drive-relative-paths-and-listings)).
+So `rm -rf D:build` deletes a path only known when it runs.
+
+In the second reading, a word from one `/` is a drive's path only through a mount.
+With `/` named, `/c/Users/me/.ssh./id_rsa` is read as `C:/Users/me/.ssh./id_rsa`.
+Empty and `.` parts before the drive change nothing (`///c/x`, `/./c/x`).
+A word that reaches no drive so is read as written alone.
+
+The NT prefix `\??\` is a long path's `\\?\` in the second reading, as the script guard reads it.
+
+A word written with two `/` (`//host/share/x`) is a share in the second reading.
+It is read for that alone: a read of it makes `effect` unknown, as it does in `cmd`.
+A `cd /` joins a name after two `/` too, and no line wrote a share there.
+A word with no server's name after the two is no share (`ls //`).
+A file test looks its file up too: `[ -f //host/share/x ]` and `[[ -e … ]]` make `effect` unknown.
+
+A file that a line sends is named as the reading names it.
+So `curl -T 'config\.env.local'` sends an `.env` file, and so does `curl -T '.env '`.
+
+A `\` after a variable separates names in the second reading (`"$USERPROFILE\.ssh\id_rsa"`).
+So the name below the dynamic folder is read as the `/` spelling is.
+
+The second reading is made when a path asked for is such a word, and always for `effect`.
+The cases are in `tests/cases/windows_spellings_in_posix.cases`.
+
+### A `cd` to a Windows path
+
+A POSIX shell joins a relative folder to the one before it.
+So `cd src && cd C:/Users/me` leaves `src/C:/Users/me` as written.
+In the second reading, the folder starts again at its last part that Windows reads from a drive or a root:
+
+- a drive and a separator, or a rooted name (`C:/x`, `C:\x`, `\x`);
+- a bare drive (`D:`);
+- a drive and a relative name (`C:x`). On the working folder's drive it is read from the folder before it.
+
+So `cd src && cd C:/Users/me && rm -rf .ssh` deletes your SSH keys.
+The same holds for `pushd`, and for a folder a program's option names (`env -C C:/x`).
+
+### A drive to `scp` and `rsync`
+
+A POSIX `scp` reads `C:/x` as the host `C`, and Windows' own `scp.exe` reads a drive.
+So the second reading takes a source with a drive as a file of this machine (`scp C:/Users/me/.ssh/id_rsa host:`).
+It takes a destination so only on the working folder's drive.
+Another letter may be a host (`h:/tmp`), and the copy then sends what it takes.
+
 ### Words that start with `//`
 
 Git Bash hands a word that is `//` and a name to a Windows program with one `/` off.
@@ -185,8 +254,14 @@ The cases are in `tests/cases/git_bash_programs.cases`.
 
 Two gaps remain when the directories are spelled as Git Bash spells them (`/c/…`):
 
-- a word `C:/…` is still read as a relative name;
+- a word `C:/…` is still read as a relative name, and so is each word of [the second reading](#words-windows-reads-otherwise);
 - `scp C:/x host:` reads `C:` as scp's host.
+
+Three more remain when they are spelled as Windows spells them:
+
+- a word that reaches its drive through `..` is not read through the mount (`/tmp/../c/Users/me/x.`, `../../../c/Users/me/x.`);
+- `'\\.\C:\x'` in a POSIX line is the drive's path, where the file guard finds a disk;
+- a program's own name is not read the second way (`'.\run.exe'`).
 
 The cases are in `tests/cases/drives.cases` and `tests/cases/devices.cases`.
 
@@ -862,6 +937,7 @@ So it is `overwrite` (see [Core](../core.md#what-core-judges)).
 ### Names as Windows reads them
 
 In PowerShell and cmd, a name is read the way Windows reads it.
+It is so too in the second reading of a POSIX word on a Windows machine ([Words Windows reads otherwise](#words-windows-reads-otherwise)).
 So `.git.`, `.git ` and `GIT~1` are the repository's history.
 
 A stream of a file or of a folder is judged where the path before the stream lands.

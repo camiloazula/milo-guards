@@ -5,7 +5,6 @@
 
 use crate::detect::Checker;
 use crate::launch::{git_long, Unread};
-use crate::path::within;
 use crate::unit::{
     self, may_split, operands, unknown_start, Arg, GivenValue, Unit, GIT_CONFIG_COUNT,
     GIT_CONFIG_PARAMETERS, GIT_TEMPLATE_DIR,
@@ -127,7 +126,10 @@ impl Checker<'_> {
             }
         }
         // A relative folder is from where `git -C` moves it to.
-        let moved = repository.map(|folder| within(unit.dir.as_deref(), folder, unit.shell));
+        let moved = repository.map(|folder| {
+            self.resolver
+                .within(unit.dir.as_deref(), folder, unit.shell)
+        });
         let outside = found.iter().find(|(value, _)| match value {
             Arg::Known(text) if text.is_empty() => false,
             Arg::Known(_) => self

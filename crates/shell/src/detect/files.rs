@@ -36,7 +36,7 @@ impl Checker<'_> {
         file: &Arg,
     ) -> bool {
         let windows = shell != Shell::Posix || self.split.on_windows();
-        for home in Self::home_places(file, shell, windows) {
+        for home in self.home_places(file, shell, windows) {
             let place = self.resolver.place_into(
                 Scope { dir: None, ..scope },
                 &home,

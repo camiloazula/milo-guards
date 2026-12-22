@@ -73,6 +73,7 @@ mod system_settings;
 mod unseen_runs_reads;
 mod variable_values;
 mod windows;
+mod windows_spellings_in_posix;
 mod windows_wildcards;
 mod word_parts;
 mod working_folder;

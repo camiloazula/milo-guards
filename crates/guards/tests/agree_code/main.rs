@@ -70,7 +70,6 @@ use self::compare::language_name;
 use self::compare::Compared;
 use self::tables::BY_DESIGN;
 use self::tables::LEFT_OUT;
-use self::tables::WINDOWS_PATHS;
 use self::tables::WINDOWS_PROGRAM;
 
 /// A finding as the two answers are compared.
@@ -150,10 +149,6 @@ fn the_script_guard_and_the_shell_guard_agree_on_the_code_of_every_case() {
     assert!(
         designed.contains_key(WINDOWS_PROGRAM),
         "no program on a Windows machine"
-    );
-    assert!(
-        designed.contains_key(WINDOWS_PATHS),
-        "no Windows path on a Windows machine"
     );
     assert!(
         designed.contains_key(BY_DESIGN[4].2),

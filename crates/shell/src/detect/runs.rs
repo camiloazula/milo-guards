@@ -766,7 +766,7 @@ impl Checker<'_> {
         // drive whose current folder is unknown. A line that writes nothing has
         // no script it could be.
         if self.line_writes.may_hold_unplaced_script()
-            && path::within(dir, script, unit.shell).is_unknown()
+            && self.resolver.within(dir, script, unit.shell).is_unknown()
         {
             self.add_finding(Rule::Unknown, UNSEEN_SCRIPT, Some(script));
             return;

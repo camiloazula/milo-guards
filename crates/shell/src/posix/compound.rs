@@ -5,8 +5,36 @@ use tree_sitter::Node;
 use super::assignments::assigns_in_test;
 use super::PosixWalker;
 use crate::posix::node_kinds;
-use crate::unit::Stage;
-use crate::{unit, words::dotglob, Rule};
+use crate::unit::{Arg, Stage};
+use crate::{arg::OPAQUE, unit, words::dotglob, Rule};
+
+/// The operators of a test that look up the file after them.
+const FILE_TESTS: [&str; 20] = [
+    "-a", "-b", "-c", "-d", "-e", "-f", "-g", "-h", "-k", "-p", "-r", "-s", "-u", "-w", "-x", "-G",
+    "-L", "-N", "-O", "-S",
+];
+
+/// The operators of a test that look up the files on both sides.
+const FILE_PAIRS: [&str; 3] = ["-nt", "-ot", "-ef"];
+
+/// Returns the operators and the words of the test `node`, in line order.
+fn test_words(node: Node<'_>) -> Vec<Node<'_>> {
+    let mut words = Vec::new();
+    unit::for_each_node_until(node, |inner| {
+        let grouped = matches!(
+            inner.kind(),
+            node_kinds::TEST_COMMAND
+                | node_kinds::UNARY_EXPRESSION
+                | node_kinds::BINARY_EXPRESSION
+                | node_kinds::PARENTHESIZED_EXPRESSION
+        );
+        if !grouped && inner.is_named() {
+            words.push(inner);
+        }
+        grouped
+    });
+    words
+}
 
 impl PosixWalker<'_> {
     /// Walks an arithmetic or test expression of two operands.
@@ -180,7 +208,45 @@ impl PosixWalker<'_> {
                 Some(unit::text(&node, self.source)),
             );
         }
+        self.note_tested_shares(node);
         self.children(node, stage, level);
+    }
+
+    /// Notes each word of the test `node` that looks up a file on a share.
+    ///
+    /// Looking it up contacts the server (`[ -f //host/share/x ]`). A share is
+    /// a word that starts with two separators. So only those are kept, with a
+    /// dynamic part of one read as some name.
+    #[inline(never)]
+    fn note_tested_shares(&mut self, node: Node<'_>) {
+        let words = test_words(node);
+        for (at, word) in words.iter().enumerate() {
+            if word.kind() != node_kinds::TEST_OPERATOR {
+                continue;
+            }
+            let operator = unit::text(word, self.source);
+            let after = words.get(at + 1);
+            let operands = if FILE_TESTS.contains(&operator) {
+                [None, after]
+            } else if FILE_PAIRS.contains(&operator) {
+                [at.checked_sub(1).and_then(|at| words.get(at)), after]
+            } else {
+                continue;
+            };
+            for operand in operands.into_iter().flatten() {
+                let text = match self.arg(*operand) {
+                    Arg::Known(text) => text,
+                    // A dynamic part names some server, share or file.
+                    Arg::Template { text, .. } => text.replace(OPAQUE, "x"),
+                    Arg::Unknown(_) | Arg::Input | Arg::Null => continue,
+                };
+                let mut chars = text.chars();
+                let separator = |c: Option<char>| matches!(c, Some('/' | '\\'));
+                if separator(chars.next()) && separator(chars.next()) {
+                    self.split.note_tested(Arg::Known(text));
+                }
+            }
+        }
     }
 
     /// Walks a subshell or a substitution, kept out of `node`, which the walk

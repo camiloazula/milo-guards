@@ -6,7 +6,7 @@
 use std::borrow::Cow;
 
 use super::Checker;
-use crate::path::{self, Access, Place, Replaces};
+use crate::path::{Access, Place, Replaces};
 use crate::unit::{Arg, Importing, Scope};
 use crate::{Rule, Shell};
 
@@ -159,7 +159,7 @@ impl Checker<'_> {
         replaces: Replaces,
     ) -> Option<Cow<'static, str>> {
         self.resolver.startup(
-            &path::within(scope.dir, arg, shell),
+            &self.resolver.within(scope.dir, arg, shell),
             shell,
             scope.dotglob,
             replaces,
