@@ -17,7 +17,7 @@ use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
 
-use crate::path::{self, Access, Place, Scope, ShellResolver};
+use crate::path::{Access, Place, Scope, ShellResolver};
 
 mod git;
 pub(crate) mod operands;
@@ -246,9 +246,14 @@ fn add_findings(seen: &mut Seen, findings: &[Finding]) {
 
 /// Adds what the line does that is read but not a unit.
 ///
-/// These are the variables it sets, its loops and its redirects.
+/// These are the variables it sets, its loops, its redirects and the shares its
+/// file tests look up.
 fn add_beside_units(seen: &mut Seen, split: &Split, resolver: &ShellResolver) {
     seen.unknown |= split.holds_opaque();
+    seen.unknown |= split
+        .tested()
+        .iter()
+        .any(|(dir, word)| resolver.network(dir.as_deref(), word, Shell::Posix));
     seen.changes |= split.wrapper_changes();
     seen.unknown |= split.effect_sets().iter().any(|name| !harmless(name));
     seen.unknown |= split.effect_loops().iter().any(|name| !plain_loop(name));
@@ -515,7 +520,9 @@ fn judge_unit(unit: &Unit, context: &Context<'_>) -> RawEffect {
     let own = if let Some(target) = moves_to(unit) {
         // Going into a folder is a read of it: `cd ~` leaves the workspace
         // for whatever follows, a line of its own or the caller's next one.
-        let entered = path::within(unit.dir.as_deref(), &target, unit.shell);
+        let entered = context
+            .resolver
+            .within(unit.dir.as_deref(), &target, unit.shell);
         let scope = Scope {
             dir: unit.dir.as_deref(),
             dotglob: unit.standing.dotglob,

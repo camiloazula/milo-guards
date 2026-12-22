@@ -3,6 +3,7 @@
 //! This hedges a reason for a dynamic option. It also reads the words of a
 //! unit by the file name they end in.
 
+use crate::path::ShellResolver;
 use std::borrow::Cow;
 
 use super::{path, Arg, Shell, Unit};
@@ -70,11 +71,15 @@ pub(super) fn named_in_unknown_folder(arg: &Arg) -> Option<Arg> {
 /// `judge_secrets_sent`, `judge_secrets`). So `curl -T "$PWD/.env"` sends `.env` from
 /// wherever `$PWD` is. The words of any other rule stay as the line wrote
 /// them, dynamic.
-pub(super) fn named(unit: &Unit) -> Cow<'_, Unit> {
+pub(super) fn named<'u>(unit: &'u Unit, resolver: &ShellResolver) -> Cow<'u, Unit> {
     if unit.shell != Shell::Posix {
         return Cow::Borrowed(unit);
     }
-    let names: Vec<Option<Arg>> = unit.args.iter().map(named_in_unknown_folder).collect();
+    let names: Vec<Option<Arg>> = unit
+        .args
+        .iter()
+        .map(|arg| named_in_unknown_folder(&resolver.slashed(arg, unit.shell)))
+        .collect();
     if names.iter().all(Option::is_none) {
         return Cow::Borrowed(unit);
     }

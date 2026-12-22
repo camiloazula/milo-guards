@@ -67,7 +67,9 @@ impl ShellResolver {
         // that folder may be. It may also be one the caller named, wherever it
         // is.
         let windows = shell != Shell::Posix || self.cwd_drive.is_some();
-        for home in in_unknown_folders(dir, arg, shell, windows) {
+        let folder = dir.map(|dir| self.slashed(dir, shell));
+        let name = self.slashed(arg, shell);
+        for home in in_unknown_folders(folder.as_deref(), &name, shell, windows) {
             if let Some(words) = self.secret(None, &home, shell, dotglob) {
                 return Some(words);
             }
@@ -203,6 +205,7 @@ impl ShellResolver {
         if !self.named || dir?.known().is_some() || brace_list(arg.known()?) {
             return None;
         }
+        let arg = self.slashed(arg, shell);
         let text = arg.known()?;
         self.core
             .named_secret_in_unknown_folder(text, flavour(shell), dotglob)

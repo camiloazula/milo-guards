@@ -168,7 +168,7 @@ impl Checker<'_> {
     fn judge_read_named(&mut self, at: usize, unit: &Unit, key: &str) {
         // A file named under a dynamic folder is read by its name (`cat
         // "$x/.env"`).
-        let named = super::named(unit);
+        let named = super::named(unit, self.resolver);
         let unit: &Unit = &named;
         let split = self.split;
         // A `for` over words written out is read with each word instead of
@@ -281,7 +281,7 @@ impl Checker<'_> {
         if self.judge_if_secret_in_homes(scope, arg, written, windows) {
             return;
         }
-        let name = super::named_in_unknown_folder(arg);
+        let name = super::named_in_unknown_folder(&self.resolver.slashed(arg, scope.shell));
         let arg = name.as_ref().unwrap_or(arg);
         if self.judge_if_secret_in_candidates(scope, arg, written, reach) {
             return;
@@ -313,7 +313,7 @@ impl Checker<'_> {
         let homes = if option {
             Vec::new()
         } else {
-            Self::home_places(arg, scope.shell, windows)
+            self.home_places(arg, scope.shell, windows)
         };
         for home in homes {
             if let Some(words) = self.resolver.secret(None, &home, scope.shell, scope.hidden) {

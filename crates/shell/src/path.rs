@@ -42,6 +42,7 @@ pub(crate) use self::names::{
     climb, extension, found_below, found_in, pattern_folder, whole_folder, whole_of, FOUND, WHOLE,
 };
 use self::names::{marked_folder, spelled_flavour};
+pub(crate) use self::posix_words::CopyEnd;
 use self::posix_words::PosixWords;
 pub(crate) use self::protected::Replaces;
 use self::shares::Linked;
@@ -602,7 +603,7 @@ impl ShellResolver {
         if self.linked == Linked::None {
             return None;
         }
-        let arg = within(dir, arg, shell);
+        let arg = self.within(dir, arg, shell);
         self.linked_of(arg.known()?, shell)
     }
 

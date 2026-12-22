@@ -3,7 +3,7 @@
 //! It also decides whether the repository is on another machine.
 
 use crate::detect::Checker;
-use crate::path::{pattern_folder, within, Access, Place, Scope};
+use crate::path::{pattern_folder, Access, Place, Scope};
 use crate::unit::{self, Arg, Unit};
 use crate::Rule;
 
@@ -30,7 +30,7 @@ impl Checker<'_> {
                 Arg::Known(text) => Arg::Known(pattern_folder(text)),
                 other => (*other).clone(),
             };
-            from = Some(within(
+            from = Some(self.resolver.within(
                 from.as_ref().or(unit.dir.as_deref()),
                 &folder,
                 shell,

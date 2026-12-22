@@ -33,7 +33,7 @@ impl Checker<'_> {
         let mut unlisted = false;
         for (at, unit) in units.iter().enumerate() {
             let Some(key) = unit.key() else { continue };
-            let Some(copies) = copied_by(unit, &key) else {
+            let Some(copies) = copied_by(unit, &key, self.resolver) else {
                 unlisted = true;
                 continue;
             };

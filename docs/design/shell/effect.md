@@ -771,6 +771,7 @@ The names are these:
 
 On a Windows machine a POSIX word can name a share too (`//server/share`, `'\\server\share'`).
 Such a line is read as Windows reads it as well ([Words Windows reads otherwise](paths.md#words-windows-reads-otherwise)).
+A file test on a share makes the effect unknown too (`[ -f //server/share/x ]`, `[[ -e … ]]`).
 
 A long path or device that is a disk (`\\?\C:\x`, `\\.\PhysicalDrive0`) is not a share.
 Repeated separators and `.` parts are folded as Windows folds them (`\\.\\UNC\host\share`).

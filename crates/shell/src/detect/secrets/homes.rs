@@ -23,6 +23,7 @@ impl Checker<'_> {
         hidden: bool,
         via: Via,
     ) -> Option<Arg> {
+        let arg = &*self.resolver.slashed(arg, shell);
         let (prefix, value) = before_file(arg, via, shell)?;
         // An option with its value attached (`-i$d/.ssh/id_rsa`) that is no
         // option of curl's is read as the program reads it. It is not a file of
@@ -99,8 +100,9 @@ impl Checker<'_> {
     ///
     /// A name only partly known in them is taken as the folder it is a name in,
     /// whatever the rest is.
-    pub(crate) fn home_places(arg: &Arg, shell: Shell, windows: bool) -> Vec<Arg> {
-        crate::path::below_unknown_folder(arg, shell, windows)
+    pub(crate) fn home_places(&self, arg: &Arg, shell: Shell, windows: bool) -> Vec<Arg> {
+        let arg = self.resolver.slashed(arg, shell);
+        crate::path::below_unknown_folder(&arg, shell, windows)
             .into_iter()
             .filter_map(|home| match home.find(crate::arg::OPAQUE) {
                 None => Some(Arg::Known(home)),

@@ -22,6 +22,15 @@ pub(super) enum PosixWords {
     AsWindows,
 }
 
+/// Which end of a copy a word names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CopyEnd {
+    /// What is copied.
+    Source,
+    /// Where it goes.
+    Destination,
+}
+
 /// What a POSIX word read as Windows reads it names.
 enum WindowsPath {
     /// The path the word spells.
@@ -58,6 +67,120 @@ impl ShellResolver {
     /// Whether the working folder is on a drive, as on a Windows machine.
     pub(crate) fn on_drive(&self) -> bool {
         self.cwd_drive.is_some()
+    }
+
+    /// Returns `dir`, the folder `cd`s built, as Windows reads it.
+    ///
+    /// A `cd` to a Windows path after another `cd` leaves it in the middle of
+    /// the folder (`src/C:/x`), since a POSIX shell joins it as a name.
+    /// Windows starts again at the last such part:
+    ///
+    /// - a drive or a rooted name (`src/C:/x`, `src/D:`, `src/\x`);
+    /// - a drive and a relative name (`src/C:x`). The working folder's drive
+    ///   reads it from the folder before it. Another drive reads it from its
+    ///   own folder.
+    ///
+    /// Only the Windows reading takes it so.
+    fn restarted<'a>(&self, dir: &'a Arg) -> Cow<'a, Arg> {
+        let Some(text) = dir.known().filter(|_| self.on_drive()) else {
+            return Cow::Borrowed(dir);
+        };
+        let Some(at) = last_restart(text) else {
+            return Cow::Borrowed(dir);
+        };
+        self.saw_windows_spelled.set(true);
+        if !self.reads_as_windows() {
+            return Cow::Borrowed(dir);
+        }
+        let mut folder = text.to_string();
+        let mut at = Some(at);
+        while let Some(start) = at {
+            let (before, rest) = folder.split_at(start);
+            let below = drive_of(rest)
+                .filter(|&letter| self.cwd_drive == Some(letter))
+                .and_then(|_| rest.get(2..))
+                .filter(|name| !name.is_empty() && !name.starts_with(['/', '\\']));
+            let Some(name) = below else {
+                folder = rest.to_string();
+                break;
+            };
+            folder = format!("{before}{name}");
+            at = last_restart(&folder);
+        }
+        Cow::Owned(Arg::Known(folder))
+    }
+
+    /// Returns [`within`] for a folder `cd`s built, and a path joined to it.
+    ///
+    /// The Windows reading takes the folder as Windows does (see
+    /// [`restarted`](Self::restarted)). It takes the joined path so too when
+    /// `arg` is a Windows path of its own (`git -C C:/x`).
+    pub(crate) fn within(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> Arg {
+        if dir.is_none() {
+            return within(dir, arg, shell);
+        }
+        let dir = dir.map(|dir| self.restarted(dir));
+        let joined = within(dir.as_deref(), arg, shell);
+        let own = |text: &str| drive_of(text).is_some() || text.starts_with('\\');
+        if !arg.known().is_some_and(own) {
+            return joined;
+        }
+        match self.restarted(&joined) {
+            Cow::Borrowed(_) => joined,
+            Cow::Owned(restarted) => restarted,
+        }
+    }
+
+    /// Returns `arg`, a word below a dynamic folder, with each `\` as `/`.
+    ///
+    /// On a Windows machine a `\` after a variable separates names too
+    /// (`"$USERPROFILE\.ssh"`). Only the Windows reading takes it so. A known
+    /// word stays as it is, for the resolver to read.
+    pub(crate) fn slashed<'a>(&self, arg: &'a Arg, shell: Shell) -> Cow<'a, Arg> {
+        let dynamic = match arg {
+            Arg::Unknown(text) | Arg::Template { text, .. } => text,
+            Arg::Known(_) | Arg::Input | Arg::Null => return Cow::Borrowed(arg),
+        };
+        if !dynamic.contains('\\') || shell != Shell::Posix || !self.on_drive() {
+            return Cow::Borrowed(arg);
+        }
+        self.saw_windows_spelled.set(true);
+        if !self.reads_as_windows() {
+            return Cow::Borrowed(arg);
+        }
+        let mut slashed = arg.clone();
+        if let Arg::Unknown(text) | Arg::Template { text, .. } = &mut slashed {
+            *text = text.replace('\\', "/");
+        }
+        Cow::Owned(slashed)
+    }
+
+    /// Returns the shell that says whether `arg`, a copy's `end`, is a drive.
+    ///
+    /// A POSIX program reads `C:x` as the host `C`, and Windows' own `scp` as
+    /// a drive. So the Windows reading takes a drive as cmd does:
+    ///
+    /// - a source with any letter, so what it holds is read here;
+    /// - a destination on the working folder's drive only. Another letter may
+    ///   be a host, and the copy then sends what it takes.
+    pub(crate) fn drive_shell(&self, arg: &Arg, shell: Shell, end: CopyEnd) -> Shell {
+        let drive = arg
+            .known()
+            .filter(|text| !text.contains("://"))
+            .and_then(drive_of);
+        let here = match end {
+            CopyEnd::Source => drive.is_some(),
+            CopyEnd::Destination => drive.is_some() && drive == self.cwd_drive,
+        };
+        if shell != Shell::Posix || !self.on_drive() || !here {
+            return shell;
+        }
+        self.saw_windows_spelled.set(true);
+        if self.reads_as_windows() {
+            Shell::Cmd
+        } else {
+            shell
+        }
     }
 
     /// Returns the shell whose spelling `text` is read in.
@@ -117,7 +240,7 @@ impl ShellResolver {
     /// The text is a path already joined to where the line runs. See
     /// [`windows_path`](Self::windows_path) for a word read as Windows reads
     /// it. One that reaches no drive is left as POSIX reads it.
-    pub(super) fn respelled<'a>(&self, text: &'a str, shell: Shell) -> (Cow<'a, str>, Shell) {
+    pub(crate) fn respelled<'a>(&self, text: &'a str, shell: Shell) -> (Cow<'a, str>, Shell) {
         let read = self.spelling_shell(text, shell);
         if read == shell {
             return (Cow::Borrowed(text), read);
@@ -139,6 +262,10 @@ impl ShellResolver {
         arg: &'a Arg,
         shell: Shell,
     ) -> (Cow<'a, Arg>, Shell) {
+        // A Windows program on a POSIX line is judged as cmd's, and its folder
+        // is still one the line's `cd`s built.
+        let restarted = dir.map(|dir| self.restarted(dir));
+        let dir = restarted.as_deref();
         // Most words have no folder to join, and need no copy.
         let join = |read| match dir {
             Some(_) => Cow::Owned(within(dir, arg, read)),
@@ -163,11 +290,15 @@ impl ShellResolver {
     /// Windows' programs and to Git Bash's. So the Windows reading reads it
     /// as cmd does.
     pub(super) fn share_shell(&self, arg: &Arg, shell: Shell, read: Shell) -> Shell {
-        // A search of `/` marks what it finds with a name after `//`, which is
-        // no server's.
+        // A share needs a server's name: `//` and `///x` name none. A search of
+        // `/` marks what it finds with a name after `//`, which is no server's.
         let server = |text: &str| {
-            text.strip_prefix("//")
-                .is_some_and(|rest| !rest.starts_with(FOUND) && !rest.starts_with(WHOLE))
+            text.strip_prefix("//").is_some_and(|rest| {
+                !rest.is_empty()
+                    && !rest.starts_with('/')
+                    && !rest.starts_with(FOUND)
+                    && !rest.starts_with(WHOLE)
+            })
         };
         let share = shell == Shell::Posix && self.on_drive() && arg.known().is_some_and(server);
         if !share {
@@ -187,15 +318,16 @@ impl ShellResolver {
     ///
     /// - the NT prefix `\??\`, as a long path's `\\?\`;
     /// - a path from one `/`, as the drive's through a mount (`/c/x` is
-    ///   `C:/x`).
+    ///   `C:/x`). Empty and `.` parts before the drive change nothing
+    ///   (`///c/x`, `/./c/x`).
     fn windows_path(&self, text: &str) -> WindowsPath {
         if let Some(rest) = text.strip_prefix(r"\??\") {
             return WindowsPath::Respelled(format!(r"\\?\{rest}"));
         }
-        if !from_one_separator(text) {
+        let Some(rooted) = rooted_at_slash(text) else {
             return WindowsPath::AsSpelled;
-        }
-        self.on_mounted_drive(text)
+        };
+        self.on_mounted_drive(&rooted)
             .map_or(WindowsPath::NoDrive, WindowsPath::Respelled)
     }
 
@@ -218,10 +350,36 @@ impl ShellResolver {
     }
 }
 
-/// Whether `text` starts with one `/`, and not with two separators.
-fn from_one_separator(text: &str) -> bool {
-    text.strip_prefix('/')
-        .is_some_and(|rest| !rest.starts_with(['/', '\\']))
+/// Returns `text`, a path from the root, without its empty and `.` parts.
+///
+/// The path starts with one `/`, or with three or more. It is `None` for any
+/// other: two separators name a share or a device.
+fn rooted_at_slash(text: &str) -> Option<String> {
+    let rest = text.strip_prefix('/')?;
+    if rest.starts_with('\\') || rest.starts_with('/') && !rest.starts_with("//") {
+        return None;
+    }
+    let mut rooted = String::with_capacity(text.len());
+    for part in rest.split('/').filter(|part| !matches!(*part, "" | ".")) {
+        rooted.push('/');
+        rooted.push_str(part);
+    }
+    if rooted.is_empty() || text.ends_with('/') {
+        rooted.push('/');
+    }
+    Some(rooted)
+}
+
+/// Returns where the last part that Windows starts again at begins in `text`.
+///
+/// Such a part follows a `/` and starts with a drive or a `\`.
+fn last_restart(text: &str) -> Option<usize> {
+    text.rmatch_indices('/')
+        .map(|(slash, _)| slash + 1)
+        .find(|&at| {
+            text.get(at..)
+                .is_some_and(|rest| drive_of(rest).is_some() || rest.starts_with('\\'))
+        })
 }
 
 /// Whether Windows may read the POSIX word `text` as another path.
@@ -236,24 +394,76 @@ fn from_one_separator(text: &str) -> bool {
 /// The parts `.` and `..` are read the same by both. A word that starts with
 /// two `/` is read by [`ShellResolver::share_shell`] instead: a `cd /` joins
 /// a name so, which no line wrote as a share.
+///
+/// A `:` names no stream in:
+///
+/// - a URL with no `..` part (`http://h:80/x`);
+/// - the remote that starts a word (`git@host:x`, `[::1]:/x`);
+/// - a character class (`log[[:digit:]]*`).
 fn windows_spelled(text: &str) -> bool {
     if drive_of(text).is_some() || text.contains('\\') {
         return true;
     }
-    let url = text.contains("://");
-    text.split('/').any(|part| {
+    // A `..` part climbs out of a URL's scheme as out of any name.
+    let url = text.contains("://") && text.split('/').all(|part| part != "..");
+    text.split('/').enumerate().any(|(at, part)| {
         !matches!(part, "" | "." | "..")
-            && (part.ends_with(['.', ' ']) || short_name_shaped(part) || !url && names_stream(part))
+            && (part.ends_with(['.', ' '])
+                || short_name_shaped(part)
+                || !(url || at == 0 && names_host(part)) && names_stream(part))
     })
+}
+
+/// Whether `part`, the first of a word, names another machine.
+///
+/// It does as `user@host:path` and as an address in brackets (`[::1]:path`).
+fn names_host(part: &str) -> bool {
+    let user_at_host = part.split_once(':').is_some_and(|(before, _)| {
+        before
+            .split_once('@')
+            .is_some_and(|(user, host)| !user.is_empty() && !host.is_empty())
+    });
+    user_at_host || part.starts_with('[') && part.contains("]:")
 }
 
 /// Whether `part` holds a `:` with a name before it and after it.
 ///
 /// Such a part names a stream of a file or a folder. A part that starts or
-/// ends at its `:` names none, as in git's `:(top)` or a list's `lib:`.
+/// ends at its `:` names none, as in git's `:(top)` or a list's `lib:`. A
+/// character class in brackets holds no stream's `:` (`[[:digit:]]`).
 fn names_stream(part: &str) -> bool {
+    let part = without_classes(part);
     part.find(':')
         .is_some_and(|colon| colon > 0 && colon + 1 < part.len())
+}
+
+/// Returns `part` without the character classes its brackets hold.
+///
+/// A class is `[:name:]` after a `[` that is still open.
+fn without_classes(part: &str) -> Cow<'_, str> {
+    if !part.contains("[:") {
+        return Cow::Borrowed(part);
+    }
+    let mut left = String::with_capacity(part.len());
+    let mut open = false;
+    let mut rest = part;
+    while let Some(c) = rest.chars().next() {
+        let class = rest.strip_prefix("[:").and_then(|after| {
+            let (name, after) = after.split_once(":]")?;
+            name.bytes()
+                .all(|b| b.is_ascii_lowercase())
+                .then_some(after)
+        });
+        match class {
+            Some(after) if open => rest = after,
+            _ => {
+                open = c == '[' || open && c != ']';
+                left.push(c);
+                rest = &rest[c.len_utf8()..];
+            }
+        }
+    }
+    Cow::Owned(left)
 }
 
 /// Whether `part` holds a `~` and a digit after its first character.
@@ -284,6 +494,10 @@ mod tests {
             "GIT~1",
             "a/b~2.txt",
             "...",
+            "x://../a:b",
+            "[:ads:]x",
+            "@:x",
+            "a/u@h:x",
         ] {
             assert!(windows_spelled(text), "{text}");
         }
@@ -304,6 +518,10 @@ mod tests {
             ":/x",
             "lib:/x",
             "http://h:80/x",
+            "git@h:x/y.git",
+            "[::1]:/tmp",
+            "log[[:digit:]]*.txt",
+            "*[![:space:]]*",
         ] {
             assert!(!windows_spelled(text), "{text}");
         }

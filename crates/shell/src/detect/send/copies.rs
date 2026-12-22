@@ -16,7 +16,7 @@ use super::Hit;
 use crate::detect::files::remote;
 use crate::detect::Checker;
 use crate::launch::{code_options, is_interpreter, valued_options};
-use crate::path::{whole_folder, DOTGLOB_ON};
+use crate::path::{whole_folder, CopyEnd, ShellResolver, DOTGLOB_ON};
 use crate::unit::{has_flag, operands, Arg, OptionArgs, OptionSpec, Unit};
 use crate::{Rule, Shell};
 use milo_guards_core::spelling::glob;
@@ -149,7 +149,8 @@ impl Checker<'_> {
         } else {
             UnknownHost::ByColon
         };
-        if !to_other_machine(destination, unknown, unit.shell) {
+        let end = CopyEnd::Destination;
+        if !copied_to_other_machine(self.resolver, destination, unknown, unit, end) {
             return;
         }
         self.judge_copied_sources_sent(unit, sources, whole);
@@ -171,7 +172,8 @@ impl Checker<'_> {
                 .is_some_and(|key| crate::effect::follows_links(unit, &key)),
         ));
         for source in sources {
-            if to_other_machine(source, UnknownHost::ByColon, unit.shell) {
+            let (unknown, end) = (UnknownHost::ByColon, CopyEnd::Source);
+            if copied_to_other_machine(self.resolver, source, unknown, unit, end) {
                 continue;
             }
             let hit = self
@@ -488,7 +490,7 @@ pub(super) fn list_file(args: &[Arg], key: &str) -> Option<Arg> {
 /// [`crate::programs::written_files::MAX_LANDING_BYTES`]. Each is placed
 /// whole, so thousands of names into a folder (or an archive) thousands of
 /// bytes long would place gigabytes. With `None`, the files the command writes are not named.
-pub(super) fn copied_by(unit: &Unit, key: &str) -> Option<Vec<Copied>> {
+pub(super) fn copied_by(unit: &Unit, key: &str, resolver: &ShellResolver) -> Option<Vec<Copied>> {
     let args = unit.args.as_slice();
     let mut copies = Copies::default();
     match key {
@@ -513,7 +515,7 @@ pub(super) fn copied_by(unit: &Unit, key: &str) -> Option<Vec<Copied>> {
                 );
             }
         }
-        "rsync" => copies.rsync_here(unit),
+        "rsync" => copies.rsync_here(unit, resolver),
         "dd" => {
             let value = |name: &str| {
                 args.iter()
@@ -622,17 +624,20 @@ impl Copies {
     }
 
     /// Notes the copies an `rsync` to a place on this machine makes.
-    fn rsync_here(&mut self, unit: &Unit) {
+    fn rsync_here(&mut self, unit: &Unit, resolver: &ShellResolver) {
+        let remote = |arg: &Arg, end| {
+            copied_to_other_machine(resolver, arg, UnknownHost::ByColon, unit, end)
+        };
         let args = unit.args.as_slice();
         let all = operands(args, &RSYNC_VALUES);
         if let Some((destination, sources)) = all.split_last() {
-            if !to_other_machine(destination, UnknownHost::ByColon, unit.shell) {
+            if !remote(destination, CopyEnd::Destination) {
                 let whole = has_flag(args, Some('r'), Some("recursive"))
                     || has_flag(args, Some('a'), Some("archive"));
                 let sources = sources
                     .iter()
                     .copied()
-                    .filter(|source| !to_other_machine(source, UnknownHost::ByColon, unit.shell))
+                    .filter(|source| !remote(source, CopyEnd::Source))
                     .collect();
                 if let Some(destination) = destination.known() {
                     self.note_into_folder(
@@ -697,6 +702,20 @@ pub(super) enum UnknownHost {
     Remote,
     /// On another machine only when it holds a colon (`$H:x`).
     ByColon,
+}
+
+/// Returns [`to_other_machine`] for `arg`, a word of a copy `unit` makes.
+///
+/// The Windows reading may take `C:` as a drive of this machine (see
+/// [`ShellResolver::drive_shell`]).
+fn copied_to_other_machine(
+    resolver: &ShellResolver,
+    arg: &Arg,
+    unknown: UnknownHost,
+    unit: &Unit,
+    end: CopyEnd,
+) -> bool {
+    to_other_machine(arg, unknown, resolver.drive_shell(arg, unit.shell, end))
 }
 
 /// Returns whether `arg` is on another machine.
