@@ -146,6 +146,7 @@ The files that hold one shell's lines, or nearly only:
 | PowerShell | `powershell_arguments`, `powershell_items`, `powershell_locations`, `powershell_redirects`, `script_blocks` |
 | PowerShell and cmd | `windows`, `windows_wildcards`, `stop_processes_windows`, `reach_windows` |
 | cmd | `cmd_comments` |
+| POSIX on a Windows machine | `windows_spellings_in_posix`, `git_bash_programs` |
 
 `posix.cases` and a few of the others hold a handful of lines of another
 shell, beside the one they are about. Every other file mixes the three

@@ -36,7 +36,8 @@ impl ShellResolver {
         replaces: Replaces,
     ) -> Option<Cow<'static, str>> {
         let text = arg.known()?;
-        self.startup_of(text, self.spelling_shell(text, shell), dotglob, replaces)
+        let (text, shell) = self.respelled(text, shell);
+        self.startup_of(&text, shell, dotglob, replaces)
     }
 
     pub(super) fn startup_of(
@@ -97,8 +98,8 @@ impl ShellResolver {
         shell: Shell,
         dotglob: bool,
     ) -> Option<Cow<'static, str>> {
-        let shell = self.spelling_shell_of(dir, arg, shell);
-        self.holds_protected_of(within(dir, arg, shell).known()?, shell, dotglob)
+        let (arg, shell) = self.read_from(dir, arg, shell);
+        self.holds_protected_of(arg.known()?, shell, dotglob)
     }
 
     /// Returns the words of a protected path a program can reach in a dynamic
@@ -116,8 +117,8 @@ impl ShellResolver {
     /// `ShellResolver::workspace_of`). The answer is `None` when it is in none,
     /// or is dynamic.
     pub(crate) fn workspace_of(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> Option<Arg> {
-        let shell = self.spelling_shell_of(dir, arg, shell);
-        let absolute = self.absolute(within(dir, arg, shell).known()?, shell)?;
+        let (arg, shell) = self.read_from(dir, arg, shell);
+        let absolute = self.absolute(arg.known()?, shell)?;
         let text = absolute.to_string_lossy();
         let top = self
             .core
@@ -135,9 +136,9 @@ impl ShellResolver {
             return false;
         };
         let config = Arg::Known(".git/config".to_string());
-        let shell = self.spelling_shell_of(dir, arg, shell);
+        let (arg, shell) = self.read_from(dir, arg, shell);
         let own = within(Some(&top), &config, shell);
-        match (within(dir, arg, shell).known(), own.known()) {
+        match (arg.known(), own.known()) {
             (Some(text), Some(own)) => {
                 let path = self.absolute(text, shell);
                 path.is_some() && path == self.absolute(own, shell)
@@ -152,7 +153,8 @@ impl ShellResolver {
         shell: Shell,
         dotglob: bool,
     ) -> Option<Cow<'static, str>> {
-        self.holds_protected_picked(text, self.spelling_shell(text, shell), dotglob, None)
+        let (text, shell) = self.respelled(text, shell);
+        self.holds_protected_picked(&text, shell, dotglob, None)
     }
 
     /// Tells whether a search's pick holds a protected path, as

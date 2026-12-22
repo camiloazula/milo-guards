@@ -18,6 +18,10 @@ they were written in.
 
 ## Unreleased
 
+### Security
+
+- `milo-guards-shell`: on Windows, a POSIX line's paths are also read as Windows reads them: either separator, a drive's own folder, names that end in a dot or a space, streams, short names and shares; every finding of each reading is kept.
+
 ## 0.4.1 (2026-12-19)
 
 A patch release: the code inside every crate is restructured for readers, and nothing a caller compiles against or a guard answers changes. Upgrade steps: [docs/releases/0.4.1.md](docs/releases/0.4.1.md).

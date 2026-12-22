@@ -312,30 +312,35 @@ struct JudgedLine {
     split: unit::Split,
     judged: detect::Judged,
     resolver: path::ShellResolver,
-    /// The line judged on each other set of the paths too.
+    /// The line judged each other way too.
     ///
-    /// It is set when the caller names one.
+    /// It is set when there is one:
     ///
-    /// The caller names one with a link, a drive mount or a Windows home
-    /// (`Paths::also_judged_on`). `judged` keeps every finding of each. So
-    /// naming what only the disk can say never makes an answer less serious.
+    /// - on each other set of the paths. The caller names one with a link, a
+    ///   drive mount or a Windows home (`Paths::also_judged_on`);
+    /// - on a Windows machine, with the POSIX words read as Windows reads
+    ///   them (`ShellResolver::read_as_windows`).
+    ///
+    /// `judged` keeps every finding of each. So neither naming what only the
+    /// disk can say, nor a second reading of a word, makes an answer less
+    /// serious.
     other_paths: Option<OtherPathsJudged>,
 }
 
-/// A line judged on the paths as given and on each other set.
+/// A line judged on the paths as given and each other way.
 ///
-/// Each set is judged on its own.
+/// Each judging is on its own.
 struct OtherPathsJudged {
     /// The findings on the paths as given, before the others joined them.
     own: Vec<Finding>,
-    /// The resolver of each other set, and its findings.
+    /// The resolver of each other judging, and its findings.
     others: Vec<(path::ShellResolver, Vec<Finding>)>,
 }
 
 impl JudgedLine {
     /// Returns what the line does.
     ///
-    /// The line is also judged with the other sets of paths. The answer is
+    /// The line may also be judged other ways. The answer is
     /// the most cautious of all of them, each alone and all together. So one
     /// never hides another's `Unknown`.
     fn effect(&self) -> Effect {
@@ -382,21 +387,7 @@ impl JudgedLine {
         );
         let resolver = resolver_for(paths, &split, purpose);
         let mut judged = detect::findings(&split, &resolver);
-        let others = paths.also_judged_on();
-        let other_paths = (!others.is_empty()).then(|| {
-            let own = judged.found.clone();
-            let others = others
-                .iter()
-                .map(|other| {
-                    let resolver = resolver_for(other, &split, purpose);
-                    let found = detect::findings(&split, &resolver);
-                    let each = found.found.clone();
-                    judged.merge(found);
-                    (resolver, each)
-                })
-                .collect();
-            OtherPathsJudged { own, others }
-        });
+        let other_paths = judge_other_ways(&split, paths, &resolver, &mut judged, purpose);
         Self {
             split,
             judged,
@@ -404,6 +395,74 @@ impl JudgedLine {
             other_paths,
         }
     }
+
+    /// Returns the places the line reads, or `None` when it has no list.
+    ///
+    /// A second reading of the words, as Windows reads them, adds the places
+    /// it reads.
+    fn read_paths(&self) -> Option<Vec<ReadPath>> {
+        let mut listed = effect::paths(&self.split, &self.judged.found, &self.resolver)?;
+        let others = self.other_paths.iter().flat_map(|other| &other.others);
+        for (resolver, found) in others.filter(|(resolver, _)| resolver.reads_as_windows()) {
+            listed.extend(effect::paths(&self.split, found, resolver)?);
+        }
+        listed.sort();
+        listed.dedup();
+        Some(listed)
+    }
+}
+
+/// Judges the line each other way, and adds what each finds to `judged`.
+///
+/// `resolver` has judged it on `paths`. The other ways are each other set of
+/// the paths, and then the Windows reading of the words. The findings of the
+/// Windows readings come after all the others.
+///
+/// A set is read as Windows reads it when:
+///
+/// - a word its judging asked for reads otherwise there. Without one, the
+///   second judging would find the same;
+/// - [`effect`] is asked for, on a Windows machine. It reads words that the
+///   rules never ask for.
+fn judge_other_ways(
+    split: &unit::Split,
+    paths: &Paths,
+    resolver: &path::ShellResolver,
+    judged: &mut detect::Judged,
+    purpose: Purpose,
+) -> Option<OtherPathsJudged> {
+    let own = judged.found.clone();
+    let mut others = Vec::new();
+    let mut judge_with = |resolver: path::ShellResolver| {
+        let found = detect::findings(split, &resolver);
+        let each = found.found.clone();
+        let again = reads_as_windows_too(&resolver, purpose);
+        judged.merge(found);
+        others.push((resolver, each));
+        again
+    };
+    let mut read_again = Vec::new();
+    if reads_as_windows_too(resolver, purpose) {
+        read_again.push(paths.clone());
+    }
+    for other in paths.also_judged_on() {
+        if judge_with(resolver_for(&other, split, purpose)) {
+            read_again.push(other);
+        }
+    }
+    for set in read_again {
+        let mut resolver = resolver_for(&set, split, purpose);
+        resolver.read_as_windows();
+        judge_with(resolver);
+    }
+    (!others.is_empty()).then_some(OtherPathsJudged { own, others })
+}
+
+/// Whether the line `resolver` judged is read as Windows reads it too.
+///
+/// See [`judge_other_ways`].
+fn reads_as_windows_too(resolver: &path::ShellResolver, purpose: Purpose) -> bool {
+    resolver.windows_reads_otherwise() || purpose == Purpose::Effect && resolver.on_drive()
 }
 
 /// Returns the resolver that places the paths of `split` against `paths`.
@@ -638,6 +697,9 @@ pub fn explain(command: &str, shell: Shell, paths: &Paths) -> Explanation {
 /// - for `git`, the repository at the working folder or at the folders
 ///   `-C` chains.
 ///
+/// On a Windows machine a POSIX word Windows reads otherwise (`'..\x'`) is
+/// read both ways, and what either reading reads is listed.
+///
 /// A git revision or pathspec is listed as a path too, as `effect` places
 /// it. So `git show HEAD:a.rs` also lists `a.rs`, from the working folder
 /// and from every workspace folder. A line run after a `cd` reads from where
@@ -749,11 +811,7 @@ pub fn effect_paths(command: &str, shell: Shell, paths: &Paths) -> Option<Vec<Re
     if !matches!(judged_line.effect(), Effect::ReadsOnly(_)) {
         return None;
     }
-    effect::paths(
-        &judged_line.split,
-        &judged_line.judged.found,
-        &judged_line.resolver,
-    )
+    judged_line.read_paths()
 }
 
 /// The README's example, compiled and run with the doctests.

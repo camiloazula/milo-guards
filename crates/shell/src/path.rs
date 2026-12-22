@@ -24,6 +24,7 @@ mod devices;
 mod folders;
 mod names;
 mod places;
+mod posix_words;
 mod protected;
 mod resolving;
 mod secrets;
@@ -41,11 +42,12 @@ pub(crate) use self::names::{
     climb, extension, found_below, found_in, pattern_folder, whole_folder, whole_of, FOUND, WHOLE,
 };
 use self::names::{marked_folder, spelled_flavour};
+use self::posix_words::PosixWords;
 pub(crate) use self::protected::Replaces;
+use self::shares::Linked;
 pub(crate) use self::shares::{
     directory_drive, drive_of, mounts_windows, on_admin_share, share_on_unknown_server,
 };
-use self::shares::{starts_with_admin_share, starts_with_device_prefix, starts_with_drive, Linked};
 pub(crate) use self::starts::stack_home;
 use self::starts::{
     in_temp, is_letter, named, qualifier, session, stack_name, start, Dots, PathStart, MOST_TAIL,
@@ -130,6 +132,14 @@ pub(crate) struct ShellResolver {
     ///
     /// See [`mounts_windows`].
     mounted: bool,
+    /// The folders the drives are mounted in, `/` as the empty text.
+    mounts: Vec<String>,
+    /// How the POSIX words Windows reads otherwise are read.
+    posix_words: PosixWords,
+    /// Whether a path asked for was such a word.
+    ///
+    /// See [`ShellResolver::windows_reads_otherwise`].
+    saw_windows_spelled: std::cell::Cell<bool>,
     /// The directories, kept for `effect` only (see [`ShellResolver::keep_workspace_folders`]).
     paths: Option<Paths>,
     /// The drives the line makes with `New-PSDrive`, by lower-case name.
@@ -284,6 +294,12 @@ impl ShellResolver {
             core,
             cwd_drive: directory_drive(&paths.cwd.to_string_lossy()),
             mounted: mounts_windows(paths),
+            mounts: paths
+                .drive_mount_folders()
+                .map(|folder| folder.to_string_lossy().trim_end_matches('/').to_string())
+                .collect(),
+            posix_words: PosixWords::AsPosix,
+            saw_windows_spelled: std::cell::Cell::new(false),
             paths: None,
             made: HashMap::new(),
             made_unknown: false,
@@ -373,7 +389,8 @@ impl ShellResolver {
         let (Some(text), Some(paths)) = (arg.known(), self.paths.as_ref()) else {
             return false;
         };
-        let shell = self.spelling_shell(text, shell);
+        let (text, shell) = self.respelled(text, shell);
+        let text = &*text;
         if brace_list(text) {
             return false;
         }
@@ -427,7 +444,8 @@ impl ShellResolver {
         let Some(text) = arg.known() else {
             return true;
         };
-        let shell = self.spelling_shell(text, shell);
+        let (text, shell) = self.respelled(text, shell);
+        let text = &*text;
         if brace_list(text) {
             return true;
         }
@@ -469,47 +487,6 @@ impl ShellResolver {
         }
     }
 
-    /// Returns the shell whose spelling `text` is read in.
-    ///
-    /// On a Windows machine, with the working folder on a drive, some
-    /// POSIX words are the Windows path:
-    /// - a word that starts with a drive and a separator (`C:/Users/me`,
-    ///   `C:\Users\me`);
-    /// - a word that starts with the prefix of the device namespace or of a
-    ///   long path (a disk, a volume, a share).
-    ///
-    /// Git Bash, MSYS2 and Cygwin open it so, and pass it on so to a Windows
-    /// program. It is read as cmd reads a path, since it is one of Windows'.
-    /// Any other text is read as `shell` reads it.
-    fn spelling_shell(&self, text: &str, shell: Shell) -> Shell {
-        if shell == Shell::Posix
-            && self.cwd_drive.is_some()
-            && (starts_with_drive(text)
-                || starts_with_admin_share(text)
-                || starts_with_device_prefix(text))
-        {
-            Shell::Cmd
-        } else {
-            shell
-        }
-    }
-
-    /// Returns the shell whose spelling `arg`, written from `dir`, is read in.
-    ///
-    /// See [`spelling_shell`](Self::spelling_shell). It is the path's own shell. For a
-    /// relative path it is the folder's, which the path is joined to.
-    fn spelling_shell_of(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> Shell {
-        let Some(text) = arg.known() else {
-            return shell;
-        };
-        let own = self.spelling_shell(text, shell);
-        if own != shell || text.starts_with(['/', '~']) {
-            return own;
-        }
-        dir.and_then(Arg::known)
-            .map_or(shell, |dir| self.spelling_shell(dir, shell))
-    }
-
     /// Returns the path `rest` names on `letter`'s drive, from the working folder.
     ///
     /// This works only when the working folder is on that drive.
@@ -525,13 +502,12 @@ impl ShellResolver {
     /// It is `None` when `arg` is not one definite file: a device, a wildcard,
     /// a brace list, or unknown.
     pub(crate) fn file_key(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> Option<String> {
-        let shell = self.spelling_shell_of(dir, arg, shell);
-        // A device is the same in any folder: read it before the join.
+        let (joined, shell) = self.read_from(dir, arg, shell);
+        // A device is the same in any folder: read it as written.
         if is_device(arg, shell) {
             return None;
         }
-        let arg = within(dir, arg, shell);
-        let text = arg.known()?;
+        let text = joined.known()?;
         if brace_list(text)
             || device(text, shell).is_some()
             || glob::has_wildcard(text)
@@ -572,7 +548,7 @@ impl ShellResolver {
         dotglob: bool,
         links: Links,
     ) -> Option<Cow<'static, str>> {
-        let shell = self.spelling_shell_of(dir, arg, shell);
+        let (arg, shell) = self.read_from(dir, arg, shell);
         // A plain name holds no home directory, named secrets or not.
         if dir.is_none()
             && self.clear != Clear::No
@@ -580,7 +556,6 @@ impl ShellResolver {
         {
             return None;
         }
-        let arg = within(dir, arg, shell);
         let text = arg.known()?;
         let holds = |place: Place| {
             matches!(place, Place::Home { .. } | Place::Top(TopKind::DiskRoot))

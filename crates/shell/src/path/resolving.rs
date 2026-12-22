@@ -38,7 +38,8 @@ impl ShellResolver {
 
     /// Returns the absolute path for `text`, with each `..` handled as `dots` sets.
     pub(super) fn absolute_with(&self, text: &str, shell: Shell, dots: Dots) -> Option<PathBuf> {
-        let shell = self.spelling_shell(text, shell);
+        let (text, shell) = self.respelled(text, shell);
+        let text = &*text;
         if brace_list(text)
             || device(text, shell).is_some()
             || self.made_drive(text, shell).is_some()
@@ -78,11 +79,11 @@ impl ShellResolver {
     /// Such a file is not a device. It is unknown by itself, or by where `dir`
     /// moved to.
     pub(crate) fn unplaced(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> bool {
-        let shell = self.spelling_shell_of(dir, arg, shell);
+        let (joined, shell) = self.read_from(dir, arg, shell);
         if is_device(arg, shell) {
             return false;
         }
-        within(dir, arg, shell).is_unknown()
+        joined.is_unknown()
     }
 
     /// Whether a link the caller names has a wildcard or a brace in its name.
@@ -129,14 +130,17 @@ impl ShellResolver {
     ///
     /// Such a place is a UNC path (`\\server\share`, `//server/share`,
     /// `\\?\UNC\server\share`) in PowerShell or cmd. Reading it contacts the
-    /// server, which is offered the user's credentials.
+    /// server, which is offered the user's credentials. It is one too in a
+    /// POSIX word that is read as cmd reads it (see `ShellResolver::read_from`).
     ///
     /// The spelling is read by core's `spelling::network`.
     pub(crate) fn network(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> bool {
+        let (joined, read) = self.read_from(dir, arg, shell);
+        let shell = self.share_shell(arg, shell, read);
+        let arg = joined;
         if shell == Shell::Posix {
             return false;
         }
-        let arg = within(dir, arg, shell);
         let Some(mut text) = arg.known() else {
             return false;
         };

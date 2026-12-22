@@ -5,7 +5,7 @@ use milo_guards_core::{Flavour, Place, Spelling};
 use super::Scope;
 use super::{
     brace_list, device, device_in_any_folder, flavour, in_temp, marked_folder, session, start,
-    user_homes, within, Access, Hold, LocateMode, PathStart, PlacedKey, ShellResolver, FOUND,
+    user_homes, Access, Hold, LocateMode, PathStart, PlacedKey, ShellResolver, FOUND,
     LONGEST_PLACED, MOST_PLACED, REGISTRY, WHOLE,
 };
 use crate::arg::Arg;
@@ -99,7 +99,7 @@ impl ShellResolver {
         if matches!(arg, Arg::Null) {
             return Place::Null;
         }
-        let shell = self.spelling_shell_of(dir, arg, shell);
+        let (joined, shell) = self.read_from(dir, arg, shell);
         // On a drive the line makes, a device name is an item's name there.
         let made = dir
             .and_then(Arg::known)
@@ -111,8 +111,7 @@ impl ShellResolver {
         {
             return device;
         }
-        let arg = &within(dir, arg, shell);
-        match arg.known() {
+        match joined.known() {
             Some(text) => {
                 let (holding, picks) = match reading {
                     LocateMode::Into => (Hold::Into, None),
@@ -185,7 +184,8 @@ impl ShellResolver {
         dotglob: bool,
         holding: Hold,
     ) -> Place {
-        let shell = self.spelling_shell(text, shell);
+        let (text, shell) = self.respelled(text, shell);
+        let text = &*text;
         if text.len() > LONGEST_PLACED {
             return self.place_spelled_now(text, shell, dotglob, holding);
         }

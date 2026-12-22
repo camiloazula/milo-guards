@@ -257,14 +257,25 @@ pub(crate) fn declared_in(name: &str) -> Result<Vec<Paths>, String> {
 
 /// Returns the shells a line is read in on `paths`.
 ///
-/// These are POSIX on a POSIX machine, and PowerShell and cmd on a Windows one.
+/// These are POSIX on a POSIX machine, and all three on a Windows one.
 pub(crate) fn shells_of(paths: &Paths) -> &'static [Shell] {
     let home = paths.home.to_string_lossy();
     if home.starts_with('/') {
         &[Shell::Posix]
     } else {
-        &[Shell::PowerShell, Shell::Cmd]
+        &[Shell::PowerShell, Shell::Cmd, Shell::Posix]
     }
+}
+
+/// Whether a POSIX line on a Windows machine names another file than the API.
+///
+/// Two kinds of path do, so the guards are not held to one answer for them:
+///
+/// - a path from one `/`, which a POSIX line reads through the mount;
+/// - `\\.\`, which a POSIX line reads as the drive or disk behind it.
+fn posix_reads_otherwise(path: &str) -> bool {
+    let one_slash = path.starts_with('/') && !path[1..].starts_with(['/', '\\']);
+    one_slash || path.starts_with(r"\\.\")
 }
 
 /// Whether the shell and the file guard agree on reading `path` on `paths`.
@@ -279,7 +290,9 @@ pub(crate) fn disagree(path: &str, paths: &Paths, shells: &[Shell]) -> (Vec<Stri
         return (wrong, judged, flagged);
     };
     let home = paths.home.to_string_lossy();
-    for &shell in shells {
+    let skip =
+        |shell| shell == Shell::Posix && !home.starts_with('/') && posix_reads_otherwise(path);
+    for &shell in shells.iter().filter(|&&shell| !skip(shell)) {
         for line in lines(path, shell, &home) {
             judged += 1;
             flagged += usize::from(expected);

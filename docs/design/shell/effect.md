@@ -769,6 +769,9 @@ The names are these:
   `//server/share`, `\\?\UNC\server\share` and `\\.\UNC\server\share`.
   It is also `GLOBALROOT` after `\\?\` or `\\.\`, which reaches the share through the device namespace.
 
+On a Windows machine a POSIX word can name a share too (`//server/share`, `'\\server\share'`).
+Such a line is read as Windows reads it as well ([Words Windows reads otherwise](paths.md#words-windows-reads-otherwise)).
+
 A long path or device that is a disk (`\\?\C:\x`, `\\.\PhysicalDrive0`) is not a share.
 Repeated separators and `.` parts are folded as Windows folds them (`\\.\\UNC\host\share`).
 A path with `..` in its root counts.
