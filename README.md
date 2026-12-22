@@ -70,10 +70,10 @@ milo-guards = { version = "0.4", default-features = false, features = ["shell"] 
 ```
 
 To depend on a commit instead, the git form works too, pinned to a release
-tag (`v0.4.1` is the latest):
+tag (`v0.4.2` is the latest):
 
 ```toml
-milo-guards = { git = "https://github.com/camiloazula/milo-guards", tag = "v0.4.1" }
+milo-guards = { git = "https://github.com/camiloazula/milo-guards", tag = "v0.4.2" }
 ```
 
 The oldest Rust the crates support is in [Versions](#versions). If your

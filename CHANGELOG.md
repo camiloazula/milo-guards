@@ -18,6 +18,10 @@ they were written in.
 
 ## Unreleased
 
+## 0.4.2 (2026-12-22)
+
+A patch release: on Windows, the shell guard reads the paths of a POSIX line as Windows reads them too. Nothing a caller compiles against changes, and no answer changes on another machine. Upgrade steps: [docs/releases/0.4.2.md](docs/releases/0.4.2.md).
+
 ### Security
 
 - `milo-guards-shell`: on Windows, a POSIX line's paths are also read as Windows reads them: either separator, also after a variable, a drive's own folder, a `cd` to a drive after another `cd`, names that end in a dot or a space, streams, short names, shares in file tests, and drives given to `scp` and `rsync`; every finding of each reading is kept ([#613](https://github.com/camiloazula/milo-guards/pull/613)).
