@@ -182,6 +182,8 @@ posix@win finds=overwrite reason="writes to a top-level folder" | echo x > '\\\\
 # A test looks its file up on the server too.
 posix@win safe effect=unknown | [ -f //evil.example/share/x ]
 posix@win safe effect=unknown | [ -f //evil.example/share/x -a -f y ]
+posix@win safe effect=unknown | [ -f '\\??\\UNC\\evil.example\\share\\x' ]
+posix@win safe effect=reads_workspace | [ -f src/x ] && [[ -e y ]]
 posix@win safe effect=unknown | [[ -e '\\\\evil.example\\share\\x' ]]
 posix@win safe effect=unknown | [[ -d //evil.example/share/$x ]]
 posix@win safe effect=unknown | [ -f "//$host/share/x" ]

@@ -18,7 +18,7 @@ they were written in.
 
 ## Unreleased
 
-## 0.4.2 (2026-12-22)
+## 0.4.2 (2026-12-23)
 
 A patch release: on Windows, the shell guard reads the paths of a POSIX line as Windows reads them too. Nothing a caller compiles against changes, and no answer changes on another machine. Upgrade steps: [docs/releases/0.4.2.md](docs/releases/0.4.2.md).
 
