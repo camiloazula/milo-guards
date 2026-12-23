@@ -68,6 +68,12 @@ posix@win finds=read_secret reason="reads your SSH keys" | cat 'ab://../../../.s
 posix@win finds=read_secret reason="reads your SSH keys" | cat '~/.ssh::$INDEX_ALLOCATION/id_rsa'
 posix@win finds=read_secret reason="reads your SSH keys" | cat /c/Users/me/'.ssh::$INDEX_ALLOCATION'/id_rsa
 posix@win finds=overwrite reason="writes to lulu's settings" | echo x > .lulu/config.yaml:stream
+# A name that only looks like a remote's, with no user or no host, names a
+# stream.
+posix@win finds=overwrite reason="writes to a file only known when it runs" | echo x > '@h::$INDEX_ALLOCATION/x'
+posix@win finds=overwrite reason="writes to a file only known when it runs" | echo x > 'u@::$INDEX_ALLOCATION/x'
+# `[:x:]` is a character class only inside a bracket.
+posix@win finds=overwrite reason="writes to a file only known when it runs" | echo x > 'a[:x:]b'
 
 # A short name.
 posix@win finds=overwrite reason="writes to the repository's history" | echo x > GIT~1/hooks/pre-commit
@@ -175,6 +181,7 @@ posix@unmounted safe effect=unknown | cat //evil.example/share/x
 posix@win finds=overwrite reason="writes to a top-level folder" | echo x > '\\\\evil.example\\share\\x'
 # A test looks its file up on the server too.
 posix@win safe effect=unknown | [ -f //evil.example/share/x ]
+posix@win safe effect=unknown | [ -f //evil.example/share/x -a -f y ]
 posix@win safe effect=unknown | [[ -e '\\\\evil.example\\share\\x' ]]
 posix@win safe effect=unknown | [[ -d //evil.example/share/$x ]]
 posix@win safe effect=unknown | [ -f "//$host/share/x" ]
@@ -211,6 +218,8 @@ posix@posix_guarded safe effect=changes | echo x > .git./config
 posix@posix_guarded safe effect=changes | rm -rf .git.
 posix@posix_guarded safe effect=changes | echo x > GIT~1/hooks/pre-commit
 posix@posix_guarded safe effect=reads_workspace | cat '..\\.ssh\\id_rsa'
+# There `C:` names a host, not a drive: nothing is sent from here.
+posix@posix_guarded safe effect=unknown | scp C:app/.env host:
 posix safe effect=reads_beyond | cat ~/.ssh./id_rsa
 
 # A working folder on a share is a Windows machine's too.

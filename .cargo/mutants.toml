@@ -269,4 +269,21 @@ exclude_re = [
     # without case and by a Windows short name, as `same_name` does, so no
     # input differs.
     '^crates/core/src/resolve/matching\.rs:\d+:\d+: replace has_wild_character -> bool with true$',
+    # The shell guard's `windows_reads_otherwise` says whether a line is
+    # judged a second time, with its POSIX words read as Windows reads them.
+    # Each place where that reading differs sets `saw_windows_spelled` before
+    # it asks which reading it is in, so for a line that never set it the
+    # second judging finds the same. `Judged::merge` adds nothing it holds
+    # already, and the effect and the places read are the same too: made
+    # `true`, every line is judged twice and only the time differs.
+    '^crates/shell/src/path/posix_words\.rs:\d+:\d+: replace ShellResolver::windows_reads_otherwise -> bool with true$',
+    # The shell guard's `rooted_at_slash` keeps the `/` that ends a word it
+    # respells from the root. With `&&`, it keeps it only for a path with no
+    # part left. The respelled path is read for the place it names, by the
+    # parts between its separators; whether a closing separator goes through
+    # a link is read from the word as written (`place_name`), not from this
+    # path. And the empty text and `/` both reach no drive. So no input
+    # differs. The entry names the column (26): the other `||` of the function
+    # is caught.
+    '^crates/shell/src/path/posix_words\.rs:\d+:26: replace \|\| with && in rooted_at_slash$',
 ]
