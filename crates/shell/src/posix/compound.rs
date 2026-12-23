@@ -208,17 +208,17 @@ impl PosixWalker<'_> {
                 Some(unit::text(&node, self.source)),
             );
         }
-        self.note_tested_shares(node);
+        self.note_tested_files(node);
         self.children(node, stage, level);
     }
 
-    /// Notes each word of the test `node` that looks up a file on a share.
+    /// Notes each word of the test `node` that looks up a file.
     ///
-    /// Looking it up contacts the server (`[ -f //host/share/x ]`). A share is
-    /// a word that starts with two separators. So only those are kept, with a
-    /// dynamic part of one read as some name.
+    /// Looking one up on a share contacts the server (`[ -f //host/share/x ]`).
+    /// The resolver says which words name a share. A dynamic part of one is
+    /// read as some name.
     #[inline(never)]
-    fn note_tested_shares(&mut self, node: Node<'_>) {
+    fn note_tested_files(&mut self, node: Node<'_>) {
         let words = test_words(node);
         for (at, word) in words.iter().enumerate() {
             if word.kind() != node_kinds::TEST_OPERATOR {
@@ -240,11 +240,7 @@ impl PosixWalker<'_> {
                     Arg::Template { text, .. } => text.replace(OPAQUE, "x"),
                     Arg::Unknown(_) | Arg::Input | Arg::Null => continue,
                 };
-                let mut chars = text.chars();
-                let separator = |c: Option<char>| matches!(c, Some('/' | '\\'));
-                if separator(chars.next()) && separator(chars.next()) {
-                    self.split.note_tested(Arg::Known(text));
-                }
+                self.split.note_tested(Arg::Known(text));
             }
         }
     }

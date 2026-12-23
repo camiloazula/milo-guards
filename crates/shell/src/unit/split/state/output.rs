@@ -107,7 +107,7 @@ pub(crate) struct Output {
     pub(in crate::unit) unsure_writes: Vec<Write>,
     /// The files redirected from (`< file`), where the line was.
     pub(in crate::unit) reads: Vec<RedirectRead>,
-    /// The words of file tests that may name a share, and where the line was.
+    /// The words of file tests, and where the line was.
     ///
     /// An example is `//host/share/x` in `[ -f //host/share/x ]`. A test is no
     /// unit, so only `effect` asks about them.
@@ -200,7 +200,7 @@ impl Output {
         &self.reads
     }
 
-    /// Returns the words of file tests that may name a share.
+    /// Returns the words of file tests.
     pub(in crate::unit) fn tested(&self) -> &[(Dir, Arg)] {
         &self.tested
     }
@@ -639,7 +639,7 @@ impl Split {
         self.output.units()
     }
 
-    /// Returns the words of file tests that may name a share.
+    /// Returns the words of file tests.
     ///
     /// Each comes with the folder the line was in.
     pub(crate) fn tested(&self) -> &[(Dir, Arg)] {

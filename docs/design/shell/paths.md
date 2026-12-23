@@ -70,12 +70,26 @@ Without a mount or a Windows home, every line is judged as it was.
 
 ### Drive paths in a POSIX word
 
-A Windows machine is one whose working folder is on a drive.
+A Windows machine is one whose working folder is on a drive or on a share.
+A share is `\\server\share`, `//server/share` or the long `\\?\UNC\server\share`.
 There, a POSIX word that starts with a drive and a separator is the Windows path, mount or none.
 Git Bash, MSYS2 and Cygwin open such a word as that path, and hand it on so.
 So `rm -rf C:/Users/me` deletes the home directory, and `cat 'C:\Users\me\.ssh\id_rsa'` reads a key.
 The inline code of such a line reads it the same way (`python3 -c "open(r'C:\Users\me\.ssh\id_rsa')"`).
 On a POSIX machine the word is a relative name, as it was.
+
+A drive says on its own that the machine runs Windows.
+Two separators do not, since `//srv/x` is also a folder of a POSIX machine.
+So a working folder on a share counts only with a home spelled as Windows spells one, on a drive or a share.
+Core decides how paths are spelled by the home alone ([Core](../core.md#the-resolver)).
+With the home `/home/me`, the folder `//home/me/repo` is a POSIX machine's.
+A POSIX home itself written with two `/` reads as a share's, as core reads it.
+
+With the working folder on a share, a word that starts with a drive is read both ways, and so is a device or an administrative share (`//./…`, `//host/C$/…`).
+It is a name in the share as written, and the path of the drive or device as Windows reads it.
+The line keeps every finding of each.
+A relative word stays in the share the line runs in.
+A share has no drive, so `C:x` there is a path from a folder the guard does not know.
 
 ### Words Windows reads otherwise
 
@@ -124,6 +138,7 @@ A `\` after a variable separates names in the second reading (`"$USERPROFILE\.ss
 So the name below the dynamic folder is read as the `/` spelling is.
 
 The second reading is made when a path asked for is such a word, and always for `effect`.
+With the working folder on a share, a drive's word asks for it too.
 The cases are in `tests/cases/windows_spellings_in_posix.cases`.
 
 ### A `cd` to a Windows path
@@ -144,6 +159,7 @@ The same holds for `pushd`, and for a folder a program's option names (`env -C C
 A POSIX `scp` reads `C:/x` as the host `C`, and Windows' own `scp.exe` reads a drive.
 So the second reading takes a source with a drive as a file of this machine (`scp C:/Users/me/.ssh/id_rsa host:`).
 It takes a destination so only on the working folder's drive.
+With the working folder on a share, it is the home's drive.
 Another letter may be a host (`h:/tmp`), and the copy then sends what it takes.
 
 ### Words that start with `//`
@@ -262,6 +278,9 @@ Three more remain when they are spelled as Windows spells them:
 - a word that reaches its drive through `..` is not read through the mount (`/tmp/../c/Users/me/x.`, `../../../c/Users/me/x.`);
 - `'\\.\C:\x'` in a POSIX line is the drive's path, where the file guard finds a disk;
 - a program's own name is not read the second way (`'.\run.exe'`).
+
+One more remains when the working folder and the home are both on shares, with no Windows mount named.
+The line is then not read as [one that runs on Windows](#when-a-posix-line-runs-on-windows), so Windows' own programs are judged by the POSIX rules.
 
 The cases are in `tests/cases/drives.cases` and `tests/cases/devices.cases`.
 
