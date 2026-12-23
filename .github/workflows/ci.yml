@@ -75,11 +75,11 @@ jobs:
           components: rustfmt, clippy, llvm-tools-preview
 
       - name: Install cargo-llvm-cov, cargo-deny and cargo-hack
-        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2
+        uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2
         with:
           tool: cargo-llvm-cov,cargo-deny,cargo-hack@0.6.37
 
-      - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+      - uses: Swatinem/rust-cache@df37377b3192c40600c03a34012e0a8131f55926 # v2
         with:
           key: "epoch-${{ vars.RUST_CACHE_EPOCH || '1' }}"
           cache-on-failure: false
@@ -113,7 +113,7 @@ jobs:
 
       # The cache key carries the job's name, so this job's optimized build
       # and the verify job's builds are kept apart.
-      - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+      - uses: Swatinem/rust-cache@df37377b3192c40600c03a34012e0a8131f55926 # v2
         with:
           key: "epoch-${{ vars.RUST_CACHE_EPOCH || '1' }}"
           cache-on-failure: false
@@ -161,7 +161,7 @@ jobs:
 
       # The cache key carries the job's name and rustc's host, so each
       # system's build is kept apart, and apart from the other jobs.
-      - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+      - uses: Swatinem/rust-cache@df37377b3192c40600c03a34012e0a8131f55926 # v2
         with:
           key: "epoch-${{ vars.RUST_CACHE_EPOCH || '1' }}"
           cache-on-failure: false
@@ -212,7 +212,7 @@ jobs:
 
       # The cache key carries the job's name and the version of rustc, so
       # this compiler's build is kept apart from the pinned one's.
-      - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+      - uses: Swatinem/rust-cache@df37377b3192c40600c03a34012e0a8131f55926 # v2
         with:
           key: "epoch-${{ vars.RUST_CACHE_EPOCH || '1' }}"
           cache-on-failure: false
@@ -242,7 +242,7 @@ jobs:
           toolchain: "1.99.1"
 
       - name: Install cargo-deny
-        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2
+        uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2
         with:
           tool: cargo-deny
 
@@ -301,7 +301,7 @@ jobs:
           persist-credentials: false
 
       - name: Install typos
-        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2
+        uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2
         with:
           tool: typos-cli@1.53.0
 
@@ -346,7 +346,7 @@ jobs:
       # The version CONTRIBUTING.md installs locally (`ci_jobs.rs` checks
       # they are the same), so a run here and one there read the API alike.
       - name: Install cargo-semver-checks
-        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2
+        uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2
         with:
           tool: cargo-semver-checks@0.51.0
 
