@@ -206,6 +206,8 @@ pub(crate) struct Redirect {
     pub(crate) target: Arg,
     /// Whether it feeds the units' input (`<`), and not their output.
     pub(crate) input: bool,
+    /// Whether the line surely runs it once (see [`Opening::once`]).
+    pub(crate) once: bool,
     /// Whether the target is the text fed, and not a file.
     ///
     /// The text fed is a here-string or a here-document.

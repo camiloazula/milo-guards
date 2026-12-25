@@ -78,6 +78,7 @@ impl Split {
             units,
             target,
             input: flow == RedirectFlow::Input,
+            once: self.depth.runs_once_here(),
             text: false,
             spot,
         });
@@ -91,6 +92,7 @@ impl Split {
             units,
             target,
             input: true,
+            once: self.depth.runs_once_here(),
             text: true,
             spot: None,
         });

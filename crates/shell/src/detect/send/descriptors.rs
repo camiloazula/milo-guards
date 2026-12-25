@@ -80,9 +80,14 @@ impl Checker<'_> {
     }
 
     /// Returns whether `redirect` may open a network connection.
+    ///
+    /// A target written out as one connects whatever its variables hold
+    /// (`/dev/tcp/$HOST/80`).
     pub(super) fn may_open_network(&self, redirect: &Redirect) -> bool {
         let opens = |target: &Arg| target.known().is_some_and(network_device);
-        opens(&redirect.target) || self.redirect_targets(redirect).iter().any(opens)
+        let target = &redirect.target;
+        network_device(target.text().trim_start_matches('"'))
+            || self.redirect_targets(redirect).iter().any(opens)
     }
 
     /// Returns the secret the input redirect `redirect` of `first` reads.
@@ -146,9 +151,19 @@ impl Checker<'_> {
         for (at, unit) in units.iter().enumerate() {
             let repeated = unit.standing.repeated;
             own[at].sort_by_key(|one| std::cmp::Reverse(one.width));
+            // Whether each descriptor these redirects open is a connection. A
+            // later one copies it (`3<>/dev/tcp/host/1 >&3`).
+            let mut opened: HashMap<u64, bool> = HashMap::new();
             for one in &own[at] {
-                let network = opens_connection(one.opens, if repeated { &ever } else { &now });
-                if network && matches!(one.opens, Opens::Copy(_)) && matches!(one.number, 1 | 2) {
+                let inherited = if repeated { &ever } else { &now };
+                let network = match one.opens {
+                    Opens::Copy(number) => opened.get(&number).copied(),
+                    Opens::File { .. } => None,
+                }
+                .unwrap_or_else(|| opens_connection(one.opens, inherited));
+                opened.insert(one.number, network);
+                // Only the output carries what a command prints of a file.
+                if network && matches!(one.opens, Opens::Copy(_)) && one.number == 1 {
                     set_range(&mut flow.to_network, &one.units);
                 } else if !network && one.number == 1 {
                     set_range(&mut elsewhere, &one.units);
@@ -203,7 +218,7 @@ impl Checker<'_> {
                     units: redirect.units.clone(),
                     number: 1,
                     opens: self.redirect_opens(redirect),
-                    once: false,
+                    once: redirect.once,
                     width: 0,
                 });
             }
