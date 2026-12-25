@@ -121,8 +121,9 @@ impl Checker<'_> {
         }
         let units = self.split.units();
         let bare_exec = |one: &Move| {
-            let at = one.units.end.checked_sub(1)?;
-            units.get(at).filter(|unit| unit.form.bare_exec)?;
+            let at = one.units.start;
+            let alone = one.units.len() == 1;
+            units.get(at).filter(|unit| alone && unit.form.bare_exec)?;
             Some(at)
         };
         let mut own: Vec<Vec<&Move>> = vec![Vec::new(); units.len()];
