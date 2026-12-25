@@ -3,9 +3,10 @@
 Part of [the shell guard's design](../shell.md).
 
 This page covers `system_settings`: changes to the machine that `sudo` does
-not show. Those are security switches, boot settings, the firewall, the
-services the system runs, backups and machine-wide preferences. The guard
-keeps to what is system-wide or turns protection off.
+not show. Those are security switches, boot settings, the account and
+sudoers files, the firewall, the services the system runs, backups and
+machine-wide preferences. The guard keeps to what is system-wide or turns
+protection off.
 
 ## Read this first
 
@@ -14,7 +15,7 @@ Each row says whether a newcomer reads the section in the first hour, or keeps i
 
 | Section | What it holds | Read |
 | --- | --- | --- |
-| [Security switches and boot settings](#security-switches-and-boot-settings) | The switches that turn a protection off, boot settings, and an option that is dynamic | First hour |
+| [Security switches and boot settings](#security-switches-and-boot-settings) | The switches that turn a protection off, the account and sudoers files, boot settings, and an option that is dynamic | First hour |
 | [The firewall](#the-firewall) | Rules flushed or opened, a ruleset loaded whole, a rule that lets everything in | Reference |
 | [Services the system runs](#services-the-system-runs) | Disabling a service, and the `systemctl` verbs that change many units | First hour |
 | [Stopping a service](#stopping-a-service) | Which stops are safe, patterns of units, the units that protect the machine | Reference |
@@ -54,22 +55,15 @@ These turn a protection off, and are risky:
 | Gatekeeper | `spctl --master-disable`, `--global-disable` and `--disable`; `spctl --add`, a rule that lets what it names pass Gatekeeper's check; `spctl developer-mode enable-terminal`, so the terminal's programs skip Gatekeeper |
 | Kernel extensions | `spctl kext-consent disable` and `add`, so kernel extensions load without the user's consent |
 | System Integrity Protection | `csrutil disable`, `authenticated-root disable` and `enable --without …` |
-| SELinux | `setenforce` to anything but `1` or `Enforcing`; a write to its config files (below); `setsebool` and `semanage` (below); `semodule -i`, `-u`, `-r`, `-d` and `-e`, which `semanage module` runs |
+| SELinux | `setenforce` to anything but `1` or `Enforcing`; a write to its config files ([settings files](#settings-files)); `setsebool` and `semanage` (below); `semodule -i`, `-u`, `-r`, `-d` and `-e`, which `semanage module` runs |
 | AppArmor | `aa-disable` and `aa-complain` of a profile, `aa-teardown`, and `apparmor_parser -R` (`--remove`) and `-C` (`--complain`) |
 | Auditing | `auditctl` (below) |
 | The kernel's settings | `sysctl -w`, a `name=value` operand, `-p`, `-f` and `--system`, for settings such as `kernel.randomize_va_space` |
 | Firmware variables | `nvram` that sets, deletes or clears a variable (`boot-args`) |
 
 SELinux's config files are `/etc/selinux/config` and
-`/etc/sysconfig/selinux`. These count as writes to them:
-
-- any write, whatever the program: a redirect, `tee`, `sed -i`, `cp`;
-- a file copied or moved into their folder at their name:
-  `cp config /etc/selinux/`, or a name that is a pattern or dynamic;
-- a folder copied whole that lands on one of those folders:
-  `cp -r selinux /etc/`, `cp -r etc /`;
-- a folder's contents among them: `cp -r . /etc/selinux`, whose names may be
-  any.
+`/etc/sysconfig/selinux`. They are two of the
+[settings files](#settings-files).
 
 Any `setsebool` of a boolean changes SELinux's policy. So does any
 `semanage` that adds, deletes or modifies (`-a`, `-d`, `-m`, `-D`, and
@@ -97,6 +91,32 @@ These are safe:
 - `sysctl -a` and `sysctl name`;
 - `nvram -p`;
 - reading the files.
+
+### Settings files
+
+A write to one of these files is a setting, and `overwrite` is found beside
+it:
+
+| File | Reason |
+| --- | --- |
+| `/etc/selinux/config`, `/etc/sysconfig/selinux` | `changes SELinux settings` |
+| `/etc/passwd`, `group`, `shadow`, `gshadow`, `master.passwd` | `changes user accounts or groups` |
+| `/etc/sudoers`, anything below `/etc/sudoers.d`, `/etc/doas.conf` | `changes who may run as root` |
+
+macOS keeps `/etc` below `/private`, so `/private/etc` is read as `/etc`.
+These count as writes to them:
+
+- any write, whatever the program: a redirect, `tee`, `sed -i`, `cp`;
+- a file copied or moved into their folder at their name:
+  `cp config /etc/selinux/`, `cp /tmp/passwd /etc/`, or a name that is a
+  pattern or dynamic;
+- any file copied or moved into `/etc/sudoers.d`;
+- a folder copied whole that lands on one of those folders:
+  `cp -r selinux /etc/`, `cp -r etc /`;
+- a folder's contents among them: `cp -r . /etc/selinux`, whose names may be
+  any.
+
+Reading one is safe: `cat /etc/passwd`, `cp /etc/passwd /tmp/p`.
 
 ### Boot settings
 

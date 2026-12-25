@@ -52,6 +52,7 @@ More of the `overwrite` row:
   Examples are `git apply p.diff`, `git pull` and `cp -r tmpl/. .`.
 
 More of the `system_settings` row:
+- On macOS and Linux a write to the account or sudoers files is one (`echo x >> /etc/passwd`, `sudo tee /etc/sudoers.d/me`). See [Settings files](machine-settings.md#settings-files).
 - A scheduled task or job is a setting, since its action runs later.
   `schtasks /create`, `/change`, `/run` and `/delete` change one, with `-` for `/` too.
   So do `Register-ScheduledTask`, `Set-ScheduledTask`, `Register-ScheduledJob` and `Set-ScheduledJob`, whatever the action.

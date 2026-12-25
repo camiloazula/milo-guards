@@ -1,7 +1,8 @@
 //! The security switches of Linux and macOS.
 //!
 //! They are `SELinux`, `AppArmor`, audit rules, Gatekeeper, the boot loader
-//! and kernel settings.
+//! and kernel settings. So are the files that hold a system setting, the
+//! account and sudoers files among them.
 
 use super::options::{
     first_word, getopt_operands, getopt_walk, has_long, is_long_of, is_option, long_names,
@@ -22,8 +23,90 @@ pub(super) const SELINUX_CHANGES: &str = "changes SELinux settings";
 /// entries.
 pub(super) const BOOT_CHANGES: &str = "changes how the computer starts";
 
-/// Files that hold `SELinux`'s mode, where a write turns it off at boot.
-const SELINUX_FILES: [&str; 2] = ["/|etc/selinux/config", "/|etc/sysconfig/selinux"];
+/// The reason for a change to the files that list users and groups.
+const ACCOUNT_CHANGES: &str = "changes user accounts or groups";
+
+/// The reason for a change to the files that say who may run as root.
+const ROOT_CHANGES: &str = "changes who may run as root";
+
+/// The files that hold a system setting, each with why a write matters.
+///
+/// Each is named from the root. One that ends in `/` stands for every file
+/// below that folder. A write to `SELinux`'s files turns it off at boot.
+const SETTINGS_FILES: [(&str, &str); 10] = [
+    ("etc/selinux/config", SELINUX_CHANGES),
+    ("etc/sysconfig/selinux", SELINUX_CHANGES),
+    ("etc/passwd", ACCOUNT_CHANGES),
+    ("etc/group", ACCOUNT_CHANGES),
+    ("etc/shadow", ACCOUNT_CHANGES),
+    ("etc/gshadow", ACCOUNT_CHANGES),
+    ("etc/master.passwd", ACCOUNT_CHANGES),
+    ("etc/sudoers", ROOT_CHANGES),
+    ("etc/sudoers.d/", ROOT_CHANGES),
+    ("etc/doas.conf", ROOT_CHANGES),
+];
+
+/// Returns a file key's path below the root, as [`SETTINGS_FILES`] names it.
+///
+/// macOS keeps `/etc` below `/private`, so `private` is read as the root. A
+/// key that is not below the root `/` has none.
+fn below_root(key: &str) -> Option<&str> {
+    let path = key.strip_prefix("/|")?;
+    let (first, rest) = path.split_once('/').unwrap_or((path, ""));
+    Some(if first.eq_ignore_ascii_case("private") {
+        rest
+    } else {
+        path
+    })
+}
+
+/// Returns the reason a write to the file at `path` changes a system setting.
+fn setting_written(path: &str) -> Option<&'static str> {
+    SETTINGS_FILES
+        .iter()
+        .find(|(file, _)| {
+            if file.ends_with('/') {
+                path.get(..file.len())
+                    .is_some_and(|start| start.eq_ignore_ascii_case(file))
+            } else {
+                file.eq_ignore_ascii_case(path)
+            }
+        })
+        .map(|&(_, reason)| reason)
+}
+
+/// Returns whether what `landing` copies into `folder` may replace `file`.
+///
+/// `file` is an entry of [`SETTINGS_FILES`], and `folder` a path below the
+/// root, as [`below_root`] gives it.
+fn lands_on(file: &str, folder: &str, landing: Landing<'_>) -> bool {
+    let Landing {
+        leaves, recursive, ..
+    } = landing;
+    // Whatever lands in a folder of settings files, or below it, is one.
+    if let Some(whole) = file.strip_suffix('/') {
+        if folder == whole || folder.starts_with(file) {
+            return !leaves.is_empty();
+        }
+    }
+    let file = file.trim_end_matches('/');
+    // The path of the file below the folder.
+    let below = if folder.is_empty() {
+        Some(file)
+    } else {
+        file.strip_prefix(folder)
+            .and_then(|below| below.strip_prefix('/'))
+    };
+    let Some(below) = below else { return false };
+    let name = match below.split_once('/') {
+        None => below,
+        Some((first, _)) if recursive => first,
+        Some(_) => return false,
+    };
+    leaves
+        .iter()
+        .any(|leaf| *leaf == CONTENTS || glob::matches(leaf, name, Flavour::Posix, DOTGLOB_ON))
+}
 
 /// Files copied or moved into a folder: where they land, and what lands.
 #[derive(Clone, Copy)]
@@ -41,16 +124,13 @@ pub(crate) struct Landing<'a> {
 }
 
 impl Checker<'_> {
-    /// Writes to the files `SELinux` reads its mode from.
-    pub(crate) fn judge_selinux_file(&mut self, shell: Shell, dir: Option<&Arg>, target: &Arg) {
+    /// Judges a write to a file that holds a system setting.
+    pub(crate) fn judge_settings_file(&mut self, shell: Shell, dir: Option<&Arg>, target: &Arg) {
         let Some(key) = self.resolver.file_key(dir, target, shell) else {
             return;
         };
-        if SELINUX_FILES
-            .iter()
-            .any(|file| file.eq_ignore_ascii_case(&key))
-        {
-            self.add_finding(Rule::SystemSettings, SELINUX_CHANGES, Some(target));
+        if let Some(reason) = below_root(&key).and_then(setting_written) {
+            self.add_finding(Rule::SystemSettings, reason, Some(target));
         }
     }
 
@@ -58,50 +138,26 @@ impl Checker<'_> {
     ///
     /// An example is `cp config /etc/selinux/`. A folder copied whole
     /// replaces what is below where it lands (`cp -r selinux /etc/`). Either
-    /// may be a file `SELinux` reads its mode from. The folder is placed
-    /// once, however many names there are.
-    pub(crate) fn judge_selinux_landing(
+    /// may be a file that holds a system setting. The folder is placed once,
+    /// however many names there are.
+    pub(crate) fn judge_settings_landing(
         &mut self,
         shell: Shell,
         dir: Option<&Arg>,
         landing: Landing<'_>,
         destination: &Arg,
     ) {
-        let Landing {
-            folder,
-            leaves,
-            recursive,
-        } = landing;
-        let Some(key) = self
-            .resolver
-            .file_key(dir, &Arg::Known(folder.to_string()), shell)
-        else {
+        let folder = Arg::Known(landing.folder.to_string());
+        let Some(key) = self.resolver.file_key(dir, &folder, shell) else {
             return;
         };
-        let lands = SELINUX_FILES.iter().any(|file| {
-            // The path of the file below the folder.
-            let below = if key.ends_with('|') {
-                file.strip_prefix(key.as_str())
-            } else {
-                file.strip_prefix(key.as_str())
-                    .and_then(|below| below.strip_prefix('/'))
-            };
-            let Some(below) = below else { return false };
-            let name = match below.split_once('/') {
-                None => below,
-                Some((first, _)) if recursive => first,
-                Some(_) => return false,
-            };
-            leaves.iter().any(|leaf| {
-                *leaf == CONTENTS || glob::matches(leaf, name, Flavour::Posix, DOTGLOB_ON)
-            })
-        });
-        if lands {
-            self.add_finding_once(
-                Rule::SystemSettings,
-                SELINUX_CHANGES.to_string(),
-                destination,
-            );
+        let Some(folder) = below_root(&key) else {
+            return;
+        };
+        for (file, reason) in SETTINGS_FILES {
+            if lands_on(file, folder, landing) {
+                self.add_finding_once(Rule::SystemSettings, reason.to_string(), destination);
+            }
         }
     }
 

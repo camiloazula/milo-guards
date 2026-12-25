@@ -169,7 +169,7 @@ impl Checker<'_> {
         access: Access,
     ) {
         let WriteWords { verb, what } = words;
-        self.judge_selinux_file(shell, scope.dir, target);
+        self.judge_settings_file(shell, scope.dir, target);
         match self.write_landing_of(shell, scope, target, access) {
             Place::Inside | Place::Temp { .. } | Place::Null | Place::Session(_) => {}
             Place::Workspace { exact: true } => {}
@@ -331,7 +331,7 @@ impl Checker<'_> {
             leaves,
             recursive,
         };
-        self.judge_selinux_landing(shell, scope.dir, landing, destination);
+        self.judge_settings_landing(shell, scope.dir, landing, destination);
         // Each name is placed with the whole folder in front of it, so the work
         // is the names times the folder. Past a bound the line is not read name
         // by name.
