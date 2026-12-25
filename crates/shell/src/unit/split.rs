@@ -30,7 +30,7 @@
 //! | `work` | how much work the walk has done, counted against the limits | `count_fork` and the `count_` methods; `start_command_words`, `inline_budget` | nothing |
 //! | `platform` | what the caller and the line say of the machine | `note_slashed`, `note_mounted_start` | `on_windows`, `drives_mounted`, `slashed_words`, `has_mounted_start` |
 //! | `output` | what the walk collects: units, writes, reads, findings | the steps (`push`, `problem`); `nest`, `assign_from`, `note_download` | `units`, `unit`, `writes`, `redirect_reads`, `findings` and the like |
-//! | `redirections` | redirects, here-strings and the descriptors they open | `open_redirects_from`, `note_text_fed`, `note_input_copied`; the steps | `redirects`, `descriptor_openings`, `is_descriptor_reopened`, `text_fed_to`, `shares_text_fed`, `copies_input` |
+//! | `redirections` | redirects, here-strings and the descriptors they open | `open_redirects_from`, `note_text_fed`; the steps | `redirects`, `descriptor_openings`, `is_descriptor_reopened`, `text_fed_to` |
 //! | `locations` | the folder the `cd`s moved the line to, and the others it may be in | `note_statement`, `note_pwd_used`; the steps | `keeps_physical_path` |
 //! | `powershell` | PowerShell's location stacks, aliases, default parameter values, drives | `powershell_aliases_mut`, `powershell_defaults_mut`, `note_sets_defaults`, `take_location_stacks` and the like | `powershell_aliases`, `sets_defaults`, `powershell_drives`, `powershell_template` |
 //! | `cmd` | cmd's current drive; whether command extensions are on | the steps | nothing |

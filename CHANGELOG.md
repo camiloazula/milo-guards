@@ -20,7 +20,7 @@ they were written in.
 
 ### Fixed
 
-- `milo-guards-shell`: text a line shows a shell reads is judged, so `echo 'rm -rf ~' | sh` is `delete`; `run_input` stays for input not shown in full.
+- `milo-guards-shell`: text a line shows a shell reads is judged too, so `echo 'rm -rf ~' | sh` is `delete` beside `run_input`.
 - `milo-guards-shell`: a command given through git config is judged too, so `git -c core.pager='rm -rf ~' log` is also `delete`.
 - `milo-guards-shell`: a program name printed by `echo` in a substitution is judged, so `$(echo rm) -rf ~` is also `delete`.
 - `milo-guards-shell`: the command a container runs on a path it mounts is judged for the files it changes (`docker run -v ~:/h alpine rm -rf /h` is `delete` too, not only `unreadable`).

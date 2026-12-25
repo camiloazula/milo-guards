@@ -574,13 +574,6 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Notes a redirect that gives an input from another descriptor (`<&3`).
-    pub(super) fn note_input_copy(&mut self, node: Node<'_>) {
-        if node.kind() == node_kinds::FILE_REDIRECT && self.file_redirect(node).is_none() {
-            self.split.note_input_copied();
-        }
-    }
-
     /// Returns the file a redirect names, and which way it moves data.
     ///
     /// The answer is `None` for any other node, or a descriptor.

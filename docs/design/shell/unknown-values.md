@@ -246,7 +246,7 @@ is judged as a line of its own, and the finding that says `unknown` stays:
 So `git -c core.pager='rm -rf ~' log` is `unknown` and `delete`.
 The other keys name a program or a folder, not a command line: `core.askPass`,
 `gpg.program` and `core.hooksPath`.
-It is judged so for `git clone -c` too, and not after a `cd`.
+It is judged so for `git clone -c` too.
 
 ### git config from the environment
 
@@ -475,27 +475,22 @@ variables of these too.
 
 A shell may read its commands from its input, and the line may show them.
 Examples are `echo 'rm -rf ~' | sh`, `sh <<< 'rm -rf ~'` and `bash <<EOF`.
-That text is judged as lines of its own, as the text of `sh -c` is.
-It is what a here-document or here-string holds.
+The line has `run_input`, as for any input a shell runs.
+The shown text is also judged as lines of its own, as the text of `sh -c` is.
+So `echo 'rm -rf ~' | sh` is `run_input` and `delete`.
+This only adds findings: nothing that is shown takes `run_input` away.
+
+The shown text is what a here-document or here-string holds.
 It is also what `echo` and `printf` pipe in, through a `cat` or a `tee`.
-So `echo 'rm -rf ~' | sh` is `delete`, and `echo 'ls -la' | sh` is safe.
-`effect` never says that such a line only reads.
+It is judged from the folder the line is in, after a `cd` too.
+A dynamic part of it stays dynamic (`echo "rm -rf $d" | sh`).
 
-The line keeps `run_input`, beside what the shown text holds, in these cases:
+Some text is not judged, and the line has `run_input` alone:
 
-- the text is dynamic (`echo "$CMD" | sh`, `$x` in an unquoted here-document);
-- the line does not show all of it (`cat install.sh | sh`, `sh < x.sh`);
-- the shell is fish or csh, or it is `source`, which reads into the line's own shell;
-- the text reaches the shell another way (`at`, `parallel`, a function, `exec <<EOF`);
-- another command or descriptor may take or replace it (`{ read a; sh; }`, `<&3`);
-- the line sets a variable, other than for a locale, a display, `BASH_ENV` or `ENV`.
-
-Some text is not judged at all, and the line has `run_input` alone:
-
-- after a `cd`, or one that may not have run;
-- in a cmd or PowerShell line, or read by cmd or PowerShell (`… | pwsh -Command -`);
-- behind a container or another machine that a database client runs in;
-- past the count of programs read for one line.
+- it is read by cmd or PowerShell (`… | pwsh -Command -`), or it stands in a cmd or PowerShell line;
+- it is piped from an `echo` or `printf` the line defines, or runs by another path (`./echo`);
+- it runs in a container or on another machine that a database client runs in;
+- it is past what is read of one line.
 
 A download piped into a shell stays `run_downloaded`.
 

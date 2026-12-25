@@ -128,7 +128,7 @@ posix first=delete range="~" covering=part | yarn exec rm -rf ~
 posix first=delete range="'~'" covering=part | X='rm -rf ~' eval rm -rf '~'
 
 # A here-document's body: the command and its here-document.
-posix first=delete range="sh <<'EOF'\nrm -rf ~\nEOF" covering=part | sh <<'EOF'\nrm -rf ~\nEOF
+posix first=run_input range="sh <<'EOF'\nrm -rf ~\nEOF" covering=part | sh <<'EOF'\nrm -rf ~\nEOF
 posix first=delete range="python3 - <<'PY'\nimport shutil; shutil.rmtree('/home/me')\nPY" covering=part | python3 - <<'PY'\nimport shutil; shutil.rmtree('/home/me')\nPY
 
 # An alias's value: byte for byte when it is the word's own bytes; the word

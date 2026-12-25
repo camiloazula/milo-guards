@@ -199,11 +199,11 @@ impl Checker<'_> {
 
     /// Judges the command a setting hands git, as a line of its own, when shown.
     ///
-    /// See [`config_command`] and [`Self::judge_if_line_shown`]. The setting is
+    /// See [`config_command`] and [`Self::judge_shown_line`]. The setting is
     /// `unknown` still, which the caller of this says.
     pub(super) fn judge_config_command(&mut self, unit: &Unit, config: &str) {
         if let Some(command) = config_command(config) {
-            self.judge_if_line_shown(unit, command);
+            self.judge_shown_line(unit, unit.dir.clone(), command);
         }
     }
 

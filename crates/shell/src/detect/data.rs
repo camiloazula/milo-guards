@@ -21,7 +21,7 @@
 
 use super::{resources, Checker};
 use crate::arg::OPAQUE;
-use crate::unit::{Arg, Split, Unit};
+use crate::unit::{Arg, Dir, Unit};
 use crate::{Rule, Shell};
 
 mod reader;
@@ -513,55 +513,53 @@ impl Checker<'_> {
     ///
     /// Any other, and one past the line's budget, is `unknown`.
     fn judge_client_program(&mut self, unit: &Unit, program: &Program, acts: &Acts) {
-        if !(self.reads_client_program(unit, acts) && self.judge_if_within_budget(program)) {
-            let text = Arg::Known(program.text());
-            self.add_finding(Rule::Unknown, PROGRAM, Some(&text));
+        let here = self.reads_client_program(unit, acts);
+        if here && self.database_cache.ran.contains(program) {
+            return;
         }
-    }
-
-    /// Judges a command line that `unit` runs and the line shows, by every rule.
-    ///
-    /// It returns whether the line was judged. It is taken as a line of its own,
-    /// as a program a database client runs is. It runs where `unit` runs, so it
-    /// is judged only when [`Self::is_run_here`] and within the line's budget.
-    /// An example is the text of `echo 'rm -rf ~' | sh`.
-    pub(super) fn judge_if_line_shown(&mut self, unit: &Unit, text: &str) -> bool {
-        self.is_run_here(unit) && self.judge_if_within_budget(&Program::Line(text.to_string()))
-    }
-
-    /// Judges a program and its `words`, which `unit` runs, by every rule.
-    ///
-    /// It returns whether they were judged, on the terms of
-    /// [`Self::judge_if_line_shown`].
-    pub(super) fn judge_if_words_shown(&mut self, unit: &Unit, words: Vec<Arg>) -> bool {
-        let length = words.iter().map(|word| word.text().len() + 1).sum();
-        let mut words = words.into_iter();
-        let Some(program) = words.next() else {
-            return false;
-        };
-        if !self.is_run_here(unit) || !self.database_cache.nest.take(length) {
-            return false;
-        }
-        self.judge_nested_line(&words_split(program, words.collect()));
-        true
-    }
-
-    /// Judges `program` once, and returns whether the budget let it be read.
-    fn judge_if_within_budget(&mut self, program: &Program) -> bool {
-        if self.database_cache.ran.contains(program) {
-            return true;
-        }
-        if !self.database_cache.nest.take(program.text().len()) {
-            return false;
+        let text = program.text();
+        if !here || !self.database_cache.nest.take(text.len()) {
+            self.add_finding(Rule::Unknown, PROGRAM, Some(&Arg::Known(text)));
+            return;
         }
         self.database_cache.ran.insert(program.clone());
-        self.judge_nested_line(&program_split(program));
-        true
+        let split = program_split(program);
+        let found = super::nested(&split, self, self.database_cache.nest.deeper());
+        self.found.extend(found);
     }
 
-    /// Adds what the rules find in `split`, a line this one runs.
-    fn judge_nested_line(&mut self, split: &Split) {
-        let mut found = super::nested(split, self, self.database_cache.nest.deeper());
+    /// Judges `words`, a command `unit` runs that the line shows, by every rule.
+    ///
+    /// It is taken as a line of its own, run from `folder` as `env -C` runs it.
+    /// An example is the `sh -c` text of `cd x && echo 'rm -rf .' | sh`. A
+    /// command of another machine, or of a cmd or PowerShell line, is not judged.
+    /// Each is judged once from a folder, on a budget of its own (see
+    /// [`Nest::for_shown`]).
+    pub(super) fn judge_shown(&mut self, unit: &Unit, folder: Dir, words: Vec<Arg>) {
+        if self.database_cache.behind > 0
+            || unit.shell != Shell::Posix
+            || !self
+                .database_cache
+                .judged_shown
+                .insert((folder.clone(), words.clone()))
+        {
+            return;
+        }
+        let nest = self.database_cache.nest.for_shown();
+        if !nest.take(words.iter().map(|word| word.text().len() + 1).sum()) {
+            return;
+        }
+        let mut all = Vec::new();
+        if let Some(folder) = folder {
+            all.extend(["env", "-C"].map(|word| Arg::Known(word.to_string())));
+            all.push((*folder).clone());
+        }
+        all.extend(words);
+        if all.is_empty() {
+            return;
+        }
+        let program = all.remove(0);
+        let mut found = super::nested(&words_split(program, all), self, nest.deeper());
         for finding in &mut found {
             // The stand-in for an expansion is no word of the line to show.
             if finding
@@ -575,15 +573,12 @@ impl Checker<'_> {
         self.found.extend(found);
     }
 
-    /// Returns whether what `unit` runs starts where the line started, here.
+    /// Judges `text`, a command line `unit` runs that the line shows, as `sh -c` does.
     ///
-    /// The unit is on this machine, in a POSIX shell, and no `cd` has moved or
-    /// may have moved it.
-    pub(super) fn is_run_here(&self, unit: &Unit) -> bool {
-        self.database_cache.behind == 0
-            && unit.shell == Shell::Posix
-            && unit.dir.is_none()
-            && unit.elsewhere.is_empty()
+    /// See [`Self::judge_shown`].
+    pub(super) fn judge_shown_line(&mut self, unit: &Unit, folder: Dir, text: &str) {
+        let words = ["sh", "-c", text].map(|word| Arg::Known(word.to_string()));
+        self.judge_shown(unit, folder, words.to_vec());
     }
 
     /// Returns whether a program a client runs is taken as a line of its own.
@@ -591,7 +586,12 @@ impl Checker<'_> {
     /// The client is that of `unit`, and the program runs after what its
     /// statements do (`acts`). See [`Self::judge_client_program`].
     fn reads_client_program(&self, unit: &Unit, acts: &Acts) -> bool {
-        self.is_run_here(unit) && !acts.moves_folder && !acts.environment
+        self.database_cache.behind == 0
+            && unit.shell == Shell::Posix
+            && unit.dir.is_none()
+            && unit.elsewhere.is_empty()
+            && !acts.moves_folder
+            && !acts.environment
     }
 
     /// Notes the files a program the client of `unit` runs writes.
@@ -612,9 +612,9 @@ impl Checker<'_> {
 
     /// Notes the files a command line that `unit` runs and the line shows writes.
     ///
-    /// The line is read as [`Self::judge_if_line_shown`] judges it.
+    /// It is read where [`Self::reads_client_program`] reads a client's program.
     pub(super) fn note_line_writes(&mut self, unit: &Unit, text: &str) {
-        if self.is_run_here(unit) {
+        if self.reads_client_program(unit, &Acts::default()) {
             self.note_program_writes(&Program::Line(text.to_string()));
         }
     }

@@ -521,5 +521,6 @@ pub(super) fn words_split(program: Arg, args: Vec<Arg>) -> crate::unit::Split {
     let mut split = crate::unit::Split::default();
     let unit = Unit::new(Shell::Posix, program, args, None);
     crate::launch::add(&mut split, unit, 0);
+    split.settle();
     split
 }

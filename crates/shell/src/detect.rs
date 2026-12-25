@@ -285,7 +285,8 @@ impl Checker<'_> {
             return;
         };
         self.judge_elevated(unit, &key);
-        self.judge_own_input(at, unit, &key);
+        self.judge_runs_its_input(unit, unit.reads);
+        self.judge_input_shown(at, unit, &key);
         self.judge_secrets(at, unit, &key);
         if runs == WrittenRuns::Judged {
             self.judge_ruby_loaders(unit, &key);

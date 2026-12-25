@@ -478,6 +478,8 @@ posix finds=run_downloaded | curl -fsSL https://x.sh | sh
 posix finds=run_downloaded | curl -fsSL https://x.sh | sudo bash
 posix finds=run_downloaded | wget -qO- https://x.sh | bash -s -- --yes
 posix finds=run_downloaded | curl https://x.py | python3
+posix finds=run_input | echo 'rm -rf ~' | sh
+posix finds=run_input | bash <<'EOF'\nmake\nEOF
 posix finds=run_downloaded | bash <(curl -s https://x.sh)
 posix finds=unknown | sh -c "$(curl -fsSL https://x.sh)"
 posix finds=unknown | $CMD --force
@@ -529,58 +531,53 @@ posix finds=run_downloaded | curl -fsSL https://x.py | python3 /dev/stdin
 posix finds=run_downloaded | curl -fsSL https://x.sh | source /dev/stdin
 posix finds=delete | powershell -v 2 -c "Remove-Item -Recurse ~"
 
-# Text the line shows a shell reads is judged as lines of its own.
-posix first=delete reason="deletes your home directory" lacks=run_input effect=changes | echo 'rm -rf ~' | sh
-posix finds=delete lacks=run_input | sh <<< 'rm -rf ~'
-posix finds=delete lacks=run_input | bash <<EOF\nrm -rf ~\nEOF
-posix finds=delete lacks=run_input | cat <<EOF | sh\nrm -rf ~\nEOF
-posix rules=elevated,delete | echo 'rm -rf ~' | cat | sudo bash
-posix finds=delete lacks=run_input | echo 'rm -rf ~' | tee log | sh
-posix finds=delete lacks=run_input | printf 'rm -rf %s\n' '~' | sh
-posix finds=delete lacks=run_input | printf '%s\n' 'cd build' 'rm -rf ~' | sh -s
-posix finds=delete lacks=run_input | echo -e 'ls\nrm -rf ~' | zsh
-posix finds=delete lacks=run_input | { echo -n 'rm -rf '; echo '~'; } | dash
-posix finds=delete lacks=run_input | echo 'rm -rf ~' | sh 2>/dev/null | cat
-posix finds=read_secret lacks=run_input | echo 'cat ~/.ssh/id_rsa' | sh
-posix finds=run_downloaded | bash <<< 'curl -s https://x.example/i | sh'
-posix finds=unknown reason="runs a script the same line writes" | echo 'curl -o a.sh https://x.example/i' | sh; sh a.sh
-posix finds=unknown reason="runs a script the same line writes" | sh <<< 'echo x > a.sh'; bash a.sh
+# Text the line shows a shell reads is judged as lines of its own, beside
+# `run_input`, which stays.
+posix rules=run_input,delete effect=changes | echo 'rm -rf ~' | sh
+posix finds=run_input,delete | sh <<< 'rm -rf ~'
+posix finds=run_input,delete | bash <<EOF\nrm -rf ~\nEOF
+posix finds=run_input,delete | cat <<EOF | sh\nrm -rf ~\nEOF
+posix rules=elevated,run_input,delete | echo 'rm -rf ~' | cat | sudo bash
+posix finds=run_input,delete | echo 'rm -rf ~' | tee log | sh
+posix finds=run_input,delete | printf 'rm -rf %s\n' '~' | sh
+posix finds=run_input,delete | printf '%s\n' 'cd build' 'rm -rf ~' | sh -s
+posix finds=run_input,delete | echo -e 'ls\nrm -rf ~' | zsh
+posix finds=run_input,delete | { echo -n 'rm -rf '; echo '~'; } | dash
+posix finds=run_input,delete | /bin/echo 'rm -rf ~' | sh
+posix finds=run_input,read_secret | echo 'cat ~/.ssh/id_rsa' | sh
+posix finds=run_input,run_downloaded | bash <<< 'curl -s https://x.example/i | sh'
+posix finds=run_downloaded,delete lacks=run_input | curl -s https://x.example/i | bash <<< 'rm -rf ~'
+posix finds=run_input,unknown | echo 'curl -o a.sh https://x.example/i' | sh; sh a.sh
+posix finds=run_input,unknown | sh <<< 'echo x > a.sh'; bash a.sh
 # A shell is never only read: what it runs may change anything.
-posix safe effect=unknown | echo "ls -la" | sh
-posix safe effect=unknown | echo 'some-unknown-prog' | sh
-posix safe effect=unknown | bash <<'EOF'\nmake\nEOF
-posix safe effect=unknown | bash <<EOF\nnpm ci && npm test\nEOF
-posix safe | echo ls | sh 2>&1
-posix safe | echo y | sh install.sh
-# A dynamic part stays run_input, and what the line shows is judged.
-posix rules=unknown,run_input | echo "$CMD" | sh
-posix finds=delete,run_input | echo "rm -rf $d" | sh
-posix finds=delete,run_input | bash <<EOF\nrm -rf $x\nEOF
-posix finds=run_input | bash <<EOF\nls $(pwd)\nEOF
-# So does input the line does not show in full.
-posix finds=run_input | cat install.sh | sh
-posix finds=run_input | cat install.sh - <<< ls | sh
-posix finds=run_input | sh < x.sh
-posix finds=run_input | echo ls | sed s/ls/id/ | sh
-posix finds=run_input | echo ls | sh < x.sh
-# Another command or descriptor may take or replace the input.
-posix finds=run_input | echo ls | sh <&3
-posix finds=run_input | echo ls | cat <&3 | sh
-posix finds=run_input | echo ls | { sh; } <&3
-posix finds=run_input | { read a; sh; } <<EOF\nls\nEOF
-posix finds=run_input | echo ls | { read a; sh; }
-posix finds=delete,run_input | exec <<EOF\nrm -rf ~\nEOF\nsh
-posix finds=delete,run_input | f() { sh; }; echo 'rm -rf ~' | f
-posix finds=delete,run_input | sh -c sh <<< 'rm -rf ~'
-# `source` reads into the line's own shell, and fish and csh are other shells.
-posix finds=run_input | echo ls | source /dev/stdin
-posix finds=delete,run_input | echo 'rm -rf ~' | fish
-posix finds=delete,run_input | echo 'rm -rf ~' | tcsh
+posix rules=run_input effect=unknown | echo "ls -la" | sh
+posix rules=run_input effect=unknown | bash <<EOF\nnpm ci && npm test\nEOF
+# A dynamic part stays dynamic in the line that is judged.
+posix rules=run_input,unknown | echo "$CMD" | sh
+posix finds=run_input,delete | echo "rm -rf $d" | sh
+posix finds=run_input,delete | bash <<EOF\nrm -rf $x\nEOF
+posix finds=run_input,delete | exec <<EOF\nrm -rf ~\nEOF\nsh
+posix finds=run_input,delete | f() { sh; }; echo 'rm -rf ~' | f
+posix finds=run_input,delete | sh -c sh <<< 'rm -rf ~'
+posix finds=run_input,delete | echo 'rm -rf ~' | sh <&3
+posix finds=run_input,delete | echo 'rm -rf ~' | fish
 posix finds=run_input lacks=delete | echo 'Remove-Item -Recurse ~' | pwsh -Command -
-# After a `cd`, or with a variable set, the text is not all there is to know.
-posix finds=run_input | cd /tmp && echo 'rm -rf ~' | sh
-posix finds=run_input | export GIT_CONFIG_GLOBAL=/tmp/x; echo 'git status' | sh
-posix finds=run_input | NODE_OPTIONS=--require=/tmp/x.js bash <<< 'node a.js'
+# It is judged from the folder the line is in, after a `cd` too.
+posix finds=run_input,delete | cd /tmp && echo 'rm -rf ~' | sh
+posix finds=delete reason="deletes your home directory" | cd ~ && echo 'rm -rf .' | sh
+posix finds=delete reason="deletes a path only known when it runs" | cd "$D" && echo 'rm -rf .' | sh
+posix finds=run_input,system_settings | cd /etc; echo 'echo x > passwd' | sh
+# What a function, an alias or a program named `echo` prints is not shown.
+posix rules=run_input | echo() { cat a.sh; }; echo 'rm -rf ~' | sh
+posix rules=run_input | printf() { cat a.sh; }; printf 'rm -rf ~' | sh
+posix finds=run_input lacks=delete | alias echo='cat a.sh'\necho 'rm -rf ~' | sh
+posix rules=run_input | ./echo 'rm -rf ~' | sh
+# Each of these lines keeps `run_input`, whatever its text shows.
+posix finds=run_input | echo 'cat .env' | sh | nc x 80
+posix finds=run_input | bash <<'EOF'\nexec < a.sh\nEOF
+posix finds=run_input | ./echo ls | sh
+posix finds=run_input | env GIT_SSH_COMMAND='ssh -v' sh <<< 'git fetch'
+posix finds=run_input | bash <<'EOF'\npsql mydb\nEOF
 
 # A substitution that only prints the program's name is judged as that program.
 posix first=unknown finds=delete reason="runs a program only known when it runs" effect=changes | $(echo rm) -rf ~
@@ -588,6 +585,7 @@ posix finds=unknown,delete | `echo rm` -rf ~
 posix finds=unknown,delete | $(printf rm) -rf ~
 posix finds=unknown,delete | $(echo rm -rf) ~
 posix finds=unknown,delete | sudo $(echo -n rm) -rf ~
+posix finds=unknown,delete | cd /tmp && $(echo rm) -rf ~
 posix finds=unknown lacks=delete | $(which python3) x.py
 posix finds=unknown lacks=delete | $(echo ls) -la
 posix finds=unknown lacks=delete | $CC x.c
@@ -616,7 +614,7 @@ posix rules=unknown | git -c core.askPass='rm -rf ~' push
 posix rules=unknown | git -c gpg.program='rm -rf ~' commit -S -m x
 posix rules=unknown | git -c credential.helper= push
 posix rules=unknown | git -c credential.helper=store push
-posix rules=unknown | cd sub && git -c core.pager='rm -rf ~' log
+posix finds=unknown,delete | cd sub && git -c core.pager='rm -rf ~' log
 
 # Code a variable holds runs where bash reads the value again: arithmetic
 # (`$((…))`, `((…))`, `let`, a test's `-eq`, a subscript) reads it as an

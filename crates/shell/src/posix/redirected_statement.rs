@@ -365,7 +365,6 @@ impl PosixWalker<'_> {
         } else if let Some(text) = self.fed_text(child) {
             self.split.feed(held.own.clone(), text);
         }
-        self.note_input_copy(child);
         if self.opens_no_file(child) {
             let written = RedirectForm {
                 placed: held.opened_on.clone(),
