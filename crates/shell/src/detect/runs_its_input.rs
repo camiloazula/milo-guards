@@ -117,8 +117,8 @@ impl Checker<'_> {
 
     /// Judges what runs when `echo` in a substitution prints the program's name.
     ///
-    /// The program word is one substitution, and its one command is an `echo` or
-    /// `printf` of known words. The words it prints and the
+    /// The program word is one substitution, quoted or not, and its one command
+    /// is an `echo` or `printf` of known words. The words it prints and the
     /// unit's arguments are then judged as a program and its words
     /// (`$(echo rm) -rf ~`).
     pub(super) fn judge_if_program_printed(&mut self, unit: &Unit) {
@@ -161,6 +161,10 @@ fn substitution_body(program: &Arg) -> Option<&str> {
         return None;
     }
     let word = program.text();
+    let word = word
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+        .unwrap_or(word);
     let dollar = word
         .strip_prefix("$(")
         .and_then(|rest| rest.strip_suffix(')'))

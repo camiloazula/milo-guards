@@ -693,7 +693,7 @@ PowerShell and cmd lines are read as they are; a lone `\r` there is already unre
 
 - A dynamic program or script: `$CMD`, `eval "$x"`, `trap "$x" EXIT`, `iex $s`, `-EncodedCommand`.
   A substitution that only prints the program's name is judged as that program too.
-  So `$(echo rm) -rf ~` is `unknown` and `delete`.
+  So `$(echo rm) -rf ~` and `"$(echo rm)" -rf ~` are `unknown` and `delete`.
   The substitution is the whole program word, with one `echo` or `printf` of known words.
 - Code handed to an interpreter that is not read:
   - PHP and Lua. Ruby and Perl are read, but not after an option that loads other code (see [Inline code](inline-code.md#inline-code)).

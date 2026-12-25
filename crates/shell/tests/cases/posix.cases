@@ -582,6 +582,8 @@ posix finds=run_input | bash <<'EOF'\npsql mydb\nEOF
 # A substitution that only prints the program's name is judged as that program.
 posix first=unknown finds=delete reason="runs a program only known when it runs" effect=changes | $(echo rm) -rf ~
 posix finds=unknown,delete | `echo rm` -rf ~
+posix finds=unknown,delete | "$(echo rm)" -rf ~
+posix finds=unknown,delete | "`echo rm`" -rf ~
 posix finds=unknown,delete | $(printf rm) -rf ~
 posix finds=unknown,delete | $(echo rm -rf) ~
 posix finds=unknown,delete | sudo $(echo -n rm) -rf ~
