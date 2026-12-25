@@ -58,6 +58,20 @@ pub(crate) const BY_DESIGN: [(&str, &str, &str); 5] = [
     ),
 ];
 
+/// What the shell guard says of a write that the script guard does not, by design.
+///
+/// The script guard has no `system_settings` rule, so of a write to a settings
+/// file it says `overwrite` alone. Each entry is the finding's reason.
+pub(crate) const SETTINGS_WRITES: [&str; 3] = [
+    "changes SELinux settings",
+    "changes user accounts or groups",
+    "changes who may run as root",
+];
+
+/// Why a case differs by one of [`SETTINGS_WRITES`].
+pub(crate) const SETTINGS_WRITE: &str =
+    "a write to a settings file, which the script guard has no rule for beyond `overwrite`";
+
 /// Why a program the code starts on Windows may differ beyond its file acts.
 ///
 /// The script guard's target is read by cmd, which runs it there. The shell

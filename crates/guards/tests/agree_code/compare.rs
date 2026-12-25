@@ -2,7 +2,8 @@
 
 use crate::cases::Code;
 use crate::tables::{
-    BY_DESIGN, FILE_ACTS, MAPPED, UNREAD_FULLY, UNREAD_HERE, WINDOWS_MAPPED, WINDOWS_PROGRAM,
+    BY_DESIGN, FILE_ACTS, MAPPED, SETTINGS_WRITE, SETTINGS_WRITES, UNREAD_FULLY, UNREAD_HERE,
+    WINDOWS_MAPPED, WINDOWS_PROGRAM,
 };
 use crate::Said;
 use milo_guards::code::declares_other_encoding;
@@ -155,11 +156,12 @@ pub(crate) fn compare(case: &Code) -> Compared {
     if windows && starts_program {
         return windows_programs(case, &script, &shell, &combined, &programs);
     }
-    let designed = take_by_design(&mut combined, &said(shell.findings()), *language, code);
+    let mut designed = take_by_design(&mut combined, &said(shell.findings()), *language, code);
     let ours = settled(combined);
-    let theirs = settled(said(shell.findings()));
+    let mut theirs = settled(said(shell.findings()));
+    designed.extend(take_settings_writes(&ours, &mut theirs));
     // A difference by design is one where the script guard says more, never
-    // less.
+    // less, but for a write to a settings file.
     //
     // Without those findings, the two say the same. Or the shell guard says
     // only that it does not read the code whole.
@@ -199,6 +201,22 @@ pub(crate) fn compare(case: &Code) -> Compared {
             .collect::<Vec<_>>()
             .concat()
     ))
+}
+
+/// Takes the shell guard's finding of a settings file out of `theirs`, and gives why.
+///
+/// Only where the script guard, `ours`, finds the write as an `overwrite`.
+fn take_settings_writes(
+    ours: &BTreeSet<Said>,
+    theirs: &mut BTreeSet<Said>,
+) -> Option<&'static str> {
+    if !ours.iter().any(|said| said.0 == "overwrite") {
+        return None;
+    }
+    let before = theirs.len();
+    theirs
+        .retain(|said| said.0 != "system_settings" || !SETTINGS_WRITES.contains(&said.1.as_str()));
+    (theirs.len() < before).then_some(SETTINGS_WRITE)
 }
 
 /// Takes each finding that differs by design out of `combined`, and gives why.

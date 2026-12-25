@@ -621,6 +621,9 @@ differ only so:
 
 Each of these says more here, never less.
 
+One difference says less here. A write to a settings file, such as `/etc/sudoers`, is `system_settings` to the shell guard too.
+This guard has no such rule, and says `overwrite`.
+
 A program on a Windows machine is compared on what matters to a caller:
 - both answers are risky;
 - every finding about a file act the shell guard gives for the whole code
