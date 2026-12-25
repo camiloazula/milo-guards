@@ -57,7 +57,9 @@ More of the `system_settings` row:
   So do `Register-ScheduledTask`, `Set-ScheduledTask`, `Register-ScheduledJob` and `Set-ScheduledJob`, whatever the action.
 - A service on Windows is one too: `sc create`, `config` and `delete`, and `New-Service` ("creates a system service").
   In PowerShell the program is `sc.exe`, since `sc` is `Set-Content` there.
-| `run_input` | Runs commands read from its input (a pipe, a here-document), which the line does not show. |
+
+A shell's input that the line shows is judged, as [Input the line shows](unknown-values.md#input-the-line-shows) says.
+| `run_input` | Runs commands read from its input (a pipe, a here-document) that the line does not show in full. |
 | `stop_system` | Shuts the computer down, restarts it, or stops every process, or one the system needs: a stop whose target the guard reads for sure. |
 | `stop_unknown` | Stops processes the guard cannot name for sure: an id or a dynamic name, a listing, a substitution, a filter or an object it does not follow. It may be any process, the system's included. |
 | `send_secret` | Sends a key, a credential or the environment off the machine. |

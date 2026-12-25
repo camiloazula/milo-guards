@@ -195,6 +195,7 @@ impl PosixWalker<'_> {
             } else if let Some(text) = self.fed_text(child) {
                 self.split.feed(own.clone(), text);
             }
+            self.note_input_copy(child);
             if self.opens_no_file(child) {
                 let written = self.written(child, node);
                 self.split.opens_text(own.clone(), written);

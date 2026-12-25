@@ -25,6 +25,8 @@ pub(crate) struct Redirections {
     /// They stay so for the commands after it, in place of what any other
     /// redirect opened on them. So what a command is given on one is dynamic.
     pub(in crate::unit) reopened: HashSet<u64>,
+    /// Whether a redirect gives some command's input from another descriptor (`<&3`).
+    pub(in crate::unit) copies_input: bool,
     /// The text fed to units by a here-string or a here-document, as written.
     ///
     /// It is the statements a database client reads from its input.
@@ -114,5 +116,31 @@ impl Split {
     /// Returns the text fed to the unit at `at` by a here-string or a here-document.
     pub(crate) fn text_fed_to(&self, at: usize) -> impl Iterator<Item = &Arg> {
         self.redirections.fed_to(at)
+    }
+
+    /// Notes that a redirect gives a command's input from another descriptor.
+    pub(crate) fn note_input_copied(&mut self) {
+        self.redirections.copies_input = true;
+    }
+
+    /// Returns whether a redirect of the line gives an input from another descriptor.
+    ///
+    /// Then a command may not read what its pipeline or here-text hands it.
+    pub(crate) fn copies_input(&self) -> bool {
+        self.redirections.copies_input
+    }
+
+    /// Returns whether a unit beside the one at `at` is fed the same here-text.
+    ///
+    /// A here-document or here-string on a group feeds every unit of it, and
+    /// those are next to each other (`{ read a; sh; } <<EOF`).
+    pub(crate) fn shares_text_fed(&self, at: usize) -> bool {
+        [at.checked_sub(1), at.checked_add(1)]
+            .into_iter()
+            .flatten()
+            .any(|other| {
+                self.text_fed_to(other)
+                    .any(|text| self.text_fed_to(at).any(|own| std::ptr::eq(own, text)))
+            })
     }
 }

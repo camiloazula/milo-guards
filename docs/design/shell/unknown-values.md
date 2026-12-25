@@ -16,6 +16,7 @@ Each row says whether a newcomer reads the section in the first hour, or keeps i
 | --- | --- | --- |
 | [What a value may hide](#what-a-value-may-hide) | How a rule takes the worst a value may be: the words and options it may make | First hour |
 | [Values in git commands](#values-in-git-commands) | A dynamic git subcommand or setting | Reference |
+| [Input the line shows](#input-the-line-shows) | The text a shell reads from the line, which is judged | Reference |
 | [What the finding says](#what-the-finding-says) | The words of a finding that only such a value turns on | First hour |
 | [What cannot be read is risky](#what-cannot-be-read-is-risky) | The characters, programs, scripts and PowerShell code the guard cannot read | Reference |
 
@@ -456,6 +457,34 @@ variables of these too.
 - An alias is `unknown`, unless its body is sure to start with a git
   command. So `git config alias.st "status $x"` stays safe.
 - Any other key is read as `-c` is.
+
+## Input the line shows
+
+A shell may read its commands from its input, and the line may show them.
+Examples are `echo 'rm -rf ~' | sh`, `sh <<< 'rm -rf ~'` and `bash <<EOF`.
+That text is judged as lines of its own, as the text of `sh -c` is.
+It is what a here-document or here-string holds.
+It is also what `echo` and `printf` pipe in, through a `cat` or a `tee`.
+So `echo 'rm -rf ~' | sh` is `delete`, and `echo 'ls -la' | sh` is safe.
+`effect` never says that such a line only reads.
+
+The line keeps `run_input`, beside what the shown text holds, in these cases:
+
+- the text is dynamic (`echo "$CMD" | sh`, `$x` in an unquoted here-document);
+- the line does not show all of it (`cat install.sh | sh`, `sh < x.sh`);
+- the shell is fish or csh, or it is `source`, which reads into the line's own shell;
+- the text reaches the shell another way (`at`, `parallel`, a function, `exec <<EOF`);
+- another command or descriptor may take or replace it (`{ read a; sh; }`, `<&3`);
+- the line sets a variable, other than for a locale, a display, `BASH_ENV` or `ENV`.
+
+Some text is not judged at all, and the line has `run_input` alone:
+
+- after a `cd`, or one that may not have run;
+- in a cmd or PowerShell line, or read by cmd or PowerShell (`… | pwsh -Command -`);
+- behind a container or another machine that a database client runs in;
+- past the count of programs read for one line.
+
+A download piped into a shell stays `run_downloaded`.
 
 ## What the finding says
 

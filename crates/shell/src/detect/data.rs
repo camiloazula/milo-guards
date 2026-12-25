@@ -20,7 +20,8 @@
 //! of its own and judged by every rule. One it does not show is `unknown`.
 
 use super::{resources, Checker};
-use crate::unit::{Arg, Unit};
+use crate::arg::OPAQUE;
+use crate::unit::{Arg, Split, Unit};
 use crate::{Rule, Shell};
 
 mod reader;
@@ -512,19 +513,60 @@ impl Checker<'_> {
     ///
     /// Any other, and one past the line's budget, is `unknown`.
     fn judge_client_program(&mut self, unit: &Unit, program: &Program, acts: &Acts) {
-        let here = self.reads_client_program(unit, acts);
-        if here && self.database_cache.ran.contains(program) {
-            return;
+        if !(self.reads_client_program(unit, acts) && self.judge_if_within_budget(program)) {
+            let text = Arg::Known(program.text());
+            self.add_finding(Rule::Unknown, PROGRAM, Some(&text));
         }
-        let text = program.text();
-        if !here || !self.database_cache.nest.take(text.len()) {
-            self.add_finding(Rule::Unknown, PROGRAM, Some(&Arg::Known(text)));
-            return;
+    }
+
+    /// Judges a command line that `unit` runs and the line shows, by every rule.
+    ///
+    /// It returns whether the line was judged. It is taken as a line of its own,
+    /// as a program a database client runs is. It runs where `unit` runs, so it
+    /// is judged only when [`Self::is_run_here`] and within the line's budget.
+    /// An example is the text of `echo 'rm -rf ~' | sh`.
+    pub(super) fn judge_if_line_shown(&mut self, unit: &Unit, text: &str) -> bool {
+        self.is_run_here(unit) && self.judge_if_within_budget(&Program::Line(text.to_string()))
+    }
+
+    /// Judges `program` once, and returns whether the budget let it be read.
+    fn judge_if_within_budget(&mut self, program: &Program) -> bool {
+        if self.database_cache.ran.contains(program) {
+            return true;
+        }
+        if !self.database_cache.nest.take(program.text().len()) {
+            return false;
         }
         self.database_cache.ran.insert(program.clone());
-        let split = program_split(program);
-        let found = super::nested(&split, self, self.database_cache.nest.deeper());
+        self.judge_nested_line(&program_split(program));
+        true
+    }
+
+    /// Adds what the rules find in `split`, a line this one runs.
+    fn judge_nested_line(&mut self, split: &Split) {
+        let mut found = super::nested(split, self, self.database_cache.nest.deeper());
+        for finding in &mut found {
+            // The stand-in for an expansion is no word of the line to show.
+            if finding
+                .target
+                .as_ref()
+                .is_some_and(|target| target.contains(OPAQUE))
+            {
+                finding.target = None;
+            }
+        }
         self.found.extend(found);
+    }
+
+    /// Returns whether what `unit` runs starts where the line started, here.
+    ///
+    /// The unit is on this machine, in a POSIX shell, and no `cd` has moved or
+    /// may have moved it.
+    pub(super) fn is_run_here(&self, unit: &Unit) -> bool {
+        self.database_cache.behind == 0
+            && unit.shell == Shell::Posix
+            && unit.dir.is_none()
+            && unit.elsewhere.is_empty()
     }
 
     /// Returns whether a program a client runs is taken as a line of its own.
@@ -532,12 +574,7 @@ impl Checker<'_> {
     /// The client is that of `unit`, and the program runs after what its
     /// statements do (`acts`). See [`Self::judge_client_program`].
     fn reads_client_program(&self, unit: &Unit, acts: &Acts) -> bool {
-        self.database_cache.behind == 0
-            && unit.shell == Shell::Posix
-            && unit.dir.is_none()
-            && unit.elsewhere.is_empty()
-            && !acts.moves_folder
-            && !acts.environment
+        self.is_run_here(unit) && !acts.moves_folder && !acts.environment
     }
 
     /// Notes the files a program the client of `unit` runs writes.
@@ -551,9 +588,23 @@ impl Checker<'_> {
     /// as theirs, and one past it may write any file. A program that is not
     /// read is `unknown` already.
     fn note_client_program_writes(&mut self, unit: &Unit, program: &Program, acts: &Acts) {
-        if !self.reads_client_program(unit, acts)
-            || !self.database_cache.gathered.insert(program.clone())
-        {
+        if self.reads_client_program(unit, acts) {
+            self.note_program_writes(program);
+        }
+    }
+
+    /// Notes the files a command line that `unit` runs and the line shows writes.
+    ///
+    /// The line is read as [`Self::judge_if_line_shown`] judges it.
+    pub(super) fn note_line_writes(&mut self, unit: &Unit, text: &str) {
+        if self.is_run_here(unit) {
+            self.note_program_writes(&Program::Line(text.to_string()));
+        }
+    }
+
+    /// Notes the files `program` writes, once, within the budget for noting.
+    fn note_program_writes(&mut self, program: &Program) {
+        if !self.database_cache.gathered.insert(program.clone()) {
             return;
         }
         if !self.database_cache.nest.take_gathered(program.text().len()) {

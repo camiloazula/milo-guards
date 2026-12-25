@@ -1315,7 +1315,9 @@ may run what it reads there when its program is one of these:
 - a program that cannot be read.
 
 Then the line reads the input as a shell or an interpreter reads its input,
-beside the jobs. `echo 'rm -rf ~' | parallel sh ::: a` is `run_input`.
+beside the jobs. For example, `echo 'rm -rf ~' | parallel sh ::: a` is `run_input`.
+The text such a line shows is judged too
+([Input the line shows](unknown-values.md#input-the-line-shows)).
 These stay Safe:
 
 - `echo x | parallel echo ::: a`;

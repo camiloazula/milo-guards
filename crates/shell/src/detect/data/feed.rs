@@ -75,6 +75,8 @@ pub(crate) struct Cache {
     pub(super) ran: HashSet<Program>,
     /// The programs a client runs whose writes have been noted, each once.
     pub(super) gathered: HashSet<Program>,
+    /// What the line shows each shell reading its input is given, worked out once.
+    shown: HashMap<usize, Rc<Input>>,
 }
 
 /// The most programs of database clients taken as lines of their own, per line.
@@ -160,11 +162,11 @@ pub(super) type StageReading = (Rc<Vec<Arg>>, Rc<Vec<SqlFindings>>);
 /// It holds the texts the line shows. It also records whether the command is
 /// given what the line does not show.
 #[derive(Default)]
-pub(super) struct Input {
+pub(in crate::detect) struct Input {
     /// The texts the line shows the command is given.
-    pub(super) texts: Vec<Arg>,
+    pub(in crate::detect) texts: Vec<Arg>,
     /// Whether the command is also given what the line does not show.
-    pub(super) unseen: bool,
+    pub(in crate::detect) unseen: bool,
 }
 
 /// Where the input of a unit comes from.
@@ -484,6 +486,31 @@ impl Checker<'_> {
             self.database_cache.unseen.insert(key);
         }
         printed
+    }
+
+    /// Returns what the line shows the unit at `at` reads from its input.
+    ///
+    /// It is the text of its here-documents and here-strings, and what the
+    /// stages before it print. It also says whether the unit is given more
+    /// than that. It is worked out once, for as many units as a line has
+    /// programs read. It is `None` for a unit past that count.
+    pub(in crate::detect) fn shown_input(&mut self, at: usize) -> Option<Rc<Input>> {
+        if let Some(input) = self.database_cache.shown.get(&at) {
+            return Some(Rc::clone(input));
+        }
+        if self.database_cache.shown.len() >= MAX_PROGRAMS {
+            return None;
+        }
+        let mut texts = Vec::new();
+        let up = self.add_statements_fed_to(at, &mut texts);
+        let mut unseen = up.unseen;
+        for key in up.stages {
+            unseen |= self.stage_prints_unseen_text(key);
+            texts.extend(self.stage_output(key).iter().cloned());
+        }
+        let input = Rc::new(Input { texts, unseen });
+        self.database_cache.shown.insert(at, Rc::clone(&input));
+        Some(input)
     }
 
     /// Returns whether the stage `key` passes on what the line does not show.

@@ -18,6 +18,10 @@ they were written in.
 
 ## Unreleased
 
+### Fixed
+
+- `milo-guards-shell`: text a line shows a shell reads is judged, so `echo 'rm -rf ~' | sh` is `delete`; `run_input` stays for input not shown in full.
+
 ## 0.4.2 (2026-12-23)
 
 A patch release: on Windows, the shell guard reads the paths of a POSIX line as Windows reads them too. Nothing a caller compiles against changes, and no answer changes on another machine. Upgrade steps: [docs/releases/0.4.2.md](docs/releases/0.4.2.md).

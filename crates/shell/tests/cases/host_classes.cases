@@ -187,7 +187,7 @@ posix rules=unreadable | ls a\u{3000}b\ncat <<\u{e9}\nx\n\u{e9}
 posix rules=unreadable,delete | rm -rf ~; cat <<\u{e9}\n\u{e9}
 posix rules=unreadable,delete | git log <<\u{e9}\n\u{e9}\n; rm -rf ~
 posix rules=unreadable,delete | cat <<E\u{3000}\nx\nE\nrm -rf ~
-posix rules=unreadable,run_input,delete | bash <<\u{c9}\n\u{ca}\nrm -rf ~\n\u{c9}
+posix rules=unreadable,delete | bash <<\u{c9}\n\u{ca}\nrm -rf ~\n\u{c9}
 posix rules=unreadable,delete | cat <<\u{c9}\nx\n\u{c9}\nrm -rf ~; cat <<\u{e9}\ny\n\u{e9}
 posix safe | cat <<EOF\n\u{e9}\nEOF
 posix safe | echo '<<\u{e9}'
