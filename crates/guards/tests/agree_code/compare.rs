@@ -203,7 +203,7 @@ pub(crate) fn compare(case: &Code) -> Compared {
     ))
 }
 
-/// Takes the shell guard's finding of a settings file out of `theirs`, and gives why.
+/// Takes a settings file's finding out of `theirs`, and gives why.
 ///
 /// Only where the script guard, `ours`, finds the write as an `overwrite`.
 fn take_settings_writes(

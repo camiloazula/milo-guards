@@ -58,7 +58,7 @@ pub(crate) const BY_DESIGN: [(&str, &str, &str); 5] = [
     ),
 ];
 
-/// What the shell guard says of a write that the script guard does not, by design.
+/// What only the shell guard says of a write, by design.
 ///
 /// The script guard has no `system_settings` rule, so of a write to a settings
 /// file it says `overwrite` alone. Each entry is the finding's reason.

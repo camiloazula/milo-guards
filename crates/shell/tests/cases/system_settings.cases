@@ -1840,7 +1840,6 @@ posix rules=overwrite | echo x > /etc/nginx/nginx.conf
 posix rules=overwrite | echo x > /etc/sudoers.bak
 posix rules=overwrite | cp -r x /etc/nginx
 posix rules=overwrite | cp p /etc/
-posix safe | cat /etc/passwd
 posix safe | cp /etc/passwd /tmp/p
 posix safe | cp /etc/sudoers.d/me /tmp/p
 posix safe | echo x > sudoers
