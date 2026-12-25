@@ -72,10 +72,12 @@ impl Checker<'_> {
     /// the shell's or the system's. It is then a function, an alias or a program
     /// such as `./echo`. See [`Self::shown_input`].
     fn texts_shown(&mut self, at: usize, unit: &Unit) -> Option<Rc<Vec<Arg>>> {
+        // Past the count of units read, the line is not scanned again.
+        let texts = self.shown_input(at)?;
         if unit.stdin.is_none() && !self.prints_as_written() {
             return Some(Rc::default());
         }
-        self.shown_input(at)
+        Some(texts)
     }
 
     /// Returns whether no `echo` or `printf` of the line is one of its own.

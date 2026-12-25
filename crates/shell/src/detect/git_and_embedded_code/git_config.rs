@@ -5,7 +5,7 @@
 
 use crate::arg::OPAQUE;
 use crate::detect::Checker;
-use crate::launch::{git_global, git_long, Unread};
+use crate::launch::{git_global, git_long, Global, Unread};
 use crate::unit::{
     self, may_split, operands, unknown_start, Arg, GivenValue, Unit, GIT_CONFIG_COUNT,
     GIT_CONFIG_PARAMETERS, GIT_TEMPLATE_DIR,
@@ -38,6 +38,7 @@ impl Checker<'_> {
     /// only records.
     pub(super) fn judge_clone_config(&mut self, unit: &Unit, rest: &[Arg]) {
         let shell = unit.shell;
+        let mut run = Vec::new();
         let mut iter = rest.iter();
         while let Some(arg) = iter.next() {
             let Some(text) = arg.known() else {
@@ -67,12 +68,14 @@ impl Checker<'_> {
             match value.known() {
                 Some(config) if config_executes(config) => {
                     self.add_finding(Rule::Unknown, "runs a command through git config", None);
-                    self.judge_config_command(unit, config);
+                    run.push(config.to_string());
                 }
                 Some(_) => {}
                 None => self.judge_unread_config(&value, shell),
             }
         }
+        let run: Vec<&str> = run.iter().map(String::as_str).collect();
+        self.judge_config_commands(unit, &git_global(&unit.args), &run);
     }
 
     /// Judges the folder `git clone` or `git init` copies into the new repository.
@@ -199,16 +202,17 @@ impl Checker<'_> {
         }
     }
 
-    /// Judges the command a setting hands git, as a line of its own, when shown.
+    /// Judges the commands `configs` hand git, each as a line of its own, when shown.
     ///
-    /// See [`config_command`] and [`Self::judge_shown_line`]. It runs from a
+    /// See [`config_command`] and [`Self::judge_shown_line`]. They run from a
     /// folder not known when git moves (`-C`, `--git-dir`, `--work-tree`). The
-    /// setting is `unknown` still, which the caller of this says.
-    pub(super) fn judge_config_command(&mut self, unit: &Unit, config: &str) {
-        let Some(command) = config_command(config) else {
-            return;
-        };
-        let global = git_global(&unit.args);
+    /// settings are `unknown` still, which the callers of this say.
+    pub(super) fn judge_config_commands(
+        &mut self,
+        unit: &Unit,
+        global: &Global<'_>,
+        configs: &[&str],
+    ) {
         let (values, _) = unit
             .argument_variables
             .settings_values(unit::MOST_SETTINGS_VALUES);
@@ -222,8 +226,28 @@ impl Checker<'_> {
         } else {
             unit.dir.clone()
         };
-        let text = with_alias_arguments(config, command, &unit.args[global.at..]);
-        self.judge_shown_line(unit, folder, &text);
+        // The alias git runs is the last one set by the subcommand's name.
+        let (run, arguments) = unit
+            .args
+            .get(global.at..)
+            .and_then(<[Arg]>::split_first)
+            .and_then(|(sub, arguments)| {
+                let alias = format!("alias.{}", sub.known()?);
+                let run = configs.iter().rposition(|config| sets(config, &alias))?;
+                Some((Some(run), arguments))
+            })
+            .unwrap_or_default();
+        for (at, config) in configs.iter().enumerate() {
+            let Some(command) = config_command(config) else {
+                continue;
+            };
+            if run == Some(at) {
+                let text = with_arguments(command, arguments);
+                self.judge_shown_line(unit, folder.clone(), &text);
+            } else {
+                self.judge_shown_line(unit, folder.clone(), command);
+            }
+        }
     }
 
     /// Judges a dynamic config setting.
@@ -284,26 +308,21 @@ pub(super) fn config_command(config: &str) -> Option<&str> {
     command.filter(|command| !command.is_empty())
 }
 
-/// Returns `command`, which `config` sets, with what git appends to it.
+/// Returns whether the setting `key=value` sets `name`, in any letter case.
+fn sets(config: &str, name: &str) -> bool {
+    config
+        .split_once('=')
+        .is_some_and(|(key, _)| key.trim().eq_ignore_ascii_case(name))
+}
+
+/// Returns the shell alias `command` with the arguments git appends to it.
 ///
-/// The line is `subcommand` and its arguments. git appends the arguments to
-/// the shell alias it runs, as `"$@"` does (`git -c alias.x='!rm -rf' x ~`). A
-/// plain word stays as written, so `~` and a pattern are read as before. An
-/// argument the line does not show stays dynamic.
-fn with_alias_arguments(config: &str, command: &str, subcommand: &[Arg]) -> String {
+/// git appends them as `"$@"` does (`git -c alias.x='!rm -rf' x ~`). A plain
+/// word stays as written, so `~` and a pattern are read as before. An argument
+/// the line does not show stays dynamic.
+fn with_arguments(command: &str, arguments: &[Arg]) -> String {
     let mut text = command.to_string();
-    let Some((sub, args)) = subcommand.split_first() else {
-        return text;
-    };
-    let is_run = sub.known().is_some_and(|sub| {
-        config
-            .split_once('=')
-            .is_some_and(|(key, _)| key.trim().eq_ignore_ascii_case(&format!("alias.{sub}")))
-    });
-    if !is_run {
-        return text;
-    }
-    for arg in args {
+    for arg in arguments {
         text.push(' ');
         match arg.known() {
             Some(word)

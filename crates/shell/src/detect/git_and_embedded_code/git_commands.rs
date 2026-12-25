@@ -111,9 +111,7 @@ impl Checker<'_> {
                 global.repository,
             );
         }
-        for config in configs {
-            self.judge_config_command(unit, config);
-        }
+        self.judge_config_commands(unit, global, configs);
         self.judge_git_config_files(unit);
         self.judge_git_config_includes(unit, configs);
         self.judge_git_repository(unit, &global.folders, &global.places);
