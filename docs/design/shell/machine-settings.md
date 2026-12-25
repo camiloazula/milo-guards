@@ -108,9 +108,13 @@ These count as writes to them:
 
 - any write, whatever the program: a redirect, `tee`, `sed -i`, `cp`;
 - a file copied or moved into their folder at their name:
-  `cp config /etc/selinux/`, `cp /tmp/passwd /etc/`, or a name that is a
-  pattern or dynamic;
+  `cp config /etc/selinux/` or `cp /tmp/passwd /etc/`;
+- in an SELinux folder, also a name that is a pattern or dynamic. Straight
+  into `/etc` the name must be written out, so `cp conf/*.conf /etc/` is not
+  one;
 - any file copied or moved into `/etc/sudoers.d`;
+- a dynamic file name written below `/etc/sudoers.d/`
+  (`tee /etc/sudoers.d/$USER`);
 - a folder copied whole that lands on one of those folders:
   `cp -r selinux /etc/`, `cp -r etc /`;
 - a folder's contents among them: `cp -r . /etc/selinux`, whose names may be

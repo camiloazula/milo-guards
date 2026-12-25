@@ -46,6 +46,21 @@ const SETTINGS_FILES: [(&str, &str); 10] = [
     ("etc/doas.conf", ROOT_CHANGES),
 ];
 
+/// The folders whose files say who may run as root, each as it is written.
+///
+/// A dynamic name after one of them is still a file in it (`sudoers.d/$USER`).
+const SUDOERS_FOLDERS: [&str; 2] = ["/etc/sudoers.d/", "/private/etc/sudoers.d/"];
+
+/// Returns whether a dynamic `target` is written out as a file below `sudoers.d`.
+fn names_sudoers_entry(target: &Arg) -> bool {
+    let text = target.text().trim_start_matches(['"', '\'']);
+    target.known().is_none()
+        && !text.contains("..")
+        && SUDOERS_FOLDERS
+            .iter()
+            .any(|folder| text.starts_with(folder))
+}
+
 /// Returns a file key's path below the root, as [`SETTINGS_FILES`] names it.
 ///
 /// macOS keeps `/etc` below `/private`, so `private` is read as the root. A
@@ -78,7 +93,9 @@ fn setting_written(path: &str) -> Option<&'static str> {
 /// Returns whether what `landing` copies into `folder` may replace `file`.
 ///
 /// `file` is an entry of [`SETTINGS_FILES`], and `folder` a path below the
-/// root, as [`below_root`] gives it.
+/// root, as [`below_root`] gives it. A copy straight into `/etc` must name
+/// what it brings: `cp conf/* /etc/` is everyday work, while
+/// `cp * /etc/sudoers.d/` may bring any file.
 fn lands_on(file: &str, folder: &str, landing: Landing<'_>) -> bool {
     let Landing {
         leaves, recursive, ..
@@ -103,9 +120,12 @@ fn lands_on(file: &str, folder: &str, landing: Landing<'_>) -> bool {
         Some((first, _)) if recursive => first,
         Some(_) => return false,
     };
-    leaves
-        .iter()
-        .any(|leaf| *leaf == CONTENTS || glob::matches(leaf, name, Flavour::Posix, DOTGLOB_ON))
+    let named = folder.eq_ignore_ascii_case("etc");
+    leaves.iter().any(|leaf| {
+        *leaf == name
+            || (!named
+                && (*leaf == CONTENTS || glob::matches(leaf, name, Flavour::Posix, DOTGLOB_ON)))
+    })
 }
 
 /// Files copied or moved into a folder: where they land, and what lands.
@@ -126,10 +146,13 @@ pub(crate) struct Landing<'a> {
 impl Checker<'_> {
     /// Judges a write to a file that holds a system setting.
     pub(crate) fn judge_settings_file(&mut self, shell: Shell, dir: Option<&Arg>, target: &Arg) {
-        let Some(key) = self.resolver.file_key(dir, target, shell) else {
-            return;
-        };
-        if let Some(reason) = below_root(&key).and_then(setting_written) {
+        let key = self.resolver.file_key(dir, target, shell);
+        let reason = key
+            .as_deref()
+            .and_then(below_root)
+            .and_then(setting_written)
+            .or_else(|| names_sudoers_entry(target).then_some(ROOT_CHANGES));
+        if let Some(reason) = reason {
             self.add_finding(Rule::SystemSettings, reason, Some(target));
         }
     }

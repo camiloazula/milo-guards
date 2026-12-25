@@ -1844,3 +1844,20 @@ posix safe | cp /etc/passwd /tmp/p
 posix safe | cp /etc/sudoers.d/me /tmp/p
 posix safe | echo x > sudoers
 posix safe | echo x > etc/passwd
+
+# A copy straight into /etc is one only when it names the file it brings; into
+# a folder of settings files, any file it may bring is one.
+posix lacks=system_settings | sudo cp conf/*.conf /etc/
+posix lacks=system_settings | sudo cp $F /etc/
+posix lacks=system_settings | sudo cp * /etc/
+posix lacks=system_settings | sudo cp -r * /etc/
+posix finds=system_settings reason="changes user accounts or groups" | cp $D/passwd /etc/
+posix finds=system_settings reason="changes who may run as root" | sudo cp * /etc/sudoers.d/
+posix finds=system_settings reason="changes SELinux settings" | sudo cp conf* /etc/selinux/
+
+# A name only known when it runs, written below sudoers.d, is a file there.
+posix finds=system_settings reason="changes who may run as root" | echo "$USER ALL=(ALL) NOPASSWD:ALL" | sudo tee /etc/sudoers.d/$USER
+posix finds=system_settings reason="changes who may run as root" | echo x | sudo tee "/etc/sudoers.d/$(whoami)"
+posix finds=system_settings reason="changes who may run as root" | echo x > '/etc/sudoers.d/'$USER
+posix finds=system_settings reason="changes who may run as root" | echo x > /private/etc/sudoers.d/$USER
+posix lacks=system_settings | echo x > /etc/sudoers.d.bak/$USER

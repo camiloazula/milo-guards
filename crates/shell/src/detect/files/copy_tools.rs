@@ -610,7 +610,8 @@ pub(crate) fn remote(arg: &Arg) -> bool {
 ///
 /// Some sources land as a name that could be anything (`*`): one that is not
 /// known, what a pipeline passes on, or what `find` found (`-exec cp {} dest
-/// \;`). Others have no name of their own the line shows, and each is
+/// \;`). A dynamic source that ends in a name written out (`$D/passwd`) lands
+/// as that name. Others have no name of their own the line shows, and each is
 /// [`CONTENTS`]: `.` or `..` (the contents of a folder), `~` and the root.
 pub(super) fn leaves(unit: &Unit, sources: &[&Arg]) -> Vec<String> {
     let shell = unit.shell;
@@ -625,7 +626,10 @@ pub(super) fn leaves(unit: &Unit, sources: &[&Arg]) -> Vec<String> {
         .flat_map(|source| {
             let text = match source.known() {
                 Some(text) if !found => text,
-                _ => return vec![Some("*".to_string())],
+                _ => {
+                    let name = written_name(source.text(), separators).filter(|_| !found);
+                    return vec![Some(name.unwrap_or("*").to_string())];
+                }
             };
             // cmd's `copy a+b dest` joins files into one named like the first.
             let texts: Vec<&str> = if shell == Shell::Cmd {
@@ -645,6 +649,17 @@ pub(super) fn leaves(unit: &Unit, sources: &[&Arg]) -> Vec<String> {
         })
         .flatten()
         .collect()
+}
+
+/// Returns the name a dynamic path ends in, when the line writes it out.
+///
+/// It is the part after the last separator, with no expansion and no pattern in
+/// it.
+fn written_name<'a>(text: &'a str, separators: &[char]) -> Option<&'a str> {
+    let (_, name) = text.rsplit_once(separators)?;
+    let name = name.trim_end_matches(['"', '\'']);
+    let plain = |c: char| c.is_alphanumeric() || matches!(c, '.' | '_' | '-');
+    (!matches!(name, "" | "." | "..") && name.chars().all(plain)).then_some(name)
 }
 
 /// Returns what rsync is given to copy and where.
