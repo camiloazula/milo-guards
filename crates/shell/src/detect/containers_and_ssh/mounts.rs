@@ -364,20 +364,25 @@ pub(super) fn csv_fields(text: &str) -> Vec<String> {
 
 /// Returns the source of a mount whose value is dynamic.
 ///
-/// It is the folder the line is in when the value starts with that (`$PWD`,
-/// `$(pwd)`) and has no more than a path written out after it. That path is the
-/// workspace's. Otherwise it is a dynamic path.
+/// It is below the folder the line is in when the value starts with that
+/// (`$PWD`, `$(pwd)`). No more than a path written out may follow (`$(pwd)/out`
+/// is `./out`). Otherwise it is a dynamic path. In a POSIX shell a backslash is
+/// no separator, so it leaves the path dynamic.
 pub(super) fn unknown_source(value: &Arg, folders: FolderWrites) -> Arg {
     let text = value.text();
     // A source written in quotes (`"$PWD":/app`) ends before the colon.
     let source = first_field(text.trim_start_matches(['"', '\''])).trim_end_matches(['"', '\'']);
-    match folders.rest(source) {
+    let rest = folders
+        .rest(source)
+        .map(|rest| rest.replace(['"', '\''], ""));
+    match rest {
         Some(rest)
             if (rest.is_empty() || rest.starts_with(['/', '\\']))
                 && !rest.contains("..")
-                && !rest.contains(['$', '`', '%', '!']) =>
+                && !rest.contains(['$', '`', '%', '!'])
+                && (folders.shell != Shell::Posix || !rest.contains('\\')) =>
         {
-            Arg::Known(".".to_string())
+            Arg::Known(format!(".{rest}"))
         }
         _ => value.clone(),
     }
@@ -587,7 +592,9 @@ mod tests {
             )
         };
         assert_eq!(unknown("$(pwd)"), Arg::Known(".".to_string()));
-        assert_eq!(unknown("$(pwd)/src:/h"), Arg::Known(".".to_string()));
+        assert_eq!(unknown("$(pwd)/src:/h"), Arg::Known("./src".to_string()));
+        assert_eq!(unknown("\"$PWD/a b\""), Arg::Known("./a b".to_string()));
+        assert_eq!(unknown("$PWD\\x"), Arg::Unknown("$PWD\\x".to_string()));
         assert_eq!(unknown("\"$(pwd)\":/h"), Arg::Known(".".to_string()));
         assert_eq!(unknown("$(pwd)/$X"), Arg::Unknown("$(pwd)/$X".to_string()));
         assert_eq!(unknown("$(pwd)/.."), Arg::Unknown("$(pwd)/..".to_string()));

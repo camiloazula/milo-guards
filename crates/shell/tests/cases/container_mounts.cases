@@ -937,3 +937,10 @@ posix lacks=delete | docker run --entrypoint echo -v ~:/h alpine rm -rf /h
 # are not read.
 posix rules=unreadable | docker run -v ~:/h alpine sh -c 'rm -rf /h'
 posix rules=unreadable | docker run -w /h -v ~:/h alpine rm -rf .
+
+# A path written after the folder the line is in is that path in the workspace.
+posix safe | docker run --rm -v $(pwd)/out:/w alpine rm -rf /w
+posix safe | docker run --rm -v "$(pwd)/out:/w" alpine rm -rf /w
+posix safe | docker run --rm -v `pwd`/out:/w alpine rm -rf /w
+posix finds=delete reason="deletes the repository's history" | docker run --rm -v $(pwd)/.git:/w alpine rm -rf /w
+posix finds=delete reason="deletes the repository's history" | docker run --rm -v $PWD/.git:/w alpine rm -rf /w

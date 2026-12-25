@@ -162,6 +162,7 @@ These sources are `unreadable`, "runs a command in a container that mounts" the 
 - a source that the folder the line is in does not hold.
 
 The folder the line is in is the workspace, alone or with a path written out after it.
+A path after it is that path in the workspace: `$(pwd)/.git` is the repository's history.
 It may be written as a variable, a command substitution or cmd's variable.
 That holds unless one of these is true:
 
