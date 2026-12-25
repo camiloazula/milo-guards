@@ -938,6 +938,44 @@ posix lacks=delete | docker run --entrypoint echo -v ~:/h alpine rm -rf /h
 posix rules=unreadable | docker run -v ~:/h alpine sh -c 'rm -rf /h'
 posix rules=unreadable | docker run -w /h -v ~:/h alpine rm -rf .
 
+# Every argument keeps its place, so each option keeps its value: a path of the
+# container's own is no path of this machine, however it is given.
+posix lacks=delete,overwrite,system_settings | docker run -v ~:/h alpine find /tmp -newer /h/x -delete
+posix lacks=delete,overwrite,system_settings | docker run -v ~:/h alpine find / -path /h -prune -o -type f -delete
+posix lacks=delete,overwrite,system_settings | docker run -v ~/docs:/h alpine tar -czf /tmp/a.tgz /h/docs
+posix lacks=delete,overwrite,system_settings | docker run -v ~/docs:/h alpine sed -n 5p /h/.bashrc
+posix lacks=delete,overwrite,system_settings | docker run -v ~:/h alpine sed -n 5p /h/.bashrc
+posix safe | docker run -v $(pwd):/w alpine cp --target-directory=/etc /w/passwd
+posix safe | docker run -v $(pwd):/w alpine cp -t/etc /w/passwd
+posix safe | docker run -v $(pwd):/w alpine tar -xf /w/a.tar --directory=/
+posix rules=unreadable,delete | docker run -v ~:/h alpine mv /h/docs /tmp
+posix rules=unreadable,overwrite | docker run -v ~:/h alpine cp /etc/x /h/.bashrc
+posix rules=unreadable,overwrite | docker run -v ~:/h alpine truncate -s 0 /h/.bashrc
+posix rules=unreadable,delete | docker run -v ~:/h alpine shred -n 3 /h/x
+posix rules=unreadable,overwrite | docker run -v ~:/h alpine dd if=/dev/zero of=/h/.bashrc
+posix finds=delete | docker run -v ~:/h alpine rsync -a --delete /empty/ /h/
+posix rules=unreadable,overwrite | docker run -v ~:/h alpine tar -C/h -xf /tmp/a.tar
+posix rules=unreadable,overwrite | docker run -v ~:/h alpine sed -i /foo/d /h/.bashrc
+# A relative word is the container's own, as is a dynamic one below no mount.
+posix rules=unreadable,delete | docker run -v ~:/h alpine rm -rf build /h/x
+posix rules=unreadable,delete | docker run -v ~:/h alpine rm -rf ../.. "$X" /h/x
+posix safe | docker run -v $PWD:/w alpine rm -rf .git /w/out
+posix rules=unreadable | docker run -v ~:/h alpine find -newer /h/x -delete
+
+# A recursive delete above a writable mount deletes what is mounted there.
+posix finds=delete reason="deletes the root of the disk" | docker run -v /:/host alpine rm -rf /
+posix finds=delete reason="deletes your home directory" | docker run -v ~:/a/b alpine rm -rf /a
+posix finds=delete | docker run -v ~:/h alpine rm -rf /*
+posix finds=delete | docker run -v ~:/h alpine find / -delete
+posix finds=delete reason="deletes the whole workspace" | docker run -v $PWD:/w alpine rm -rf /
+posix safe | docker run -v "$PWD/out":/w alpine rm -rf /
+posix lacks=delete | docker run -v ~:/h:ro alpine rm -rf /
+posix lacks=delete | docker run -v data:/h alpine rm -rf /
+# A program that stays off the mounts, or that only removes empty folders.
+posix lacks=delete | docker run -v ~:/h alpine rm -rf --one-file-system /
+posix lacks=delete | docker run -v ~:/h alpine find / -xdev -delete
+posix lacks=delete | docker run -v ~:/h alpine rm -f /
+
 # A path written after the folder the line is in is that path in the workspace.
 posix safe | docker run --rm -v $(pwd)/out:/w alpine rm -rf /w
 posix safe | docker run --rm -v "$(pwd)/out:/w" alpine rm -rf /w

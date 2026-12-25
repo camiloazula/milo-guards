@@ -193,9 +193,21 @@ The longest target wins, and a target is matched whole part by whole part.
 The command is then judged by the file rules, with those arguments and its options.
 So `docker run -v ~:/h alpine rm -rf /h` is a `delete` of your home directory.
 
-The other arguments are the container's own, and are dropped.
+Every argument keeps its place, so each option keeps its value.
+The path may also follow `=` (`of=/h/x`, `--directory=/h`) or a short option (`-C/h`).
+An absolute path no mount reaches is the container's own, and so is a relative word.
 So is an argument under a read-only mount (`:ro`, `readonly`), podman's overlay (`:O`) or a volume of the container's own.
+The rules judge the command with a stand-in for such a path, and what they find about it is dropped.
+The files of `sed` are read as paths, and its script is not.
 A command with no argument under a mount is not judged.
+
+A recursive delete above a mount's target deletes what is mounted there.
+So `docker run -v ~:/a/b alpine rm -rf /a` is a `delete` of your home directory.
+The deletes read so are `rm -r` and `find … -delete`.
+One that stays off the mounts (`--one-file-system`, `-xdev`) or that prunes (`-prune`) is not read so.
+
+Each argument under a mount takes a copy of the source.
+So the mapped bytes are bounded, and past the bound the command is `unreadable`, "names too many paths to read".
 
 These are not read:
 

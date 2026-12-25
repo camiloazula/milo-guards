@@ -43,7 +43,7 @@ impl Checker<'_> {
 ///
 /// The script is the first operand, unless `-e` or `-f` gives it. BSD's
 /// `-i ''` and `-i .bak` take the suffix as the next argument.
-pub(super) fn sed_files(args: &[Arg]) -> Vec<&Arg> {
+pub(in crate::detect) fn sed_files(args: &[Arg]) -> Vec<&Arg> {
     let mut script_given = false;
     let mut operands = Vec::new();
     let mut iter = args.iter().peekable();

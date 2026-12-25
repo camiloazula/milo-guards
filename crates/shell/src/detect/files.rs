@@ -20,6 +20,7 @@ pub(super) use copy_tools::{remote, rsync_operands};
 use items::from_pipe;
 pub(super) use items::{item_paths, splatted, MAX_ITEM_PAIRS};
 use renames::RenameTool;
+pub(super) use sed::sed_files;
 
 impl Checker<'_> {
     /// Judges a write to a sensitive file below a dynamic folder.

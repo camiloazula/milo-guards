@@ -465,3 +465,25 @@ fn wrappers_that_build_their_command_are_read_in_time() {
         );
     }
 }
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn a_long_mounted_source_under_many_arguments_is_read_in_linear_time() {
+    let _serial = serial();
+    // Each argument below a mount takes a copy of its source.
+    crate::assert_linear(
+        "a mount under many arguments",
+        Shell::Posix,
+        &posix(),
+        |size| {
+            format!(
+                "docker run -v /srv/{}:/h alpine rm -rf{}",
+                "a".repeat(at(30_000, size)),
+                " /h".repeat(at(11_000, size))
+            )
+        },
+    );
+}
