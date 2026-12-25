@@ -622,10 +622,14 @@ seeds: the text of every case of its guard. Each runs on the test machine
 nearest the one its case names.
 
 A run starts from at most 3,500 distinct seeds (`MOST_SEEDS` in
-`tools/fuzz/src/run.rs`). libFuzzer replays them all before it makes a new
-input, and the run's time counts that. A target with more seeds takes an even
-spread over all of them, in the order of the case files. The tool's `seeds`
-command still writes every one.
+`tools/fuzz/src/run.rs`). A target with more seeds takes an even spread over
+all of them. The spread moves on each week, so the weekly runs in turn start
+from every seed. The tool's `seeds` command still writes every one.
+
+libFuzzer replays the seeds before it makes a new input, and the run's time
+counts that. What earlier runs left in `target/fuzz/corpus/<target>` is
+replayed too, and counts in the time. A run that tries nothing new in its time
+fails: give it more seconds. A run with `--keep-going` is not checked for this.
 
 The gate holds the same promises. `crates/guards/tests/promises.rs` runs
 the same functions, with no fuzzer and no nightly. It runs them on the case

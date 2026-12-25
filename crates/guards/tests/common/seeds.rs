@@ -1,8 +1,8 @@
 //! Turns the text of every case into an input of its guard's fuzz target.
 //!
-//! `tools/fuzz` writes the seed corpus of its targets from these, and a long
-//! one is sampled for a run. The gate's `tests/promises.rs` changes them at
-//! random.
+//! `tools/fuzz` writes the seed corpus of its targets from these. A run of a
+//! target with many seeds starts from a sample of them. The gate's
+//! `tests/promises.rs` changes them at random.
 //!
 //! A case file is read with the format every guard shares
 //! (`tools/testkit/src/cases.rs`). Its first word says the target and how the

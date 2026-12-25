@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 ///
 /// Each is a package of its own, which the workspace excludes, never published
 /// (`tools/grammar-check` starts the real shells, `tools/fuzz` starts
-/// cargo-fuzz).
+/// cargo-fuzz and the nightly's `rustc`).
 pub(crate) const TOOLS: [&str; 2] = ["tools/fuzz", "tools/grammar-check"];
 
 /// The support packages of the repository, by folder.
