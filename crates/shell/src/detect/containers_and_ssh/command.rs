@@ -229,7 +229,11 @@ impl Checker<'_> {
         images.sort_unstable();
         images.dedup();
         for image in images.into_iter().take(MOST_IMAGES) {
-            let after = command.words.get(image + 1..).unwrap_or_default();
+            let mut after = command.words.get(image + 1..).unwrap_or_default();
+            // `buildah run CONTAINER -- COMMAND`.
+            if after.first().and_then(Arg::known) == Some("--") {
+                after = &after[1..];
+            }
             let entrypoint = command
                 .entrypoint
                 .as_ref()

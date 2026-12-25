@@ -907,6 +907,7 @@ posix finds=delete | docker run -v ~:/h alpine /bin/rm -rf /h
 posix finds=delete | docker run -v ~:/h $IMAGE rm -rf /h
 posix finds=delete | docker create -v ~:/h alpine rm -rf /h
 posix finds=delete | docker compose run -v ~:/h svc rm -rf /h
+posix finds=delete | buildah run -v ~:/h ctr -- rm -rf /h
 posix finds=delete | docker run --entrypoint rm -v ~:/h alpine -rf /h
 posix finds=delete | docker run --entrypoint=/bin/rm -v ~:/h alpine -rf /h
 powershell finds=delete | docker run -v C:\\Users\\me:/h alpine rm -rf /h
