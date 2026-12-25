@@ -617,6 +617,18 @@ posix rules=unknown | git -c gpg.program='rm -rf ~' commit -S -m x
 posix rules=unknown | git -c credential.helper= push
 posix rules=unknown | git -c credential.helper=store push
 posix finds=unknown,delete | cd sub && git -c core.pager='rm -rf ~' log
+# git appends its arguments to the shell alias it runs.
+posix finds=delete reason="deletes your home directory" | git -c alias.x='!rm -rf' x ~
+posix finds=unknown,delete | git -c alias.X='!rm -rf' x ~
+posix finds=delete reason="deletes a path only known when it runs" | git -c alias.x='!rm -rf' x "$d"
+posix finds=unknown,read_secret | git -c alias.x='!cat' x ~/.ssh/id_rsa
+posix finds=unknown lacks=delete | git -c alias.x='!rm -rf' y ~
+# A git moved by its options runs the command in a folder not known.
+posix finds=delete reason="deletes the whole workspace" | git -c core.pager='rm -rf .' log
+posix finds=delete reason="deletes a path only known when it runs" | git -C /tmp/r -c core.pager='rm -rf .' log
+posix finds=delete reason="deletes a path only known when it runs" | git --git-dir=/tmp/r/.git -c core.pager='rm -rf .' log
+posix finds=delete reason="deletes a path only known when it runs" | git --work-tree /tmp/r -c core.pager='rm -rf .' log
+posix finds=delete reason="deletes a path only known when it runs" | GIT_WORK_TREE=/tmp/r git -c core.pager='rm -rf .' log
 
 # Code a variable holds runs where bash reads the value again: arithmetic
 # (`$((…))`, `((…))`, `let`, a test's `-eq`, a subscript) reads it as an

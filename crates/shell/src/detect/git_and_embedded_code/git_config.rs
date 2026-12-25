@@ -3,14 +3,16 @@
 //! git is given config by `-c`, a file, the variables it reads and
 //! `git config`.
 
+use crate::arg::OPAQUE;
 use crate::detect::Checker;
-use crate::launch::{git_long, Unread};
+use crate::launch::{git_global, git_long, Unread};
 use crate::unit::{
     self, may_split, operands, unknown_start, Arg, GivenValue, Unit, GIT_CONFIG_COUNT,
     GIT_CONFIG_PARAMETERS, GIT_TEMPLATE_DIR,
 };
 use crate::{Rule, Shell};
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 /// A `git clone` or `git init`, read for the template folder it copies.
 #[derive(Clone, Copy)]
@@ -199,12 +201,29 @@ impl Checker<'_> {
 
     /// Judges the command a setting hands git, as a line of its own, when shown.
     ///
-    /// See [`config_command`] and [`Self::judge_shown_line`]. The setting is
-    /// `unknown` still, which the caller of this says.
+    /// See [`config_command`] and [`Self::judge_shown_line`]. It runs from a
+    /// folder not known when git moves (`-C`, `--git-dir`, `--work-tree`). The
+    /// setting is `unknown` still, which the caller of this says.
     pub(super) fn judge_config_command(&mut self, unit: &Unit, config: &str) {
-        if let Some(command) = config_command(config) {
-            self.judge_shown_line(unit, unit.dir.clone(), command);
-        }
+        let Some(command) = config_command(config) else {
+            return;
+        };
+        let global = git_global(&unit.args);
+        let (values, _) = unit
+            .argument_variables
+            .settings_values(unit::MOST_SETTINGS_VALUES);
+        let moved = !global.folders.is_empty()
+            || !global.places.is_empty()
+            || values
+                .iter()
+                .any(|(name, _)| matches!(name.as_str(), "GIT_DIR" | "GIT_WORK_TREE"));
+        let folder = if moved {
+            Some(Rc::new(Arg::Unknown("the folder git moves to".to_string())))
+        } else {
+            unit.dir.clone()
+        };
+        let text = with_alias_arguments(config, command, &unit.args[global.at..]);
+        self.judge_shown_line(unit, folder, &text);
     }
 
     /// Judges a dynamic config setting.
@@ -263,6 +282,51 @@ pub(super) fn config_command(config: &str) -> Option<&str> {
         SHELL_CONFIG_KEYS.contains(&key.as_str()).then_some(value)
     };
     command.filter(|command| !command.is_empty())
+}
+
+/// Returns `command`, which `config` sets, with what git appends to it.
+///
+/// The line is `subcommand` and its arguments. git appends the arguments to
+/// the shell alias it runs, as `"$@"` does (`git -c alias.x='!rm -rf' x ~`). A
+/// plain word stays as written, so `~` and a pattern are read as before. An
+/// argument the line does not show stays dynamic.
+fn with_alias_arguments(config: &str, command: &str, subcommand: &[Arg]) -> String {
+    let mut text = command.to_string();
+    let Some((sub, args)) = subcommand.split_first() else {
+        return text;
+    };
+    let is_run = sub.known().is_some_and(|sub| {
+        config
+            .split_once('=')
+            .is_some_and(|(key, _)| key.trim().eq_ignore_ascii_case(&format!("alias.{sub}")))
+    });
+    if !is_run {
+        return text;
+    }
+    for arg in args {
+        text.push(' ');
+        match arg.known() {
+            Some(word)
+                if !word.is_empty()
+                    && word.bytes().all(|byte| {
+                        byte.is_ascii_alphanumeric() || b"_./~*?-=:@%+,".contains(&byte)
+                    }) =>
+            {
+                text.push_str(word);
+            }
+            Some(word) => {
+                text.push('\'');
+                text.push_str(&word.replace('\'', "'\\''"));
+                text.push('\'');
+            }
+            None => {
+                text.push('"');
+                text.push_str(OPAQUE);
+                text.push('"');
+            }
+        }
+    }
+    text
 }
 
 /// Returns whether `text` is an option of `git config` that sets no key.

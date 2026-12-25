@@ -248,6 +248,14 @@ The other keys name a program or a folder, not a command line: `core.askPass`,
 `gpg.program` and `core.hooksPath`.
 It is judged so for `git clone -c` too.
 
+git appends its arguments to the alias it runs, so they are judged with it.
+So `git -c alias.x='!rm -rf' x ~` deletes your home directory.
+
+The command is judged from the folder the line is in.
+When git is moved, that folder is not known: by `-C`, `--git-dir`, `--work-tree`,
+`GIT_DIR` or `GIT_WORK_TREE`. So `git -C /tmp/r -c core.pager='rm -rf .' log`
+deletes a path only known when it runs.
+
 ### git config from the environment
 
 The same holds for config git takes from its environment. The line may set
