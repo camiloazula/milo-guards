@@ -7,7 +7,7 @@ use std::ops::Range;
 
 use tree_sitter::Node;
 
-use super::lists::{last_simple, list_ids, piped_heredoc, plain};
+use super::lists::{ends_on_right_side, last_simple, list_ids, piped_heredoc, plain};
 
 use super::{PosixWalker, Tail};
 use crate::posix::node_kinds;
@@ -340,9 +340,14 @@ impl PosixWalker<'_> {
             redirected,
             own,
         };
-        for part in after {
-            self.hold_redirect(part, &held);
-        }
+        // They are noted after the list is read. One on a right side of `&&`
+        // or `||` may still not run.
+        let skippable = body_node.is_some_and(ends_on_right_side);
+        self.with_branches(usize::from(skippable), |walker| {
+            for part in after {
+                walker.hold_redirect(part, &held);
+            }
+        });
     }
 
     /// Gives the statement's body what the redirect `part` opens, feeds and

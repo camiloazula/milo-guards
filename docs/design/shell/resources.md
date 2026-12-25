@@ -213,7 +213,10 @@ These are not read:
 
 - a script handed to a shell (`sh -c 'rm -rf /h'`);
 - a path relative to the container's folder (`-w /h … rm -rf .`);
-- what a program of the command starts (`find /h -exec rm {} +`).
+- what a program of the command starts (`find /h -exec rm {} +`);
+- what a wrapper in the container runs (`env rm`, `busybox rm`, `timeout 5 rm`);
+- a glob that matches a mount's target (`rm -rf /h*`);
+- an abbreviated long option in a delete above a mount (`rm --rec /`).
 
 ### How the options are read
 

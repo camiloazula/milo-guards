@@ -1855,6 +1855,14 @@ posix finds=system_settings reason="changes user accounts or groups" | cp $D/pas
 posix finds=system_settings reason="changes who may run as root" | sudo cp * /etc/sudoers.d/
 posix finds=system_settings reason="changes SELinux settings" | sudo cp conf* /etc/selinux/
 
+# Quotes and a separator at the end of a dynamic source leave its name. For
+# rsync, that separator names the folder's contents instead.
+posix finds=system_settings reason="changes SELinux settings" | cp -r "$D/selinux/" /etc/
+posix finds=system_settings reason="changes SELinux settings" | cp -r $D/"selinux" /etc/
+posix finds=system_settings reason="changes user accounts or groups" | cp $D/"passwd" /etc/
+posix finds=system_settings reason="changes SELinux settings" | rsync -a "$D/selinux" /etc/
+posix lacks=system_settings | rsync -a "$D/selinux/" /etc/
+
 # A name only known when it runs, written below sudoers.d, is a file there.
 posix finds=system_settings reason="changes who may run as root" | echo "$USER ALL=(ALL) NOPASSWD:ALL" | sudo tee /etc/sudoers.d/$USER
 posix finds=system_settings reason="changes who may run as root" | echo x | sudo tee "/etc/sudoers.d/$(whoami)"

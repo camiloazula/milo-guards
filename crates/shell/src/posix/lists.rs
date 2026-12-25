@@ -36,6 +36,24 @@ pub(super) fn last_simple(node: Node<'_>) -> Option<Node<'_>> {
     (last.kind() == node_kinds::COMMAND).then_some(last)
 }
 
+/// Whether the last command of `node` is on the right side of `&&` or `||`.
+pub(super) fn ends_on_right_side(node: Node<'_>) -> bool {
+    let mut last = Some(node);
+    while let Some(chain) = last.filter(|node| {
+        matches!(
+            node.kind(),
+            node_kinds::PIPELINE | node_kinds::NEGATED_COMMAND
+        )
+    }) {
+        let mut cursor = chain.walk();
+        last = chain
+            .named_children(&mut cursor)
+            .filter(|child| child.kind() != node_kinds::COMMENT)
+            .last();
+    }
+    last.is_some_and(|node| node.kind() == node_kinds::LIST)
+}
+
 /// Whether `node` is a plain word, or holds only plain words.
 ///
 /// A redirect's descriptor is allowed among the plain words.

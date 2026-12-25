@@ -86,7 +86,8 @@ impl Checker<'_> {
     pub(super) fn may_open_network(&self, redirect: &Redirect) -> bool {
         let opens = |target: &Arg| target.known().is_some_and(network_device);
         let target = &redirect.target;
-        network_device(target.text().trim_start_matches('"'))
+        // A quote may stand anywhere in it (`'/dev/tcp/'$H/1`).
+        network_device(&target.text().replace(['"', '\''], ""))
             || self.redirect_targets(redirect).iter().any(opens)
     }
 
