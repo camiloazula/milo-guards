@@ -345,7 +345,7 @@ posix@app rules=elevated,unknown first=elevated | sudo env HOME=/tmp/x git pull
 posix@app first=unknown range="GIT_CONFIG_GLOBAL=/tmp/x git status" covering=part | GIT_CONFIG_GLOBAL=/tmp/x git status
 # A line that sets one of them and a command of git's own is the config the
 # command is given too.
-posix@app rules=unknown,unknown first=unknown reason="runs a command through git config" | HOME=/tmp/x git -c core.pager='rm -rf ~' log
+posix@app rules=unknown,delete,unknown first=unknown reason="runs a command through git config" | HOME=/tmp/x git -c core.pager='rm -rf ~' log
 posix@app finds=unknown | GIT_CONFIG_GLOBAL=/tmp/x git -c user.name=me status
 
 # Nothing moved, or moved into the workspace, or no config to read: as it was.

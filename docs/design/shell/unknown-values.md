@@ -235,6 +235,19 @@ it to a native program. Windows PowerShell 5.1 passes arguments the legacy
 way. There a value that holds a quote and a space can hand git more words.
 The guard does not model that, here as everywhere.
 
+git runs some of these values through a shell. Where the line shows one, it
+is judged as a line of its own, and the finding that says `unknown` stays:
+
+- an alias body, after its `!`;
+- `core.pager`, `core.editor`, `core.fsmonitor` and `core.sshCommand`;
+- `sequence.editor`, `diff.external` and `uploadpack.packObjectsHook`;
+- a `credential.helper` that starts with `!`, or is an absolute path.
+
+So `git -c core.pager='rm -rf ~' log` is `unknown` and `delete`.
+The other keys name a program or a folder, not a command line: `core.askPass`,
+`gpg.program` and `core.hooksPath`.
+It is judged so for `git clone -c` too, and not after a `cd`.
+
 ### git config from the environment
 
 The same holds for config git takes from its environment. The line may set

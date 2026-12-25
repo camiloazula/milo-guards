@@ -111,7 +111,8 @@ in `code_map.rs` keeps it so: no file of theirs names `&mut Split` or has an
 - `detect/data/behind.rs` (`judge_remote_command`) and `detect/data/options.rs`
   (`program_split`) each make a new `Split` for a command the
   line hands on. A database client runs it, or a container or another machine
-  does. A shell may read it from its input. They walk it with `launch::add` or the split, then judge it. They
+  does. A shell may read it from its input, or git may be given it in its
+  config. They walk it with `launch::add` or the split, then judge it. They
   never write the line's own `Split`.
 
 ## `programs/`: what the guard knows of a program
@@ -314,7 +315,7 @@ the entry points against the source.
 | `detect/git_and_embedded_code.rs` | `Checker` | `judge_git_and_embedded_code`, `judge_nircmd` |
 | `detect/git_and_embedded_code/awk.rs` | `Checker` | `judge_awk`, `judge_awk_libraries`, `judge_awk_options`, `judge_awk_programs` |
 | `detect/git_and_embedded_code/git_commands.rs` | `Checker` | `git_subcommand`, `judge_git`, `judge_git_global_config` |
-| `detect/git_and_embedded_code/git_config.rs` | `Checker` | `judge_clone_config`, `judge_git_config_files`, `judge_git_config_includes`, `judge_template_hooks`, `judge_unread_config` |
+| `detect/git_and_embedded_code/git_config.rs` | `Checker` | `judge_clone_config`, `judge_config_command`, `judge_git_config_files`, `judge_git_config_includes`, `judge_template_hooks`, `judge_unread_config` |
 | `detect/git_and_embedded_code/git_hooks.rs` | `Checker` | `judge_hook_install`, `judge_husky`, `judge_pre_commit` |
 | `detect/git_and_embedded_code/git_repository.rs` | `Checker` | `is_beside_workspace`, `is_git_target_ours`, `judge_git_exec_path`, `judge_git_repository` |
 | `detect/git_and_embedded_code/git_work_tree.rs` | `Checker` | `judge_git_work_tree`, `work_tree_folders` |

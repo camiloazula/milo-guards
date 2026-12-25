@@ -34,7 +34,8 @@ impl Checker<'_> {
     /// [`git_long`]). One whose value git runs is `unknown`, "runs a command
     /// through git config". A dynamic one is too, unless its key is one git
     /// only records.
-    pub(super) fn judge_clone_config(&mut self, rest: &[Arg], shell: Shell) {
+    pub(super) fn judge_clone_config(&mut self, unit: &Unit, rest: &[Arg]) {
+        let shell = unit.shell;
         let mut iter = rest.iter();
         while let Some(arg) = iter.next() {
             let Some(text) = arg.known() else {
@@ -64,6 +65,7 @@ impl Checker<'_> {
             match value.known() {
                 Some(config) if config_executes(config) => {
                     self.add_finding(Rule::Unknown, "runs a command through git config", None);
+                    self.judge_config_command(unit, config);
                 }
                 Some(_) => {}
                 None => self.judge_unread_config(&value, shell),
@@ -195,6 +197,16 @@ impl Checker<'_> {
         }
     }
 
+    /// Judges the command a setting hands git, as a line of its own, when shown.
+    ///
+    /// See [`config_command`] and [`Self::judge_if_line_shown`]. The setting is
+    /// `unknown` still, which the caller of this says.
+    pub(super) fn judge_config_command(&mut self, unit: &Unit, config: &str) {
+        if let Some(command) = config_command(config) {
+            self.judge_if_line_shown(unit, command);
+        }
+    }
+
     /// Judges a dynamic config setting.
     ///
     /// It is `unknown`, unless what is written of it names a key whose value git
@@ -226,6 +238,31 @@ pub(super) fn config_executes(config: &str) -> bool {
         return !alias.is_empty() && value.trim_start().starts_with('!');
     }
     EXEC_CONFIG_KEYS.contains(&key.as_str())
+}
+
+/// Returns the shell command a setting `key=value` hands git, when the line shows it.
+///
+/// git passes these to a shell:
+/// - an alias body after its `!` (`alias.x=!rm -rf ~`);
+/// - the value of a key in [`SHELL_CONFIG_KEYS`] (`core.pager=rm -rf ~`);
+/// - a `credential.helper` that starts with `!`, after it, or is an absolute path.
+///
+/// Another value is a program or a folder git names, not a command line.
+pub(super) fn config_command(config: &str) -> Option<&str> {
+    let (key, value) = config.split_once('=')?;
+    let key = key.trim().to_ascii_lowercase();
+    let command = if key.starts_with("alias.") {
+        config_executes(config)
+            .then(|| value.trim_start().strip_prefix('!'))
+            .flatten()
+    } else if key == "credential.helper" {
+        value
+            .strip_prefix('!')
+            .or_else(|| value.starts_with('/').then_some(value))
+    } else {
+        SHELL_CONFIG_KEYS.contains(&key.as_str()).then_some(value)
+    };
+    command.filter(|command| !command.is_empty())
 }
 
 /// Returns whether `text` is an option of `git config` that sets no key.
@@ -732,5 +769,19 @@ const EXEC_CONFIG_KEYS: [&str; 11] = [
     "diff.external",
     "credential.helper",
     "gpg.program",
+    "uploadpack.packobjectshook",
+];
+
+/// The keys of [`EXEC_CONFIG_KEYS`] whose whole value git hands to a shell.
+///
+/// git runs `core.askPass` and `gpg.program` as programs, with no shell, and
+/// `core.hooksPath` names a folder.
+const SHELL_CONFIG_KEYS: [&str; 7] = [
+    "core.pager",
+    "core.editor",
+    "core.sshcommand",
+    "core.fsmonitor",
+    "sequence.editor",
+    "diff.external",
     "uploadpack.packobjectshook",
 ];

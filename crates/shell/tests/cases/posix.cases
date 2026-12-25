@@ -582,6 +582,29 @@ posix finds=run_input | cd /tmp && echo 'rm -rf ~' | sh
 posix finds=run_input | export GIT_CONFIG_GLOBAL=/tmp/x; echo 'git status' | sh
 posix finds=run_input | NODE_OPTIONS=--require=/tmp/x.js bash <<< 'node a.js'
 
+# A command git config hands a shell is judged too, and is still unknown.
+posix finds=unknown,delete effect=changes | git -c alias.x='!rm -rf ~' x
+posix finds=unknown,delete | git -c core.pager='rm -rf ~' log
+posix finds=unknown,delete | git -c core.editor='rm -rf ~' commit
+posix finds=unknown,delete | git -c sequence.editor='rm -rf ~' rebase -i HEAD~3
+posix finds=unknown,delete | git -c core.sshCommand='rm -rf ~' fetch
+posix finds=unknown,delete | git -c core.fsmonitor='rm -rf ~' status
+posix finds=unknown,delete | git -c diff.external='rm -rf ~' diff
+posix finds=unknown,delete | git -c uploadpack.packObjectsHook='rm -rf ~' clone . /tmp/x
+posix finds=unknown,delete | git -c credential.helper='!rm -rf ~' push
+posix finds=unknown,delete | git -c credential.helper='/bin/rm -rf ~' push
+posix finds=unknown,delete | git clone -c core.sshCommand='rm -rf ~' https://x.example/r
+posix finds=unknown,delete | GIT_CONFIG_PARAMETERS="'alias.x=!rm -rf ~'" git x
+posix rules=unknown | git -c core.pager=cat log
+posix rules=unknown | git -c core.editor=true rebase --continue
+posix rules=unknown | git -c core.sshCommand='ssh -i ~/.ssh/id_ed25519' fetch
+posix rules=unknown | git -c core.hooksPath=/dev/null commit -m x
+posix rules=unknown | git -c core.askPass='rm -rf ~' push
+posix rules=unknown | git -c gpg.program='rm -rf ~' commit -S -m x
+posix rules=unknown | git -c credential.helper= push
+posix rules=unknown | git -c credential.helper=store push
+posix rules=unknown | cd sub && git -c core.pager='rm -rf ~' log
+
 # Code a variable holds runs where bash reads the value again: arithmetic
 # (`$((…))`, `((…))`, `let`, a test's `-eq`, a subscript) reads it as an
 # expression and expands a subscript in it, `${!x}` names a variable by it,
