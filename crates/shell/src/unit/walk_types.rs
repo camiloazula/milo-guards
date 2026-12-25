@@ -238,6 +238,12 @@ pub(crate) struct Opening {
     /// It is `None` when it feeds text, copies or closes a descriptor. What it
     /// opens is then not a file the line shows.
     pub(crate) redirect: Option<usize>,
+    /// The descriptor it copies, when it is a copy by number (`>&3`, `<&3`).
+    pub(crate) copies: Option<u64>,
+    /// Whether the line surely runs it once, in no branch, loop or subshell.
+    ///
+    /// The split sets it as it notes the opening.
+    pub(crate) once: bool,
     /// The folders the shell opens its file from (see [`OpensFrom`]).
     ///
     /// For a group they are where it starts, not where its commands go. It is
@@ -256,14 +262,16 @@ pub(crate) enum RedirectFlow {
 
 /// How a redirect is written on a descriptor.
 ///
-/// It holds the descriptor's number, the width in bytes of what it is written
-/// on (see [`Opening`]), and the folders the shell opens its file from. The
-/// number is `None` when the redirect writes none and the operator names none
+/// It holds the descriptor's number, the one it copies, and the width in bytes
+/// of what it is written on (see [`Opening`]). It also holds the folders the
+/// shell opens its file from. The number is `None` when the redirect writes none and the operator names none
 /// either. The operator `<&` names the input's, and `>&` the output's. The
 /// number is also `None` when it is no number (`{fd}`).
 #[derive(Debug, Clone, Default)]
 pub(crate) struct RedirectForm {
     pub(crate) descriptor: Option<u64>,
+    /// The descriptor it copies (see [`Opening::copies`]).
+    pub(crate) copies: Option<u64>,
     pub(crate) width: usize,
     pub(crate) from: Vec<Dir>,
     /// The units the shell opens it on, when fewer than the redirect is held on.

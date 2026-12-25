@@ -484,10 +484,33 @@ impl PosixWalker<'_> {
     pub(super) fn written(&self, redirect: Node<'_>, node: Node<'_>) -> RedirectForm {
         RedirectForm {
             descriptor: self.descriptor(redirect),
+            copies: self.copied_descriptor(redirect),
             width: node.end_byte().saturating_sub(node.start_byte()),
             from: self.opened.get(&redirect.id()).cloned().unwrap_or_default(),
             placed: None,
         }
+    }
+
+    /// Returns the descriptor a redirect copies by number (`3` in `>&3`).
+    ///
+    /// A move (`>&3-`) copies it too. A dynamic word (`>&$fd`) names none.
+    fn copied_descriptor(&self, redirect: Node<'_>) -> Option<u64> {
+        let mut cursor = redirect.walk();
+        let operator = redirect
+            .children(&mut cursor)
+            .find(|child| !child.is_named())
+            .map(|child| unit::text(&child, self.source));
+        if !matches!(operator, Some("<&" | ">&")) {
+            return None;
+        }
+        let word = self.arg(redirect.child_by_field_name("destination")?);
+        let text = word.known()?;
+        let number = text.strip_suffix('-').unwrap_or(text);
+        number
+            .bytes()
+            .all(|byte| byte.is_ascii_digit())
+            .then(|| number.parse().ok())
+            .flatten()
     }
 
     /// Returns the number of the descriptor a redirect is written on (`3` in `3< file`).

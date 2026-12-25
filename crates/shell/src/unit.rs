@@ -62,7 +62,7 @@ pub(crate) use variables::{
 };
 use walk_types::referenced_in;
 pub(crate) use walk_types::{
-    referenced, AliasCommands, Certainty, Defining, DotglobFlags, NestedUnits, OpensFrom,
+    referenced, AliasCommands, Certainty, Defining, DotglobFlags, NestedUnits, OpensFrom, Redirect,
     RedirectFlow, RedirectForm, WordSpan,
 };
 
