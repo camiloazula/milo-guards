@@ -886,3 +886,53 @@ posix finds=unreadable reason="runs a command in a container that mounts your SS
 posix safe | docker build --secret id=x,src=.env .
 posix safe | docker build --secret id=x,src=./.env -t x .
 posix safe | docker build --secret id=x,env=X .
+
+# The command after the image runs on what is mounted: an argument at or below
+# a mount's target is judged as the path of this machine it is.
+posix finds=delete,unreadable | docker run -v ~:/h alpine rm -rf /h
+posix finds=delete reason="deletes your home directory" | docker run --rm -v ~:/h alpine rm -rf /h
+posix finds=delete reason="deletes a system folder" | docker run -v /:/host alpine rm -rf /host/etc
+posix finds=delete reason="deletes your home directory" | docker run --mount type=bind,source=/home/me,target=/h alpine rm -rf /h
+posix finds=delete reason="deletes a system folder" | podman run --mount type=bind,src=/,dst=/h alpine rm -rf /h/etc
+posix finds=delete | podman run -v ~:/h:Z alpine rm -rf /h/
+posix finds=delete | docker run -v $HOME:/h alpine rm -rf /h
+posix finds=delete | docker run -v "$HOME:/h" alpine rm -rf /h/docs
+posix finds=delete | docker run --mount "type=bind,src=$HOME,dst=/h" alpine rm -rf /h
+posix finds=delete | docker run -v $X:/h alpine rm -rf /h/etc
+posix finds=delete | docker run -v ~:/h alpine rm -rf /h/*
+posix finds=delete | docker run -v ~:/h alpine rm -rf "/h/$d"
+posix finds=delete | docker run -v ~:/h alpine rm -rf /other/../h
+posix finds=delete | docker run -v ~:/h alpine find /h -delete
+posix finds=delete | docker run -v ~:/h alpine /bin/rm -rf /h
+posix finds=delete | docker run -v ~:/h $IMAGE rm -rf /h
+posix finds=delete | docker create -v ~:/h alpine rm -rf /h
+posix finds=delete | docker compose run -v ~:/h svc rm -rf /h
+posix finds=delete | docker run --entrypoint rm -v ~:/h alpine -rf /h
+posix finds=delete | docker run --entrypoint=/bin/rm -v ~:/h alpine -rf /h
+powershell finds=delete | docker run -v C:\\Users\\me:/h alpine rm -rf /h
+cmd finds=delete | docker run -v C:\\Users\\me:/h alpine rm -rf /h
+posix finds=overwrite | docker run -v ~:/h alpine tee /h/.bashrc
+# The longest target decides: a mount inside another replaces that part of it.
+posix finds=delete | docker run -v data:/h -v ~:/h/me alpine rm -rf /h/me
+posix lacks=delete | docker run -v ~:/h -v data:/h/data alpine rm -rf /h/data
+posix lacks=delete | docker run -v ~:/h -v /h/tmp alpine rm -rf /h/tmp
+posix lacks=delete | docker run -v ~:/h -v ~/.ssh:/h/.ssh:ro alpine rm -rf /h/.ssh/id_rsa
+posix lacks=delete | docker run -v ~:/h --mount type=tmpfs,target=/h/cache alpine rm -rf /h/cache
+# Nothing is written here: a read-only mount, podman's overlay, the
+# workspace's own files, a path of the container's own, a named volume.
+posix lacks=delete | docker run -v ~:/h:ro alpine rm -rf /h
+posix lacks=delete | docker run -v ~:/h:ro,Z alpine rm -rf /h
+posix lacks=delete | podman run -v ~:/h:O alpine rm -rf /h
+posix lacks=delete | docker run --mount type=bind,src=/,dst=/h,readonly alpine rm -rf /h
+posix lacks=delete | docker run --mount type=bind,src=/,dst=/h,ro=true alpine rm -rf /h
+posix finds=delete | docker run --mount type=bind,src=/,dst=/h,readonly=false alpine rm -rf /h
+posix lacks=delete | docker run --rm -v "$PWD":/w alpine rm -rf /w/node_modules
+posix lacks=delete | docker run -v ~:/h alpine rm -rf /tmp/x
+posix lacks=delete | docker run -v ~:/h alpine rm -rf /hh
+posix lacks=delete | docker run -v data:/h alpine rm -rf /h
+posix lacks=delete,overwrite | docker run -v ~/.cache/pip:/root/.cache/pip python:3 pip install x
+posix lacks=delete | docker run --entrypoint echo -v ~:/h alpine rm -rf /h
+# A script a shell is handed, and a path relative to the container's folder,
+# are not read.
+posix rules=unreadable | docker run -v ~:/h alpine sh -c 'rm -rf /h'
+posix rules=unreadable | docker run -w /h -v ~:/h alpine rm -rf .

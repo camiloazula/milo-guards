@@ -10,6 +10,9 @@
 //! - the configuration file `ssh` reads (`-F`), whose commands the guard
 //!   does not see;
 //! - the files OpenSSH's programs write.
+//!
+//! The command of a container that mounts a path is judged for the files it
+//! changes there.
 
 use super::resources::{self, ENGINE_VALUES};
 use super::Checker;
@@ -20,10 +23,12 @@ use crate::{Rule, Shell};
 use std::collections::HashSet;
 
 mod build;
+mod command;
 mod copy;
 mod mounts;
 
 use build::build_options;
+use command::{mount_bind, volume_bind, Binds, ContainerCommand};
 pub(super) use copy::container_copy;
 use mounts::{
     dynamic_option_text, first_field, is_name_char, mount_source, plain_temporary, scanned_mounts,
@@ -161,14 +166,18 @@ impl Checker<'_> {
     pub(super) fn judge_mounts(&mut self, unit: &Unit, key: &str) {
         let key = resources::read_as(key);
         let folders = self.own_folder_writes(unit.shell);
+        let mut command = ContainerCommand::default();
         let given = if let Some(options) = run_options(key, &unit.args) {
-            given_mounts(unit, options)
+            let read = given_mounts(unit, options);
+            command = read.command;
+            read.given
         } else if let Some(options) = scanned_options(key, &unit.args) {
             scanned_mounts(unit, options, build_options(key, &unit.args).is_some())
         } else {
             return;
         };
         let mut sources = Vec::new();
+        let mut binds = Binds::default();
         for given in given {
             match given {
                 MountOption::Reach(words, word) => {
@@ -187,9 +196,13 @@ impl Checker<'_> {
                         );
                     }
                 }
-                MountOption::Volume(value) => sources.extend(volume_source(&value, folders)),
+                MountOption::Volume(value) => {
+                    sources.extend(volume_source(&value, folders));
+                    binds.add(volume_bind(&value, folders));
+                }
                 MountOption::Mount(value) => {
                     sources.extend(mount_source(&value, folders, MountedBy::Mount));
+                    binds.add(mount_bind(&value, folders));
                 }
                 MountOption::Secret(value) => {
                     sources.extend(mount_source(&value, folders, MountedBy::Secret));
@@ -214,6 +227,7 @@ impl Checker<'_> {
                 );
             }
         }
+        self.judge_container_command(unit, &command, &binds);
     }
 
     /// Returns where `path` lands when it is not the agent's own.
@@ -354,6 +368,12 @@ fn run_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
     }
 }
 
+/// What [`given_mounts`] reads of the words of a `run`.
+struct RunRead<'a> {
+    given: Vec<MountOption>,
+    command: ContainerCommand<'a>,
+}
+
 /// Returns what the options of a `run` give to mount, read as pflag reads them.
 ///
 /// `options` start after the command and are the unit's own words. They run
@@ -362,11 +382,15 @@ fn run_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
 /// image is the container's command's own. An option that may take a value
 /// or none ([`RUN_EITHER`]) is read both ways. So each source the options may
 /// go on from is read once.
-fn given_mounts(unit: &Unit, options: &[Arg]) -> Vec<MountOption> {
+fn given_mounts<'a>(unit: &'a Unit, options: &'a [Arg]) -> RunRead<'a> {
     let mut walk = MountWalk {
         unit,
         options,
         given: Vec::new(),
+        command: ContainerCommand {
+            words: options,
+            ..ContainerCommand::default()
+        },
         ahead: vec![ReadFrom {
             at: 0,
             after_rootfs: false,
@@ -397,6 +421,7 @@ fn given_mounts(unit: &Unit, options: &[Arg]) -> Vec<MountOption> {
                 // With a word after it, it may be options. As the image after
                 // `--rootfs`, it is the path. One that starts as an option and
                 // is not taken as one may be any.
+                walk.command.images.push(at);
                 if rootfs {
                     walk.given.push(MountOption::Rootfs(arg.clone()));
                 } else if (at + 1 < options.len() && may_split(arg, unit.shell))
@@ -408,12 +433,14 @@ fn given_mounts(unit: &Unit, options: &[Arg]) -> Vec<MountOption> {
             };
             if text == "--" {
                 // The word after it is the image.
+                walk.command.images.push(at + 1);
                 if let (true, Some(image)) = (rootfs, options.get(at + 1)) {
                     walk.given.push(MountOption::Rootfs(image.clone()));
                 }
                 break;
             }
             if text.len() < 2 || !text.starts_with('-') {
+                walk.command.images.push(at);
                 if rootfs {
                     walk.given.push(MountOption::Rootfs(arg.clone()));
                 }
@@ -429,7 +456,10 @@ fn given_mounts(unit: &Unit, options: &[Arg]) -> Vec<MountOption> {
             }
         }
     }
-    walk.given
+    RunRead {
+        given: walk.given,
+        command: walk.command,
+    }
 }
 
 /// What `given_mounts` has read, and the sources it has still to read from.
@@ -437,6 +467,8 @@ struct MountWalk<'a> {
     unit: &'a Unit,
     options: &'a [Arg],
     given: Vec<MountOption>,
+    /// Where the command starts, as far as it is read.
+    command: ContainerCommand<'a>,
     /// The sources the options are still to be read from.
     ahead: Vec<ReadFrom>,
 }
@@ -504,6 +536,7 @@ impl MountWalk<'_> {
             ("volume", Some(value)) => self.given.push(MountOption::Volume(value)),
             ("mount", Some(value)) => self.given.push(MountOption::Mount(value)),
             ("device", Some(value)) => self.given.push(MountOption::Device(value)),
+            ("entrypoint", Some(value)) => self.command.entrypoint = Some(value),
             (name, Some(value)) => {
                 if let Some(words) = reach(name, &value) {
                     self.given.push(MountOption::Reach(words, value));

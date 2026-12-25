@@ -171,7 +171,7 @@ name in quotes (`"rsync"`).
 | `tar` | `programs/archives/tar.rs`; the commands it runs, added in `launch/read/programs.rs` | `detect/archives.rs` (unpacks and writes), `detect/send/archives.rs` (packing a secret) |
 | `rm` | its operands, in `detect/files.rs` (`judge_if_deletes`) | `detect/removes.rs` (`judge_delete`, `judge_delete_link`) |
 | `ssh` | `launch/read/named_commands/ssh.rs` (the remote command, the files its settings name) | `detect/containers_and_ssh.rs` (`judge_ssh_configuration`), `detect/send/tables.rs` (`scp`, `sftp`) |
-| `docker` | with the rules, in `detect/containers_and_ssh.rs` | `detect/containers_and_ssh/` (mounts, build, copy), `detect/resources/containers.rs` (containers and images it destroys) |
+| `docker` | with the rules, in `detect/containers_and_ssh.rs` | `detect/containers_and_ssh/` (mounts, a mounted command, build, copy), `detect/resources/containers.rs` (containers and images it destroys) |
 | `python` | `launch/read/interpreters/names.rs`, `launch/read/interpreters/options.rs`; inline code in `inline_code/` | `detect/runs.rs` (a script it runs) |
 | `find` | `launch/read/find.rs`, `launch/read/find/` (what it searches and acts on); `-exec` in `launch/add/program_steps.rs` | `detect/files/handlers.rs` (`judge_find_deletes`), `detect/listings.rs`; `effect/operands/listed_paths.rs` |
 | `sed` | `programs/sed_script.rs` (its script) | `detect/files/sed.rs` (`sed -i`) |
@@ -297,6 +297,7 @@ the entry points against the source.
 | `detect/archives.rs` | `Checker` | `judge_archiver`, `judge_pack_and_remove` |
 | `detect/compressors.rs` | `Checker` | `files_written_beside`, `judge_compressor`, `judge_compressor_writes`, `judge_if_compressor_outputs`, `judge_windows_compress` |
 | `detect/containers_and_ssh.rs` | `Checker` | `device_reach`, `judge_mounts`, `judge_ssh_configuration`, `own_folder_writes`, `place_beyond_workspace` |
+| `detect/containers_and_ssh/command.rs` | `Checker` | `judge_container_command` |
 | `detect/containers_and_ssh/build.rs` | `Checker` | `judge_builds` |
 | `detect/containers_and_ssh/copy.rs` | `Checker` | `judge_container_copy` |
 | `detect/data.rs` | `Checker` | `add_statements_fed_to`, `client_args_as_read`, `database_client_of`, `files_client_writes`, `judge_client_acts`, `judge_client_given`, `judge_client_input_stages`, `judge_client_program`, `judge_databases`, `judge_if_line_shown`, `judge_if_within_budget`, `judge_if_words_shown`, `judge_nested_line`, `judge_statements`, `is_run_here`, `note_client_program_writes`, `note_line_writes`, `note_program_writes`, `reads_client_program`, `statement_as_read` |

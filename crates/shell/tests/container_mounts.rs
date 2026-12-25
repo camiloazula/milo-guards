@@ -1,7 +1,8 @@
 //! A container that mounts a path of this machine runs a command the line
 //! hides.
 //!
-//! The command runs on the files the container mounts.
+//! The command runs on the files the container mounts. What the line shows of
+//! it is judged on the paths of this machine its arguments name.
 //!
 //! The mounts are `-v` and `--mount` of `docker`, `podman` and `nerdctl`, with
 //! `run` or `create`, and compose's `run`. A path beyond the workspace, or a

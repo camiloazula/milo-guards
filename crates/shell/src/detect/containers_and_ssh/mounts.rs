@@ -331,7 +331,7 @@ fn holds_expansion(field: &str, shell: Shell) -> bool {
 ///
 /// A field that starts with a quote ends at the next one that is not doubled. A
 /// quote anywhere else is kept.
-fn csv_fields(text: &str) -> Vec<String> {
+pub(super) fn csv_fields(text: &str) -> Vec<String> {
     let mut fields = Vec::new();
     let mut field = String::new();
     let mut quoted = false;

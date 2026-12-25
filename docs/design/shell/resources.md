@@ -151,7 +151,9 @@ The global options of each program that take a value (`-H`, `--context`, `-n`) a
 
 A container may mount a path of the machine.
 Such a mount is the volume and mount options of `docker`, `podman` and `nerdctl`, for `run`, `create`, `container run` and compose's `run`.
-Such a container runs a command on the files there that the line does not show.
+Such a container runs a command on the files there.
+The line shows only part of what that command does, so the mount stays `unreadable`.
+What it does show is [judged too](#the-containers-command).
 
 These sources are `unreadable`, "runs a command in a container that mounts" the place, as bubblewrap's binds are:
 
@@ -181,6 +183,24 @@ These are a mount of the machine:
 
 - the temporary folder itself;
 - what other programs keep in it: the sockets and folders of the display, terminal and agents, and a name that starts with a dot.
+
+### The container's command
+
+The command is the words after the image, or the program `--entrypoint` names with them.
+An argument at or below a mount's target is read as the path of this machine it is.
+The longest target wins, and a target is matched whole part by whole part.
+The command is then judged by the file rules, with those arguments and its options.
+So `docker run -v ~:/h alpine rm -rf /h` is a `delete` of your home directory.
+
+The other arguments are the container's own, and are dropped.
+So is an argument under a read-only mount (`:ro`, `readonly`), podman's overlay (`:O`) or a volume of the container's own.
+A command with no argument under a mount is not judged.
+
+These are not read:
+
+- a script handed to a shell (`sh -c 'rm -rf /h'`);
+- a path relative to the container's folder (`-w /h … rm -rf .`);
+- what a program of the command starts (`find /h -exec rm {} +`).
 
 ### How the options are read
 
