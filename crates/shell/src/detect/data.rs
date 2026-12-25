@@ -48,9 +48,9 @@ mod tools;
 use clients::{Client, ClientLanguage, CLICKHOUSE, CLIENTS, CQLSH, MONGO, MYSQL, PSQL, SQLCMD};
 use embedded::{embedded, DUCKDB, SQLITE};
 pub(crate) use feed::Nest;
-pub(super) use feed::{feeding, Cache};
+pub(super) use feed::{feeding, printed_text, Cache};
 use feed::{is_stdin, runs_file, StageKey, Upstream};
-use options::{given_programs, program_split, read_text, Asked, ClientStatements};
+use options::{given_programs, program_split, read_text, words_split, Asked, ClientStatements};
 use tools::{asks_help, invoke_sqlcmd_queries};
 
 /// The reason for a client that runs statements the line does not show.
@@ -527,6 +527,23 @@ impl Checker<'_> {
     /// An example is the text of `echo 'rm -rf ~' | sh`.
     pub(super) fn judge_if_line_shown(&mut self, unit: &Unit, text: &str) -> bool {
         self.is_run_here(unit) && self.judge_if_within_budget(&Program::Line(text.to_string()))
+    }
+
+    /// Judges a program and its `words`, which `unit` runs, by every rule.
+    ///
+    /// It returns whether they were judged, on the terms of
+    /// [`Self::judge_if_line_shown`].
+    pub(super) fn judge_if_words_shown(&mut self, unit: &Unit, words: Vec<Arg>) -> bool {
+        let length = words.iter().map(|word| word.text().len() + 1).sum();
+        let mut words = words.into_iter();
+        let Some(program) = words.next() else {
+            return false;
+        };
+        if !self.is_run_here(unit) || !self.database_cache.nest.take(length) {
+            return false;
+        }
+        self.judge_nested_line(&words_split(program, words.collect()));
+        true
     }
 
     /// Judges `program` once, and returns whether the budget let it be read.

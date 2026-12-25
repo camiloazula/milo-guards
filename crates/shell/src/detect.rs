@@ -281,6 +281,7 @@ impl Checker<'_> {
             if runs == WrittenRuns::Judged {
                 self.judge_startup_then_run(at, unit, None);
             }
+            self.judge_if_program_printed(unit);
             return;
         };
         self.judge_elevated(unit, &key);

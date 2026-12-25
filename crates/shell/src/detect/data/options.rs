@@ -506,14 +506,20 @@ pub(super) fn given_programs(
 pub(super) fn program_split(program: &Program) -> crate::unit::Split {
     match program {
         Program::Line(line) => crate::unit::split(line, Shell::Posix, Purpose::Judge),
-        Program::Words(words) => {
-            let mut split = crate::unit::Split::default();
-            if let Some((first, rest)) = words.split_first() {
+        Program::Words(words) => match words.split_first() {
+            Some((first, rest)) => {
                 let args = rest.iter().cloned().map(Arg::Known).collect();
-                let unit = Unit::new(Shell::Posix, Arg::Known(first.clone()), args, None);
-                crate::launch::add(&mut split, unit, 0);
+                words_split(Arg::Known(first.clone()), args)
             }
-            split
-        }
+            None => crate::unit::Split::default(),
+        },
     }
+}
+
+/// Returns `program` and its `args`, split as a POSIX line of its own.
+pub(super) fn words_split(program: Arg, args: Vec<Arg>) -> crate::unit::Split {
+    let mut split = crate::unit::Split::default();
+    let unit = Unit::new(Shell::Posix, program, args, None);
+    crate::launch::add(&mut split, unit, 0);
+    split
 }

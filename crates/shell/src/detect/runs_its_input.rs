@@ -2,17 +2,19 @@
 //!
 //! A shell or an interpreter may run what it reads from its input, and a
 //! download piped into it counts. The line may show the text a shell reads, as
-//! in `echo 'rm -rf ~' | sh`. Text the line shows is judged as a line of its own.
+//! in `echo 'rm -rf ~' | sh`. It may also print the name of a program, as in
+//! `$(echo rm) -rf ~`. Text the line shows is judged as a line of its own.
 
 use std::collections::HashSet;
 
 use milo_guards_core::reasons::UNREAD;
 
+use super::data::printed_text;
 use super::Checker;
 use crate::finding_message::Message;
 use crate::launch::ShellFamily;
 use crate::unit::{Arg, InputReader, Unit};
-use crate::Rule;
+use crate::{Purpose, Rule, Shell};
 
 impl Checker<'_> {
     /// Judges a shell or an interpreter reading what to run from its input.
@@ -137,9 +139,60 @@ impl Checker<'_> {
         }
     }
 
+    /// Judges what runs when `echo` in a substitution prints the program's name.
+    ///
+    /// It returns whether it was judged. The program word is one substitution,
+    /// and its one command is an `echo` or `printf` of known words. The words it
+    /// prints and the unit's arguments are then judged as a program and its
+    /// words (`$(echo rm) -rf ~`).
+    pub(super) fn judge_if_program_printed(&mut self, unit: &Unit) -> bool {
+        let Some(body) = substitution_body(&unit.program) else {
+            return false;
+        };
+        let split = crate::unit::split(body, Shell::Posix, Purpose::Judge);
+        let [echo] = split.units() else {
+            return false;
+        };
+        if !split.findings().is_empty()
+            || !split.writes().is_empty()
+            || !split.redirects().is_empty()
+        {
+            return false;
+        }
+        let Some(printed) = printed_text(echo) else {
+            return false;
+        };
+        let words = printed
+            .split_ascii_whitespace()
+            .map(|word| Arg::Known(word.to_string()))
+            .chain(unit.args.iter().cloned())
+            .collect();
+        self.judge_if_words_shown(unit, words)
+    }
 }
 
 /// Returns whether the program `key` reads cmd's or PowerShell's language.
 fn reads_windows_language(key: &str) -> bool {
     matches!(key, "cmd" | "powershell" | "pwsh" | "invoke-expression")
+}
+
+/// Returns what is inside `program`, when it is one `$(…)` or backtick substitution.
+///
+/// A backtick substitution with a backslash or another backtick is not taken:
+/// the shell reads those first.
+fn substitution_body(program: &Arg) -> Option<&str> {
+    if !program.is_unknown() {
+        return None;
+    }
+    let word = program.text();
+    let dollar = word
+        .strip_prefix("$(")
+        .and_then(|rest| rest.strip_suffix(')'))
+        // `$((…))` is arithmetic.
+        .filter(|body| !body.starts_with('('));
+    dollar.or_else(|| {
+        word.strip_prefix('`')
+            .and_then(|rest| rest.strip_suffix('`'))
+            .filter(|body| !body.contains(['`', '\\']))
+    })
 }

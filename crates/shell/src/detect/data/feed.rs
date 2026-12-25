@@ -346,6 +346,18 @@ fn producer_output(unit: &Unit, left: usize) -> ProducerOutput {
     }
 }
 
+/// Returns what an `echo` or `printf` prints, when every shell agrees.
+pub(in crate::detect) fn printed_text(unit: &Unit) -> Option<String> {
+    if !matches!(unit.key().as_deref(), Some("echo" | "printf")) {
+        return None;
+    }
+    let printed = producer_output(unit, TEXT_LIMIT);
+    match unique(printed.texts.iter()).as_slice() {
+        [text] if !printed.over && !printed.runs => text.known().map(str::to_string),
+        _ => None,
+    }
+}
+
 /// Returns the texts the programs of a stage print, each alone and all together.
 ///
 /// What they print one after the other can be a statement that none prints alone,

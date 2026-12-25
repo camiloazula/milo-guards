@@ -22,6 +22,7 @@ they were written in.
 
 - `milo-guards-shell`: text a line shows a shell reads is judged, so `echo 'rm -rf ~' | sh` is `delete`; `run_input` stays for input not shown in full.
 - `milo-guards-shell`: a command given through git config is judged too, so `git -c core.pager='rm -rf ~' log` is also `delete`.
+- `milo-guards-shell`: a program name printed by `echo` in a substitution is judged, so `$(echo rm) -rf ~` is also `delete`.
 
 ## 0.4.2 (2026-12-23)
 

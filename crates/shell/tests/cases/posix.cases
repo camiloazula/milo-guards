@@ -582,6 +582,19 @@ posix finds=run_input | cd /tmp && echo 'rm -rf ~' | sh
 posix finds=run_input | export GIT_CONFIG_GLOBAL=/tmp/x; echo 'git status' | sh
 posix finds=run_input | NODE_OPTIONS=--require=/tmp/x.js bash <<< 'node a.js'
 
+# A substitution that only prints the program's name is judged as that program.
+posix first=unknown finds=delete reason="runs a program only known when it runs" effect=changes | $(echo rm) -rf ~
+posix finds=unknown,delete | `echo rm` -rf ~
+posix finds=unknown,delete | $(printf rm) -rf ~
+posix finds=unknown,delete | $(echo rm -rf) ~
+posix finds=unknown,delete | sudo $(echo -n rm) -rf ~
+posix finds=unknown lacks=delete | $(which python3) x.py
+posix finds=unknown lacks=delete | $(echo ls) -la
+posix finds=unknown lacks=delete | $CC x.c
+posix finds=unknown lacks=delete | $(echo "$x") -rf ~
+posix finds=unknown lacks=delete | $(echo rm | rev) -rf ~
+posix finds=unknown lacks=delete | $(echo a)$(echo b) -rf ~
+
 # A command git config hands a shell is judged too, and is still unknown.
 posix finds=unknown,delete effect=changes | git -c alias.x='!rm -rf ~' x
 posix finds=unknown,delete | git -c core.pager='rm -rf ~' log
