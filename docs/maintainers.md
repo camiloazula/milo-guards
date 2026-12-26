@@ -617,9 +617,19 @@ lists them:
 - each guard's own promises hold, as its `robust` test holds them.
 
 An input's first byte picks the machine it is judged on (and the access or
-the language), and the rest is the text. A target starts from the text of
-every case of its guard. Each runs on the test machine nearest the one its
-case names: the case files are its seeds.
+the language), and the rest is the text. The case files are a target's
+seeds: the text of every case of its guard. Each runs on the test machine
+nearest the one its case names.
+
+A run starts from at most 3,500 distinct seeds (`MOST_SEEDS` in
+`tools/fuzz/src/run.rs`). A target with more seeds takes an even spread over
+all of them. The spread moves on each week, so the weekly runs in turn start
+from every seed. The tool's `seeds` command still writes every one.
+
+libFuzzer replays the seeds before it makes a new input, and the run's time
+counts that. What earlier runs left in `target/fuzz/corpus/<target>` is
+replayed too, and counts in the time. A run that tries nothing new in its time
+fails: give it more seconds. A run with `--keep-going` is not checked for this.
 
 The gate holds the same promises. `crates/guards/tests/promises.rs` runs
 the same functions, with no fuzzer and no nightly. It runs them on the case
@@ -643,10 +653,12 @@ cargo install --locked cargo-fuzz
 
 The recipe runs these steps:
 1. It formats, lints and tests the tool with the pinned Rust.
-2. Its runner writes the seeds of the target to
+2. Its runner writes the seeds the run starts from to
    `target/fuzz/seeds/<target>`.
 3. It builds the target with cargo-fuzz and that nightly. It names the
    nightly to the cargo-fuzz it starts: the workspace never builds with it.
+   It also passes `--target`, the host of that nightly's `rustc`. Otherwise a
+   prebuilt cargo-fuzz, which is a musl binary on Linux, would build for musl.
 4. It runs the target under libFuzzer. Each input is held to five seconds
    and 2 GB (`-timeout=5`, `-rss_limit_mb=2048`). What it learns goes in
    `target/fuzz/corpus/<target>`.
@@ -701,7 +713,7 @@ The tool is a package of its own, which the workspace excludes, as
   what it alone builds on. It is under the NCSA licence of LLVM's
   libFuzzer, which `deny.toml` allows for it alone.
 - Its one file that starts a process is `src/run.rs`, which starts
-  cargo-fuzz.
+  cargo-fuzz and the nightly's `rustc`.
 
 Move its nightly to a newer date by hand, in `rust-toolchain.toml` and the
 fuzz workflow together.

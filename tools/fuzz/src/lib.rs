@@ -13,7 +13,8 @@
 //! `crates/guards/tests/common/promises.rs` by its path. The gate's
 //! `tests/promises.rs` holds them on case lines changed at random. So both hold
 //! one list. The seeds of a target are the text of every case of the guard it
-//! fuzzes ([`seeds`], included the same way).
+//! fuzzes ([`seeds`], included the same way). A run starts from at most
+//! [`run::MOST_SEEDS`] of them.
 //!
 //! It is a tool of the repository, not a guard. [`run`] starts cargo-fuzz,
 //! which no crate under `crates/` may do, and it is never published. It never
