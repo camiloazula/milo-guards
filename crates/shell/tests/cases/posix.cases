@@ -593,6 +593,7 @@ posix finds=unknown lacks=delete | $(echo ls) -la
 posix finds=unknown lacks=delete | $CC x.c
 posix finds=unknown lacks=delete | $(echo "$x") -rf ~
 posix finds=unknown lacks=delete | $(echo rm | rev) -rf ~
+posix finds=unknown lacks=delete | $(echo rm > f) -rf ~
 posix finds=unknown lacks=delete | $(echo a)$(echo b) -rf ~
 
 # A command git config hands a shell is judged too, and is still unknown.
@@ -623,6 +624,8 @@ posix finds=unknown,delete | git -c alias.X='!rm -rf' x ~
 posix finds=delete reason="deletes a path only known when it runs" | git -c alias.x='!rm -rf' x "$d"
 posix finds=unknown,read_secret | git -c alias.x='!cat' x ~/.ssh/id_rsa
 posix finds=unknown lacks=delete | git -c alias.x='!rm -rf' y ~
+posix finds=unknown lacks=delete | git -c alias.x='!echo' x 'a; rm -rf ~'
+posix finds=unknown lacks=delete | git -c alias.x='!echo' x "it's; rm -rf ~"
 # A git moved by its options runs the command in a folder not known.
 posix finds=delete reason="deletes the whole workspace" | git -c core.pager='rm -rf .' log
 posix finds=delete reason="deletes a path only known when it runs" | git -C /tmp/r -c core.pager='rm -rf .' log

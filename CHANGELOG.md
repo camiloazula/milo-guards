@@ -18,6 +18,10 @@ they were written in.
 
 ## Unreleased
 
+## 0.4.3 (2026-12-26)
+
+A patch release: the shell guard judges what a line shows behind a pipe, git config, a variable, an open connection or a container's mount. Nothing a caller compiles against changes. Upgrade steps: [docs/releases/0.4.3.md](docs/releases/0.4.3.md).
+
 ### Fixed
 
 - `milo-guards-shell`: text a line shows a shell reads is judged too, so `echo 'rm -rf ~' | sh` is `delete` beside `run_input` ([#616](https://github.com/camiloazula/milo-guards/pull/616)).

