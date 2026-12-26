@@ -199,7 +199,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "milo-guards"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "milo-guards-code",
  "milo-guards-core",
@@ -213,7 +213,7 @@ dependencies = [
 
 [[package]]
 name = "milo-guards-code"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "milo-guards-code",
  "milo-guards-testkit",
@@ -226,14 +226,14 @@ dependencies = [
 
 [[package]]
 name = "milo-guards-core"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "milo-guards-testkit",
 ]
 
 [[package]]
 name = "milo-guards-file"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "milo-guards-core",
  "milo-guards-testkit",
@@ -241,11 +241,11 @@ dependencies = [
 
 [[package]]
 name = "milo-guards-repo-check"
-version = "0.4.2"
+version = "0.4.3"
 
 [[package]]
 name = "milo-guards-script"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "milo-guards-code",
  "milo-guards-core",
@@ -255,7 +255,7 @@ dependencies = [
 
 [[package]]
 name = "milo-guards-secrets"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "milo-guards-core",
  "milo-guards-testkit",
@@ -264,7 +264,7 @@ dependencies = [
 
 [[package]]
 name = "milo-guards-shell"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "milo-guards-code",
  "milo-guards-core",
@@ -278,14 +278,14 @@ dependencies = [
 
 [[package]]
 name = "milo-guards-testkit"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "milo-guards-core",
 ]
 
 [[package]]
 name = "milo-guards-url"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "milo-guards-core",
  "milo-guards-testkit",
