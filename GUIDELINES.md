@@ -143,7 +143,7 @@ crates depend on each other and how that is enforced is in
   [Architecture](docs/design/architecture.md)
 - **Rust only.** Checks and tools are Rust tests or binaries, never scripts in
   another language. [Architecture](docs/design/architecture.md) There are
-  two exceptions:
+  four exceptions:
   - The shell inside the steps of `.github/workflows/release.yml`. It
     decides whether a tag is a release, and which crates are still to
     publish. A Rust tool there would be compiled in the job that holds the
@@ -152,6 +152,10 @@ crates depend on each other and how that is enforced is in
     reach PowerShell's own parser. Only PowerShell (or .NET) can call it.
     The lines are embedded in its Rust, take every line as data, and run
     none.
+  - The shell inside `.github/workflows/issue-labels.yml`. It only reads and
+    labels issues through GitHub's API, so there is nothing to build.
+  - The shell inside `.github/workflows/restart-mac.yml`. It only restarts a
+    Mac job that got no machine, through GitHub's API.
 
   No other workflow and no file of the repository holds a script. [Releasing](docs/maintainers.md#releasing),
   [Shell](docs/design/shell/grammars.md#the-grammars-beside-the-real-shells)
