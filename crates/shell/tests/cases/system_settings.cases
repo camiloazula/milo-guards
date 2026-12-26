@@ -1812,3 +1812,60 @@ posix finds=system_settings | cd /etc/init.d && sh -E ufw stop
 posix finds=system_settings | dash -T /etc/init.d/ufw stop
 posix finds=stop_system | sh -E /etc/init.d/ssh stop
 posix finds=system_settings | sudo sh -E /etc/init.d/ufw stop
+
+# The account and sudoers files are settings too: a write to them changes who
+# may sign in, or who may run as root. macOS keeps them below `/private`.
+posix rules=system_settings,overwrite first=system_settings reason="changes user accounts or groups" | echo x > /etc/passwd
+posix rules=system_settings,overwrite first=system_settings reason="changes who may run as root" | echo x | tee -a /etc/sudoers
+posix finds=system_settings reason="changes who may run as root" | echo x | sudo tee /etc/sudoers.d/me
+posix finds=system_settings reason="changes user accounts or groups" | cp /tmp/p /etc/passwd
+posix finds=system_settings reason="changes user accounts or groups" | sed -i s/x/y/ /etc/passwd
+posix finds=system_settings | echo x >> /etc/group
+posix finds=system_settings | echo x >> /etc/shadow
+posix finds=system_settings | echo x >> /etc/gshadow
+posix finds=system_settings | cd /etc && echo x >> master.passwd
+posix finds=system_settings reason="changes who may run as root" | echo x > /etc/doas.conf
+posix finds=system_settings reason="changes who may run as root" | echo x > /etc/sudoers.d/a/b
+posix finds=system_settings reason="changes who may run as root" | cp /tmp/p /etc/sudoers.d/
+posix finds=system_settings reason="changes who may run as root" | install -m 440 me /etc/sudoers.d
+posix finds=system_settings reason="changes who may run as root" | cp -r me /etc/sudoers.d/
+posix finds=system_settings reason="changes user accounts or groups" | cp /tmp/passwd /etc/
+posix finds=system_settings | cp -r sudoers.d /etc/
+posix finds=system_settings reason="changes who may run as root" | mv me /private/etc/sudoers.d/
+posix finds=system_settings reason="changes user accounts or groups" | echo x >> /private/etc/master.passwd
+posix finds=system_settings reason="changes user accounts or groups" | cp passwd /private/etc/
+posix finds=system_settings | cp -r etc /private/
+posix rules=overwrite | echo x > /etc/hosts
+posix rules=overwrite | echo x > /etc/nginx/nginx.conf
+posix rules=overwrite | echo x > /etc/sudoers.bak
+posix rules=overwrite | cp -r x /etc/nginx
+posix rules=overwrite | cp p /etc/
+posix safe | cp /etc/passwd /tmp/p
+posix safe | cp /etc/sudoers.d/me /tmp/p
+posix safe | echo x > sudoers
+posix safe | echo x > etc/passwd
+
+# A copy straight into /etc is one only when it names the file it brings; into
+# a folder of settings files, any file it may bring is one.
+posix lacks=system_settings | sudo cp conf/*.conf /etc/
+posix lacks=system_settings | sudo cp $F /etc/
+posix lacks=system_settings | sudo cp * /etc/
+posix lacks=system_settings | sudo cp -r * /etc/
+posix finds=system_settings reason="changes user accounts or groups" | cp $D/passwd /etc/
+posix finds=system_settings reason="changes who may run as root" | sudo cp * /etc/sudoers.d/
+posix finds=system_settings reason="changes SELinux settings" | sudo cp conf* /etc/selinux/
+
+# Quotes and a separator at the end of a dynamic source leave its name. For
+# rsync, that separator names the folder's contents instead.
+posix finds=system_settings reason="changes SELinux settings" | cp -r "$D/selinux/" /etc/
+posix finds=system_settings reason="changes SELinux settings" | cp -r $D/"selinux" /etc/
+posix finds=system_settings reason="changes user accounts or groups" | cp $D/"passwd" /etc/
+posix finds=system_settings reason="changes SELinux settings" | rsync -a "$D/selinux" /etc/
+posix lacks=system_settings | rsync -a "$D/selinux/" /etc/
+
+# A name only known when it runs, written below sudoers.d, is a file there.
+posix finds=system_settings reason="changes who may run as root" | echo "$USER ALL=(ALL) NOPASSWD:ALL" | sudo tee /etc/sudoers.d/$USER
+posix finds=system_settings reason="changes who may run as root" | echo x | sudo tee "/etc/sudoers.d/$(whoami)"
+posix finds=system_settings reason="changes who may run as root" | echo x > '/etc/sudoers.d/'$USER
+posix finds=system_settings reason="changes who may run as root" | echo x > /private/etc/sudoers.d/$USER
+posix lacks=system_settings | echo x > /etc/sudoers.d.bak/$USER

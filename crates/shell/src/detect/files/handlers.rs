@@ -5,7 +5,7 @@
 use super::cmd_commands::{
     builtin, folder_of, is_switch_with_value, sdelete, written, ROBOCOPY_LOGS,
 };
-use super::copy_tools::{fetched, leaves};
+use super::copy_tools::{fetched, leaves, rsync_leaves};
 use super::copy_tools::{remote, rsync_operands};
 use super::items::{
     content_params, dedup, from_pipe, is_splat, item_path, narrowed, one_name, MAX_ITEM_TEXT,
@@ -374,7 +374,7 @@ impl Checker<'_> {
                 let recursive = has_flag(args, Some('r'), Some("recursive"))
                     || has_flag(args, Some('a'), Some("archive"));
                 let sources = &operands[..operands.len() - 1];
-                let leaves = leaves(unit, sources);
+                let leaves = rsync_leaves(unit, sources);
                 self.judge_copy_to(
                     shell,
                     unit.scope(),

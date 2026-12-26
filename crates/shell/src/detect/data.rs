@@ -20,7 +20,8 @@
 //! of its own and judged by every rule. One it does not show is `unknown`.
 
 use super::{resources, Checker};
-use crate::unit::{Arg, Unit};
+use crate::arg::OPAQUE;
+use crate::unit::{Arg, Dir, Unit};
 use crate::{Rule, Shell};
 
 mod reader;
@@ -47,9 +48,9 @@ mod tools;
 use clients::{Client, ClientLanguage, CLICKHOUSE, CLIENTS, CQLSH, MONGO, MYSQL, PSQL, SQLCMD};
 use embedded::{embedded, DUCKDB, SQLITE};
 pub(crate) use feed::Nest;
-pub(super) use feed::{feeding, Cache};
+pub(super) use feed::{feeding, printed_text, Cache};
 use feed::{is_stdin, runs_file, StageKey, Upstream};
-use options::{given_programs, program_split, read_text, Asked, ClientStatements};
+use options::{given_programs, program_split, read_text, words_split, Asked, ClientStatements};
 use tools::{asks_help, invoke_sqlcmd_queries};
 
 /// The reason for a client that runs statements the line does not show.
@@ -527,6 +528,59 @@ impl Checker<'_> {
         self.found.extend(found);
     }
 
+    /// Judges `words`, a command `unit` runs that the line shows, by every rule.
+    ///
+    /// It is taken as a line of its own, run from `folder` as `env -C` runs it.
+    /// An example is the `sh -c` text of `cd x && echo 'rm -rf .' | sh`. A
+    /// command of another machine, or of a cmd or PowerShell line, is not judged.
+    /// Each is judged once from a folder, on a budget of its own (see
+    /// [`Nest::for_shown`]).
+    pub(super) fn judge_shown(&mut self, unit: &Unit, folder: Dir, words: Vec<Arg>) {
+        if self.database_cache.behind > 0
+            || unit.shell != Shell::Posix
+            || !self
+                .database_cache
+                .judged_shown
+                .insert((folder.clone(), words.clone()))
+        {
+            return;
+        }
+        let nest = self.database_cache.nest.for_shown();
+        if !nest.take(words.iter().map(|word| word.text().len() + 1).sum()) {
+            return;
+        }
+        let mut all = Vec::new();
+        if let Some(folder) = folder {
+            all.extend(["env", "-C"].map(|word| Arg::Known(word.to_string())));
+            all.push((*folder).clone());
+        }
+        all.extend(words);
+        if all.is_empty() {
+            return;
+        }
+        let program = all.remove(0);
+        let mut found = super::nested(&words_split(program, all), self, nest.deeper());
+        for finding in &mut found {
+            // The stand-in for an expansion is no word of the line to show.
+            if finding
+                .target
+                .as_ref()
+                .is_some_and(|target| target.contains(OPAQUE))
+            {
+                finding.target = None;
+            }
+        }
+        self.found.extend(found);
+    }
+
+    /// Judges `text`, a command line `unit` runs that the line shows, as `sh -c` does.
+    ///
+    /// See [`Self::judge_shown`].
+    pub(super) fn judge_shown_line(&mut self, unit: &Unit, folder: Dir, text: &str) {
+        let words = ["sh", "-c", text].map(|word| Arg::Known(word.to_string()));
+        self.judge_shown(unit, folder, words.to_vec());
+    }
+
     /// Returns whether a program a client runs is taken as a line of its own.
     ///
     /// The client is that of `unit`, and the program runs after what its
@@ -551,9 +605,23 @@ impl Checker<'_> {
     /// as theirs, and one past it may write any file. A program that is not
     /// read is `unknown` already.
     fn note_client_program_writes(&mut self, unit: &Unit, program: &Program, acts: &Acts) {
-        if !self.reads_client_program(unit, acts)
-            || !self.database_cache.gathered.insert(program.clone())
-        {
+        if self.reads_client_program(unit, acts) {
+            self.note_program_writes(program);
+        }
+    }
+
+    /// Notes the files a command line that `unit` runs and the line shows writes.
+    ///
+    /// It is read where [`Self::reads_client_program`] reads a client's program.
+    pub(super) fn note_line_writes(&mut self, unit: &Unit, text: &str) {
+        if self.reads_client_program(unit, &Acts::default()) {
+            self.note_program_writes(&Program::Line(text.to_string()));
+        }
+    }
+
+    /// Notes the files `program` writes, once, within the budget for noting.
+    fn note_program_writes(&mut self, program: &Program) {
+        if !self.database_cache.gathered.insert(program.clone()) {
             return;
         }
         if !self.database_cache.nest.take_gathered(program.text().len()) {

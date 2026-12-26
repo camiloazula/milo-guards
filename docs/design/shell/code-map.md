@@ -109,10 +109,11 @@ in `code_map.rs` keeps it so: no file of theirs names `&mut Split` or has an
 `Split` of its own, in two files:
 
 - `detect/data/behind.rs` (`judge_remote_command`) and `detect/data/options.rs`
-  (`program_split`) each make a new `Split` for a command the line hands
-  on. A database client runs it, or a container or another machine does.
-  They walk it with `launch::add`, then judge it. They never write the
-  line's own `Split`.
+  (`words_split`, `program_split`) each make a new `Split` for a command the
+  line hands on. A database client runs it, or a container or another machine
+  does. A shell may read it from its input, or git may be given it in its
+  config. They walk it with `launch::add` or the split, then judge it. They
+  never write the line's own `Split`.
 
 ## `programs/`: what the guard knows of a program
 
@@ -170,7 +171,7 @@ name in quotes (`"rsync"`).
 | `tar` | `programs/archives/tar.rs`; the commands it runs, added in `launch/read/programs.rs` | `detect/archives.rs` (unpacks and writes), `detect/send/archives.rs` (packing a secret) |
 | `rm` | its operands, in `detect/files.rs` (`judge_if_deletes`) | `detect/removes.rs` (`judge_delete`, `judge_delete_link`) |
 | `ssh` | `launch/read/named_commands/ssh.rs` (the remote command, the files its settings name) | `detect/containers_and_ssh.rs` (`judge_ssh_configuration`), `detect/send/tables.rs` (`scp`, `sftp`) |
-| `docker` | with the rules, in `detect/containers_and_ssh.rs` | `detect/containers_and_ssh/` (mounts, build, copy), `detect/resources/containers.rs` (containers and images it destroys) |
+| `docker` | with the rules, in `detect/containers_and_ssh.rs` | `detect/containers_and_ssh/` (mounts, a mounted command, build, copy), `detect/resources/containers.rs` (containers and images it destroys) |
 | `python` | `launch/read/interpreters/names.rs`, `launch/read/interpreters/options.rs`; inline code in `inline_code/` | `detect/runs.rs` (a script it runs) |
 | `find` | `launch/read/find.rs`, `launch/read/find/` (what it searches and acts on); `-exec` in `launch/add/program_steps.rs` | `detect/files/handlers.rs` (`judge_find_deletes`), `detect/listings.rs`; `effect/operands/listed_paths.rs` |
 | `sed` | `programs/sed_script.rs` (its script) | `detect/files/sed.rs` (`sed -i`) |
@@ -207,7 +208,9 @@ once for each way a Windows host reads it.
 | --- | --- | --- |
 | `judge_powershell_program_secret` | `detect/secrets.rs` | a file PowerShell runs or dot-sources as the program |
 | `judge_elevated` | `detect/elevation.rs` | `sudo` and the other programs that run as root |
+| `judge_if_program_printed` | `detect/runs_its_input.rs` | a program whose name an `echo` in a substitution prints |
 | `judge_runs_its_input` | `detect/runs_its_input.rs` | a shell that runs what it reads from its input |
+| `judge_input_shown` | `detect/runs_its_input.rs` | the text the line shows that a shell reads and runs |
 | `judge_secrets` | `detect/secrets.rs` | the keys and credentials a program opens |
 | `judge_ruby_loaders` | `detect/loads.rs` | the variables Ruby and Perl load code through |
 | `judge_write_then_run` | `detect/runs.rs` | a script the line writes, then runs |
@@ -295,12 +298,13 @@ the entry points against the source.
 | `detect/archives.rs` | `Checker` | `judge_archiver`, `judge_pack_and_remove` |
 | `detect/compressors.rs` | `Checker` | `files_written_beside`, `judge_compressor`, `judge_compressor_writes`, `judge_if_compressor_outputs`, `judge_windows_compress` |
 | `detect/containers_and_ssh.rs` | `Checker` | `device_reach`, `judge_mounts`, `judge_ssh_configuration`, `own_folder_writes`, `place_beyond_workspace` |
+| `detect/containers_and_ssh/command.rs` | `Checker` | `judge_container_command` |
 | `detect/containers_and_ssh/build.rs` | `Checker` | `judge_builds` |
 | `detect/containers_and_ssh/copy.rs` | `Checker` | `judge_container_copy` |
-| `detect/data.rs` | `Checker` | `add_statements_fed_to`, `client_args_as_read`, `database_client_of`, `files_client_writes`, `judge_client_acts`, `judge_client_given`, `judge_client_input_stages`, `judge_client_program`, `judge_databases`, `judge_statements`, `note_client_program_writes`, `reads_client_program`, `statement_as_read` |
+| `detect/data.rs` | `Checker` | `add_statements_fed_to`, `client_args_as_read`, `database_client_of`, `files_client_writes`, `judge_client_acts`, `judge_client_given`, `judge_client_input_stages`, `judge_client_program`, `judge_databases`, `judge_shown`, `judge_shown_line`, `judge_statements`, `note_client_program_writes`, `note_line_writes`, `note_program_writes`, `reads_client_program`, `statement_as_read` |
 | `detect/data/behind.rs` | `Checker` | `judge_compose_exec`, `judge_container_exec`, `judge_engine_exec`, `judge_kube_exec`, `judge_remote_command`, `judge_remote_database_clients`, `judge_ssh` |
 | `detect/data/embedded.rs` | `Checker` | `is_own_database`, `judge_embedded_client`, `opens_own_file` |
-| `detect/data/feed.rs` | `Checker` | `add_line_input`, `callers_of_enclosing_body`, `enclosing_command`, `input_passed_through`, `input_redirecting_execs`, `input_source`, `is_fed_a_file`, `read_stage_output`, `stage_output`, `stage_output_findings`, `stage_prints_unseen_text` |
+| `detect/data/feed.rs` | `Checker` | `add_line_input`, `callers_of_enclosing_body`, `enclosing_command`, `input_passed_through`, `input_redirecting_execs`, `input_source`, `is_fed_a_file`, `read_stage_output`, `shown_input`, `stage_output`, `stage_output_findings`, `stage_prints_unseen_text` |
 | `detect/data/tools.rs` | `Checker` | `judge_mysqladmin`, `judge_redis`, `line_scans_keys`, `scans_keys` |
 | `detect/editors.rs` | `Checker` | `judge_editor` |
 | `detect/elevation.rs` | `Checker` | `judge_elevated` |
@@ -314,7 +318,7 @@ the entry points against the source.
 | `detect/git_and_embedded_code.rs` | `Checker` | `judge_git_and_embedded_code`, `judge_nircmd` |
 | `detect/git_and_embedded_code/awk.rs` | `Checker` | `judge_awk`, `judge_awk_libraries`, `judge_awk_options`, `judge_awk_programs` |
 | `detect/git_and_embedded_code/git_commands.rs` | `Checker` | `git_subcommand`, `judge_git`, `judge_git_global_config` |
-| `detect/git_and_embedded_code/git_config.rs` | `Checker` | `judge_clone_config`, `judge_git_config_files`, `judge_git_config_includes`, `judge_template_hooks`, `judge_unread_config` |
+| `detect/git_and_embedded_code/git_config.rs` | `Checker` | `judge_clone_config`, `judge_config_commands`, `judge_git_config_files`, `judge_git_config_includes`, `judge_template_hooks`, `judge_unread_config` |
 | `detect/git_and_embedded_code/git_hooks.rs` | `Checker` | `judge_hook_install`, `judge_husky`, `judge_pre_commit` |
 | `detect/git_and_embedded_code/git_repository.rs` | `Checker` | `is_beside_workspace`, `is_git_target_ours`, `judge_git_exec_path`, `judge_git_repository` |
 | `detect/git_and_embedded_code/git_work_tree.rs` | `Checker` | `judge_git_work_tree`, `work_tree_folders` |
@@ -331,20 +335,21 @@ the entry points against the source.
 | `detect/removes.rs` | `Checker` | `judge_delete`, `judge_delete_found`, `judge_delete_link`, `judge_delete_matching`, `judge_delete_one`, `judge_delete_picked`, `judge_move_away`, `judge_move_from`, `judge_move_link` |
 | `detect/resources.rs` | `Checker` | `judge_resources` |
 | `detect/runs.rs` | `Checker` | `add_run_written_finding`, `judge_extension_then_run`, `judge_loads_from`, `judge_program_then_run`, `judge_rake_loads`, `judge_ruby_folders`, `judge_ruby_tool_loads`, `judge_run_files`, `judge_run_scripts`, `judge_runs_descriptor`, `judge_runs_outside`, `judge_runs_outside_from`, `judge_runs_redirected_file`, `judge_runs_written`, `judge_runs_written_from`, `judge_startup_then_run`, `judge_tool_option_loads`, `judge_write_then_run`, `path_list_separator`, `writes_named_file` |
-| `detect/runs_its_input.rs` | `Checker` | `judge_runs_its_input` |
+| `detect/runs_its_input.rs` | `Checker` | `judge_if_program_printed`, `judge_input_shown`, `judge_runs_its_input`, `note_input_writes`, `prints_as_written`, `texts_shown` |
 | `detect/secrets.rs` | `Checker` | `handed_by_stage_before`, `judge_files_opened`, `judge_if_secret_held_below`, `judge_if_secret_in_candidates`, `judge_if_secret_in_homes`, `judge_if_secret_in_substituted`, `judge_powershell_program_secret`, `judge_read_named`, `judge_redirected_read`, `judge_secret_in`, `judge_secrets`, `path_candidates` |
 | `detect/secrets/homes.rs` | `Checker` | `first_name_in_secret_folder`, `home_path_of`, `home_places`, `unit_with_homes_placed` |
 | `detect/send.rs` | `Checker` | `add_flow_given_up`, `add_secret_sent`, `judge_emptied_names_sent`, `judge_input_sent`, `judge_secrets_sent`, `judge_sending_call`, `judge_uploads_sent`, `trace_secrets` |
 | `detect/send/copied_secrets.rs` | `Checker` | `all_copies`, `copied_secret`, `placed_copy`, `writes_with_copied_secrets` |
 | `detect/send/copies.rs` | `Checker` | `judge_copied_sources_sent`, `judge_input_sources`, `judge_remote_copy`, `judge_sftp_batch`, `listed_secret`, `lists_dotfiles`, `secret_found_by_find`, `text_printed_before`, `workspace_found_by_find` |
 | `detect/send/secrets.rs` | `Checker` | `archived_secret`, `hit_if_holds_workspace`, `name_hit_as_written`, `place_behind_dynamic_folder`, `secret_named_by`, `secret_named_by_caller`, `secret_named_by_given_writes`, `secret_unit_reads`, `secret_words_of_place`, `unit_with_empty_values_dropped`, `unit_with_unknown_folders_named`, `unit_with_words_named`, `words_of_pattern`, `words_of_place`, `words_through_links`, `words_written` |
+| `detect/send/descriptors.rs` | `Checker` | `descriptor_moves`, `may_open_network`, `redirect_opens`, `redirect_targets`, `secret_redirected_in`, `trace_descriptors` |
 | `detect/send/trace.rs` | `Checker` | `can_send`, `function_calls`, `pass_reads_on`, `secret_variables`, `secret_writes`, `trace_calls`, `trace_here_texts`, `trace_redirects`, `trace_secrets_once`, `trace_unit_reads` |
 | `detect/settings.rs` | `Checker` | `judge_macos_and_linux_settings` |
 | `detect/settings/daemons.rs` | `Checker` | `judge_chkconfig`, `judge_disable_service`, `judge_if_launchctl_defaults`, `judge_init_script`, `judge_init_script_run`, `judge_launchctl`, `judge_launchctl_stops`, `judge_rc_service`, `judge_rc_update`, `judge_service`, `judge_service_action`, `judge_stop_service`, `judge_sv`, `judge_systemctl`, `judge_update_rc`, `launchctl_paths`, `service_folder` |
 | `detect/settings/filters.rs` | `Checker` | `accepts_by_default`, `judge_firewall_cmd`, `judge_iptables`, `judge_nft`, `judge_pfctl`, `judge_socketfilterfw`, `judge_ufw` |
 | `detect/settings/firewall.rs` | `Checker` | `loads_may_add_rules`, `nft_may_load_rules`, `restore_may_load_rules`, `texts_fed_to` |
 | `detect/settings/macos.rs` | `Checker` | `is_own_domain_file`, `judge_defaults`, `judge_hostname`, `judge_pmset`, `judge_set_commands`, `judge_set_options`, `judge_tmutil`, `may_be_machine_wide` |
-| `detect/settings/security.rs` | `Checker` | `judge_apparmor_parser`, `judge_auditctl`, `judge_bootctl`, `judge_csrutil`, `judge_efibootmgr`, `judge_grub_editenv`, `judge_grubby`, `judge_nvram`, `judge_selinux_file`, `judge_selinux_landing`, `judge_semanage`, `judge_semodule`, `judge_setenforce`, `judge_spctl`, `judge_sysctl` |
+| `detect/settings/security.rs` | `Checker` | `judge_apparmor_parser`, `judge_auditctl`, `judge_bootctl`, `judge_csrutil`, `judge_efibootmgr`, `judge_grub_editenv`, `judge_grubby`, `judge_nvram`, `judge_semanage`, `judge_semodule`, `judge_setenforce`, `judge_settings_file`, `judge_settings_landing`, `judge_spctl`, `judge_sysctl` |
 | `detect/settings/services.rs` | `Checker` | `judge_brew_services`, `judge_dinitctl`, `judge_insserv`, `judge_rcctl`, `judge_s6_rc`, `judge_s6_svc`, `judge_sysrc` |
 | `detect/system.rs` | `Checker` | `judge_chmod`, `judge_disks_permissions_and_power`, `judge_diskutil`, `judge_kill` |
 | `detect/system/handlers.rs` | `Checker` | `judge_bcdedit`, `judge_cipher`, `judge_crontab`, `judge_disk_tool`, `judge_icacls`, `judge_init_runlevel`, `judge_local_group_member`, `judge_net`, `judge_netsh`, `judge_permission_change`, `judge_recovery_tools`, `judge_reg`, `judge_sc`, `judge_schtasks`, `judge_set_acl`, `judge_shutdown`, `judge_systemctl_power` |

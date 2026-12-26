@@ -5,7 +5,7 @@
 //! in `copied_secrets.rs`.
 
 use super::copies::network_device;
-use super::secrets::{mentions, text_mentions, Lookup};
+use super::secrets::{mentions, text_mentions};
 use super::tables::{COPIERS, NETWORK, SINKS};
 use super::{Flow, Hit, SendingCall};
 use crate::detect::Checker;
@@ -42,6 +42,7 @@ impl Checker<'_> {
         let calls = self.function_calls();
         set_stages_of_nested_units(&mut flow, self.split);
         self.trace_redirects(&mut flow);
+        self.trace_descriptors(&mut flow);
         self.trace_unit_reads(&mut flow);
         for (at, _) in &calls {
             flow.calls.insert(
@@ -83,7 +84,8 @@ impl Checker<'_> {
     /// Notes what each redirect reads or writes.
     ///
     /// A redirect opens before its units run: its target is read once, from
-    /// where its first unit starts, and the hit goes to them all.
+    /// where its first unit starts, and the hit goes to them all. A target that
+    /// expands a variable is read with each value the line gives it too.
     fn trace_redirects(&self, flow: &mut Flow) {
         let units = self.split.units();
         for redirect in self
@@ -96,12 +98,7 @@ impl Checker<'_> {
                 continue;
             };
             if redirect.input {
-                let Some(hit) = self.secret_named_by_given_writes(
-                    first,
-                    &redirect.target,
-                    Lookup::FILE,
-                    &flow.written,
-                ) else {
+                let Some(hit) = self.secret_redirected_in(first, redirect, &flow.written) else {
                     continue;
                 };
                 // `exec < .env` makes the file the input of the rest of the
@@ -116,7 +113,7 @@ impl Checker<'_> {
                         *slot = Some(hit.clone());
                     }
                 }
-            } else if redirect.target.known().is_some_and(network_device) {
+            } else if self.may_open_network(redirect) {
                 for at in redirect.units.clone() {
                     if let Some(slot) = flow.to_network.get_mut(at) {
                         *slot = true;
@@ -321,12 +318,13 @@ impl Checker<'_> {
                 NETWORK.contains(&key) || SINKS.contains(&key) || COPIERS.contains(&key)
             })
         });
+        // `3<>` opens a connection to write to as well, and reads as input.
         program
-            || self.split.redirects().iter().any(|redirect| {
-                !redirect.text
-                    && !redirect.input
-                    && redirect.target.known().is_some_and(network_device)
-            })
+            || self
+                .split
+                .redirects()
+                .iter()
+                .any(|redirect| !redirect.text && self.may_open_network(redirect))
     }
 
     /// Returns the variables that hold a secret, by name.

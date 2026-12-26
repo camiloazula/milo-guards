@@ -122,7 +122,7 @@ posix safe | X=$PWD/.ssh/id_rsa; cat $X
 posix rules=overwrite,overwrite | X=~/.bashrc; echo x >> $X
 posix rules=overwrite,overwrite | X=~/.bashrc; echo x > "$X"
 posix rules=overwrite,overwrite | X=$HOME/.bashrc; echo x >> $X
-posix rules=overwrite,overwrite | X=/etc/passwd; echo x >> $X
+posix rules=overwrite,system_settings,overwrite | X=/etc/passwd; echo x >> $X
 posix rules=overwrite first=overwrite reason="writes to a file only known when it runs" | X=notes.txt; echo x > $X
 # The folder a `cd` or `pushd` goes to with a value is one the line may be in.
 posix finds=read_secret reason="reads your SSH keys" | D=~/.ssh; cd $D && cat id_rsa

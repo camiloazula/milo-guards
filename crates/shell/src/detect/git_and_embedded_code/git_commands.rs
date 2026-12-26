@@ -51,7 +51,7 @@ impl Checker<'_> {
         // repository, which the clone itself already uses (its
         // `core.sshCommand`), as `git -c` does.
         if sub == "clone" {
-            self.judge_clone_config(rest, unit.shell);
+            self.judge_clone_config(unit, rest);
         }
         // Both copy a template folder, hooks included, into the repository
         // they make.
@@ -91,7 +91,7 @@ impl Checker<'_> {
 
     /// Judges what git's own options and config say before its subcommand:
     ///
-    /// - a setting that makes it run a command
+    /// - a setting that makes it run a command, and the command where shown
     /// - the files, repository and programs folder it is pointed at
     /// - a dynamic setting
     fn judge_git_global_config(
@@ -111,6 +111,7 @@ impl Checker<'_> {
                 global.repository,
             );
         }
+        self.judge_config_commands(unit, global, configs);
         self.judge_git_config_files(unit);
         self.judge_git_config_includes(unit, configs);
         self.judge_git_repository(unit, &global.folders, &global.places);

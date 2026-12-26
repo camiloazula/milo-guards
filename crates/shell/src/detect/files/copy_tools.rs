@@ -604,15 +604,38 @@ pub(crate) fn remote(arg: &Arg) -> bool {
     })
 }
 
+/// What a separator at the end of a source names.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TrailingSlash {
+    /// The folder itself, as `cp` reads it.
+    Folder,
+    /// What the folder holds, as `rsync` reads it.
+    Contents,
+}
+
 /// Returns the name each source lands as inside a folder it is copied into.
 ///
 /// The name is its last part.
 ///
 /// Some sources land as a name that could be anything (`*`): one that is not
 /// known, what a pipeline passes on, or what `find` found (`-exec cp {} dest
-/// \;`). Others have no name of their own the line shows, and each is
+/// \;`). A dynamic source that ends in a name written out (`$D/passwd`) lands
+/// as that name. Others have no name of their own the line shows, and each is
 /// [`CONTENTS`]: `.` or `..` (the contents of a folder), `~` and the root.
 pub(super) fn leaves(unit: &Unit, sources: &[&Arg]) -> Vec<String> {
+    leaves_read(unit, sources, TrailingSlash::Folder)
+}
+
+/// Returns [`leaves`] of the sources `rsync` is given.
+///
+/// A dynamic source that ends in a separator (`"$D/x/"`) stands for what the
+/// folder holds, so it has no name of its own.
+pub(super) fn rsync_leaves(unit: &Unit, sources: &[&Arg]) -> Vec<String> {
+    leaves_read(unit, sources, TrailingSlash::Contents)
+}
+
+/// Returns [`leaves`], with a separator at a source's end read as `slash`.
+fn leaves_read(unit: &Unit, sources: &[&Arg], slash: TrailingSlash) -> Vec<String> {
     let shell = unit.shell;
     let found = unit.wrappers.iter().any(|wrapper| wrapper == "find");
     let separators: &[char] = if shell == Shell::Posix {
@@ -625,7 +648,10 @@ pub(super) fn leaves(unit: &Unit, sources: &[&Arg]) -> Vec<String> {
         .flat_map(|source| {
             let text = match source.known() {
                 Some(text) if !found => text,
-                _ => return vec![Some("*".to_string())],
+                _ => {
+                    let name = written_name(source.text(), separators, slash).filter(|_| !found);
+                    return vec![Some(name.unwrap_or("*").to_string())];
+                }
             };
             // cmd's `copy a+b dest` joins files into one named like the first.
             let texts: Vec<&str> = if shell == Shell::Cmd {
@@ -645,6 +671,22 @@ pub(super) fn leaves(unit: &Unit, sources: &[&Arg]) -> Vec<String> {
         })
         .flatten()
         .collect()
+}
+
+/// Returns the name a dynamic path ends in, when the line writes it out.
+///
+/// It is the part after the last separator, with no expansion and no pattern in
+/// it. Quotes around it are dropped. So is a separator at the end, unless
+/// `slash` says it names the folder's contents.
+fn written_name<'a>(text: &'a str, separators: &[char], slash: TrailingSlash) -> Option<&'a str> {
+    let quotes = ['"', '\''];
+    let text = text.trim_end_matches(|c| {
+        quotes.contains(&c) || (slash == TrailingSlash::Folder && separators.contains(&c))
+    });
+    let (_, name) = text.rsplit_once(separators)?;
+    let name = name.trim_matches(quotes);
+    let plain = |c: char| c.is_alphanumeric() || matches!(c, '.' | '_' | '-');
+    (!matches!(name, "" | "." | "..") && name.chars().all(plain)).then_some(name)
 }
 
 /// Returns what rsync is given to copy and where.

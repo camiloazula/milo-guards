@@ -3,14 +3,16 @@
 //! git is given config by `-c`, a file, the variables it reads and
 //! `git config`.
 
+use crate::arg::OPAQUE;
 use crate::detect::Checker;
-use crate::launch::{git_long, Unread};
+use crate::launch::{git_global, git_long, Global, Unread};
 use crate::unit::{
     self, may_split, operands, unknown_start, Arg, GivenValue, Unit, GIT_CONFIG_COUNT,
     GIT_CONFIG_PARAMETERS, GIT_TEMPLATE_DIR,
 };
 use crate::{Rule, Shell};
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 /// A `git clone` or `git init`, read for the template folder it copies.
 #[derive(Clone, Copy)]
@@ -34,7 +36,9 @@ impl Checker<'_> {
     /// [`git_long`]). One whose value git runs is `unknown`, "runs a command
     /// through git config". A dynamic one is too, unless its key is one git
     /// only records.
-    pub(super) fn judge_clone_config(&mut self, rest: &[Arg], shell: Shell) {
+    pub(super) fn judge_clone_config(&mut self, unit: &Unit, rest: &[Arg]) {
+        let shell = unit.shell;
+        let mut run = Vec::new();
         let mut iter = rest.iter();
         while let Some(arg) = iter.next() {
             let Some(text) = arg.known() else {
@@ -64,11 +68,14 @@ impl Checker<'_> {
             match value.known() {
                 Some(config) if config_executes(config) => {
                     self.add_finding(Rule::Unknown, "runs a command through git config", None);
+                    run.push(config.to_string());
                 }
                 Some(_) => {}
                 None => self.judge_unread_config(&value, shell),
             }
         }
+        let run: Vec<&str> = run.iter().map(String::as_str).collect();
+        self.judge_config_commands(unit, &git_global(&unit.args), &run);
     }
 
     /// Judges the folder `git clone` or `git init` copies into the new repository.
@@ -195,6 +202,54 @@ impl Checker<'_> {
         }
     }
 
+    /// Judges the commands `configs` hand git, each as a line of its own, when shown.
+    ///
+    /// See [`config_command`] and [`Self::judge_shown_line`]. They run from a
+    /// folder not known when git moves (`-C`, `--git-dir`, `--work-tree`). The
+    /// settings are `unknown` still, which the callers of this say.
+    pub(super) fn judge_config_commands(
+        &mut self,
+        unit: &Unit,
+        global: &Global<'_>,
+        configs: &[&str],
+    ) {
+        let (values, _) = unit
+            .argument_variables
+            .settings_values(unit::MOST_SETTINGS_VALUES);
+        let moved = !global.folders.is_empty()
+            || !global.places.is_empty()
+            || values
+                .iter()
+                .any(|(name, _)| matches!(name.as_str(), "GIT_DIR" | "GIT_WORK_TREE"));
+        let folder = if moved {
+            Some(Rc::new(Arg::Unknown("the folder git moves to".to_string())))
+        } else {
+            unit.dir.clone()
+        };
+        // The alias git runs is the last one set by the subcommand's name.
+        let (run, arguments) = unit
+            .args
+            .get(global.at..)
+            .and_then(<[Arg]>::split_first)
+            .and_then(|(sub, arguments)| {
+                let alias = format!("alias.{}", sub.known()?);
+                let run = configs.iter().rposition(|config| sets(config, &alias))?;
+                Some((Some(run), arguments))
+            })
+            .unwrap_or_default();
+        for (at, config) in configs.iter().enumerate() {
+            let Some(command) = config_command(config) else {
+                continue;
+            };
+            if run == Some(at) {
+                let text = with_arguments(command, arguments);
+                self.judge_shown_line(unit, folder.clone(), &text);
+            } else {
+                self.judge_shown_line(unit, folder.clone(), command);
+            }
+        }
+    }
+
     /// Judges a dynamic config setting.
     ///
     /// It is `unknown`, unless what is written of it names a key whose value git
@@ -226,6 +281,71 @@ pub(super) fn config_executes(config: &str) -> bool {
         return !alias.is_empty() && value.trim_start().starts_with('!');
     }
     EXEC_CONFIG_KEYS.contains(&key.as_str())
+}
+
+/// Returns the shell command a setting `key=value` hands git, when the line shows it.
+///
+/// git passes these to a shell:
+/// - an alias body after its `!` (`alias.x=!rm -rf ~`);
+/// - the value of a key in [`SHELL_CONFIG_KEYS`] (`core.pager=rm -rf ~`);
+/// - a `credential.helper` that starts with `!`, after it, or is an absolute path.
+///
+/// Another value is a program or a folder git names, not a command line.
+pub(super) fn config_command(config: &str) -> Option<&str> {
+    let (key, value) = config.split_once('=')?;
+    let key = key.trim().to_ascii_lowercase();
+    let command = if key.starts_with("alias.") {
+        config_executes(config)
+            .then(|| value.trim_start().strip_prefix('!'))
+            .flatten()
+    } else if key == "credential.helper" {
+        value
+            .strip_prefix('!')
+            .or_else(|| value.starts_with('/').then_some(value))
+    } else {
+        SHELL_CONFIG_KEYS.contains(&key.as_str()).then_some(value)
+    };
+    command.filter(|command| !command.is_empty())
+}
+
+/// Returns whether the setting `key=value` sets `name`, in any letter case.
+fn sets(config: &str, name: &str) -> bool {
+    config
+        .split_once('=')
+        .is_some_and(|(key, _)| key.trim().eq_ignore_ascii_case(name))
+}
+
+/// Returns the shell alias `command` with the arguments git appends to it.
+///
+/// git appends them as `"$@"` does (`git -c alias.x='!rm -rf' x ~`). A plain
+/// word stays as written, so `~` and a pattern are read as before. An argument
+/// the line does not show stays dynamic.
+fn with_arguments(command: &str, arguments: &[Arg]) -> String {
+    let mut text = command.to_string();
+    for arg in arguments {
+        text.push(' ');
+        match arg.known() {
+            Some(word)
+                if !word.is_empty()
+                    && word.bytes().all(|byte| {
+                        byte.is_ascii_alphanumeric() || b"_./~*?-=:@%+,".contains(&byte)
+                    }) =>
+            {
+                text.push_str(word);
+            }
+            Some(word) => {
+                text.push('\'');
+                text.push_str(&word.replace('\'', "'\\''"));
+                text.push('\'');
+            }
+            None => {
+                text.push('"');
+                text.push_str(OPAQUE);
+                text.push('"');
+            }
+        }
+    }
+    text
 }
 
 /// Returns whether `text` is an option of `git config` that sets no key.
@@ -732,5 +852,19 @@ const EXEC_CONFIG_KEYS: [&str; 11] = [
     "diff.external",
     "credential.helper",
     "gpg.program",
+    "uploadpack.packobjectshook",
+];
+
+/// The keys of [`EXEC_CONFIG_KEYS`] whose whole value git hands to a shell.
+///
+/// git runs `core.askPass` and `gpg.program` as programs, with no shell, and
+/// `core.hooksPath` names a folder.
+const SHELL_CONFIG_KEYS: [&str; 7] = [
+    "core.pager",
+    "core.editor",
+    "core.sshcommand",
+    "core.fsmonitor",
+    "sequence.editor",
+    "diff.external",
     "uploadpack.packobjectshook",
 ];

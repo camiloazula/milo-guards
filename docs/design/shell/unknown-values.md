@@ -16,6 +16,7 @@ Each row says whether a newcomer reads the section in the first hour, or keeps i
 | --- | --- | --- |
 | [What a value may hide](#what-a-value-may-hide) | How a rule takes the worst a value may be: the words and options it may make | First hour |
 | [Values in git commands](#values-in-git-commands) | A dynamic git subcommand or setting | Reference |
+| [Input the line shows](#input-the-line-shows) | The text a shell reads from the line, which is judged | Reference |
 | [What the finding says](#what-the-finding-says) | The words of a finding that only such a value turns on | First hour |
 | [What cannot be read is risky](#what-cannot-be-read-is-risky) | The characters, programs, scripts and PowerShell code the guard cannot read | Reference |
 
@@ -233,6 +234,27 @@ A PowerShell variable is read as one word, as PowerShell 7.3 and later hand
 it to a native program. Windows PowerShell 5.1 passes arguments the legacy
 way. There a value that holds a quote and a space can hand git more words.
 The guard does not model that, here as everywhere.
+
+git runs some of these values through a shell. Where the line shows one, it
+is judged as a line of its own, and the finding that says `unknown` stays:
+
+- an alias body, after its `!`;
+- `core.pager`, `core.editor`, `core.fsmonitor` and `core.sshCommand`;
+- `sequence.editor`, `diff.external` and `uploadpack.packObjectsHook`;
+- a `credential.helper` that starts with `!`, or is an absolute path.
+
+So `git -c core.pager='rm -rf ~' log` is `unknown` and `delete`.
+The other keys name a program or a folder, not a command line: `core.askPass`,
+`gpg.program` and `core.hooksPath`.
+It is judged so for `git clone -c` too.
+
+git appends its arguments to the alias it runs, so they are judged with it.
+So `git -c alias.x='!rm -rf' x ~` deletes your home directory.
+
+The command is judged from the folder the line is in.
+When git is moved, that folder is not known: by `-C`, `--git-dir`, `--work-tree`,
+`GIT_DIR` or `GIT_WORK_TREE`. So `git -C /tmp/r -c core.pager='rm -rf .' log`
+deletes a path only known when it runs.
 
 ### git config from the environment
 
@@ -457,6 +479,29 @@ variables of these too.
   command. So `git config alias.st "status $x"` stays safe.
 - Any other key is read as `-c` is.
 
+## Input the line shows
+
+A shell may read its commands from its input, and the line may show them.
+Examples are `echo 'rm -rf ~' | sh`, `sh <<< 'rm -rf ~'` and `bash <<EOF`.
+The line has `run_input`, as for any input a shell runs.
+The shown text is also judged as lines of its own, as the text of `sh -c` is.
+So `echo 'rm -rf ~' | sh` is `run_input` and `delete`.
+This only adds findings: nothing that is shown takes `run_input` away.
+
+The shown text is what a here-document or here-string holds.
+It is also what `echo` and `printf` pipe in, through a `cat` or a `tee`.
+It is judged from the folder the line is in, after a `cd` too.
+A dynamic part of it stays dynamic (`echo "rm -rf $d" | sh`).
+
+Some text is not judged, and the line has `run_input` alone:
+
+- it is read by cmd or PowerShell (`… | pwsh -Command -`), or it stands in a cmd or PowerShell line;
+- it is piped from an `echo` or `printf` the line defines, or runs by another path (`./echo`);
+- it runs in a container or on another machine that a database client runs in;
+- it is past what is read of one line.
+
+A download piped into a shell stays `run_downloaded`.
+
 ## What the finding says
 
 A finding that only such an option turns on says what the program may do,
@@ -655,6 +700,9 @@ PowerShell and cmd lines are read as they are; a lone `\r` there is already unre
 ### Dynamic programs and scripts
 
 - A dynamic program or script: `$CMD`, `eval "$x"`, `trap "$x" EXIT`, `iex $s`, `-EncodedCommand`.
+  A substitution that only prints the program's name is judged as that program too.
+  So `$(echo rm) -rf ~` and `"$(echo rm)" -rf ~` are `unknown` and `delete`.
+  The substitution is the whole program word, with one `echo` or `printf` of known words.
 - Code handed to an interpreter that is not read:
   - PHP and Lua. Ruby and Perl are read, but not after an option that loads other code (see [Inline code](inline-code.md#inline-code)).
   - The templates of `erb`.

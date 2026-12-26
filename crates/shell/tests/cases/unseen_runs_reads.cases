@@ -178,11 +178,11 @@ posix@app rules=run_input | bash < ~/.nvm/install.sh
 posix@app rules=run_input | bash < install.sh
 # The number written right against a here-string or a here-document is its
 # descriptor, not an argument of the command: `bash 0<<< "cmd"` runs the text.
-posix@app rules=run_input | bash 0<<< "cat ~/.ssh/id_rsa"
-posix@app rules=run_input | sh 0<<<"cat ~/.ssh/id_rsa"
-posix@app rules=run_input | true | bash 0<<< "cat ~/.ssh/id_rsa"
-posix@app rules=run_input | bash 0<<< "cat ~/.ssh/id_rsa" -s
-posix@app rules=run_input | bash -s 0<<< "cat ~/.ssh/id_rsa"
+posix@app rules=run_input,read_secret | bash 0<<< "cat ~/.ssh/id_rsa"
+posix@app rules=run_input,read_secret | sh 0<<<"cat ~/.ssh/id_rsa"
+posix@app rules=run_input,read_secret | true | bash 0<<< "cat ~/.ssh/id_rsa"
+posix@app rules=run_input,read_secret | bash 0<<< "cat ~/.ssh/id_rsa" -s
+posix@app rules=run_input,read_secret | bash -s 0<<< "cat ~/.ssh/id_rsa"
 posix@app safe | bash 0 <<< "cat ~/.ssh/id_rsa"
 posix@app safe | bash x.sh 0<<< "cat ~/.ssh/id_rsa"
 posix@app safe | echo 0<<< x
@@ -345,7 +345,7 @@ posix@app rules=elevated,unknown first=elevated | sudo env HOME=/tmp/x git pull
 posix@app first=unknown range="GIT_CONFIG_GLOBAL=/tmp/x git status" covering=part | GIT_CONFIG_GLOBAL=/tmp/x git status
 # A line that sets one of them and a command of git's own is the config the
 # command is given too.
-posix@app rules=unknown,unknown first=unknown reason="runs a command through git config" | HOME=/tmp/x git -c core.pager='rm -rf ~' log
+posix@app rules=unknown,delete,unknown first=unknown reason="runs a command through git config" | HOME=/tmp/x git -c core.pager='rm -rf ~' log
 posix@app finds=unknown | GIT_CONFIG_GLOBAL=/tmp/x git -c user.name=me status
 
 # Nothing moved, or moved into the workspace, or no config to read: as it was.

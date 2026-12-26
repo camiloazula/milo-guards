@@ -61,12 +61,7 @@ pub(crate) fn split_on(command: &str, shell: Shell, host: Host, purpose: Purpose
     {
         split.grammar = first;
     }
-    split.turn_dotglob_on_in_bodies();
-    split.settle_later_actions();
-    split.settle_bodies();
-    split.settle_functions();
-    split.settle_pwd();
-    split.settle_ruby_pwd();
+    split.settle();
     split
 }
 
@@ -117,6 +112,16 @@ fn again_for_extended_options(split: &mut Split, command: &str, shell: Shell) {
 }
 
 impl Split {
+    /// Settles what only the whole walk tells: bodies, functions, later actions and folders.
+    pub(crate) fn settle(&mut self) {
+        self.turn_dotglob_on_in_bodies();
+        self.settle_later_actions();
+        self.settle_bodies();
+        self.settle_functions();
+        self.settle_pwd();
+        self.settle_ruby_pwd();
+    }
+
     /// Keeps whether `tree` has an error, when it is the line's first reading.
     ///
     /// The `tree` is the grammar's first reading of a script `depth` levels

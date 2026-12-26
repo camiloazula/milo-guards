@@ -4,8 +4,8 @@
 # CONTRIBUTING.md.
 
 # The lines of the report.
-posix rules=overwrite | strace -o /etc/passwd ls
-posix rules=overwrite | script -q /etc/passwd ls
+posix rules=system_settings,overwrite | strace -o /etc/passwd ls
+posix rules=system_settings,overwrite | script -q /etc/passwd ls
 posix rules=overwrite first=overwrite reason="writes to a shell startup file" | /usr/bin/time -o ~/.bashrc ls
 posix safe | strace -o trace.log ls
 posix safe | script -q session.log ls
@@ -13,12 +13,12 @@ posix safe | /usr/bin/time -o time.log ls
 
 # strace: -o, attached, in a bundle, --output and --output=.
 posix rules=overwrite first=overwrite reason="writes to a shell startup file" | strace -o ~/.bashrc ls
-posix rules=overwrite | strace -o/etc/passwd ls
-posix rules=overwrite | strace -fo /etc/passwd ls
-posix rules=overwrite | strace -ff -o /etc/passwd ls
-posix rules=overwrite | strace --output /etc/passwd ls
-posix rules=overwrite | strace --output=/etc/passwd ls
-posix rules=overwrite | strace -e trace=file -o /etc/passwd ls
+posix rules=system_settings,overwrite | strace -o/etc/passwd ls
+posix rules=system_settings,overwrite | strace -fo /etc/passwd ls
+posix rules=system_settings,overwrite | strace -ff -o /etc/passwd ls
+posix rules=system_settings,overwrite | strace --output /etc/passwd ls
+posix rules=system_settings,overwrite | strace --output=/etc/passwd ls
+posix rules=system_settings,overwrite | strace -e trace=file -o /etc/passwd ls
 posix finds=overwrite | sudo strace -o /etc/passwd ls
 posix rules=overwrite | strace -o ../../x.log ls
 posix safe | strace -fo trace.log ls
@@ -29,9 +29,9 @@ posix safe | strace -e trace=file ls
 posix finds=delete | strace -o trace.log rm -rf ~
 posix finds=delete,overwrite | strace -o /etc/passwd rm -rf ~
 # From where the line is.
-posix rules=overwrite | cd /etc && strace -o passwd ls
+posix rules=system_settings,overwrite | cd /etc && strace -o passwd ls
 posix safe | cd sub && strace -o trace.log ls
-posix rules=overwrite | env -C /etc strace -o passwd ls
+posix rules=system_settings,overwrite | env -C /etc strace -o passwd ls
 posix finds=overwrite | cd "$DIR" && strace -o trace.log ls
 # A file only known when it runs.
 posix finds=overwrite | strace -o "$OUT" ls
@@ -52,21 +52,21 @@ posix finds=delete | strace '-o|rm -rf ~' ls
 posix finds=delete | strace --output='|rm -rf ~' ls
 posix safe | strace -o '|cat' ls
 posix safe | strace -o '|gzip > trace.gz' ls
-posix rules=overwrite | strace -o '|gzip > /etc/passwd' ls
+posix rules=system_settings,overwrite | strace -o '|gzip > /etc/passwd' ls
 posix finds=unknown | strace -o "|$CMD" ls
 posix finds=unknown | strace -o "|rm -rf $DIR" ls
 posix safe | strace -o '|cd /; ls' ls
 posix safe | strace -o '|cd /' -o trace.log ls
 
 # ltrace: -o, attached, in a bundle, --output and a shorter start of it.
-posix rules=overwrite | ltrace -o /etc/passwd ls
+posix rules=system_settings,overwrite | ltrace -o /etc/passwd ls
 posix rules=overwrite first=overwrite reason="writes to a shell startup file" | ltrace -o ~/.bashrc ls
-posix rules=overwrite | ltrace -o/etc/passwd ls
-posix rules=overwrite | ltrace -fo /etc/passwd ls
-posix rules=overwrite | ltrace --output /etc/passwd ls
-posix rules=overwrite | ltrace --output=/etc/passwd ls
-posix rules=overwrite | ltrace --out=/etc/passwd ls
-posix rules=overwrite | ltrace -e malloc -o /etc/passwd ls
+posix rules=system_settings,overwrite | ltrace -o/etc/passwd ls
+posix rules=system_settings,overwrite | ltrace -fo /etc/passwd ls
+posix rules=system_settings,overwrite | ltrace --output /etc/passwd ls
+posix rules=system_settings,overwrite | ltrace --output=/etc/passwd ls
+posix rules=system_settings,overwrite | ltrace --out=/etc/passwd ls
+posix rules=system_settings,overwrite | ltrace -e malloc -o /etc/passwd ls
 posix safe | ltrace -o trace.log ls
 posix safe | ltrace -e malloc ls
 # ltrace runs the program after its options.
@@ -76,25 +76,25 @@ posix finds=delete | ltrace -o trace.log -e malloc rm -rf ~
 # script: the file operand, also after -c, and the files of -B, -I, -O and
 # -T (util-linux), and of -t when attached or after --timing=.
 posix rules=overwrite first=overwrite reason="writes to a shell startup file" | script -q ~/.bashrc ls
-posix rules=overwrite | script /etc/passwd
-posix rules=overwrite | script -a /etc/passwd
-posix rules=overwrite | script -c ls /etc/passwd
-posix rules=overwrite | script -q -c ls /etc/passwd
-posix rules=overwrite | script /etc/passwd -c ls
-posix rules=overwrite | script --command ls /etc/passwd
-posix rules=overwrite | script -O /etc/passwd -c ls
-posix rules=overwrite | script -I /etc/passwd -c ls
-posix rules=overwrite | script -B /etc/passwd -c ls
-posix rules=overwrite | script -T /etc/passwd -c ls
-posix rules=overwrite | script --log-out /etc/passwd -c ls
-posix rules=overwrite | script --log-out=/etc/passwd -c ls
-posix rules=overwrite | script --log-in /etc/passwd -c ls
-posix rules=overwrite | script --log-io=/etc/passwd -c ls
-posix rules=overwrite | script --log-timing /etc/passwd -c ls
-posix rules=overwrite | script -t/etc/passwd -c ls
-posix rules=overwrite | script --timing=/etc/passwd -c ls
-posix rules=overwrite | script -q -- /etc/passwd ls
-posix rules=overwrite | script -F /etc/passwd ls
+posix rules=system_settings,overwrite | script /etc/passwd
+posix rules=system_settings,overwrite | script -a /etc/passwd
+posix rules=system_settings,overwrite | script -c ls /etc/passwd
+posix rules=system_settings,overwrite | script -q -c ls /etc/passwd
+posix rules=system_settings,overwrite | script /etc/passwd -c ls
+posix rules=system_settings,overwrite | script --command ls /etc/passwd
+posix rules=system_settings,overwrite | script -O /etc/passwd -c ls
+posix rules=system_settings,overwrite | script -I /etc/passwd -c ls
+posix rules=system_settings,overwrite | script -B /etc/passwd -c ls
+posix rules=system_settings,overwrite | script -T /etc/passwd -c ls
+posix rules=system_settings,overwrite | script --log-out /etc/passwd -c ls
+posix rules=system_settings,overwrite | script --log-out=/etc/passwd -c ls
+posix rules=system_settings,overwrite | script --log-in /etc/passwd -c ls
+posix rules=system_settings,overwrite | script --log-io=/etc/passwd -c ls
+posix rules=system_settings,overwrite | script --log-timing /etc/passwd -c ls
+posix rules=system_settings,overwrite | script -t/etc/passwd -c ls
+posix rules=system_settings,overwrite | script --timing=/etc/passwd -c ls
+posix rules=system_settings,overwrite | script -q -- /etc/passwd ls
+posix rules=system_settings,overwrite | script -F /etc/passwd ls
 posix safe | script
 posix safe | script -q
 posix safe | script session.log
@@ -111,41 +111,41 @@ posix safe | script -dp /etc/passwd
 posix safe | script -q -p /etc/passwd
 # Only a flag letter -p plays back: not a letter in an option's value, nor
 # an option's value.
-posix rules=overwrite | script -cpwd /etc/passwd
-posix rules=overwrite | script -qcpwd /etc/passwd
+posix rules=system_settings,overwrite | script -cpwd /etc/passwd
+posix rules=system_settings,overwrite | script -qcpwd /etc/passwd
 posix rules=overwrite | cd /etc && script -cpwd
-posix rules=overwrite | script -Bperf.log /etc/passwd
-posix rules=overwrite | script -Ologs/p.log /etc/passwd
-posix rules=overwrite | script -Iinput.log -c pwd /etc/passwd
-posix rules=overwrite | script -tperf.log /etc/passwd
-posix rules=overwrite | script -c -p /etc/passwd
-posix rules=overwrite | script -Fpipe /etc/passwd
+posix rules=system_settings,overwrite | script -Bperf.log /etc/passwd
+posix rules=system_settings,overwrite | script -Ologs/p.log /etc/passwd
+posix rules=system_settings,overwrite | script -Iinput.log -c pwd /etc/passwd
+posix rules=system_settings,overwrite | script -tperf.log /etc/passwd
+posix rules=system_settings,overwrite | script -c -p /etc/passwd
+posix rules=system_settings,overwrite | script -Fpipe /etc/passwd
 posix finds=delete | script -q session.log rm -rf ~
 posix finds=delete,overwrite | script -q /etc/passwd rm -rf ~
 
 # time: -o, attached, in a bundle with -a, --output, a shorter start of it,
 # and after -f, -p and -a.
-posix rules=overwrite | time -o /etc/passwd ls
+posix rules=system_settings,overwrite | time -o /etc/passwd ls
 posix rules=overwrite first=overwrite reason="writes to a shell startup file" | time -o ~/.bashrc ls
-posix rules=overwrite | time -o/etc/passwd ls
-posix rules=overwrite | time -ao /etc/passwd ls
-posix rules=overwrite | time -a -o /etc/passwd ls
-posix rules=overwrite | time -p -o /etc/passwd ls
+posix rules=system_settings,overwrite | time -o/etc/passwd ls
+posix rules=system_settings,overwrite | time -ao /etc/passwd ls
+posix rules=system_settings,overwrite | time -a -o /etc/passwd ls
+posix rules=system_settings,overwrite | time -p -o /etc/passwd ls
 posix rules=overwrite first=overwrite reason="writes to a shell startup file" | gtime -o ~/.bashrc ls
-posix rules=overwrite | gtime --output=/etc/passwd ls
-posix rules=overwrite | gtime -ao /etc/passwd ls
-posix rules=overwrite | /opt/homebrew/bin/gtime -o /etc/passwd ls
+posix rules=system_settings,overwrite | gtime --output=/etc/passwd ls
+posix rules=system_settings,overwrite | gtime -ao /etc/passwd ls
+posix rules=system_settings,overwrite | /opt/homebrew/bin/gtime -o /etc/passwd ls
 posix safe | gtime -o time.log ls
 posix safe | gtime ls -o /etc/passwd
-posix rules=overwrite | time -f %e -o /etc/passwd ls
-posix rules=overwrite | time --output /etc/passwd ls
-posix rules=overwrite | time --output=/etc/passwd ls
-posix rules=overwrite | time --out /etc/passwd ls
-posix rules=overwrite | time --o=/etc/passwd ls
-posix rules=overwrite | time --append --output=/etc/passwd ls
+posix rules=system_settings,overwrite | time -f %e -o /etc/passwd ls
+posix rules=system_settings,overwrite | time --output /etc/passwd ls
+posix rules=system_settings,overwrite | time --output=/etc/passwd ls
+posix rules=system_settings,overwrite | time --out /etc/passwd ls
+posix rules=system_settings,overwrite | time --o=/etc/passwd ls
+posix rules=system_settings,overwrite | time --append --output=/etc/passwd ls
 posix rules=overwrite | /usr/bin/time -a -o ~/.bashrc ls
-posix rules=overwrite | env time -o /etc/passwd ls
-posix rules=overwrite | command time -o /etc/passwd ls
+posix rules=system_settings,overwrite | env time -o /etc/passwd ls
+posix rules=system_settings,overwrite | command time -o /etc/passwd ls
 posix finds=overwrite | sudo /usr/bin/time -o /etc/passwd ls
 posix safe | time -o time.log ls
 posix safe | time -ao time.log ls
@@ -175,16 +175,16 @@ posix rules=overwrite first=overwrite reason="writes to a shell startup file" | 
 posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish --debug-o ~/.bashrc -c true
 posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c true -p ~/.bashrc
 posix rules=overwrite first=overwrite reason="writes to a shell startup file" | fish -c true --profile ~/.bashrc
-posix rules=overwrite | fish -p/etc/passwd -c true
-posix rules=overwrite | fish -ip /etc/passwd -c true
-posix rules=overwrite | fish -c true -o /etc/passwd
+posix rules=system_settings,overwrite | fish -p/etc/passwd -c true
+posix rules=system_settings,overwrite | fish -ip /etc/passwd -c true
+posix rules=system_settings,overwrite | fish -c true -o /etc/passwd
 posix rules=overwrite | fish -p ../../x.prof -c true
-posix rules=overwrite,overwrite | fish -p /etc/passwd -o /etc/hosts -c true
-posix rules=overwrite | /usr/bin/fish -p /etc/passwd -c true
+posix rules=system_settings,overwrite,overwrite | fish -p /etc/passwd -o /etc/hosts -c true
+posix rules=system_settings,overwrite | /usr/bin/fish -p /etc/passwd -c true
 posix finds=overwrite | sudo fish -p /etc/passwd -c true
 posix finds=overwrite | env fish -p /etc/passwd -c true
 posix finds=overwrite | bash -c "fish -p /etc/passwd -c true"
-posix rules=overwrite | cd /etc && fish -p passwd -c true
+posix rules=system_settings,overwrite | cd /etc && fish -p passwd -c true
 posix finds=overwrite | fish -p "$OUT" -c true
 posix finds=delete,overwrite | fish -p /etc/passwd -c 'rm -rf ~'
 # A file in the workspace is no finding, as it is not for `strace -o`.
@@ -208,6 +208,6 @@ posix safe | fish -c true -i
 posix safe | fish -c 'echo -p ~/.bashrc'
 
 # The same wrappers on a PowerShell line, which also runs them.
-powershell@posix rules=overwrite | strace -o /etc/passwd ls
-powershell@posix rules=overwrite | script -q /etc/passwd ls
+powershell@posix rules=system_settings,overwrite | strace -o /etc/passwd ls
+powershell@posix rules=system_settings,overwrite | script -q /etc/passwd ls
 powershell@posix safe | strace -o trace.log ls

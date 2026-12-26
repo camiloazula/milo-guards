@@ -151,7 +151,9 @@ The global options of each program that take a value (`-H`, `--context`, `-n`) a
 
 A container may mount a path of the machine.
 Such a mount is the volume and mount options of `docker`, `podman` and `nerdctl`, for `run`, `create`, `container run` and compose's `run`.
-Such a container runs a command on the files there that the line does not show.
+Such a container runs a command on the files there.
+The line shows only part of what that command does, so the mount stays `unreadable`.
+What it does show is [judged too](#the-containers-command).
 
 These sources are `unreadable`, "runs a command in a container that mounts" the place, as bubblewrap's binds are:
 
@@ -160,6 +162,7 @@ These sources are `unreadable`, "runs a command in a container that mounts" the 
 - a source that the folder the line is in does not hold.
 
 The folder the line is in is the workspace, alone or with a path written out after it.
+A path after it is that path in the workspace: `$(pwd)/.git` is the repository's history.
 It may be written as a variable, a command substitution or cmd's variable.
 That holds unless one of these is true:
 
@@ -181,6 +184,39 @@ These are a mount of the machine:
 
 - the temporary folder itself;
 - what other programs keep in it: the sockets and folders of the display, terminal and agents, and a name that starts with a dot.
+
+### The container's command
+
+The command is the words after the image, or the program `--entrypoint` names with them.
+An argument at or below a mount's target is read as the path of this machine it is.
+The longest target wins, and a target is matched whole part by whole part.
+The command is then judged by the file rules, with those arguments and its options.
+So `docker run -v ~:/h alpine rm -rf /h` is a `delete` of your home directory.
+
+Every argument keeps its place, so each option keeps its value.
+The path may also follow `=` (`of=/h/x`, `--directory=/h`) or a short option (`-C/h`).
+An absolute path no mount reaches is the container's own, and so is a relative word.
+So is an argument under a read-only mount (`:ro`, `readonly`), podman's overlay (`:O`) or a volume of the container's own.
+The rules judge the command with a stand-in for such a path, and what they find about it is dropped.
+The files of `sed` are read as paths, and its script is not.
+A command with no argument under a mount is not judged.
+
+A recursive delete above a mount's target deletes what is mounted there.
+So `docker run -v ~:/a/b alpine rm -rf /a` is a `delete` of your home directory.
+The deletes read so are `rm -r` and `find … -delete`.
+One that stays off the mounts (`--one-file-system`, `-xdev`) or that prunes (`-prune`) is not read so.
+
+Each argument under a mount takes a copy of the source.
+So the mapped bytes are bounded, and past the bound the command is `unreadable`, "names too many paths to read".
+
+These are not read:
+
+- a script handed to a shell (`sh -c 'rm -rf /h'`);
+- a path relative to the container's folder (`-w /h … rm -rf .`);
+- what a program of the command starts (`find /h -exec rm {} +`);
+- what a wrapper in the container runs (`env rm`, `busybox rm`, `timeout 5 rm`);
+- a glob that matches a mount's target (`rm -rf /h*`);
+- an abbreviated long option in a delete above a mount (`rm --rec /`).
 
 ### How the options are read
 

@@ -27,6 +27,7 @@ mod archives;
 mod cloud_uploads;
 mod copied_secrets;
 mod copies;
+mod descriptors;
 mod echo;
 mod secrets;
 mod tables;

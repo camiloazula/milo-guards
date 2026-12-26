@@ -512,6 +512,11 @@ impl Checker<'_> {
                 }
             }
         }
+        // The text the line shows a shell reads from its input writes as the
+        // line does (`echo 'curl -o a.sh URL' | sh; sh a.sh`).
+        for (at, unit) in split.units().iter().enumerate() {
+            self.note_input_writes(at, unit);
+        }
         // A write placed from another folder the line may be in is read for a
         // later run from that folder already (see [`Unit::others`]).
         for write in split.writes().iter().filter(|write| !write.in_other_folder) {

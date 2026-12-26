@@ -12,7 +12,7 @@ use super::options::read_text;
 use super::reader::{Program, SqlFindings};
 use super::{MAX_UPSTREAM, MAX_WALK};
 use crate::detect::Checker;
-use crate::unit::{Arg, Unit};
+use crate::unit::{Arg, Dir, Unit};
 use crate::Shell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -75,6 +75,10 @@ pub(crate) struct Cache {
     pub(super) ran: HashSet<Program>,
     /// The programs a client runs whose writes have been noted, each once.
     pub(super) gathered: HashSet<Program>,
+    /// What the line shows each shell reading its input is given, worked out once.
+    shown: HashMap<usize, Rc<Vec<Arg>>>,
+    /// The commands the line shows that have been judged, with their folders.
+    pub(super) judged_shown: HashSet<(Dir, Vec<Arg>)>,
 }
 
 /// The most programs of database clients taken as lines of their own, per line.
@@ -104,6 +108,8 @@ pub(crate) struct Nest {
     /// The same, for the programs read for the files they write (see
     /// [`Checker::note_client_program_writes`]).
     pub(super) gathered: Rc<std::cell::Cell<(usize, usize)>>,
+    /// The same, for the commands the line shows (see [`Checker::judge_shown`]).
+    shown: Rc<std::cell::Cell<(usize, usize)>>,
 }
 
 impl Nest {
@@ -113,6 +119,17 @@ impl Nest {
             depth: self.depth + 1,
             used: Rc::clone(&self.used),
             gathered: Rc::clone(&self.gathered),
+            shown: Rc::clone(&self.shown),
+        }
+    }
+
+    /// Returns this level, on the budget for the commands the line shows.
+    ///
+    /// So they never take what the programs database clients run are read with.
+    pub(super) fn for_shown(&self) -> Self {
+        Self {
+            used: Rc::clone(&self.shown),
+            ..self.clone()
         }
     }
 
@@ -344,6 +361,18 @@ fn producer_output(unit: &Unit, left: usize) -> ProducerOutput {
     }
 }
 
+/// Returns what an `echo` or `printf` prints, when every shell agrees.
+pub(in crate::detect) fn printed_text(unit: &Unit) -> Option<String> {
+    if !matches!(unit.key().as_deref(), Some("echo" | "printf")) {
+        return None;
+    }
+    let printed = producer_output(unit, TEXT_LIMIT);
+    match unique(printed.texts.iter()).as_slice() {
+        [text] if !printed.over && !printed.runs => text.known().map(str::to_string),
+        _ => None,
+    }
+}
+
 /// Returns the texts the programs of a stage print, each alone and all together.
 ///
 /// What they print one after the other can be a statement that none prints alone,
@@ -484,6 +513,28 @@ impl Checker<'_> {
             self.database_cache.unseen.insert(key);
         }
         printed
+    }
+
+    /// Returns the texts the line shows the unit at `at` reads from its input.
+    ///
+    /// They are the text of its here-documents and here-strings, and what the
+    /// stages before it print. They are worked out once, for as many units as a
+    /// line has programs read. It is `None` for a unit past that count.
+    pub(in crate::detect) fn shown_input(&mut self, at: usize) -> Option<Rc<Vec<Arg>>> {
+        if let Some(texts) = self.database_cache.shown.get(&at) {
+            return Some(Rc::clone(texts));
+        }
+        if self.database_cache.shown.len() >= MAX_PROGRAMS {
+            return None;
+        }
+        let mut texts = Vec::new();
+        let up = self.add_statements_fed_to(at, &mut texts);
+        for key in up.stages {
+            texts.extend(self.stage_output(key).iter().cloned());
+        }
+        let texts = Rc::new(texts);
+        self.database_cache.shown.insert(at, Rc::clone(&texts));
+        Some(texts)
     }
 
     /// Returns whether the stage `key` passes on what the line does not show.

@@ -69,6 +69,8 @@ impl Split {
                 number,
                 width: written.width,
                 redirect: Some(self.redirections.files.len()),
+                copies: written.copies,
+                once: false,
                 from: written.from,
             });
         }
@@ -76,6 +78,7 @@ impl Split {
             units,
             target,
             input: flow == RedirectFlow::Input,
+            once: self.depth.runs_once_here(),
             text: false,
             spot,
         });
@@ -89,6 +92,7 @@ impl Split {
             units,
             target,
             input: true,
+            once: self.depth.runs_once_here(),
             text: true,
             spot: None,
         });
@@ -106,6 +110,8 @@ impl Split {
                 number,
                 width: written.width,
                 redirect: None,
+                copies: written.copies,
+                once: false,
                 from: Vec::new(),
             });
         }
@@ -116,7 +122,8 @@ impl Split {
     /// Such an `exec` (`exec 3< x`) opens it in the shell itself, for every
     /// command after it. That holds whatever a group's redirect opened (see
     /// [`Redirections::reopened`]).
-    fn note_opening(&mut self, opening: Opening) {
+    fn note_opening(&mut self, mut opening: Opening) {
+        opening.once = self.depth.runs_once_here();
         let bare_exec = opening.units.len() == 1
             && self
                 .output
