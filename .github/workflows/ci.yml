@@ -34,9 +34,11 @@ on:
 
 # A new push to a pull request cancels the run still going for the old one.
 # A run on `main` is never cancelled: every commit there keeps its own verify
-# job, which the release workflow asks for before it publishes.
+# job, which the release workflow asks for before it publishes. Its group is
+# its own commit, since GitHub cancels a run that waits in a shared group when
+# a newer one arrives.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Least privilege: no job writes to the repo.

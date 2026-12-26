@@ -125,8 +125,8 @@ its path. A release is five steps.
    `release_notes.rs` in `tools/repo-check/tests` checks that every version
    in the changelog from 0.2.0 on has its page.
 
-Those checks are shell inside the workflow's steps. They are the one
-exception to "Rust only" in [GUIDELINES.md](../GUIDELINES.md): a Rust tool
+Those checks are shell inside the workflow's steps. They are one of the
+exceptions to "Rust only" in [GUIDELINES.md](../GUIDELINES.md). A Rust tool
 would be compiled in the job that holds the publishing token. `just verify`
 does not run them. So a change to them is tried by hand against real
 commits and crates.io's index, and the pull request says how.
@@ -230,6 +230,10 @@ Rust and no coverage.
   slow runner cannot fail it.
 - It is advisory for now: the ruleset on `main` does not require it. A red
   run is a time to look, not a change that cannot merge.
+
+GitHub cancels a Mac job after 15 minutes in the queue with no free machine.
+The workflow `.github/workflows/restart-mac.yml` then restarts that job alone,
+at most four times a run, unless a newer run of the branch exists.
 
 Once the `test` job has passed on `main` steadily, and its time on these
 runners is known, it becomes required:
