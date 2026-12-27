@@ -898,10 +898,22 @@ Up to eight such layers are read (`ssh a ssh b psql …`); more is `unknown`.
 The deletes of `rm`, `shred`, `find -delete`, `find -exec rm`, `xargs rm` and their kin are read there.
 Wrappers come off, a shell's `-c` line is split and `cd` is followed, as for a database client.
 
-A dynamic option before the host is no host (`ssh -p$PORT prod …`).
-A bare expansion there may be `ssh`'s options or the host (`ssh $SSH_OPTS prod …`).
-The line is then read both ways, and what either reading finds counts.
-An expansion that names a user and a host (`$USER@$HOST`) is only the host.
+A dynamic word that starts with a dash is an option, not the host (`ssh -p$PORT prod …`, `ssh -$F prod …`).
+
+A variable before the command may hold `ssh`'s options and not the host (`ssh $SSH_OPTS prod …`).
+The guard then reads the line both ways, and what either reading finds counts.
+It goes by the variable's name alone, so both of these hold:
+
+- the whole word is one variable that the shell splits into words (`$SSH_OPTS`, `"${SSH_OPTS[@]}"`, `%SSH_OPTS%`);
+- the last part of its name is `opt`, `opts`, `option`, `options`, `arg`, `args`, `flag` or `flags`, in any case.
+
+A part of a name starts after a `_` or at a camelCase hump, so `$sshOpts` and `$SshArgs` count.
+Any other word there is the host: `$HOST`, `$h`, `$OPT_HOST`, `$SSH_OPTS@h`, `$(opts)`, `${SSH_OPTS:-}`.
+So a delete after options held in a variable of another name is not read (`ssh $SSH prod rm -rf /srv`).
+
+Only an `ssh` the line itself runs is read both ways.
+In one that a remote line runs, the word is the host (`ssh a 'ssh $SSH_OPTS b rm -rf /srv'`).
+Two readings at each nested `ssh` would double the work each time.
 
 The paths are placed with nothing known of that machine.
 It has no workspace, links, protected paths or secrets.

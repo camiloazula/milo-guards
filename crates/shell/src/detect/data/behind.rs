@@ -107,54 +107,36 @@ impl Checker<'_> {
     /// The words of the command, joined with spaces, are a line the remote shell
     /// runs. With no command, the remote shell runs what it reads from its
     /// input. With `NestedSsh::Left`, the line's database clients are judged
-    /// too.
+    /// too. Each of [`remote_readings`] is judged, and what any finds counts.
     pub(super) fn judge_ssh(&mut self, at: usize, args: &[Arg], nested: NestedSsh) {
         let shell = self
             .split
             .units()
             .get(at)
             .map_or(Shell::Posix, |unit| unit.shell);
-        for (reading, words) in remote_readings(args, shell).into_iter().enumerate() {
-            let start = self.found.len();
-            self.judge_ssh_words(at, words, nested);
-            // A later reading is a guess that the host is an option. Its words
-            // may be no command (`ssh $HOST mysql <<< "…;"`), so what it cannot
-            // read is no finding.
-            if reading > 0 {
-                let guessed = self.found.split_off(start);
-                self.found.extend(
-                    guessed
-                        .into_iter()
-                        .filter(|found| !matches!(found.rule, Rule::Unknown | Rule::Unreadable)),
-                );
+        let on_line = self.database_cache.behind == 0;
+        for words in remote_readings(args, shell, on_line) {
+            if words.is_empty() {
+                self.judge_remote_input(at, None);
+                continue;
             }
+            let Some(known) = words.iter().map(Arg::known).collect::<Option<Vec<&str>>>() else {
+                // A dynamic word is part of the code the remote shell reads.
+                self.add_finding(Rule::Unknown, REMOTE_UNKNOWN, words.first());
+                continue;
+            };
+            if self.database_cache.behind >= MAX_BEHIND {
+                self.add_finding(Rule::Unknown, BEHIND, words.first());
+                continue;
+            }
+            let split = unit::split(&known.join(" "), Shell::Posix, Purpose::Judge);
+            match nested {
+                // The walk of the database clients follows a nested `ssh`.
+                NestedSsh::Left => self.judge_remote_database_clients(at, &split),
+                NestedSsh::Followed => self.add_unread_there(&split),
+            }
+            self.judge_remote_deletes(at, &split, nested);
         }
-    }
-
-    /// Judges `words`, the command `ssh` runs on its host.
-    ///
-    /// Without words, the host's shell runs what the unit at `at` is given.
-    fn judge_ssh_words(&mut self, at: usize, words: &[Arg], nested: NestedSsh) {
-        if words.is_empty() {
-            self.judge_remote_input(at, None);
-            return;
-        }
-        let Some(known) = words.iter().map(Arg::known).collect::<Option<Vec<&str>>>() else {
-            // A dynamic word is part of the code the remote shell reads.
-            self.add_finding(Rule::Unknown, REMOTE_UNKNOWN, words.first());
-            return;
-        };
-        if self.database_cache.behind >= MAX_BEHIND {
-            self.add_finding(Rule::Unknown, BEHIND, words.first());
-            return;
-        }
-        let split = unit::split(&known.join(" "), Shell::Posix, Purpose::Judge);
-        match nested {
-            // The walk of the database clients follows a nested `ssh`.
-            NestedSsh::Left => self.judge_remote_database_clients(at, &split),
-            NestedSsh::Followed => self.add_unread_there(&split),
-        }
-        self.judge_remote_deletes(at, &split, nested);
     }
 
     /// Adds what `split`, a line run elsewhere, holds that cannot be read.

@@ -29,6 +29,11 @@ const UNREAD_THERE: &str = "runs more commands on another machine than the guard
 /// The most expansions before the host of `ssh` that are read as options too.
 const MAX_OPTION_WORDS: usize = 3;
 
+/// Lists what the last part of a variable's name is, when it holds options.
+const OPTION_NAMES: [&str; 8] = [
+    "opt", "opts", "option", "options", "arg", "args", "flag", "flags",
+];
+
 /// Lists the options of `ssh` that take a value.
 const SSH_VALUES: &str = "BbcDEeFIiJLlmOoPpQRSWw";
 
@@ -201,10 +206,15 @@ pub(super) fn without_stand_in(finding: Finding) -> Finding {
 
 /// Returns the words `ssh` with `args` sends to its host, for each reading.
 ///
-/// A bare expansion where the host stands may instead be options (`ssh
-/// $SSH_OPTS prod …`). The host is then a later word, so the line is read both
-/// ways. There is no reading when `args` name no host.
-pub(super) fn remote_readings(args: &[Arg], shell: Shell) -> Vec<&[Arg]> {
+/// A variable where the host stands may instead hold options (`ssh $SSH_OPTS
+/// prod …`). The host is then a later word, so the line is read both ways.
+/// It is so only when the variable's name says options (see
+/// [`holds_options`]).
+///
+/// An `ssh` a remote line runs is read one way, as `on_line` says. Two ways at
+/// each nested one would double the reading each time. There is no reading when
+/// `args` name no host.
+pub(super) fn remote_readings(args: &[Arg], shell: Shell, on_line: bool) -> Vec<&[Arg]> {
     let mut readings = Vec::new();
     let mut rest = args;
     while let Some((host, words)) = remote_words(rest) {
@@ -216,7 +226,7 @@ pub(super) fn remote_readings(args: &[Arg], shell: Shell) -> Vec<&[Arg]> {
             break;
         }
         readings.push(words);
-        if readings.len() > MAX_OPTION_WORDS || !may_be_options(host, shell) {
+        if !on_line || readings.len() > MAX_OPTION_WORDS || !holds_options(host, shell) {
             break;
         }
         let after = rest.iter().position(|arg| std::ptr::eq(arg, host));
@@ -225,19 +235,71 @@ pub(super) fn remote_readings(args: &[Arg], shell: Shell) -> Vec<&[Arg]> {
     readings
 }
 
-/// Whether `arg`, where the host stands, may be `ssh`'s options instead.
+/// Whether `arg` is one variable, split into words, whose name says options.
 ///
-/// It is an expansion the shell splits into words (`$SSH_OPTS`,
-/// `"${OPTS[@]}"`). One that names a user and a host (`$USER@$HOST`) is a host.
-fn may_be_options(arg: &Arg, shell: Shell) -> bool {
-    let text = arg.text().trim_start_matches('"');
-    let names_user = text
-        .get(1..)
-        .unwrap_or_default()
-        .split('@')
-        .skip(1)
-        .any(|after| after.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '$'));
-    may_split(arg, shell) && text.starts_with(['$', '`', '%', '!', '@']) && !names_user
+/// The last part of the name is one of [`OPTION_NAMES`], in any case:
+/// `$SSH_OPTS`, `"${SSH_OPTS[@]}"`, `$sshOpts`, `%SSH_OPTS%`. A part starts
+/// after a `_` or at a camelCase hump. `$HOST`, `$OPT_HOST` and `$SSH_OPTS@h`
+/// are none.
+fn holds_options(arg: &Arg, shell: Shell) -> bool {
+    may_split(arg, shell)
+        && lone_variable(arg.text(), shell)
+            .is_some_and(|name| OPTION_NAMES.iter().any(|part| ends_in_part(name, part)))
+}
+
+/// Returns the name of the variable that `word`, as written, is all of.
+///
+/// The word may be in double quotes. An array's name is taken with all its
+/// elements (`${a[@]}`).
+fn lone_variable(word: &str, shell: Shell) -> Option<&str> {
+    let word = word
+        .strip_prefix('"')
+        .and_then(|inner| inner.strip_suffix('"'))
+        .unwrap_or(word);
+    let name = match shell {
+        Shell::Posix => {
+            let name = word.strip_prefix('$')?;
+            match name.strip_prefix('{') {
+                Some(name) => {
+                    let name = name.strip_suffix('}')?;
+                    name.strip_suffix("[@]")
+                        .or_else(|| name.strip_suffix("[*]"))
+                        .unwrap_or(name)
+                }
+                None => name,
+            }
+        }
+        Shell::PowerShell => {
+            let name = word.strip_prefix(['$', '@'])?;
+            name.strip_prefix('{')
+                .and_then(|name| name.strip_suffix('}'))
+                .unwrap_or(name)
+        }
+        Shell::Cmd => ['%', '!']
+            .into_iter()
+            .find_map(|mark| word.strip_prefix(mark)?.strip_suffix(mark))?,
+    };
+    name.chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_')
+        .then_some(name)
+}
+
+/// Whether the last part of the variable's `name` is `part`, in any case.
+fn ends_in_part(name: &str, part: &str) -> bool {
+    let Some((before, last)) = name
+        .len()
+        .checked_sub(part.len())
+        .and_then(|at| name.split_at_checked(at))
+    else {
+        return false;
+    };
+    let mut letters = last.chars();
+    let upper = letters.next().is_some_and(|c| c.is_ascii_uppercase());
+    let titled = letters.next().is_some_and(|c| c.is_ascii_lowercase());
+    // A hump: `sshOpts`, `sshOPTS` or `SSHOpts`.
+    let hump =
+        |c: char| c == '_' || upper && (c.is_ascii_lowercase() || c.is_ascii_digit() || titled);
+    last.eq_ignore_ascii_case(part) && before.chars().next_back().is_none_or(hump)
 }
 
 /// Returns the host `ssh` with `args` names, and the words it sends it.
@@ -254,8 +316,9 @@ fn remote_words(args: &[Arg]) -> Option<(&Arg, &[Arg])> {
                 at_command = Some(index - 1);
                 break;
             }
-            // A dynamic option holds its value (`-p$PORT`).
-            if !starts_as_option(arg) {
+            // A dynamic word that starts with a dash is an option, which
+            // holds its value (`-p$PORT`, `-$F`).
+            if !starts_as_option(arg) && !arg.text().trim_start_matches('"').starts_with('-') {
                 host = Some(arg);
             }
             continue;

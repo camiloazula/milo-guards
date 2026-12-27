@@ -56,20 +56,47 @@ posix finds=unknown reason="runs a program only known when it runs" | ssh a <<'E
 posix finds=unknown reason="runs a program only known when it runs" | ssh a <<'EOF'\nssh b '$CMD -rf /srv'\nEOF
 posix finds=unknown reason="runs a program only known when it runs" | ssh prod <<< "$CMD"
 
-# A dynamic option before the host is no host. A bare expansion there may be
-# the options or the host, so the line is read both ways.
+# A dynamic word that starts with a dash is an option before the host, no
+# host. A variable there whose name says it holds options may be the options or
+# the host, so the line is read both ways.
 posix finds=delete reason="deletes files on another machine" effect=changes | ssh -p$PORT prod "rm -rf /srv"
 posix finds=delete reason="deletes files on another machine" effect=changes | ssh -i$K prod rm -rf /srv
 posix finds=delete reason="deletes files on another machine" effect=changes | ssh -oPort=$P h "rm -rf /srv"
 posix finds=delete reason="deletes files on another machine" effect=changes | ssh -p $PORT prod "rm -rf /srv"
 posix finds=delete reason="deletes files on another machine" effect=changes | ssh $SSH_OPTS prod "rm -rf /srv"
 posix finds=delete reason="deletes files on another machine" effect=changes | ssh "${SSH_OPTS[@]}" prod "rm -rf /srv"
-posix finds=delete reason="deletes files on another machine" effect=changes | ssh $A $B prod rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh -$F h rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh "-$F" h rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh $SSH_OPTS $EXTRA_ARGS prod rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh ${SSH_OPTIONS} prod rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh $sshOpts prod rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh $SSHFlags prod rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | bash -c 'ssh $SSH_OPTS prod rm -rf /srv'
+powershell finds=delete reason="deletes files on another machine" effect=changes | ssh $SshArgs prod "rm -rf /srv"
+cmd finds=delete reason="deletes files on another machine" effect=changes | ssh %SSH_OPTS% prod "rm -rf /srv"
 posix finds=delete reason="deletes files on another machine" effect=changes | ssh $SSH_OPTS prod <<< "rm -rf /srv"
 posix finds=delete reason="deletes files on another machine" effect=changes | ssh $USER@$HOST rm -rf /srv
 posix safe effect=unknown | ssh $HOST uptime
 posix lacks=unreadable,unknown,delete effect=unknown | ssh $HOST mysql <<< "select * from users where id = 1;"
 posix lacks=unknown effect=unknown | ssh $HOST echo '$X'
+posix finds=unknown reason="runs a command on another machine only known when it runs" | ssh $SSH_OPTS "$HOST" uptime
+
+# Any other word there is the host, and what follows it is the command.
+posix safe effect=unknown | ssh $HOST docker rm -f web
+posix safe effect=unknown | ssh $h git rm -r x
+posix safe effect=unknown | ssh $H cat <<'EOF'\nrm -rf /srv\nEOF
+posix safe effect=unknown | ssh $H which rm foo
+posix safe effect=unknown | ssh $U@"$H" docker rm web
+posix safe effect=unknown | ssh $OPT_HOST docker rm web
+posix safe effect=unknown | ssh $SSH_OPTS@h docker rm web
+posix safe effect=unknown | ssh $(opts) docker rm web
+posix safe effect=unknown | ssh $SOPT docker rm web
+powershell safe effect=unknown | ssh $Server docker rm -f web
+cmd safe effect=unknown | ssh %H% docker rm -f web
+
+# Only an `ssh` the line itself runs is read both ways, not one a remote line
+# runs.
+posix safe effect=unknown | ssh a 'ssh $SSH_OPTS b rm -rf /srv'
 posix safe effect=unknown | ssh $HOST rm -f /tmp/x
 posix safe effect=unknown | ssh $USER@$HOST uptime
 
