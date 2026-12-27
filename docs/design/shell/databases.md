@@ -895,8 +895,13 @@ Up to eight such layers are read (`ssh a ssh b psql …`); more is `unknown`.
 
 **A delete `ssh` runs on another machine** is `delete`, "deletes files on another machine".
 `ssh prod rm -rf /var/www` is one, and its target is `/var/www`.
-Every delete of files the rules know is read there: `rm`, `shred`, `find -delete`, `find -exec rm`, `xargs rm` and their kin.
+The deletes of `rm`, `shred`, `find -delete`, `find -exec rm`, `xargs rm` and their kin are read there.
 Wrappers come off, a shell's `-c` line is split and `cd` is followed, as for a database client.
+
+A dynamic option before the host is no host (`ssh -p$PORT prod …`).
+A bare expansion there may be `ssh`'s options or the host (`ssh $SSH_OPTS prod …`).
+The line is then read both ways, and what either reading finds counts.
+An expansion that names a user and a host (`$USER@$HOST`) is only the host.
 
 The paths are placed with nothing known of that machine.
 It has no workspace, links, protected paths or secrets.
@@ -911,7 +916,11 @@ So these are reported:
 - `~`, whatever follows it (`'rm -rf ~/../../tmp/x'`);
 - a dynamic path (`'rm -rf $DIR'`);
 - `/tmp` itself and `/tmp/*`;
-- a path of this machine's workspace.
+- a path of this machine's workspace;
+- a relative path after a `cd` that may fail.
+
+So `ssh prod "cd /tmp/build; rm -rf out"` is reported, since the `cd` may fail.
+With `&&` or `|| exit 1` after the `cd`, the path is clear.
 
 A remote shell also runs what it reads from its input, so the text the line shows it is read too:
 
@@ -919,8 +928,13 @@ A remote shell also runs what it reads from its input, so the text the line show
 - with a shell as the command: `echo 'rm -rf /' | ssh prod sh`, `ssh prod sudo bash -s <<EOF`;
 - a shell of the remote line with its own input: `ssh prod 'echo "rm -rf /x" | sh'`.
 
-Only the deletes of that text count, and those of an `ssh` in it.
-A text the grammar cannot read is `unreadable`.
+Of what that text does, only its deletes count, and those of an `ssh` in it.
+What cannot be read in it is risky, as in a command `ssh` sends:
+
+- input the grammar cannot read is `unreadable`;
+- a dynamic program is `unknown` (`ssh prod <<< "$CMD"`);
+- an `ssh` command with a dynamic word is `unknown` too.
+
 A host behind a host is read too (`ssh a ssh b rm -rf /srv`), to the eight layers above.
 Past sixteen such texts, or 256 KiB of input worked out for them, the line is `unknown`.
 
@@ -929,6 +943,10 @@ These are not read for their deletes:
 - `mv`, `git clean` and `reboot` on the other machine;
 - `docker exec` and `kubectl exec`;
 - `rsync --delete` to a host, and the batch `sftp` is given;
+- the removal options of archivers and of `rsync` there (`tar --remove-files`, `zip -m`, `rsync --remove-source-files`);
+- what `autossh`, `pdsh`, `pssh` or `parallel-ssh` runs on a host;
+- the command `ssh -o RemoteCommand=…` names;
+- a process substitution fed to `ssh` (`ssh h bash < <(…)`);
 - a script the line does not show (`ssh prod bash < deploy.sh`).
 
 A command with a dynamic word is `unknown`, as above, and is not read.

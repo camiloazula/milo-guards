@@ -38,9 +38,9 @@ impl ShellResolver {
         arg: &Arg,
         shell: Shell,
     ) -> Place {
-        let asks = place.harmless() || place == Place::Disk;
+        let harmless_or_disk = place.harmless() || place == Place::Disk;
         // A PowerShell session's variables are no files.
-        if !asks || matches!(place, Place::Session(_)) || matches!(arg, Arg::Null) {
+        if !harmless_or_disk || matches!(place, Place::Session(_)) || matches!(arg, Arg::Null) {
             return place;
         }
         if self.is_clear_elsewhere(&within(dir, arg, shell), shell) {
