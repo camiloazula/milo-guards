@@ -85,6 +85,17 @@ posix finds=delete reason="deletes files on another machine" effect=changes | ss
 posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -vp x ssh h rm -rf /srv
 posix finds=delete reason="deletes files on another machine" effect=changes | echo "rm -rf /srv" | sshpass -p x ssh h
 posix safe effect=unknown | sshpass -p x ssh h uptime
+posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -veMYp ssh h rm -rf /srv
+
+# A dynamic word that starts as an option that takes a value holds it.
+posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -p"$PW" ssh h rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -vp"$PW" ssh h rm -rf /srv
+posix safe effect=unknown | sshpass -p"$PW" ssh h uptime
+posix safe effect=unknown | sshpass "-p$PW" ssh h uptime
+posix safe effect=unknown | sshpass -f"$F" scp a h:
+posix safe effect=unknown | sshpass -d$FD ssh h uptime
+posix safe effect=unknown | sshpass -P"$PROMPT" -e ssh h uptime
+posix safe effect=unknown | sshpass -e"$NAME" ssh h uptime
 
 # The remote shell runs what it reads, where the line shows it.
 posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod <<'EOF'\nrm -rf /srv\nEOF

@@ -18,8 +18,7 @@ use super::launchers;
 use super::named_commands;
 use super::nix;
 use super::option_readers::{
-    after_getopt, after_options, after_options_by, each_script, getopt_word, join, runs,
-    WrapperWord, MULTI_CALL,
+    after_getopt, after_options, after_options_by, each_script, join, runs, WrapperWord, MULTI_CALL,
 };
 use super::packages;
 use super::parallel;
@@ -38,7 +37,9 @@ use super::wrappers::{
 };
 use crate::launch::Launch;
 use crate::located::Source;
-use crate::unit::{has_flag, Arg, ArgMarks, Form, InputReader, OptionArgs, OptionSpec, Unit};
+use crate::unit::{
+    has_flag, unknown_start, Arg, ArgMarks, Form, InputReader, OptionArgs, OptionSpec, Unit,
+};
 use crate::{unit, Shell};
 
 /// What a wrapper hands the program it runs, besides its arguments.
@@ -779,7 +780,7 @@ fn session_runners(call: &ProgramCall<'_>) -> Option<Launch> {
         "flatpak-spawn" => launchers::flatpak_spawn(args),
         "distrobox" | "distrobox-enter" => launchers::distrobox(key, args),
         "toolbox" => launchers::toolbox(args),
-        "sshpass" => sshpass(args),
+        "sshpass" => sshpass(args, unit.shell),
         key if launchers::TERMINALS.contains(&key) => launchers::terminal(args),
         _ => return None,
     })
@@ -789,21 +790,48 @@ fn session_runners(call: &ProgramCall<'_>) -> Option<Launch> {
 ///
 /// It may send what it is piped to that program, so the line is read two ways:
 /// as `sshpass` itself and as the program. For `ssh`, which sends its input too,
-/// the one reading of the program is enough. The option `-e` takes a variable's
-/// name only in its own word.
-fn sshpass(args: &[Arg]) -> Launch {
-    let start = after_options_by(args, |word, _| {
-        if word.starts_with("-e") {
-            WrapperWord::Flag
-        } else {
-            getopt_word(word, "fdpP", &[])
-        }
-    });
+/// the one reading of the program is enough.
+fn sshpass(args: &[Arg], shell: Shell) -> Launch {
+    let start = sshpass_program(args, shell);
     let program = start.and_then(|start| args.get(start));
     match runs(args, start) {
         Launch::Itself => Launch::Itself,
         ssh if program.and_then(Arg::known) == Some("ssh") => ssh,
         program => Launch::Either(Box::new(Launch::Itself), Box::new(program)),
+    }
+}
+
+/// Returns where the program that `sshpass` runs starts, past its options.
+///
+/// The options `-f`, `-d`, `-p` and `-P` take a value. The option `-e` takes a
+/// variable's name only in its own word, so it takes the rest of its bundle. A
+/// dynamic word that starts as one of these holds its value (`-p"$PW"`).
+fn sshpass_program(args: &[Arg], shell: Shell) -> Option<usize> {
+    let mut at = 0;
+    loop {
+        at += after_options_by(args.get(at..)?, |word, _| {
+            let bundle = word.get(1..).unwrap_or_default();
+            match bundle.find(['e', 'f', 'd', 'p', 'P']) {
+                Some(letter) if letter + 1 == bundle.len() && !bundle.ends_with('e') => {
+                    WrapperWord::Value
+                }
+                _ => WrapperWord::Flag,
+            }
+        })?;
+        let holds_its_value = args
+            .get(at)
+            .and_then(|arg| unknown_start(arg, shell))
+            .is_some_and(|start| {
+                start.strip_prefix('-').is_some_and(|bundle| {
+                    bundle
+                        .trim_start_matches('v')
+                        .starts_with(['e', 'f', 'd', 'p', 'P'])
+                })
+            });
+        if !holds_its_value {
+            return Some(at);
+        }
+        at += 1;
     }
 }
 
