@@ -68,6 +68,8 @@ posix finds=delete reason="deletes files on another machine" effect=changes | ss
 posix finds=delete reason="deletes files on another machine" effect=changes | ssh $SSH_OPTS prod <<< "rm -rf /srv"
 posix finds=delete reason="deletes files on another machine" effect=changes | ssh $USER@$HOST rm -rf /srv
 posix safe effect=unknown | ssh $HOST uptime
+posix lacks=unreadable,unknown,delete effect=unknown | ssh $HOST mysql <<< "select * from users where id = 1;"
+posix lacks=unknown effect=unknown | ssh $HOST echo '$X'
 posix safe effect=unknown | ssh $HOST rm -f /tmp/x
 posix safe effect=unknown | ssh $USER@$HOST uptime
 
