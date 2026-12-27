@@ -3,7 +3,7 @@
 //! The commands read are `docker exec`, `kubectl exec` and `ssh`. Each is read
 //! for its database clients. What `ssh` runs is read for its deletes too.
 
-use super::remote_deletes::{remote_words, Nested};
+use super::remote_deletes::{remote_words, NestedSsh};
 use super::{is_option, BEHIND, MAX_BEHIND, REMOTE_UNKNOWN};
 use crate::detect::{resources, Checker};
 use crate::unit::{self, Arg, OptionArgs, OptionSpec, Unit};
@@ -126,7 +126,7 @@ impl Checker<'_> {
                 let split = unit::split(&line, Shell::Posix, Purpose::Judge);
                 self.judge_remote_database_clients(at, &split);
                 // The walk of the database clients follows a nested `ssh`.
-                self.judge_remote_deletes(at, &split, Nested::Left);
+                self.judge_remote_deletes(at, &split, NestedSsh::Left);
             }
             // A dynamic word is part of the code the remote shell reads.
             None => self.add_finding(Rule::Unknown, REMOTE_UNKNOWN, words.first()),

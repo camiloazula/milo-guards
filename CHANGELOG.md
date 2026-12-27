@@ -18,6 +18,10 @@ they were written in.
 
 ## Unreleased
 
+### Fixed
+
+- `milo-guards-shell`: a delete a line runs on another machine over `ssh` is `delete`, "deletes files on another machine", so `ssh prod rm -rf /var/www` is no longer safe.
+
 ## 0.4.3 (2026-12-26)
 
 A patch release: the shell guard judges what a line shows behind a pipe, git config, a variable, an open connection or a container's mount. Nothing a caller compiles against changes. Upgrade steps: [docs/releases/0.4.3.md](docs/releases/0.4.3.md).

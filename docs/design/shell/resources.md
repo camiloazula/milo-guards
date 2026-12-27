@@ -1097,6 +1097,7 @@ These are not read, so the caller has to account for them:
   - `rclone sync`, which deletes at the destination what the source lacks;
   - a cloud module's cmdlet of another verb, `Unregister-EC2Image` or `Stop-EC2Instance -Terminate`.
 - A program run on another machine (`ssh host docker system prune`, `docker exec c rm -rf /`, `kubectl exec p -- rm -rf /`).
+  A delete of files `ssh` runs there is read, as [`delete`](databases.md#a-delete-ssh-runs-on-another-machine).
 - A command a tool reads from a file or its environment:
   - `TF_CLI_ARGS` set before the line, or exported by `set -a` and then set by `read`;
   - a `kubectl` plugin;

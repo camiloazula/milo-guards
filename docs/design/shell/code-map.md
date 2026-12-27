@@ -106,11 +106,12 @@ in `code_map.rs` keeps it so: no file of theirs names `&mut Split` or has an
 `KeptRanges`, the `ranges` group. The walk calls them through `Split`'s
 `launch`, `launch_at`, `locate_finding` and `locate_unread`, in
 `unit/split/steps/ranges.rs`. One kind of code in the answers makes a
-`Split` of its own, in two files:
+`Split` of its own, in three files:
 
-- `detect/data/behind.rs` (`judge_remote_command`) and `detect/data/options.rs`
-  (`words_split`, `program_split`) each make a new `Split` for a command the
-  line hands on. A database client runs it, or a container or another machine
+- `detect/data/behind.rs` (`judge_remote_command`, `judge_ssh`),
+  `detect/data/remote_deletes.rs` (`judge_remote_input`, `judge_nested_ssh`)
+  and `detect/data/options.rs` (`words_split`, `program_split`) each make a new
+  `Split` for a command the line hands on. A database client runs it, or a container or another machine
   does. A shell may read it from its input, or git may be given it in its
   config. They walk it with `launch::add` or the split, then judge it. They
   never write the line's own `Split`.
@@ -170,7 +171,7 @@ name in quotes (`"rsync"`).
 | `git` | `launch/read/git.rs` (its own options, `submodule foreach`) | `detect/git_and_embedded_code.rs` and `detect/git_and_embedded_code/` (`git_config.rs`, `git_hooks.rs`, `git_work_tree.rs`); `effect/programs.rs` |
 | `tar` | `programs/archives/tar.rs`; the commands it runs, added in `launch/read/programs.rs` | `detect/archives.rs` (unpacks and writes), `detect/send/archives.rs` (packing a secret) |
 | `rm` | its operands, in `detect/files.rs` (`judge_if_deletes`) | `detect/removes.rs` (`judge_delete`, `judge_delete_link`) |
-| `ssh` | `launch/read/named_commands/ssh.rs` (the remote command, the files its settings name) | `detect/containers_and_ssh.rs` (`judge_ssh_configuration`), `detect/send/tables.rs` (`scp`, `sftp`) |
+| `ssh` | `launch/read/named_commands/ssh.rs` (the remote command, the files its settings name) | `detect/containers_and_ssh.rs` (`judge_ssh_configuration`), `detect/data/behind.rs` and `detect/data/remote_deletes.rs` (what it runs there), `detect/send/tables.rs` (`scp`, `sftp`) |
 | `docker` | with the rules, in `detect/containers_and_ssh.rs` | `detect/containers_and_ssh/` (mounts, a mounted command, build, copy), `detect/resources/containers.rs` (containers and images it destroys) |
 | `python` | `launch/read/interpreters/names.rs`, `launch/read/interpreters/options.rs`; inline code in `inline_code/` | `detect/runs.rs` (a script it runs) |
 | `find` | `launch/read/find.rs`, `launch/read/find/` (what it searches and acts on); `-exec` in `launch/add/program_steps.rs` | `detect/files/handlers.rs` (`judge_find_deletes`), `detect/listings.rs`; `effect/operands/listed_paths.rs` |
@@ -305,6 +306,7 @@ the entry points against the source.
 | `detect/data/behind.rs` | `Checker` | `judge_compose_exec`, `judge_container_exec`, `judge_engine_exec`, `judge_kube_exec`, `judge_remote_command`, `judge_remote_database_clients`, `judge_ssh` |
 | `detect/data/embedded.rs` | `Checker` | `is_own_database`, `judge_embedded_client`, `opens_own_file` |
 | `detect/data/feed.rs` | `Checker` | `add_line_input`, `callers_of_enclosing_body`, `enclosing_command`, `input_passed_through`, `input_redirecting_execs`, `input_source`, `is_fed_a_file`, `read_stage_output`, `shown_input`, `stage_output`, `stage_output_findings`, `stage_prints_unseen_text` |
+| `detect/data/remote_deletes.rs` | `Checker` | `input_given`, `judge_deletes_there`, `judge_nested_ssh`, `judge_remote_deletes`, `judge_remote_input` |
 | `detect/data/tools.rs` | `Checker` | `judge_mysqladmin`, `judge_redis`, `line_scans_keys`, `scans_keys` |
 | `detect/editors.rs` | `Checker` | `judge_editor` |
 | `detect/elevation.rs` | `Checker` | `judge_elevated` |

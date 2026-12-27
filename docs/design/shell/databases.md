@@ -22,7 +22,7 @@ Each row says whether a newcomer reads the section in the first hour, or keeps i
 | [What destroys](#what-destroys) | The statements that destroy in SQL, Redis, MongoDB and the client tools | First hour |
 | [How a statement is read](#how-a-statement-is-read) | The keyword reader: escapes, backslash commands, client variables | Reference |
 | [Files a client writes and programs it runs](#files-a-client-writes-and-programs-it-runs) | What a client does beyond the database | Reference |
-| [Files in the workspace, containers and other machines](#files-in-the-workspace-containers-and-other-machines) | Which files are the agent's own, and clients that run elsewhere | Reference |
+| [Files in the workspace, containers and other machines](#files-in-the-workspace-containers-and-other-machines) | Which files are the agent's own, clients that run elsewhere, and what `ssh` deletes there | Reference |
 
 ## What the rule covers
 
@@ -876,6 +876,7 @@ The command there is read as the line would read it here, with the POSIX grammar
 
 Each database client of it is judged as running there.
 Nothing else of it is judged, since its files are not this machine's.
+The one exception is [a delete `ssh` runs](#a-delete-ssh-runs-on-another-machine).
 
 These are `unknown` there, as they are here:
 
@@ -889,6 +890,50 @@ So `cat dump.sql | docker exec -i db psql` runs statements the line does not sho
 A database file there is never the agent's own.
 So `docker exec db sqlite3 data.db 'DROP TABLE t'` is `drop_data`.
 Up to eight such layers are read (`ssh a ssh b psql …`); more is `unknown`.
+
+### A delete `ssh` runs on another machine
+
+**A delete `ssh` runs on another machine** is `delete`, "deletes files on another machine".
+`ssh prod rm -rf /var/www` is one, and its target is `/var/www`.
+Every delete of files the rules know is read there: `rm`, `shred`, `find -delete`, `find -exec rm`, `xargs rm` and their kin.
+Wrappers come off, a shell's `-c` line is split and `cd` is followed, as for a database client.
+
+The paths are placed with nothing known of that machine.
+It has no workspace, links, protected paths or secrets.
+Only these are clear:
+
+- a path written from `/` that lands strictly below `/tmp` or `/var/tmp`;
+- `/dev/null`.
+
+So these are reported:
+
+- a relative path (`ssh prod rm -rf tmp/x`);
+- `~`, whatever follows it (`'rm -rf ~/../../tmp/x'`);
+- a dynamic path (`'rm -rf $DIR'`);
+- `/tmp` itself and `/tmp/*`;
+- a path of this machine's workspace.
+
+A remote shell also runs what it reads from its input, so the text the line shows it is read too:
+
+- with no command: `ssh prod <<EOF`, `ssh prod <<< 'rm -rf /srv'`;
+- with a shell as the command: `echo 'rm -rf /' | ssh prod sh`, `ssh prod sudo bash -s <<EOF`;
+- a shell of the remote line with its own input: `ssh prod 'echo "rm -rf /x" | sh'`.
+
+Only the deletes of that text count, and those of an `ssh` in it.
+A text the grammar cannot read is `unreadable`.
+A host behind a host is read too (`ssh a ssh b rm -rf /srv`), to the eight layers above.
+Past sixteen such texts, or 256 KiB of input worked out for them, the line is `unknown`.
+
+These are not read for their deletes:
+
+- `mv`, `git clean` and `reboot` on the other machine;
+- `docker exec` and `kubectl exec`;
+- `rsync --delete` to a host, and the batch `sftp` is given;
+- a script the line does not show (`ssh prod bash < deploy.sh`).
+
+A command with a dynamic word is `unknown`, as above, and is not read.
+For `effect`, a line with such a delete is `Changes`.
+What else `ssh` runs stays `Unknown`.
 
 ### Migrations and what is not read
 

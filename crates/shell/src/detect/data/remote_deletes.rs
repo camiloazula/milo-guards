@@ -42,7 +42,7 @@ pub(super) struct Away {
 
 /// Whether the walk for deletes follows the `ssh` commands it meets.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Nested {
+pub(super) enum NestedSsh {
     /// It does, in a text a remote shell reads, which no other walk reads.
     Followed,
     /// It does not: the walk of the database clients reaches them.
@@ -50,11 +50,11 @@ pub(super) enum Nested {
 }
 
 impl Checker<'_> {
-    /// Judges the deletes of `split`, a line the unit at `at` runs on another machine.
+    /// Judges the deletes of `split`, run on another machine by unit `at`.
     ///
     /// A shell of that line that reads its input reads what `ssh` is given, or
     /// what the remote line itself shows it.
-    pub(super) fn judge_remote_deletes(&mut self, at: usize, split: &Split, nested: Nested) {
+    pub(super) fn judge_remote_deletes(&mut self, at: usize, split: &Split, nested: NestedSsh) {
         let away = Rc::clone(&self.database_cache.away);
         let resolver = away.resolver.get_or_init(ShellResolver::elsewhere);
         let mut inner = Checker::new(split, resolver);
@@ -68,7 +68,7 @@ impl Checker<'_> {
                 continue;
             };
             inner.judge_deletes_there(unit, &key);
-            if nested == Nested::Followed && key == "ssh" {
+            if nested == NestedSsh::Followed && key == "ssh" {
                 inner.judge_nested_ssh(index, &unit.args);
             }
             if unit.reads == InputReader::Shell && !reads_windows_language(&key) {
@@ -90,7 +90,7 @@ impl Checker<'_> {
         );
     }
 
-    /// Returns what the unit at `at` is given, within what is worked out for a line.
+    /// Returns what the unit at `at` is given, within the line's bound.
     ///
     /// Past that, it is `None`, and the line is `unknown`.
     fn input_given(&mut self, at: usize) -> Option<Input> {
@@ -151,7 +151,7 @@ impl Checker<'_> {
                     .filter(|finding| finding.rule == Rule::Unreadable)
                     .cloned(),
             );
-            self.judge_remote_deletes(at, &split, Nested::Followed);
+            self.judge_remote_deletes(at, &split, NestedSsh::Followed);
         }
     }
 
@@ -173,10 +173,10 @@ impl Checker<'_> {
             return;
         }
         let split = unit::split(&known.join(" "), Shell::Posix, Purpose::Judge);
-        self.judge_remote_deletes(at, &split, Nested::Followed);
+        self.judge_remote_deletes(at, &split, NestedSsh::Followed);
     }
 
-    /// Judges `unit` of a line run on another machine, if it is a program that deletes.
+    /// Judges `unit`, on another machine, if it is a deleting program.
     ///
     /// It is judged from each folder that machine's line may be in.
     fn judge_deletes_there(&mut self, unit: &Unit, key: &str) {

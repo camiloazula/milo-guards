@@ -497,7 +497,7 @@ Some text is not judged, and the line has `run_input` alone:
 
 - it is read by cmd or PowerShell (`… | pwsh -Command -`), or it stands in a cmd or PowerShell line;
 - it is piped from an `echo` or `printf` the line defines, or runs by another path (`./echo`);
-- it runs in a container or on another machine that a database client runs in;
+- it runs in a container or on another machine that a database client runs in, but for [what `ssh` deletes there](databases.md#a-delete-ssh-runs-on-another-machine);
 - it is past what is read of one line.
 
 A download piped into a shell stays `run_downloaded`.
