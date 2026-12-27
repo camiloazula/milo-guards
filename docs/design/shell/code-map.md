@@ -109,7 +109,7 @@ in `code_map.rs` keeps it so: no file of theirs names `&mut Split` or has an
 `Split` of its own, in three files:
 
 - `detect/data/behind.rs` (`judge_remote_command`, `judge_ssh`),
-  `detect/data/remote_deletes.rs` (`judge_remote_input`, `judge_nested_ssh`)
+  `detect/data/remote_deletes.rs` (`judge_remote_input`)
   and `detect/data/options.rs` (`words_split`, `program_split`) each make a new
   `Split` for a command the line hands on. A database client runs it, or a container or another machine
   does. A shell may read it from its input, or git may be given it in its
@@ -303,10 +303,10 @@ the entry points against the source.
 | `detect/containers_and_ssh/build.rs` | `Checker` | `judge_builds` |
 | `detect/containers_and_ssh/copy.rs` | `Checker` | `judge_container_copy` |
 | `detect/data.rs` | `Checker` | `add_statements_fed_to`, `client_args_as_read`, `database_client_of`, `files_client_writes`, `judge_client_acts`, `judge_client_given`, `judge_client_input_stages`, `judge_client_program`, `judge_databases`, `judge_shown`, `judge_shown_line`, `judge_statements`, `note_client_program_writes`, `note_line_writes`, `note_program_writes`, `reads_client_program`, `statement_as_read` |
-| `detect/data/behind.rs` | `Checker` | `judge_compose_exec`, `judge_container_exec`, `judge_engine_exec`, `judge_kube_exec`, `judge_remote_command`, `judge_remote_database_clients`, `judge_ssh` |
+| `detect/data/behind.rs` | `Checker` | `add_unread_there`, `judge_compose_exec`, `judge_container_exec`, `judge_engine_exec`, `judge_kube_exec`, `judge_remote_command`, `judge_remote_database_clients`, `judge_ssh` |
 | `detect/data/embedded.rs` | `Checker` | `is_own_database`, `judge_embedded_client`, `opens_own_file` |
 | `detect/data/feed.rs` | `Checker` | `add_line_input`, `callers_of_enclosing_body`, `enclosing_command`, `input_passed_through`, `input_redirecting_execs`, `input_source`, `is_fed_a_file`, `read_stage_output`, `shown_input`, `stage_output`, `stage_output_findings`, `stage_prints_unseen_text` |
-| `detect/data/remote_deletes.rs` | `Checker` | `input_given`, `judge_deletes_there`, `judge_nested_ssh`, `judge_remote_deletes`, `judge_remote_input` |
+| `detect/data/remote_deletes.rs` | `Checker` | `input_given`, `judge_deletes_there`, `judge_remote_deletes`, `judge_remote_input` |
 | `detect/data/tools.rs` | `Checker` | `judge_mysqladmin`, `judge_redis`, `line_scans_keys`, `scans_keys` |
 | `detect/editors.rs` | `Checker` | `judge_editor` |
 | `detect/elevation.rs` | `Checker` | `judge_elevated` |

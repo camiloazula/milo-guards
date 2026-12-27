@@ -44,6 +44,46 @@ posix finds=delete reason="deletes files on another machine" effect=changes | ss
 posix finds=delete reason="deletes files on another machine" effect=changes | ssh a <<'EOF'\nssh b rm -rf /srv\nEOF
 posix finds=delete reason="deletes files on another machine" effect=changes | ssh a <<'EOF'\nssh b <<'IN'\nrm -rf /srv\nIN\nEOF
 
+# What cannot be read of an `ssh` in that text is risky, as of one the line runs.
+posix finds=unknown reason="runs a command on another machine only known when it runs" | ssh a 'ssh b rm -rf $D'
+posix finds=unknown reason="runs a command on another machine only known when it runs" | ssh a <<'EOF'\nssh b rm -rf $D\nEOF
+posix finds=unknown reason="runs a command on another machine only known when it runs" | ssh a <<EOF\nssh b rm -rf $D\nEOF
+posix finds=unreadable | ssh a 'ssh b "echo it'\\''s"'
+posix finds=unreadable | ssh a <<'EOF'\nssh b "echo it's"\nEOF
+posix finds=unreadable | ssh a <<'EOF'\nssh b ssh c "echo it's"\nEOF
+posix finds=unknown reason="runs a program only known when it runs" | ssh a '$CMD -rf /srv'
+posix finds=unknown reason="runs a program only known when it runs" | ssh a <<'EOF'\n$CMD -rf /srv\nEOF
+posix finds=unknown reason="runs a program only known when it runs" | ssh a <<'EOF'\nssh b '$CMD -rf /srv'\nEOF
+posix finds=unknown reason="runs a program only known when it runs" | ssh prod <<< "$CMD"
+
+# A dynamic option before the host is no host. A bare expansion there may be
+# the options or the host, so the line is read both ways.
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh -p$PORT prod "rm -rf /srv"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh -i$K prod rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh -oPort=$P h "rm -rf /srv"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh -p $PORT prod "rm -rf /srv"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh $SSH_OPTS prod "rm -rf /srv"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh "${SSH_OPTS[@]}" prod "rm -rf /srv"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh $A $B prod rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh $SSH_OPTS prod <<< "rm -rf /srv"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh $USER@$HOST rm -rf /srv
+posix safe effect=unknown | ssh $HOST uptime
+posix safe effect=unknown | ssh $HOST rm -f /tmp/x
+posix safe effect=unknown | ssh $USER@$HOST uptime
+
+# sshpass types the password for the `ssh` it runs.
+posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -p x ssh h rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -px ssh h rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -f /tmp/p ssh h rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -d 3 ssh h rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -P word -p x ssh h rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -e ssh h rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -eMY_SSHP ssh h rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -v ssh h rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -vp x ssh h rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | echo "rm -rf /srv" | sshpass -p x ssh h
+posix safe effect=unknown | sshpass -p x ssh h uptime
+
 # The remote shell runs what it reads, where the line shows it.
 posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod <<'EOF'\nrm -rf /srv\nEOF
 posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod <<< "rm -rf /srv"

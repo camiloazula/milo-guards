@@ -3,7 +3,7 @@
 //! The commands read are `docker exec`, `kubectl exec` and `ssh`. Each is read
 //! for its database clients. What `ssh` runs is read for its deletes too.
 
-use super::remote_deletes::{remote_words, NestedSsh};
+use super::remote_deletes::{remote_readings, without_stand_in, NestedSsh};
 use super::{is_option, BEHIND, MAX_BEHIND, REMOTE_UNKNOWN};
 use crate::detect::{resources, Checker};
 use crate::unit::{self, Arg, OptionArgs, OptionSpec, Unit};
@@ -106,31 +106,51 @@ impl Checker<'_> {
     ///
     /// The words of the command, joined with spaces, are a line the remote shell
     /// runs. With no command, the remote shell runs what it reads from its
-    /// input.
-    pub(super) fn judge_ssh(&mut self, at: usize, args: &[Arg]) {
-        let Some(words) = remote_words(args) else {
-            return;
-        };
-        if words.is_empty() {
-            self.judge_remote_input(at, None);
-            return;
-        }
-        let known: Option<Vec<&str>> = words.iter().map(Arg::known).collect();
-        match known {
-            Some(known) => {
-                let line = known.join(" ");
-                if self.database_cache.behind >= MAX_BEHIND {
-                    self.add_finding(Rule::Unknown, BEHIND, words.first());
-                    return;
-                }
-                let split = unit::split(&line, Shell::Posix, Purpose::Judge);
-                self.judge_remote_database_clients(at, &split);
-                // The walk of the database clients follows a nested `ssh`.
-                self.judge_remote_deletes(at, &split, NestedSsh::Left);
+    /// input. With `NestedSsh::Left`, the line's database clients are judged
+    /// too.
+    pub(super) fn judge_ssh(&mut self, at: usize, args: &[Arg], nested: NestedSsh) {
+        let shell = self
+            .split
+            .units()
+            .get(at)
+            .map_or(Shell::Posix, |unit| unit.shell);
+        for words in remote_readings(args, shell) {
+            if words.is_empty() {
+                self.judge_remote_input(at, None);
+                continue;
             }
-            // A dynamic word is part of the code the remote shell reads.
-            None => self.add_finding(Rule::Unknown, REMOTE_UNKNOWN, words.first()),
+            let Some(known) = words.iter().map(Arg::known).collect::<Option<Vec<&str>>>() else {
+                // A dynamic word is part of the code the remote shell reads.
+                self.add_finding(Rule::Unknown, REMOTE_UNKNOWN, words.first());
+                continue;
+            };
+            if self.database_cache.behind >= MAX_BEHIND {
+                self.add_finding(Rule::Unknown, BEHIND, words.first());
+                continue;
+            }
+            let split = unit::split(&known.join(" "), Shell::Posix, Purpose::Judge);
+            match nested {
+                // The walk of the database clients follows a nested `ssh`.
+                NestedSsh::Left => self.judge_remote_database_clients(at, &split),
+                NestedSsh::Followed => self.add_unread_there(&split),
+            }
+            self.judge_remote_deletes(at, &split, nested);
         }
+    }
+
+    /// Adds what `split`, a line run elsewhere, holds that cannot be read.
+    ///
+    /// What its grammar cannot read, or a dynamic program, is risky there as it
+    /// is here.
+    pub(super) fn add_unread_there(&mut self, split: &unit::Split) {
+        self.found.extend(
+            split
+                .findings()
+                .iter()
+                .filter(|finding| matches!(finding.rule, Rule::Unknown | Rule::Unreadable))
+                .cloned()
+                .map(without_stand_in),
+        );
     }
 
     /// Judges a command run in a container or on another machine, as its words.
@@ -155,8 +175,8 @@ impl Checker<'_> {
     /// Judges the database clients of `split`, a line run in a container or elsewhere.
     ///
     /// The unit at `at` runs the line on another machine or in a container, and
-    /// hands it its input. What its grammar cannot read, or a dynamic program, is
-    /// `unknown` there as it is here.
+    /// hands it its input. What cannot be read there is judged too (see
+    /// [`Checker::add_unread_there`]).
     fn judge_remote_database_clients(&mut self, at: usize, split: &unit::Split) {
         let input = self.input_passed_through(at);
         let mut inner = Checker::new(split, self.resolver);
@@ -164,13 +184,7 @@ impl Checker<'_> {
         inner.database_cache.inherited = Some(Rc::new(input));
         inner.database_cache.nest = self.database_cache.nest.clone();
         inner.database_cache.away = Rc::clone(&self.database_cache.away);
-        inner.found.extend(
-            split
-                .findings()
-                .iter()
-                .filter(|finding| matches!(finding.rule, Rule::Unknown | Rule::Unreadable))
-                .cloned(),
-        );
+        inner.add_unread_there(split);
         for (index, unit) in split.units().iter().enumerate() {
             if let Some(key) = unit.key() {
                 inner.judge_databases(index, unit, &key);

@@ -11,7 +11,7 @@ use std::rc::Rc;
 use super::feed::Input;
 use super::options::words_split;
 use super::{BEHIND, MAX_BEHIND};
-use crate::arg::OPAQUE;
+use crate::arg::{may_split, starts_as_option, OPAQUE};
 use crate::detect::runs_its_input::reads_windows_language;
 use crate::detect::{hedged, Checker, DELETES_ELSEWHERE, UNREAD_OPTION};
 use crate::path::ShellResolver;
@@ -25,6 +25,9 @@ const MAX_GIVEN: usize = 4 * unit::MAX_LEN;
 
 /// The reason for more remote shells reading their input than are read.
 const UNREAD_THERE: &str = "runs more commands on another machine than the guard reads";
+
+/// The most expansions before the host of `ssh` that are read as options too.
+const MAX_OPTION_WORDS: usize = 3;
 
 /// Lists the options of `ssh` that take a value.
 const SSH_VALUES: &str = "BbcDEeFIiJLlmOoPpQRSWw";
@@ -69,7 +72,7 @@ impl Checker<'_> {
             };
             inner.judge_deletes_there(unit, &key);
             if nested == NestedSsh::Followed && key == "ssh" {
-                inner.judge_nested_ssh(index, &unit.args);
+                inner.judge_ssh(index, &unit.args, nested);
             }
             if unit.reads == InputReader::Shell && !reads_windows_language(&key) {
                 if given.is_none() {
@@ -86,6 +89,7 @@ impl Checker<'_> {
             inner
                 .found
                 .into_iter()
+                .map(without_stand_in)
                 .filter(|found| said.insert(found.clone())),
         );
     }
@@ -143,37 +147,9 @@ impl Checker<'_> {
                 }
                 None => unit::split(&text, Shell::Posix, Purpose::Judge),
             };
-            // What the grammar cannot read is risky there as it is here.
-            self.found.extend(
-                split
-                    .findings()
-                    .iter()
-                    .filter(|finding| finding.rule == Rule::Unreadable)
-                    .cloned(),
-            );
+            self.add_unread_there(&split);
             self.judge_remote_deletes(at, &split, NestedSsh::Followed);
         }
-    }
-
-    /// Judges the deletes of an `ssh` in a text a remote shell reads.
-    fn judge_nested_ssh(&mut self, at: usize, args: &[Arg]) {
-        let Some(words) = remote_words(args) else {
-            return;
-        };
-        if words.is_empty() {
-            self.judge_remote_input(at, None);
-            return;
-        }
-        let known: Option<Vec<&str>> = words.iter().map(Arg::known).collect();
-        let Some(known) = known else {
-            return;
-        };
-        if self.database_cache.behind >= MAX_BEHIND {
-            self.add_finding(Rule::Unknown, BEHIND, words.first());
-            return;
-        }
-        let split = unit::split(&known.join(" "), Shell::Posix, Purpose::Judge);
-        self.judge_remote_deletes(at, &split, NestedSsh::Followed);
     }
 
     /// Judges `unit`, on another machine, if it is a deleting program.
@@ -208,31 +184,84 @@ fn deleted_elsewhere(finding: Finding) -> Finding {
     Finding {
         rule: Rule::Delete,
         reason,
-        // The stand-in for an expansion is no word of the line to show.
-        target: finding.target.filter(|target| !target.contains(OPAQUE)),
+        target: finding.target,
         instead: None,
     }
 }
 
-/// Returns the words of the command `ssh` with `args` sends to its host.
+/// Returns `finding` with no target that is the stand-in for an expansion.
 ///
-/// They are empty when it sends none, and `None` when it names no host.
-pub(super) fn remote_words(args: &[Arg]) -> Option<&[Arg]> {
-    let mut host = false;
+/// The stand-in is no word of the line to show.
+pub(super) fn without_stand_in(finding: Finding) -> Finding {
+    Finding {
+        target: finding.target.filter(|target| !target.contains(OPAQUE)),
+        ..finding
+    }
+}
+
+/// Returns the words `ssh` with `args` sends to its host, for each reading.
+///
+/// A bare expansion where the host stands may instead be options (`ssh
+/// $SSH_OPTS prod …`). The host is then a later word, so the line is read both
+/// ways. There is no reading when `args` name no host.
+pub(super) fn remote_readings(args: &[Arg], shell: Shell) -> Vec<&[Arg]> {
+    let mut readings = Vec::new();
+    let mut rest = args;
+    while let Some((host, words)) = remote_words(rest) {
+        // A later word is no host when it holds a space, as a command does.
+        let spaced = host
+            .known()
+            .is_some_and(|text| text.contains(char::is_whitespace));
+        if spaced && !readings.is_empty() {
+            break;
+        }
+        readings.push(words);
+        if readings.len() > MAX_OPTION_WORDS || !may_be_options(host, shell) {
+            break;
+        }
+        let after = rest.iter().position(|arg| std::ptr::eq(arg, host));
+        rest = after.and_then(|at| rest.get(at + 1..)).unwrap_or_default();
+    }
+    readings
+}
+
+/// Whether `arg`, where the host stands, may be `ssh`'s options instead.
+///
+/// It is an expansion the shell splits into words (`$SSH_OPTS`,
+/// `"${OPTS[@]}"`). One that names a user and a host (`$USER@$HOST`) is a host.
+fn may_be_options(arg: &Arg, shell: Shell) -> bool {
+    let text = arg.text().trim_start_matches('"');
+    let names_user = text
+        .get(1..)
+        .unwrap_or_default()
+        .split('@')
+        .skip(1)
+        .any(|after| after.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '$'));
+    may_split(arg, shell) && text.starts_with(['$', '`', '%', '!', '@']) && !names_user
+}
+
+/// Returns the host `ssh` with `args` names, and the words it sends it.
+///
+/// The words are empty when it sends none. It is `None` when it names no host.
+fn remote_words(args: &[Arg]) -> Option<(&Arg, &[Arg])> {
+    let mut host = None;
     let mut at_command = None;
     let mut index = 0;
     while let Some(arg) = args.get(index) {
         index += 1;
         let Some(text) = arg.known() else {
-            if host {
+            if host.is_some() {
                 at_command = Some(index - 1);
                 break;
             }
-            host = true;
+            // A dynamic option holds its value (`-p$PORT`).
+            if !starts_as_option(arg) {
+                host = Some(arg);
+            }
             continue;
         };
         if text == "--" {
-            if host {
+            if host.is_some() {
                 at_command = Some(index);
                 break;
             }
@@ -248,16 +277,13 @@ pub(super) fn remote_words(args: &[Arg]) -> Option<&[Arg]> {
                     }
                 }
             }
-            None if host => {
+            None if host.is_some() => {
                 at_command = Some(index - 1);
                 break;
             }
-            None => host = true,
+            None => host = Some(arg),
         }
     }
-    host.then(|| {
-        at_command
-            .and_then(|start| args.get(start..))
-            .unwrap_or_default()
-    })
+    let words = at_command.and_then(|start| args.get(start..));
+    Some((host?, words.unwrap_or_default()))
 }
