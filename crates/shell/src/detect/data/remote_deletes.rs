@@ -4,10 +4,11 @@
 //! that a shell of that machine reads and runs. Only their deletes count:
 //! their paths are placed by a resolver that knows nothing of this machine.
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
 
+use super::feed::Input;
 use super::options::words_split;
 use super::{BEHIND, MAX_BEHIND};
 use crate::arg::OPAQUE;
@@ -16,6 +17,11 @@ use crate::detect::{hedged, Checker, DELETES_ELSEWHERE, UNREAD_OPTION};
 use crate::path::ShellResolver;
 use crate::unit::{self, Arg, Dir, InputReader, Split, Unit};
 use crate::{Finding, Purpose, Rule, Shell};
+
+/// The most input of remote shells worked out for one line, in bytes.
+///
+/// Many shells may be given one long text, and each takes a copy of it.
+const MAX_GIVEN: usize = 4 * unit::MAX_LEN;
 
 /// The reason for more remote shells reading their input than are read.
 const UNREAD_THERE: &str = "runs more commands on another machine than the guard reads";
@@ -30,6 +36,8 @@ pub(super) struct Away {
     resolver: OnceCell<ShellResolver>,
     /// The texts their shells read that are judged already, each with its folder.
     read: RefCell<HashSet<(Dir, String)>>,
+    /// How many bytes of input their shells have been worked out to be given.
+    given: Cell<usize>,
 }
 
 /// Whether the walk for deletes follows the `ssh` commands it meets.
@@ -64,9 +72,13 @@ impl Checker<'_> {
                 inner.judge_nested_ssh(index, &unit.args);
             }
             if unit.reads == InputReader::Shell && !reads_windows_language(&key) {
-                let given = given.get_or_insert_with(|| Rc::new(self.input_passed_through(at)));
-                inner.database_cache.inherited = Some(Rc::clone(given));
-                inner.judge_remote_input(index, unit.dir.clone());
+                if given.is_none() {
+                    given = self.input_given(at).map(Rc::new);
+                }
+                if let Some(given) = &given {
+                    inner.database_cache.inherited = Some(Rc::clone(given));
+                    inner.judge_remote_input(index, unit.dir.clone());
+                }
             }
         }
         let mut said = HashSet::new();
@@ -78,13 +90,31 @@ impl Checker<'_> {
         );
     }
 
+    /// Returns what the unit at `at` is given, within what is worked out for a line.
+    ///
+    /// Past that, it is `None`, and the line is `unknown`.
+    fn input_given(&mut self, at: usize) -> Option<Input> {
+        let away = Rc::clone(&self.database_cache.away);
+        if away.given.get() > MAX_GIVEN {
+            self.add_finding(Rule::Unknown, UNREAD_THERE, None);
+            return None;
+        }
+        let input = self.input_passed_through(at);
+        let size: usize = input.texts.iter().map(|text| text.text().len()).sum();
+        away.given.set(away.given.get().saturating_add(size));
+        Some(input)
+    }
+
     /// Judges what the line shows a shell of another machine reads and runs.
     ///
     /// The shell is the unit at `at`, run in `folder`, or the one `ssh` starts
     /// for that unit. Each text is judged once from a folder, on the budget of
     /// the commands the line shows.
     pub(super) fn judge_remote_input(&mut self, at: usize, folder: Dir) {
-        for text in self.input_passed_through(at).texts {
+        let Some(input) = self.input_given(at) else {
+            return;
+        };
+        for text in input.texts {
             let (Arg::Known(text) | Arg::Template { text, .. }) = text else {
                 continue;
             };

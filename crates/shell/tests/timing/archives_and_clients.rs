@@ -338,3 +338,43 @@ fn a_long_chain_of_nested_do_strings_is_read_quickly() {
         Duration::from_millis(200)
     ));
 }
+
+// ---- deletes on another machine ----
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn what_ssh_runs_elsewhere_is_read_in_linear_time() {
+    let _serial = serial();
+    // Each command and each text is parsed once. Shells that are all given one
+    // long text are worked out up to a count of bytes.
+    let lines: [(&str, Maker); 5] = [
+        ("ssh h rm x; …", &|size| filled("ssh h rm x; ", size, 0)),
+        ("ssh h 'rm x; …'", &|size| {
+            format!("ssh h '{}'", filled("rm x; ", size, 8))
+        }),
+        ("ssh a <<E\\nsh\\n…", &|size| {
+            format!("ssh a <<E\n{}E\n", filled("sh\n", size, 16))
+        }),
+        ("ssh h 'sh; …' <<E\\nrm …", &|size| {
+            format!(
+                "ssh h '{}' <<E\n{}E\n",
+                filled("sh; ", size / 2, 0),
+                filled("rm /x\n", size / 2, 32)
+            )
+        }),
+        ("exec <<E\\nrm …; ssh a sh; …", &|size| {
+            format!(
+                "exec <<E\n{}E\n{}",
+                filled("rm /x\n", size / 2, 0),
+                filled("ssh a sh; ", size / 2, 32)
+            )
+        }),
+    ];
+    for (what, line) in lines {
+        assert!(line(64 * 1024).len() <= 64 * 1024, "{what}");
+        assert_linear(what, Shell::Posix, &posix(), line);
+    }
+}
