@@ -113,6 +113,8 @@ pub(crate) struct Nest {
     pub(super) gathered: Rc<std::cell::Cell<(usize, usize)>>,
     /// The same, for the commands the line shows (see [`Checker::judge_shown`]).
     shown: Rc<std::cell::Cell<(usize, usize)>>,
+    /// The same, for the texts remote shells read (see [`Checker::judge_remote_input`]).
+    remote: Rc<std::cell::Cell<(usize, usize)>>,
 }
 
 impl Nest {
@@ -123,6 +125,7 @@ impl Nest {
             used: Rc::clone(&self.used),
             gathered: Rc::clone(&self.gathered),
             shown: Rc::clone(&self.shown),
+            remote: Rc::clone(&self.remote),
         }
     }
 
@@ -132,6 +135,16 @@ impl Nest {
     pub(super) fn for_shown(&self) -> Self {
         Self {
             used: Rc::clone(&self.shown),
+            ..self.clone()
+        }
+    }
+
+    /// Returns this level, on the budget for the texts remote shells read.
+    ///
+    /// So they never take what the commands the line shows are read with.
+    pub(super) fn for_remote(&self) -> Self {
+        Self {
+            used: Rc::clone(&self.remote),
             ..self.clone()
         }
     }

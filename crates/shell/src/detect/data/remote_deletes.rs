@@ -108,8 +108,8 @@ impl Checker<'_> {
     /// Judges what the line shows a shell of another machine reads and runs.
     ///
     /// The shell is the unit at `at`, run in `folder`, or the one `ssh` starts
-    /// for that unit. Each text is judged once from a folder, on the budget of
-    /// the commands the line shows.
+    /// for that unit. Each text is judged once from a folder, on a budget like
+    /// that of the commands the line shows, and of its own.
     pub(super) fn judge_remote_input(&mut self, at: usize, folder: Dir) {
         let Some(input) = self.input_given(at) else {
             return;
@@ -130,7 +130,7 @@ impl Checker<'_> {
                 self.add_finding(Rule::Unknown, BEHIND, None);
                 return;
             }
-            if !self.database_cache.nest.for_shown().take(text.len()) {
+            if !self.database_cache.nest.for_remote().take(text.len()) {
                 self.add_finding(Rule::Unknown, UNREAD_THERE, None);
                 return;
             }

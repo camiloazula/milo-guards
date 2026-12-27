@@ -98,3 +98,8 @@ cmd finds=delete reason="deletes files on another machine" effect=changes | ssh 
 cmd safe effect=unknown | ssh prod rm -f /tmp/x
 powershell finds=delete reason="deletes files on another machine" effect=changes | "rm -rf /" | ssh prod sh
 cmd finds=delete reason="deletes files on another machine" effect=changes | echo rm -rf /srv | ssh prod sh
+
+# The texts remote shells read take nothing of what the line's own shells are
+# read with. Past their own count, the line is unknown.
+posix finds=delete reason="deletes your home directory" | ssh a <<< x1; ssh a <<< x2; ssh a <<< x3; ssh a <<< x4; ssh a <<< x5; ssh a <<< x6; ssh a <<< x7; ssh a <<< x8; ssh a <<< x9; ssh a <<< x10; ssh a <<< x11; ssh a <<< x12; ssh a <<< x13; ssh a <<< x14; ssh a <<< x15; ssh a <<< x16; echo "rm -rf ~" | sh
+posix finds=unknown reason="runs more commands on another machine than the guard reads" | ssh a <<< x1; ssh a <<< x2; ssh a <<< x3; ssh a <<< x4; ssh a <<< x5; ssh a <<< x6; ssh a <<< x7; ssh a <<< x8; ssh a <<< x9; ssh a <<< x10; ssh a <<< x11; ssh a <<< x12; ssh a <<< x13; ssh a <<< x14; ssh a <<< x15; ssh a <<< x16; ssh a <<< "rm -rf /srv"
