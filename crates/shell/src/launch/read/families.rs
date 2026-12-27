@@ -18,7 +18,8 @@ use super::launchers;
 use super::named_commands;
 use super::nix;
 use super::option_readers::{
-    after_getopt, after_options, after_options_by, each_script, join, runs, WrapperWord, MULTI_CALL,
+    after_getopt, after_options, after_options_by, each_script, getopt_word, join, runs,
+    WrapperWord, MULTI_CALL,
 };
 use super::packages;
 use super::parallel;
@@ -778,9 +779,32 @@ fn session_runners(call: &ProgramCall<'_>) -> Option<Launch> {
         "flatpak-spawn" => launchers::flatpak_spawn(args),
         "distrobox" | "distrobox-enter" => launchers::distrobox(key, args),
         "toolbox" => launchers::toolbox(args),
+        "sshpass" => sshpass(args),
         key if launchers::TERMINALS.contains(&key) => launchers::terminal(args),
         _ => return None,
     })
+}
+
+/// Reads `sshpass`, which types a password for the program it runs.
+///
+/// It may send what it is piped to that program, so the line is read two ways:
+/// as `sshpass` itself and as the program. For `ssh`, which sends its input too,
+/// the one reading of the program is enough. The option `-e` takes a variable's
+/// name only in its own word.
+fn sshpass(args: &[Arg]) -> Launch {
+    let start = after_options_by(args, |word, _| {
+        if word.starts_with("-e") {
+            WrapperWord::Flag
+        } else {
+            getopt_word(word, "fdpP", &[])
+        }
+    });
+    let program = start.and_then(|start| args.get(start));
+    match runs(args, start) {
+        Launch::Itself => Launch::Itself,
+        ssh if program.and_then(Arg::known) == Some("ssh") => ssh,
+        program => Launch::Either(Box::new(Launch::Itself), Box::new(program)),
+    }
 }
 
 /// Reads `fd`, which runs a command for each file it finds.
