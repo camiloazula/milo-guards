@@ -59,6 +59,7 @@ mod reach_windows;
 mod read_secret;
 mod redirect_on_cd;
 mod redirect_on_group;
+mod remote_deletes;
 mod resolved_links;
 mod ruby_tooling_loaders;
 mod script_blocks;

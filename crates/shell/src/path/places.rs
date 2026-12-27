@@ -5,7 +5,7 @@ use milo_guards_core::{Flavour, Place, Spelling};
 use super::Scope;
 use super::{
     brace_list, device, device_in_any_folder, flavour, in_temp, marked_folder, session, start,
-    user_homes, Access, Hold, LocateMode, PathStart, PlacedKey, ShellResolver, FOUND,
+    user_homes, Access, Hold, LocateMode, Machine, PathStart, PlacedKey, ShellResolver, FOUND,
     LONGEST_PLACED, MOST_PLACED, REGISTRY, WHOLE,
 };
 use crate::arg::Arg;
@@ -88,6 +88,22 @@ impl ShellResolver {
 
     /// Returns where `arg` lands, read as `reading` sets.
     pub(super) fn locate(
+        &self,
+        scope: Scope<'_>,
+        arg: &Arg,
+        shell: Shell,
+        access: Access,
+        reading: LocateMode<'_>,
+    ) -> Place {
+        let place = self.locate_here(scope, arg, shell, access, reading);
+        match self.machine {
+            Machine::This => place,
+            Machine::Another => self.counted_elsewhere(place, scope.dir, arg, shell),
+        }
+    }
+
+    /// Returns where `arg` lands on the machine the resolver's paths describe.
+    fn locate_here(
         &self,
         scope: Scope<'_>,
         arg: &Arg,

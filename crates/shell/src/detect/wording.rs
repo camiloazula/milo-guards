@@ -95,6 +95,11 @@ pub(super) fn named<'u>(unit: &'u Unit, resolver: &ShellResolver) -> Cow<'u, Uni
     })
 }
 
+/// The reason for a delete another machine makes.
+///
+/// `rsync --remove-source-files` makes one, and so does a command `ssh` sends.
+pub(super) const DELETES_ELSEWHERE: &str = "deletes files on another machine";
+
 /// How a reason ends when only an option the line hides makes it so.
 ///
 /// That option is a dynamic argument that may be it. An example is `may force a

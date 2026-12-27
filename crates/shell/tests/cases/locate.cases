@@ -211,3 +211,6 @@ powershell first=unknown range="sort --compress-prog=gzip in’" covering=part |
 posix first=stop_unknown range="`pgrep\\\n node`" covering=part | kill `pgrep\\\n node`
 posix@windows finds=unknown range="$procs.ForEach" at=32 covering=part | $procs.ForEach({ $_.Kill() }) # $procs.ForEach
 cmd finds=delete range="C:\\Windows" covering=part | ver && if exist q rd /s /q C:\\Windows (
+
+# A delete another machine makes covers the `ssh` command that sends it.
+posix first=delete range="ssh web \"rm -rf /srv\"" covering=part | true && ssh web "rm -rf /srv"

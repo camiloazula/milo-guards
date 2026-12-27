@@ -1,7 +1,9 @@
-//! A database client run in a container or on another machine.
+//! A command run in a container or on another machine.
 //!
-//! The commands read are `docker exec`, `kubectl exec` and `ssh`.
+//! The commands read are `docker exec`, `kubectl exec` and `ssh`. Each is read
+//! for its database clients. What `ssh` runs is read for its deletes too.
 
+use super::remote_deletes::{remote_words, Nested};
 use super::{is_option, BEHIND, MAX_BEHIND, REMOTE_UNKNOWN};
 use crate::detect::{resources, Checker};
 use crate::unit::{self, Arg, OptionArgs, OptionSpec, Unit};
@@ -103,49 +105,16 @@ impl Checker<'_> {
     /// Judges `ssh [OPTIONS] HOST COMMAND…`.
     ///
     /// The words of the command, joined with spaces, are a line the remote shell
-    /// runs.
+    /// runs. With no command, the remote shell runs what it reads from its
+    /// input.
     pub(super) fn judge_ssh(&mut self, at: usize, args: &[Arg]) {
-        let mut host = false;
-        let mut at_command = None;
-        let mut index = 0;
-        while let Some(arg) = args.get(index) {
-            index += 1;
-            let Some(text) = arg.known() else {
-                if host {
-                    at_command = Some(index - 1);
-                    break;
-                }
-                host = true;
-                continue;
-            };
-            if text == "--" {
-                if host {
-                    at_command = Some(index);
-                    break;
-                }
-                continue;
-            }
-            match text.strip_prefix('-').filter(|rest| !rest.is_empty()) {
-                Some(letters) => {
-                    // The first letter that takes a value takes the rest of
-                    // the word, or the next word.
-                    if let Some(at) = letters.find(|c: char| SSH_VALUES.contains(c)) {
-                        if at + 1 == letters.len() {
-                            index += 1;
-                        }
-                    }
-                }
-                None if host => {
-                    at_command = Some(index - 1);
-                    break;
-                }
-                None => host = true,
-            }
-        }
-        let Some(start) = at_command else {
+        let Some(words) = remote_words(args) else {
             return;
         };
-        let words = args.get(start..).unwrap_or_default();
+        if words.is_empty() {
+            self.judge_remote_input(at, None);
+            return;
+        }
         let known: Option<Vec<&str>> = words.iter().map(Arg::known).collect();
         match known {
             Some(known) => {
@@ -156,6 +125,8 @@ impl Checker<'_> {
                 }
                 let split = unit::split(&line, Shell::Posix, Purpose::Judge);
                 self.judge_remote_database_clients(at, &split);
+                // The walk of the database clients follows a nested `ssh`.
+                self.judge_remote_deletes(at, &split, Nested::Left);
             }
             // A dynamic word is part of the code the remote shell reads.
             None => self.add_finding(Rule::Unknown, REMOTE_UNKNOWN, words.first()),
@@ -191,6 +162,8 @@ impl Checker<'_> {
         let mut inner = Checker::new(split, self.resolver);
         inner.database_cache.behind = self.database_cache.behind + 1;
         inner.database_cache.inherited = Some(Rc::new(input));
+        inner.database_cache.nest = self.database_cache.nest.clone();
+        inner.database_cache.away = Rc::clone(&self.database_cache.away);
         inner.found.extend(
             split
                 .findings()
@@ -244,6 +217,3 @@ const EXEC_VALUES: &[&str] = &[
 
 /// Options of `docker compose exec` that take a value.
 const COMPOSE_EXEC_VALUES: &[&str] = &["-e", "--env", "-u", "--user", "-w", "--workdir", "--index"];
-
-/// Lists the options of `ssh` that take a value.
-const SSH_VALUES: &str = "BbcDEeFIiJLlmOoPpQRSWw";

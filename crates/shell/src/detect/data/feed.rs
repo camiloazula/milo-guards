@@ -10,6 +10,7 @@ use super::echoed_text::{
 };
 use super::options::read_text;
 use super::reader::{Program, SqlFindings};
+use super::remote_deletes::Away;
 use super::{MAX_UPSTREAM, MAX_WALK};
 use crate::detect::Checker;
 use crate::unit::{Arg, Dir, Unit};
@@ -26,6 +27,8 @@ pub(super) use crate::detect::pipeline_index::StageKey;
 /// stage before prints would cost the clients times the programs.
 #[derive(Default)]
 pub(crate) struct Cache {
+    /// What is kept about the other machines the line runs commands on.
+    pub(super) away: Rc<Away>,
     /// What each stage prints, as texts.
     pub(super) stage_outputs: HashMap<StageKey, Rc<Vec<Arg>>>,
     /// What each of those texts does, for each language it is read in.

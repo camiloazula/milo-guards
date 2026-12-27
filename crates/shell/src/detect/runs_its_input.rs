@@ -150,7 +150,7 @@ impl Checker<'_> {
 }
 
 /// Returns whether the program `key` reads cmd's or PowerShell's language.
-fn reads_windows_language(key: &str) -> bool {
+pub(super) fn reads_windows_language(key: &str) -> bool {
     matches!(key, "cmd" | "powershell" | "pwsh" | "invoke-expression")
 }
 

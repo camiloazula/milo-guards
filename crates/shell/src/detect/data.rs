@@ -43,6 +43,7 @@ mod echoed_text;
 mod embedded;
 mod feed;
 mod options;
+mod remote_deletes;
 mod tools;
 
 use clients::{Client, ClientLanguage, CLICKHOUSE, CLIENTS, CQLSH, MONGO, MYSQL, PSQL, SQLCMD};

@@ -897,3 +897,9 @@ posix effect=unknown | git tag $TAG
 posix effect=unknown | sed "-$I" s/a/b/ f.txt
 posix effect=unknown | find ~ -name x "$A"
 posix effect=changes | git push origin "+$B"
+
+# A delete `ssh` runs on another machine changes it. What else `ssh` runs is
+# not known.
+posix effect=changes | ssh web rm -r /srv/old
+posix effect=unknown | ssh web df -h
+posix effect=unknown | ssh web rm -r /tmp/old
