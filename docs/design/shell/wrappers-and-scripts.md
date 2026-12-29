@@ -1010,6 +1010,7 @@ These are read on POSIX systems, from any shell but cmd:
 | runit's `chpst` | the command. `-C DIR` starts it in `DIR`. `-/ ROOT` starts it in a file system rooted elsewhere, read as bubblewrap's is. |
 | daemontools' `setuidgid`, `envuidgid`, `envdir`, `softlimit`, `setlock`, `pgrphack` | the command, as another user or with other limits |
 | `flatpak-spawn` | the command. `--directory` is the folder. |
+| `sshpass` | the command, after its options. When it is not `ssh`, the line is judged as `sshpass` too, which may send what it is piped. |
 | `distrobox enter … -- CMD`, `toolbox run CMD` | the command, in a container that shares the home directory |
 
 The terminal emulators run a command too: `xterm`, `uxterm`, `urxvt`,

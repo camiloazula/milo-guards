@@ -22,7 +22,7 @@ It never reads the raw text.
 
 | Wire name | What it finds |
 | --- | --- |
-| `delete` | Deletes files beyond the workspace, the workspace itself, a sensitive or protected file, or a dynamic path; archives such files with an option that deletes what it archives, or compresses them in place (`gzip ~/.bashrc`). More below the table. |
+| `delete` | Deletes files beyond the workspace, the workspace itself, a sensitive or protected file, a dynamic path, or on another machine over `ssh`; archives such files with an option that deletes what it archives, or compresses them in place (`gzip ~/.bashrc`). More below the table. |
 | `wipe_disk` | Formats, repartitions or writes over a disk, or over its free space (`cipher /w:C:\`, `sdelete -z C:`, `-c`), "wipes the free space of a disk"; `dd` writes to a dynamic file ([below](unknown-values.md#dynamic-values)). |
 | `overwrite` | Writes into a file beyond the workspace, or a sensitive or protected one, or one a tool runs on its own; unpacks an archive into such a folder; writes an archive or a compressed file to such a file; changes files in a folder that holds a protected path. More below the table. |
 | `git_discard` | Throws away work git cannot give back: uncommitted changes, untracked files, stashes, unmerged branches, tags deleted or moved, a submodule's changes. |
@@ -36,6 +36,7 @@ It never reads the raw text.
 
 More of the `delete` row:
 - A delete of what a search finds in a folder that holds a protected path counts too (`find . -name x -delete`).
+- So does [a delete `ssh` runs on another machine](databases.md#a-delete-ssh-runs-on-another-machine), where only temporary files are clear.
 - Sysinternals' `sdelete` and `sdelete64` delete their operands that are no option.
   The options are `-s`, `-r`, `-q`, `-a`, `-p PASSES`, and the same with a `/`.
   Such a delete is judged as `Remove-Item -Recurse` judges it.

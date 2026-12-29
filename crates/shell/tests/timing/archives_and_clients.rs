@@ -338,3 +338,79 @@ fn a_long_chain_of_nested_do_strings_is_read_quickly() {
         Duration::from_millis(200)
     ));
 }
+
+// ---- deletes on another machine ----
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn what_ssh_runs_elsewhere_is_read_in_linear_time() {
+    let _serial = serial();
+    // Each command and each text is parsed once. Shells that are all given one
+    // long text are worked out up to a count of bytes.
+    let lines: [(&str, Maker); 6] = [
+        ("ssh $OPTS sudo ssh \\$OPTS sudo ssh …", &|size| {
+            nested_ssh(size, "$OPTS")
+        }),
+        ("ssh h rm x; …", &|size| filled("ssh h rm x; ", size, 0)),
+        ("ssh h 'rm x; …'", &|size| {
+            format!("ssh h '{}'", filled("rm x; ", size, 8))
+        }),
+        ("ssh a <<E\\nsh\\n…", &|size| {
+            format!("ssh a <<E\n{}E\n", filled("sh\n", size, 16))
+        }),
+        ("ssh h 'sh; …' <<E\\nrm …", &|size| {
+            format!(
+                "ssh h '{}' <<E\n{}E\n",
+                filled("sh; ", size / 2, 0),
+                filled("rm /x\n", size / 2, 32)
+            )
+        }),
+        ("exec <<E\\nrm …; ssh a sh; …", &|size| {
+            format!(
+                "exec <<E\n{}E\n{}",
+                filled("rm /x\n", size / 2, 0),
+                filled("ssh a sh; ", size / 2, 32)
+            )
+        }),
+    ];
+    for (what, line) in lines {
+        assert!(line(64 * 1024).len() <= 64 * 1024, "{what}");
+        assert_linear(what, Shell::Posix, &posix(), line);
+    }
+}
+
+#[test]
+#[cfg_attr(
+    any(coverage, debug_assertions),
+    ignore = "timing: `just timing` runs it in an optimized build"
+)]
+fn a_variable_before_each_nested_host_is_not_read_both_ways() {
+    let _serial = serial();
+    // Read both ways at each of eight layers, the line would be read hundreds of
+    // times. Only the line's own `ssh` is, so it takes about twice as long as
+    // with a plain host.
+    let took_with = |word| took(&nested_ssh(16 * 1024, word), Shell::Posix, &posix());
+    let plain = took_with("h").max(Duration::from_millis(5));
+    assert!(under(
+        "nested ssh $OPTS, against a plain host",
+        took_with("$OPTS"),
+        plain * 6
+    ));
+}
+
+/// Returns eight nested `ssh WORD sudo`, then an `echo`, `size` bytes in all.
+///
+/// Each layer's `word` is escaped so that the shell of that layer reads it.
+fn nested_ssh(size: usize, word: &str) -> String {
+    let mut line = String::new();
+    for layer in 0..8 {
+        let escapes = "\\".repeat((1 << layer) - 1);
+        let _ = write!(line, "ssh {escapes}{word} sudo ");
+    }
+    line.push_str("echo ");
+    let tail = filled("abcdefg ", size, line.len());
+    line + &tail
+}

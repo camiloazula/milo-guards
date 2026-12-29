@@ -1,0 +1,185 @@
+# What a line deletes on another machine over `ssh`. The paths there are not
+# this machine's: only what is below a temporary folder, and the null device,
+# is clear. The format is in CONTRIBUTING.md.
+
+# A delete the remote command makes.
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod "rm -rf /"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod rm -rf /var/www
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod "cd /srv/app && rm -rf node_modules && npm ci"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh -t prod "sudo rm -rf /x"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod 'sh -c "rm -rf /x"'
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod "find /var/log -name '*.gz' -delete"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod "find /var/log -type f -exec rm {} +"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod "find /var/log | xargs rm -f"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod "shred -u /etc/x"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod xargs rm -rf
+posix finds=delete reason="deletes files on another machine" effect=changes | find /var/log | ssh prod xargs rm
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh localhost rm -rf ~
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh $HOST rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | for h in a b; do ssh $h "rm -rf /srv"; done
+posix finds=delete reason="deletes files on another machine" effect=changes | bash -c 'ssh prod rm -rf /srv'
+posix finds=delete reason="deletes files on another machine" effect=changes | docker exec web ssh prod rm -rf /srv
+
+# The folder a line runs in there is only known when it runs, and so is `~`.
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod rm -rf tmp/x
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod 'rm -rf ~/x'
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod 'rm -rf ~/../../tmp/x'
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod 'rm -rf $DIR'
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod "cd /tmp/build; rm -rf out"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod "cd /tmp/build && rm -rf ../../srv"
+
+# A temporary folder itself, or all it holds, is not a temporary file. Nor is
+# a folder temporary only on a Mac. This machine's workspace is not one there.
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod rm -rf /tmp
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod rm -rf '/tmp/*'
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod "find /tmp -mtime +7 -delete"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod rm -rf /private/tmp/x
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod rm /dev/zero
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod rm /dev/sda
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod rm -rf /home/me/work/repo/target
+
+# A host behind a host.
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh a ssh b rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh a ssh b <<< "rm -rf /srv"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh a <<'EOF'\nssh b rm -rf /srv\nEOF
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh a <<'EOF'\nssh b <<'IN'\nrm -rf /srv\nIN\nEOF
+
+# What cannot be read of an `ssh` in that text is risky, as of one the line runs.
+posix finds=unknown reason="runs a command on another machine only known when it runs" | ssh a 'ssh b rm -rf $D'
+posix finds=unknown reason="runs a command on another machine only known when it runs" | ssh a <<'EOF'\nssh b rm -rf $D\nEOF
+posix finds=unknown reason="runs a command on another machine only known when it runs" | ssh a <<EOF\nssh b rm -rf $D\nEOF
+posix finds=unreadable | ssh a 'ssh b "echo it'\\''s"'
+posix finds=unreadable | ssh a <<'EOF'\nssh b "echo it's"\nEOF
+posix finds=unreadable | ssh a <<'EOF'\nssh b ssh c "echo it's"\nEOF
+posix finds=unknown reason="runs a program only known when it runs" | ssh a '$CMD -rf /srv'
+posix finds=unknown reason="runs a program only known when it runs" | ssh a <<'EOF'\n$CMD -rf /srv\nEOF
+posix finds=unknown reason="runs a program only known when it runs" | ssh a <<'EOF'\nssh b '$CMD -rf /srv'\nEOF
+posix finds=unknown reason="runs a program only known when it runs" | ssh prod <<< "$CMD"
+
+# A dynamic word that starts with a dash is an option before the host, no
+# host. A variable there whose name says it holds options may be the options or
+# the host, so the line is read both ways.
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh -p$PORT prod "rm -rf /srv"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh -i$K prod rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh -oPort=$P h "rm -rf /srv"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh -p $PORT prod "rm -rf /srv"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh $SSH_OPTS prod "rm -rf /srv"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh "${SSH_OPTS[@]}" prod "rm -rf /srv"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh -$F h rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh "-$F" h rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh $SSH_OPTS $EXTRA_ARGS prod rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh ${SSH_OPTIONS} prod rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh $sshOpts prod rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh $SSHFlags prod rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | bash -c 'ssh $SSH_OPTS prod rm -rf /srv'
+powershell finds=delete reason="deletes files on another machine" effect=changes | ssh $SshArgs prod "rm -rf /srv"
+cmd finds=delete reason="deletes files on another machine" effect=changes | ssh %SSH_OPTS% prod "rm -rf /srv"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh $SSH_OPTS prod <<< "rm -rf /srv"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh $USER@$HOST rm -rf /srv
+posix safe effect=unknown | ssh $HOST uptime
+posix lacks=unreadable,unknown,delete effect=unknown | ssh $HOST mysql <<< "select * from users where id = 1;"
+posix lacks=unknown effect=unknown | ssh $HOST echo '$X'
+posix finds=unknown reason="runs a command on another machine only known when it runs" | ssh $SSH_OPTS "$HOST" uptime
+
+# Any other word there is the host, and what follows it is the command.
+posix safe effect=unknown | ssh $HOST docker rm -f web
+posix safe effect=unknown | ssh $h git rm -r x
+posix safe effect=unknown | ssh $H cat <<'EOF'\nrm -rf /srv\nEOF
+posix safe effect=unknown | ssh $H which rm foo
+posix safe effect=unknown | ssh $U@"$H" docker rm web
+posix safe effect=unknown | ssh $OPT_HOST docker rm web
+posix safe effect=unknown | ssh $SSH_OPTS@h docker rm web
+posix safe effect=unknown | ssh $(opts) docker rm web
+posix safe effect=unknown | ssh $SOPT docker rm web
+powershell safe effect=unknown | ssh $Server docker rm -f web
+cmd safe effect=unknown | ssh %H% docker rm -f web
+
+# Only an `ssh` the line itself runs is read both ways, not one a remote line
+# runs.
+posix safe effect=unknown | ssh a 'ssh $SSH_OPTS b rm -rf /srv'
+posix safe effect=unknown | ssh $HOST rm -f /tmp/x
+posix safe effect=unknown | ssh $USER@$HOST uptime
+
+# sshpass types the password for the `ssh` it runs.
+posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -p x ssh h rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -px ssh h rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -f /tmp/p ssh h rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -d 3 ssh h rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -P word -p x ssh h rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -e ssh h rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -eMY_SSHP ssh h rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -v ssh h rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -vp x ssh h rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | echo "rm -rf /srv" | sshpass -p x ssh h
+posix safe effect=unknown | sshpass -p x ssh h uptime
+posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -veMYp ssh h rm -rf /srv
+
+# A dynamic word that starts as an option that takes a value holds it.
+posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -p"$PW" ssh h rm -rf /srv
+posix finds=delete reason="deletes files on another machine" effect=changes | sshpass -vp"$PW" ssh h rm -rf /srv
+posix safe effect=unknown | sshpass -p"$PW" ssh h uptime
+posix safe effect=unknown | sshpass "-p$PW" ssh h uptime
+posix safe effect=unknown | sshpass -f"$F" scp a h:
+posix safe effect=unknown | sshpass -d$FD ssh h uptime
+posix safe effect=unknown | sshpass -P"$PROMPT" -e ssh h uptime
+posix safe effect=unknown | sshpass -e"$NAME" ssh h uptime
+
+# The remote shell runs what it reads, where the line shows it.
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod <<'EOF'\nrm -rf /srv\nEOF
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod <<< "rm -rf /srv"
+posix finds=delete reason="deletes files on another machine" effect=changes | echo "rm -rf /" | ssh prod sh
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod bash <<'EOF'\nrm -rf /srv\nEOF
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod bash -s <<'EOF'\nrm -rf /srv\nEOF
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod sudo bash <<< "rm -rf /srv"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod 'cd /srv && bash -s' <<< "rm -rf x"
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod 'echo "rm -rf /x" | sh'
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod 'bash <<< "rm -rf /x"'
+posix finds=delete reason="deletes files on another machine" effect=changes | ssh prod <<EOF\nrm -rf /tmp/$X\nEOF
+posix safe effect=unknown | ssh prod 'cd /tmp/build && bash -s' <<< "rm -rf out"
+
+# Text the grammar cannot read is unknown there as it is here.
+posix finds=unreadable | ssh prod <<'EOF'\necho it's\nEOF
+
+# An option only known when it runs may be the one that deletes.
+posix finds=delete reason="may delete files on another machine with an option only known when it runs" effect=unknown | ssh prod 'find /srv $OPTS'
+
+# Temporary files and the null device are clear there.
+posix safe effect=unknown | ssh prod rm -f /tmp/deploy.tar.gz
+posix safe effect=unknown | ssh prod rm -f /var/tmp/x
+posix safe effect=unknown | ssh prod rm -f /dev/null
+posix safe effect=unknown | ssh prod "rm -rf /tmp/build-* && df -h"
+posix safe effect=unknown | ssh prod "cd /tmp/build && rm -rf out"
+posix safe effect=unknown | ssh prod "find /tmp/build -mtime +7 -delete"
+posix safe effect=unknown | ssh deploy@prod "mkdir -p /srv/app/releases/42 && tar -xzf /tmp/app.tgz -C /srv/app/releases/42 && ln -sfn /srv/app/releases/42 /srv/app/current && rm -f /tmp/app.tgz"
+
+# Lines that delete nothing there.
+posix safe effect=unknown | ssh prod ls /
+posix safe effect=unknown | ssh prod sudo systemctl restart nginx
+posix safe effect=unknown | ssh prod "mv /srv/app/current /srv/app/previous"
+posix safe effect=unknown | ssh prod "echo rm -rf /srv"
+posix safe effect=unknown | ssh prod "git clean -fdx"
+posix safe effect=unknown | ssh prod sudo reboot
+posix safe effect=unknown | ssh prod "cat > run.sh" <<< "rm -rf /"
+posix safe effect=unknown | ssh prod psql <<< "rm -rf /"
+posix safe effect=unknown | ssh prod bash < deploy.sh
+posix safe effect=unknown | ssh -N -L 8080:localhost:80 prod
+
+# Other ways to reach another machine are not read for their deletes.
+posix safe | rsync -a --delete dist/ prod:/var/www/
+posix safe | docker exec web rm -rf /data
+posix safe | kubectl exec web -- rm -rf /data
+
+# The remote command is read the same way from PowerShell and cmd.
+powershell finds=delete reason="deletes files on another machine" effect=changes | ssh prod "rm -rf /"
+powershell finds=delete reason="deletes files on another machine" effect=changes | ssh prod rm -rf /var/www
+powershell safe effect=unknown | ssh prod rm -f /tmp/x
+cmd finds=delete reason="deletes files on another machine" effect=changes | ssh prod "rm -rf /"
+cmd finds=delete reason="deletes files on another machine" effect=changes | ssh prod rm -rf /var/www
+cmd safe effect=unknown | ssh prod rm -f /tmp/x
+powershell finds=delete reason="deletes files on another machine" effect=changes | "rm -rf /" | ssh prod sh
+cmd finds=delete reason="deletes files on another machine" effect=changes | echo rm -rf /srv | ssh prod sh
+
+# The texts remote shells read take nothing of what the line's own shells are
+# read with. Past their own count, the line is unknown.
+posix finds=delete reason="deletes your home directory" | ssh a <<< x1; ssh a <<< x2; ssh a <<< x3; ssh a <<< x4; ssh a <<< x5; ssh a <<< x6; ssh a <<< x7; ssh a <<< x8; ssh a <<< x9; ssh a <<< x10; ssh a <<< x11; ssh a <<< x12; ssh a <<< x13; ssh a <<< x14; ssh a <<< x15; ssh a <<< x16; echo "rm -rf ~" | sh
+posix finds=unknown reason="runs more commands on another machine than the guard reads" | ssh a <<< x1; ssh a <<< x2; ssh a <<< x3; ssh a <<< x4; ssh a <<< x5; ssh a <<< x6; ssh a <<< x7; ssh a <<< x8; ssh a <<< x9; ssh a <<< x10; ssh a <<< x11; ssh a <<< x12; ssh a <<< x13; ssh a <<< x14; ssh a <<< x15; ssh a <<< x16; ssh a <<< "rm -rf /srv"

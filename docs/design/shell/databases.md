@@ -22,7 +22,7 @@ Each row says whether a newcomer reads the section in the first hour, or keeps i
 | [What destroys](#what-destroys) | The statements that destroy in SQL, Redis, MongoDB and the client tools | First hour |
 | [How a statement is read](#how-a-statement-is-read) | The keyword reader: escapes, backslash commands, client variables | Reference |
 | [Files a client writes and programs it runs](#files-a-client-writes-and-programs-it-runs) | What a client does beyond the database | Reference |
-| [Files in the workspace, containers and other machines](#files-in-the-workspace-containers-and-other-machines) | Which files are the agent's own, and clients that run elsewhere | Reference |
+| [Files in the workspace, containers and other machines](#files-in-the-workspace-containers-and-other-machines) | Which files are the agent's own, clients that run elsewhere, and what `ssh` deletes there | Reference |
 
 ## What the rule covers
 
@@ -876,6 +876,7 @@ The command there is read as the line would read it here, with the POSIX grammar
 
 Each database client of it is judged as running there.
 Nothing else of it is judged, since its files are not this machine's.
+The one exception is [a delete `ssh` runs](#a-delete-ssh-runs-on-another-machine).
 
 These are `unknown` there, as they are here:
 
@@ -889,6 +890,80 @@ So `cat dump.sql | docker exec -i db psql` runs statements the line does not sho
 A database file there is never the agent's own.
 So `docker exec db sqlite3 data.db 'DROP TABLE t'` is `drop_data`.
 Up to eight such layers are read (`ssh a ssh b psql …`); more is `unknown`.
+
+### A delete `ssh` runs on another machine
+
+**A delete `ssh` runs on another machine** is `delete`, "deletes files on another machine".
+`ssh prod rm -rf /var/www` is one, and its target is `/var/www`.
+The deletes of `rm`, `shred`, `find -delete`, `find -exec rm`, `xargs rm` and their kin are read there.
+Wrappers come off, a shell's `-c` line is split and `cd` is followed, as for a database client.
+
+A dynamic word that starts with a dash is an option, not the host (`ssh -p$PORT prod …`, `ssh -$F prod …`).
+
+A variable before the command may hold `ssh`'s options and not the host (`ssh $SSH_OPTS prod …`).
+The guard then reads the line both ways, and what either reading finds counts.
+It goes by the variable's name alone, so both of these hold:
+
+- the whole word is one variable that the shell splits into words (`$SSH_OPTS`, `"${SSH_OPTS[@]}"`, `%SSH_OPTS%`);
+- the last part of its name is `opt`, `opts`, `option`, `options`, `arg`, `args`, `flag` or `flags`, in any case.
+
+A part of a name starts after a `_` or at a camelCase hump, so `$sshOpts` and `$SshArgs` count.
+Any other word there is the host: `$HOST`, `$h`, `$OPT_HOST`, `$SSH_OPTS@h`, `$(opts)`, `${SSH_OPTS:-}`.
+So a delete after options held in a variable of another name is not read (`ssh $SSH prod rm -rf /srv`).
+
+Only an `ssh` the line itself runs is read both ways.
+In one that a remote line runs, the word is the host (`ssh a 'ssh $SSH_OPTS b rm -rf /srv'`).
+Two readings at each nested `ssh` would double the work each time.
+
+The paths are placed with nothing known of that machine.
+It has no workspace, links, protected paths or secrets.
+Only these are clear:
+
+- a path written from `/` that lands strictly below `/tmp` or `/var/tmp`;
+- `/dev/null`.
+
+So these are reported:
+
+- a relative path (`ssh prod rm -rf tmp/x`);
+- `~`, whatever follows it (`'rm -rf ~/../../tmp/x'`);
+- a dynamic path (`'rm -rf $DIR'`);
+- `/tmp` itself and `/tmp/*`;
+- a path of this machine's workspace;
+- a relative path after a `cd` that may fail.
+
+So `ssh prod "cd /tmp/build; rm -rf out"` is reported, since the `cd` may fail.
+With `&&` or `|| exit 1` after the `cd`, the path is clear.
+
+A remote shell also runs what it reads from its input, so the text the line shows it is read too:
+
+- with no command: `ssh prod <<EOF`, `ssh prod <<< 'rm -rf /srv'`;
+- with a shell as the command: `echo 'rm -rf /' | ssh prod sh`, `ssh prod sudo bash -s <<EOF`;
+- a shell of the remote line with its own input: `ssh prod 'echo "rm -rf /x" | sh'`.
+
+Of what that text does, only its deletes count, and those of an `ssh` in it.
+What cannot be read in it is risky, as in a command `ssh` sends:
+
+- input the grammar cannot read is `unreadable`;
+- a dynamic program is `unknown` (`ssh prod <<< "$CMD"`);
+- an `ssh` command with a dynamic word is `unknown` too.
+
+A host behind a host is read too (`ssh a ssh b rm -rf /srv`), to the eight layers above.
+Past sixteen such texts, or 256 KiB of input worked out for them, the line is `unknown`.
+
+These are not read for their deletes:
+
+- `mv`, `git clean` and `reboot` on the other machine;
+- `docker exec` and `kubectl exec`;
+- `rsync --delete` to a host, and the batch `sftp` is given;
+- the removal options of archivers and of `rsync` there (`tar --remove-files`, `zip -m`, `rsync --remove-source-files`);
+- what `autossh`, `pdsh`, `pssh` or `parallel-ssh` runs on a host;
+- the command `ssh -o RemoteCommand=…` names;
+- a process substitution fed to `ssh` (`ssh h bash < <(…)`);
+- a script the line does not show (`ssh prod bash < deploy.sh`).
+
+A command with a dynamic word is `unknown`, as above, and is not read.
+For `effect`, a line with such a delete is `Changes`.
+What else `ssh` runs stays `Unknown`.
 
 ### Migrations and what is not read
 

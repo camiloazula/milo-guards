@@ -88,7 +88,7 @@ impl Checker<'_> {
     /// Judges `key` if it is a program that deletes files.
     ///
     /// Returns whether it is one.
-    fn judge_if_deletes(&mut self, unit: &Unit, key: &str) -> bool {
+    pub(super) fn judge_if_deletes(&mut self, unit: &Unit, key: &str) -> bool {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         match key {

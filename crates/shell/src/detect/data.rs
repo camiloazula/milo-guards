@@ -43,7 +43,10 @@ mod echoed_text;
 mod embedded;
 mod feed;
 mod options;
+mod remote_deletes;
 mod tools;
+
+use remote_deletes::NestedSsh;
 
 use clients::{Client, ClientLanguage, CLICKHOUSE, CLIENTS, CQLSH, MONGO, MYSQL, PSQL, SQLCMD};
 use embedded::{embedded, DUCKDB, SQLITE};
@@ -177,7 +180,7 @@ impl Checker<'_> {
             "docker" | "podman" | "nerdctl" => self.judge_engine_exec(at, unit, args),
             "docker-compose" | "podman-compose" => self.judge_compose_exec(at, args),
             "kubectl" | "oc" => self.judge_kube_exec(at, args),
-            "ssh" => self.judge_ssh(at, args),
+            "ssh" => self.judge_ssh(at, args, NestedSsh::Left),
             _ => {}
         }
     }

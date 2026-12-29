@@ -68,7 +68,7 @@ use runs::script_operand;
 use shell_starts::{interactive, leaves_programs, respells, starts_no_shell, WINDOWS_EXTENSIONS};
 use word_owners::FindingWords;
 pub(crate) use wording::{hedged, UNREAD_OPTION};
-use wording::{named, named_in_unknown_folder};
+use wording::{named, named_in_unknown_folder, DELETES_ELSEWHERE};
 use writes::CONTENTS;
 use written_patterns::LineWrites;
 

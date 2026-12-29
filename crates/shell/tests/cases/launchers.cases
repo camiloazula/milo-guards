@@ -576,3 +576,9 @@ posix safe | xargs --max-args 1 echo
 posix safe | xargs --max-p 4 echo
 posix safe | xargs --repl=% echo %
 posix safe | xargs --delim x echo
+
+# sshpass runs the program after its options, with a password it types.
+posix finds=delete reason="deletes your home directory" | sshpass -p x rm -rf ~
+posix finds=delete | sshpass -f /tmp/p sh -c 'rm -rf ~'
+posix safe | sshpass -p x ls
+posix safe | sshpass -V

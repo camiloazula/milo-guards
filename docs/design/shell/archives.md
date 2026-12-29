@@ -369,6 +369,8 @@ So `tar -cf x.tar ~` is `read_secret`: it reads your home directory, and the key
 | `rar` | command `m` or `mf` (any case); `a`, `u` or `f` with `-df`, `-dr` (to the recycle bin) or `-dw` (wiped), any case, anywhere before `--` | the operands after the archive's name, and `@list` files, whose members the line does not show; with none, everything in the working folder (`*`). A dynamic command may be `m`, and a dynamic switch that may start with `-d` may be `-df` |
 | `rsync` | `--remove-source-files`, `--remove-sent-files` | every source, the operands but the last: one on this machine is judged as `rm` judges it, and one on another (`host:path`) is a `delete` ("deletes files on another machine") |
 
+A [delete `ssh` runs on another machine](databases.md#a-delete-ssh-runs-on-another-machine) has the reason of `rsync`'s there.
+
 The `tar` notes:
 - An operand after `-C dir` (`-Cdir`, `--directory`) is under `dir`.
   A later `-C` is under the one before, up to 512 bytes.

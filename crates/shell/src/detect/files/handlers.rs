@@ -14,6 +14,7 @@ use super::items::{item_paths, splatted};
 use super::outputs::{outfiles, unread_wget_command};
 use super::sed::sed_files;
 use crate::detect::writes::CopyDepth;
+use crate::detect::DELETES_ELSEWHERE;
 use crate::detect::{
     dd_outputs, downloads_to, formats_from_files, logged_to, or_here, sources_and_destination,
     Checker, CONTENTS, COPY_VALUED,
@@ -351,11 +352,7 @@ impl Checker<'_> {
             let (away, here): (Vec<&Arg>, Vec<&Arg>) =
                 sources.iter().copied().partition(|source| remote(source));
             for source in away {
-                self.add_finding(
-                    Rule::Delete,
-                    "deletes files on another machine",
-                    Some(source),
-                );
+                self.add_finding(Rule::Delete, DELETES_ELSEWHERE, Some(source));
             }
             self.judge_delete(unit, &here, "deletes");
         }

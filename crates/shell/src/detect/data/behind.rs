@@ -1,7 +1,9 @@
-//! A database client run in a container or on another machine.
+//! A command run in a container or on another machine.
 //!
-//! The commands read are `docker exec`, `kubectl exec` and `ssh`.
+//! The commands read are `docker exec`, `kubectl exec` and `ssh`. Each is read
+//! for its database clients. What `ssh` runs is read for its deletes too.
 
+use super::remote_deletes::{remote_readings, without_stand_in, NestedSsh};
 use super::{is_option, BEHIND, MAX_BEHIND, REMOTE_UNKNOWN};
 use crate::detect::{resources, Checker};
 use crate::unit::{self, Arg, OptionArgs, OptionSpec, Unit};
@@ -103,63 +105,53 @@ impl Checker<'_> {
     /// Judges `ssh [OPTIONS] HOST COMMAND…`.
     ///
     /// The words of the command, joined with spaces, are a line the remote shell
-    /// runs.
-    pub(super) fn judge_ssh(&mut self, at: usize, args: &[Arg]) {
-        let mut host = false;
-        let mut at_command = None;
-        let mut index = 0;
-        while let Some(arg) = args.get(index) {
-            index += 1;
-            let Some(text) = arg.known() else {
-                if host {
-                    at_command = Some(index - 1);
-                    break;
-                }
-                host = true;
+    /// runs. With no command, the remote shell runs what it reads from its
+    /// input. With `NestedSsh::Left`, the line's database clients are judged
+    /// too. Each of [`remote_readings`] is judged, and what any finds counts.
+    pub(super) fn judge_ssh(&mut self, at: usize, args: &[Arg], nested: NestedSsh) {
+        let shell = self
+            .split
+            .units()
+            .get(at)
+            .map_or(Shell::Posix, |unit| unit.shell);
+        let on_line = self.database_cache.behind == 0;
+        for words in remote_readings(args, shell, on_line) {
+            if words.is_empty() {
+                self.judge_remote_input(at, None);
+                continue;
+            }
+            let Some(known) = words.iter().map(Arg::known).collect::<Option<Vec<&str>>>() else {
+                // A dynamic word is part of the code the remote shell reads.
+                self.add_finding(Rule::Unknown, REMOTE_UNKNOWN, words.first());
                 continue;
             };
-            if text == "--" {
-                if host {
-                    at_command = Some(index);
-                    break;
-                }
+            if self.database_cache.behind >= MAX_BEHIND {
+                self.add_finding(Rule::Unknown, BEHIND, words.first());
                 continue;
             }
-            match text.strip_prefix('-').filter(|rest| !rest.is_empty()) {
-                Some(letters) => {
-                    // The first letter that takes a value takes the rest of
-                    // the word, or the next word.
-                    if let Some(at) = letters.find(|c: char| SSH_VALUES.contains(c)) {
-                        if at + 1 == letters.len() {
-                            index += 1;
-                        }
-                    }
-                }
-                None if host => {
-                    at_command = Some(index - 1);
-                    break;
-                }
-                None => host = true,
+            let split = unit::split(&known.join(" "), Shell::Posix, Purpose::Judge);
+            match nested {
+                // The walk of the database clients follows a nested `ssh`.
+                NestedSsh::Left => self.judge_remote_database_clients(at, &split),
+                NestedSsh::Followed => self.add_unread_there(&split),
             }
+            self.judge_remote_deletes(at, &split, nested);
         }
-        let Some(start) = at_command else {
-            return;
-        };
-        let words = args.get(start..).unwrap_or_default();
-        let known: Option<Vec<&str>> = words.iter().map(Arg::known).collect();
-        match known {
-            Some(known) => {
-                let line = known.join(" ");
-                if self.database_cache.behind >= MAX_BEHIND {
-                    self.add_finding(Rule::Unknown, BEHIND, words.first());
-                    return;
-                }
-                let split = unit::split(&line, Shell::Posix, Purpose::Judge);
-                self.judge_remote_database_clients(at, &split);
-            }
-            // A dynamic word is part of the code the remote shell reads.
-            None => self.add_finding(Rule::Unknown, REMOTE_UNKNOWN, words.first()),
-        }
+    }
+
+    /// Adds what `split`, a line run elsewhere, holds that cannot be read.
+    ///
+    /// What its grammar cannot read, or a dynamic program, is risky there as it
+    /// is here.
+    pub(super) fn add_unread_there(&mut self, split: &unit::Split) {
+        self.found.extend(
+            split
+                .findings()
+                .iter()
+                .filter(|finding| matches!(finding.rule, Rule::Unknown | Rule::Unreadable))
+                .cloned()
+                .map(without_stand_in),
+        );
     }
 
     /// Judges a command run in a container or on another machine, as its words.
@@ -184,20 +176,16 @@ impl Checker<'_> {
     /// Judges the database clients of `split`, a line run in a container or elsewhere.
     ///
     /// The unit at `at` runs the line on another machine or in a container, and
-    /// hands it its input. What its grammar cannot read, or a dynamic program, is
-    /// `unknown` there as it is here.
+    /// hands it its input. What cannot be read there is judged too (see
+    /// [`Checker::add_unread_there`]).
     fn judge_remote_database_clients(&mut self, at: usize, split: &unit::Split) {
         let input = self.input_passed_through(at);
         let mut inner = Checker::new(split, self.resolver);
         inner.database_cache.behind = self.database_cache.behind + 1;
         inner.database_cache.inherited = Some(Rc::new(input));
-        inner.found.extend(
-            split
-                .findings()
-                .iter()
-                .filter(|finding| matches!(finding.rule, Rule::Unknown | Rule::Unreadable))
-                .cloned(),
-        );
+        inner.database_cache.nest = self.database_cache.nest.clone();
+        inner.database_cache.away = Rc::clone(&self.database_cache.away);
+        inner.add_unread_there(split);
         for (index, unit) in split.units().iter().enumerate() {
             if let Some(key) = unit.key() {
                 inner.judge_databases(index, unit, &key);
@@ -244,6 +232,3 @@ const EXEC_VALUES: &[&str] = &[
 
 /// Options of `docker compose exec` that take a value.
 const COMPOSE_EXEC_VALUES: &[&str] = &["-e", "--env", "-u", "--user", "-w", "--workdir", "--index"];
-
-/// Lists the options of `ssh` that take a value.
-const SSH_VALUES: &str = "BbcDEeFIiJLlmOoPpQRSWw";

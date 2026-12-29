@@ -18,6 +18,11 @@ they were written in.
 
 ## Unreleased
 
+### Fixed
+
+- `milo-guards-shell`: a delete a line runs on another machine over `ssh` is `delete`, "deletes files on another machine", so `ssh prod rm -rf /var/www` is no longer safe. Input sent to `ssh` that cannot be read, or is more than the guard reads, now has a finding too ([#619](https://github.com/camiloazula/milo-guards/pull/619)).
+- `milo-guards-shell`: the command `sshpass` runs is judged, so `sshpass -p x ssh h rm -rf /srv` is `delete` ([#619](https://github.com/camiloazula/milo-guards/pull/619)).
+
 ## 0.4.3 (2026-12-26)
 
 A patch release: the shell guard judges what a line shows behind a pipe, git config, a variable, an open connection or a container's mount. Nothing a caller compiles against changes. Upgrade steps: [docs/releases/0.4.3.md](docs/releases/0.4.3.md).

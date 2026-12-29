@@ -21,6 +21,7 @@ use crate::arg::Arg;
 use crate::Shell;
 
 mod devices;
+mod elsewhere;
 mod folders;
 mod names;
 mod places;
@@ -101,11 +102,22 @@ pub(crate) struct MadeDrive {
     pub(crate) registry: bool,
 }
 
+/// Whose paths a resolver places.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Machine {
+    /// Those of the machine the caller's paths describe.
+    This,
+    /// Those of another machine, of which the guard knows nothing.
+    Another,
+}
+
 /// Judges path arguments against the caller's directories.
 ///
 /// Named apart from [`milo_guards_core::Resolver`], which it wraps.
 pub(crate) struct ShellResolver {
     core: milo_guards_core::Resolver,
+    /// Whose paths these are (see [`ShellResolver::elsewhere`]).
+    machine: Machine,
     /// Whether a plain relative path (see [`plain_relative`]) is the agent's
     /// own.
     ///
@@ -292,6 +304,7 @@ impl ShellResolver {
         let home_drive = directory_drive(&paths.home.to_string_lossy());
         let share_drive = home_drive.filter(|_| folder == Some(WindowsFolder::Share));
         Self {
+            machine: Machine::This,
             clear: if core.cwd_is_clear() {
                 Clear::Yes
             } else if core.cwd_is_clear_but_for_named() {
