@@ -18,6 +18,10 @@ they were written in.
 
 ## Unreleased
 
+## 0.4.4 (2026-12-29)
+
+A patch release: the shell guard reports a delete a line runs on another machine over `ssh`. Nothing a caller compiles against changes. Upgrade steps: [docs/releases/0.4.4.md](docs/releases/0.4.4.md).
+
 ### Fixed
 
 - `milo-guards-shell`: a delete a line runs on another machine over `ssh` is `delete`, "deletes files on another machine", so `ssh prod rm -rf /var/www` is no longer safe. Input sent to `ssh` that cannot be read, or is more than the guard reads, now has a finding too ([#619](https://github.com/camiloazula/milo-guards/pull/619)).
