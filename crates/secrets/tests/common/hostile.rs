@@ -61,11 +61,16 @@ pub fn hostile(name: &str, size: usize) -> String {
         "signatures" => repeat("?sig="),
         "telegram parts" => repeat("1234567890:AA"),
         "key and secret" => repeat("AKIAFAKE2KEY3ID4TEST,"),
+        "written lines" => format!("\"{}", repeat("token=abcdef1\\n")),
+        "backslash value" => format!("\"password={}", repeat("\\")),
+        "string depths" => repeat("\"\\\"\\\\\\\"\\\\\\\\\\\\\\\"pwd=ab\\\\\\\\n "),
+        "open braces" => repeat("pwd={a "),
+        "open braces in a string" => format!("\"{}", repeat("pwd={a ")),
         other => unreachable!("{other}"),
     }
 }
 
-pub const HOSTILE: [&str; 54] = [
+pub const HOSTILE: [&str; 59] = [
     "one character",
     "digits",
     "spaces",
@@ -120,4 +125,9 @@ pub const HOSTILE: [&str; 54] = [
     "signatures",
     "telegram parts",
     "key and secret",
+    "written lines",
+    "backslash value",
+    "string depths",
+    "open braces",
+    "open braces in a string",
 ];

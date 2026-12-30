@@ -18,6 +18,12 @@ they were written in.
 
 ## Unreleased
 
+### Fixed
+
+- `milo-guards-secrets`: a carriage return and line feed are one line end in a private key, so an armour header of several lines and every line of a PuTTY key are covered in a CRLF file ([#621](https://github.com/camiloazula/milo-guards/pull/621)).
+- `milo-guards-secrets`: an unquoted value in a string that writes its line ends stops at the line end, so code in a `.jsonl` line is no longer masked and a secret on the next line is found ([#621](https://github.com/camiloazula/milo-guards/pull/621)).
+- `milo-guards-secrets`: a long line of braces that never close (`pwd={a pwd={a …`) is read in linear time, not quadratic ([#621](https://github.com/camiloazula/milo-guards/pull/621)).
+
 ## 0.4.4 (2026-12-29)
 
 A patch release: the shell guard reports a delete a line runs on another machine over `ssh`. Nothing a caller compiles against changes. Upgrade steps: [docs/releases/0.4.4.md](docs/releases/0.4.4.md).

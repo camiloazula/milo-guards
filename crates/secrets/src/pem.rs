@@ -14,6 +14,10 @@
 //! line ends (or `\\n`, in a string in a string). So is one indented, or
 //! with each line quoted or commented.
 //!
+//! A carriage return and the line feed after it are one line end, as bytes
+//! (`CR LF`) or as written (`\r\n`). So a key file from Windows has no blank
+//! line that its text does not show.
+//!
 //! Every line is read once and a header's lines are few and short, so a text
 //! of headers is read in time linear in its length.
 
@@ -182,22 +186,36 @@ impl<'a> Lines<'a> {
     /// Returns the length of the line end at `at`.
     ///
     /// It is a newline, or `\n`, `\r`, `\t` written with one or more
-    /// backslashes.
+    /// backslashes. A carriage return and the line feed after it are one line
+    /// end, both as bytes and as written.
     fn line_end(&self, at: usize) -> Option<usize> {
         match self.bytes.get(at)? {
-            b'\n' | b'\r' => Some(1),
+            b'\n' => Some(1),
+            b'\r' if self.bytes.get(at + 1) == Some(&b'\n') => Some(2),
+            b'\r' => Some(1),
             b'\\' => {
-                let mut length = 1;
-                // Nine backslashes are as many as any string in a string in a
-                // string writes; more is a run of backslashes, not a line end.
-                while length < 9 && self.bytes.get(at + length) == Some(&b'\\') {
-                    length += 1;
+                let (length, letter) = self.written_end(at)?;
+                match self.written_end(at + length) {
+                    Some((feed, b'n')) if letter == b'r' => Some(length + feed),
+                    _ => Some(length),
                 }
-                matches!(self.bytes.get(at + length), Some(b'n' | b'r' | b't'))
-                    .then_some(length + 1)
             }
             _ => None,
         }
+    }
+
+    /// Returns the length and the letter of a line end written at `at`.
+    ///
+    /// It is one to nine backslashes, then `n`, `r` or `t`.
+    fn written_end(&self, at: usize) -> Option<(usize, u8)> {
+        let mut length = 0;
+        // Nine backslashes are as many as any string in a string in a string
+        // writes; more is a run of backslashes, not a line end.
+        while length < 9 && self.bytes.get(at + length) == Some(&b'\\') {
+            length += 1;
+        }
+        let letter = *self.bytes.get(at + length)?;
+        (length > 0 && matches!(letter, b'n' | b'r' | b't')).then_some((length + 1, letter))
     }
 
     fn next_line(&mut self) -> Option<Line> {

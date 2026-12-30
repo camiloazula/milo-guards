@@ -15,6 +15,7 @@
 use crate::common;
 
 use common::{fill, nothing_wrong, p};
+use milo_guards_secrets::find_spans;
 
 #[test]
 fn every_case() {
@@ -391,6 +392,59 @@ fn the_body_of_a_key_is_found_whole() {
         &fill("FakeKeyBody0+/", 6000),
     );
     p(&mut bad, "pem double escaped", &format!("{{\"k\": \"{{\\\"private_key\\\": \\\"-----BEGIN PRIVATE KEY-----\\\\n{b}\\\\n{b}\\\\n-----END PRIVATE KEY-----\\\"}}\"}}"), &b);
+    nothing_wrong(&bad);
+}
+
+/// Checks that `block` is one span, from its first byte to its last.
+fn one_span(bad: &mut Vec<String>, label: &str, block: &str) {
+    let text = format!("x {block} y");
+    let spans = find_spans(&text);
+    let whole = spans.len() == 1 && text.get(spans[0].start..spans[0].end) == Some(block);
+    if !whole {
+        bad.push(format!("{label}: spans {spans:?} of {} bytes", text.len()));
+    }
+}
+
+#[test]
+fn a_key_with_carriage_returns_and_line_feeds_is_found_whole() {
+    let mut bad = Vec::new();
+    let body = key_body();
+    // Real bytes, then as a string writes them, then a string in a string.
+    for end in ["\r\n", "\\r\\n", "\\\\r\\\\n"] {
+        let joined = body.join(end);
+        for (label, armour) in [
+            ("no armour", String::new()),
+            (
+                "legacy encrypted",
+                format!("Proc-Type: 4,ENCRYPTED{end}DEK-Info: AES-128-CBC,0FADEBC1{end}{end}"),
+            ),
+            (
+                "several armour lines",
+                format!("Version: Fake 1{end}Comment: a (long) one{end}Charset: utf-8{end}{end}"),
+            ),
+        ] {
+            let block = format!(
+                "-----BEGIN PGP PRIVATE KEY BLOCK-----{end}{armour}{joined}{end}=Ab3d{end}-----END PGP PRIVATE KEY BLOCK-----"
+            );
+            one_span(&mut bad, &format!("{label} with {end:?}"), &block);
+        }
+        let putty = format!(
+            "PuTTY-User-Key-File-3: ssh-ed25519{end}Private-Lines: 4{end}{joined}{end}Private-MAC: 00ff{end}"
+        );
+        for (n, line) in body.iter().enumerate() {
+            p(
+                &mut bad,
+                &format!("putty line {n} with {end:?}"),
+                &putty,
+                line,
+            );
+        }
+    }
+    let continued = format!(
+        "-----BEGIN RSA PRIVATE KEY-----\r\nComment: a long \\\r\n   line of armour\r\n\r\n{}\r\n-----END RSA PRIVATE KEY-----",
+        body.join("\r\n")
+    );
+    one_span(&mut bad, "armour that continues", &continued);
     nothing_wrong(&bad);
 }
 
