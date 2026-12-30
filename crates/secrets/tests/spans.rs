@@ -97,3 +97,63 @@ fn a_secret_spelled_with_escapes_is_the_same_secret_and_its_span_is_the_whole_sp
         assert_eq!(replaced(&text, &spans, "[x]"), "é日 key=[x] 😀", "{text:?}");
     }
 }
+
+/// Returns `text` as the value of a string writes it.
+fn in_a_string(text: &str) -> String {
+    let written = text
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n");
+    format!("{{\"text\":\"{written}\"}}")
+}
+
+/// Returns the text of a value that [`in_a_string`] wrote.
+fn out_of_a_string(written: &str) -> String {
+    let mut text = String::new();
+    let mut chars = written.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => text.extend(chars.next().map(|c| if c == 'n' { '\n' } else { c })),
+            c => text.push(c),
+        }
+    }
+    text
+}
+
+#[test]
+fn a_text_in_a_string_of_lines_holds_the_values_it_holds_alone() {
+    let values = |text: &str| -> Vec<String> {
+        find_spans(text)
+            .iter()
+            .map(|span| text[span.start..span.end].to_string())
+            .collect()
+    };
+    for text in [
+        "let a = 1;\npassword = foo\nb2 = 13;\n",
+        "fn f() {\n    let token = self.token;\n}\nv2();\n",
+        "token = DEFAULT_TOKEN\nself.token = token\n",
+        "password = fakePass0word1\nport = 5432\n",
+        "x = 1\npass = fakePass0word1\npwd: hunter22\n",
+        "password=changeme\npassword=fakePass0word1\n",
+        "DB_PASSWORD=HUNTER_TWO\nX=1\n",
+        "A=1\n  export DB_PASSWORD=HUNTER_TWO\n",
+        "password=ab\\ncd12ef\npassword = C:\\new\\rdir9\n",
+        "Server=db;Password=fakePass0word1;\nTimeout=30\n",
+        "it is 5\" wide\nPASSWORD=ab\\ncd12ef\n",
+        "let q = '\"';\npassword = C:\\new\\rdir9\n",
+        "\"\"\"Doc.\npassword: ab\\ncd12ef\n\"\"\"\n",
+        "const token = {\n  id: 1,\n  password: fakePass0word1,\n};\n",
+        "token = {\r\n\r\n",
+    ] {
+        let once = in_a_string(text);
+        let twice = in_a_string(&once);
+        let alone = values(text);
+        let read: Vec<String> = values(&once).iter().map(|v| out_of_a_string(v)).collect();
+        assert_eq!(read, alone, "{once}");
+        let read: Vec<String> = values(&twice)
+            .iter()
+            .map(|v| out_of_a_string(&out_of_a_string(v)))
+            .collect();
+        assert_eq!(read, alone, "{twice}");
+    }
+}

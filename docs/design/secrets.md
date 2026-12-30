@@ -185,6 +185,11 @@ A body may be written in other dress, and is still a key:
 - with each line quoted (`"…\n"`) or commented (`#`, `>`, `*`, `|`);
 - cut short with no `END` line: a key as far as it goes.
 
+A carriage return and the line feed after it are one line end. That holds for
+the two bytes and for the written `\r\n`, with any number of backslashes up to
+nine each. So a key from Windows ends its armour header at its blank line, and
+not after the first line. A PuTTY key's lines are all covered.
+
 A PuTTY key file's `Private-Lines: N` is followed by `N` lines of base64.
 Those lines are the key, and the public lines before them are not. An age
 secret key is one line (`AGE-SECRET-KEY-1` and fifty-eight characters of
@@ -229,10 +234,15 @@ byte of the secret stays in a scrubbed text.
     spaces).
 
   `|`, `,`, `(` and a backtick do not end it.
+- A value with no quotes, inside an open string, also ends at a line end the
+  string writes. A value in braces must close before one. See
+  [a text in one string](#a-text-in-one-string).
 - The scan runs once from front to back. It goes on after a value that was
-  read, accepted or not, so no byte is read twice. A long value full of
+  read, accepted or not, so no value is read twice. A long value full of
   names is read once. (A name inside the value of a name that is no
   secret's is still found.)
+- A brace that does not close is remembered with how far it was read. So a
+  line of `pwd={a ` over and over is read in linear time.
 
 **The name** ends in a word that names a secret, in any case, with `_`, `-`
 and `.` ignored:
@@ -313,6 +323,41 @@ A `,`, `;`, `:`, `.`, `)`, quote or backtick at the end of an unquoted value
 is judged without, and covered with it.
 
 The span is the value without its quotes.
+
+### A text in one string
+
+A log or a `.jsonl` file writes a whole text in one string, its line ends as
+`\n`. A name assigned a value there should get the answer it gets in the text
+itself. So `{"text":"let a = 1;\npassword = foo\nb2 = 13;\n"}` is Safe. Its
+value is `foo`, not `foo\nb2` with a digit in it.
+
+One walk forward over the written text holds which double-quoted strings are
+open on the line. A newline closes them all.
+
+- A string opens at `"`. A string inside it opens at `\"`, the next one in at
+  `\\\"`, and the last at seven backslashes and `"`.
+- A string closes at its own quote, after any number of its own backslashes.
+  So `"C:\\"` is closed.
+- Single quotes are not read, since prose has apostrophes.
+- A line end is written `\n` or `\r` with the backslashes of its string's
+  depth. A string takes one, a string in a string two, then four and eight. So
+  `\\n` in a plain string is a backslash and an `n` of the value, and the value
+  keeps it. `\t` is no line end.
+- A written line end closes the strings deeper than the one that writes it. So
+  an odd quote of the text, as in `5" wide`, does not last past its line.
+- A value with no quotes ends at a line end of any open string. The strings are
+  those open where the value begins, before its own quote.
+- A value in braces must close before such a line end. One that does not is
+  read as a value with no quotes.
+- After a written line end, the `n` or `r` is not part of the next name:
+  `\npass` is `pass`.
+- A name that begins a written line, or follows `export` or `declare -x` there,
+  is on a line of an [environment file](#a-name-assigned-a-value). So is one
+  that begins a string, but only when its value ends at a written line end.
+  `f("token=DEFAULT_TOKEN")` stays Safe.
+
+With no open string, nothing changes: `PASSWORD=ab\ncd12` and `C:\new` are
+covered whole. A value in quotes is read as before.
 
 ## Escapes
 
@@ -444,6 +489,19 @@ each is rare in source, and a missed secret costs more than a prompt.
   `existingSecret: my-secret-2`). That holds even when it is the name of a
   secret in a cluster and no password. It is Safe only as the whole name:
   `password=PASSWORD`.
+- **A stray `"` earlier on a line** opens a string that is not there. A value
+  with a written `\n` of its own after it is cut there. What is left may be no
+  value, so the password may not be found at all, not only cut
+  (`5" password=ab\ncd12` finds nothing).
+- **A string that keeps its backslashes** is read as one that writes line ends.
+  So a password with `\n` in it, in a shell's `"…"` or a C# `@"…"`, is cut
+  there. It may not be found at all, not only cut
+  (`echo "password=ab\ncd12ef"` finds nothing).
+- **Some texts in a string are not read as they are alone.** A `\t` before a
+  name is read as part of it (`\tpass`). A constant on the first line of a
+  string that does not end its line there (`"DB_PASSWORD=HUNTER_TWO x"`) is
+  taken for code. The last line of a string has no written line end, so the
+  closing marks of the data may be covered with its value.
 - **A closing bracket ends the value of a name that is inside brackets**
   (`[password=F4kePass9]word]`, `f(password=F4kePass9)word)`). A bracket is
   not escaped by anything, so the part after it is not covered. A quote that
