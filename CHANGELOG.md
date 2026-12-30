@@ -23,6 +23,7 @@ they were written in.
 - `milo-guards-secrets`: a carriage return and line feed are one line end in a private key, so an armour header of several lines and every line of a PuTTY key are covered in a CRLF file ([#621](https://github.com/camiloazula/milo-guards/pull/621)).
 - `milo-guards-secrets`: an unquoted value in a string that writes its line ends stops at the line end, so code in a `.jsonl` line is no longer masked and a secret on the next line is found ([#621](https://github.com/camiloazula/milo-guards/pull/621)).
 - `milo-guards-secrets`: a long line of braces that never close (`pwd={a pwd={a …`) is read in linear time, not quadratic ([#621](https://github.com/camiloazula/milo-guards/pull/621)).
+- `milo-guards-secrets`: in a string that writes its line ends, a quote that does not close on its line no longer pairs with a later one, so the secrets between are found and line ends alone are no password ([#622](https://github.com/camiloazula/milo-guards/pull/622)).
 
 ## 0.4.4 (2026-12-29)
 
