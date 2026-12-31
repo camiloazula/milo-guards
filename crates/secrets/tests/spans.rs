@@ -103,7 +103,8 @@ fn in_a_string(text: &str) -> String {
     let written = text
         .replace('\\', "\\\\")
         .replace('"', "\\\"")
-        .replace('\n', "\\n");
+        .replace('\n', "\\n")
+        .replace('\r', "\\r");
     format!("{{\"text\":\"{written}\"}}")
 }
 
@@ -113,7 +114,11 @@ fn out_of_a_string(written: &str) -> String {
     let mut chars = written.chars();
     while let Some(c) = chars.next() {
         match c {
-            '\\' => text.extend(chars.next().map(|c| if c == 'n' { '\n' } else { c })),
+            '\\' => text.extend(chars.next().map(|c| match c {
+                'n' => '\n',
+                'r' => '\r',
+                c => c,
+            })),
             c => text.push(c),
         }
     }
@@ -144,6 +149,11 @@ fn a_text_in_a_string_of_lines_holds_the_values_it_holds_alone() {
         "\"\"\"Doc.\npassword: ab\\ncd12ef\n\"\"\"\n",
         "const token = {\n  id: 1,\n  password: fakePass0word1,\n};\n",
         "token = {\r\n\r\n",
+        "api_key = \"ab\npassword: hunter22\n",
+        "token = \"\r\n\r\n",
+        "password = 'fakePass0word1\nname = 'x'\n",
+        "secret = '\r\nb = 1\r\npassword: fakePass0word1\r\nc = 'd'\r\n",
+        "DB_PASSWORD='HUNTER_TWO\nX = '1'\n",
     ] {
         let once = in_a_string(text);
         let twice = in_a_string(&once);

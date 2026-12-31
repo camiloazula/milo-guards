@@ -219,7 +219,8 @@ byte of the secret stays in a scrubbed text.
   - a string written `\"…\"` inside another string ends at the closing
     `\"`;
   - a quote that never closes on its line is not one: the value is the word
-    after it.
+    after it. Inside an open string the line also ends where the string writes
+    a line end (see [a text in one string](#a-text-in-one-string)).
 - A value in braces ends at the closing brace. A connection string quotes a
   value that holds a `;` this way (`Pwd={a;b}`, `}}` for a brace of the
   value). The value is what is inside. (`{{` and `{%` begin a template, not
@@ -235,7 +236,7 @@ byte of the secret stays in a scrubbed text.
 
   `|`, `,`, `(` and a backtick do not end it.
 - A value with no quotes, inside an open string, also ends at a line end the
-  string writes. A value in braces must close before one. See
+  string writes. A value in quotes or braces must close before one. See
   [a text in one string](#a-text-in-one-string).
 - The scan runs once from front to back. It goes on after a value that was
   read, accepted or not, so no value is read twice. A long value full of
@@ -347,8 +348,14 @@ open on the line. A newline closes them all.
   an odd quote of the text, as in `5" wide`, does not last past its line.
 - A value with no quotes ends at a line end of any open string. The strings are
   those open where the value begins, before its own quote.
-- A value in braces must close before such a line end. One that does not is
-  read as a value with no quotes.
+- A value in quotes or braces must close before such a line end. One that
+  does not is read as a value with no quotes. So in
+  `{"text":"api_key = \"ab\npassword: hunter22\n"}` the first quote does not
+  pair with a later one, and `hunter22` is found.
+- In quotes, a backslash of the value before a written line end escapes it, as
+  one before a newline does. So a shell's quoted value continued onto a second
+  line, written `\\\n` in a plain string, is covered whole. With a carriage
+  return before the line feed it is cut there, as in the text alone.
 - After a written line end, the `n` or `r` is not part of the next name:
   `\npass` is `pass`.
 - A name that begins a written line, or follows `export` or `declare -x` there,
@@ -357,7 +364,9 @@ open on the line. A newline closes them all.
   `f("token=DEFAULT_TOKEN")` stays Safe.
 
 With no open string, nothing changes: `PASSWORD=ab\ncd12` and `C:\new` are
-covered whole. A value in quotes is read as before.
+covered whole, and so is `"ab\ncd12"` in quotes. In a string, a value in quotes
+that writes a backslash of its own, as `\\n` in a plain string, is covered
+whole too.
 
 ## Escapes
 
@@ -497,11 +506,22 @@ each is rare in source, and a missed secret costs more than a prompt.
   So a password with `\n` in it, in a shell's `"…"` or a C# `@"…"`, is cut
   there. It may not be found at all, not only cut
   (`echo "password=ab\ncd12ef"` finds nothing).
+- **Quotes around such a password do not keep it whole** inside that string.
+  `"password='ab\ncd12ef'"` is cut at the `\n`, and so finds nothing. A stray
+  `"` earlier on the line does the same.
+- **A value in quotes over several lines** is not read whole, alone or in a
+  string. Only its first line is covered (`KEY='line1abc\nline2def'`), or
+  nothing when the quote ends its line. A private key with its `BEGIN` line is
+  covered whole.
 - **Some texts in a string are not read as they are alone.** A `\t` before a
   name is read as part of it (`\tpass`). A constant on the first line of a
   string that does not end its line there (`"DB_PASSWORD=HUNTER_TWO x"`) is
   taken for code. The last line of a string has no written line end, so the
   closing marks of the data may be covered with its value.
+- **Some quotes of a text in a string** are not read. They are a quote after a
+  backslash of the text (`\'…\'`), and a `"…"` in a string in a string. A `"`
+  of the text that never closes pairs with the quote that ends the string. A
+  name between two such quotes may be missed.
 - **A closing bracket ends the value of a name that is inside brackets**
   (`[password=F4kePass9]word]`, `f(password=F4kePass9)word)`). A bracket is
   not escaped by anything, so the part after it is not covered. A quote that

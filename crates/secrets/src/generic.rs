@@ -21,7 +21,9 @@
 //!   `name=` of a query, `;` before another `Name=` of a connection string.
 //!   A `|`, `,`, `(` or backtick does not end it;
 //! - such a value inside an open double-quoted string also ends at a line end
-//!   the string writes (`\n`, `\r`). A value in braces must close before it.
+//!   the string writes (`\n`, `\r`). A value in quotes or braces must close
+//!   before it: one that does not is read as a value with no quotes. In quotes,
+//!   a backslash of the value before a line end escapes it, as before a newline.
 //!
 //! A log or a `.jsonl` file writes a whole text in one string. So a name
 //! judged there must get the answer it gets in the text itself. [`Walk`] goes
@@ -41,8 +43,9 @@
 //!   written line end.
 //!
 //! With no open string, a `\n` in a value is part of it (`PASSWORD=ab\ncd12`).
-//! Two cases are read wrongly, and are accepted. In each, a password may be cut,
-//! or not found at all when what is left is no value:
+//! Two cases are read wrongly, and are accepted. In each, a password with `\n`
+//! or `\r` in it may be cut, or not found at all when what is left is no value.
+//! That holds for a password in quotes too (`"password='ab\ncd12ef'"`):
 //!
 //! - a stray `"` earlier on the line opens a string that is not there;
 //! - a string that keeps its backslashes, as a shell's `"ab\ncd"` does, is read
@@ -259,7 +262,8 @@ fn read_value(
         _ => (None, 0),
     };
     if let Some(quote) = quote {
-        if let Some(enclosed) = read_quoted(rest.get(opening..)?, quote, opening == 2) {
+        let inner = rest.get(opening..)?;
+        if let Some(enclosed) = read_quoted(inner, quote, opening == 2, around.strings) {
             return Some(Value {
                 start: from + opening,
                 end: from + opening + enclosed.length,
@@ -361,35 +365,57 @@ fn read_braced(inner: &str, strings: Strings) -> Result<Enclosed, usize> {
 /// Returns the lengths of a value in quotes, without and with its closing
 /// quote.
 ///
-/// The text `inner` is what follows the opening quote.
-fn read_quoted(inner: &str, quote: char, escaped: bool) -> Option<Enclosed> {
-    let mut chars = inner.char_indices().peekable();
-    while let Some((at, c)) = chars.next() {
-        match c {
-            '\n' | '\r' => return None,
-            // The closing `\"` of a string written `\"…\"` takes its
-            // backslash with it; any other backslash escapes what follows.
-            '\\' if escaped && chars.peek().is_some_and(|(_, next)| *next == quote) => {
-                return Some(Enclosed {
-                    length: at,
-                    with_closer: at + 1 + quote.len_utf8(),
-                });
-            }
-            '\\' => {
-                chars.next();
-            }
-            c if c == quote => {
-                // `''` inside `'…'` is one quote of the value.
-                if quote == '\'' && chars.peek().is_some_and(|(_, next)| *next == '\'') {
-                    chars.next();
-                    continue;
+/// The text `inner` is what follows the opening quote, and `strings` are those
+/// open before it. The value closes on its line, which ends at a newline or
+/// where one of them writes a line end. A backslash of the text just before such
+/// a line end escapes it, as one before a newline does.
+///
+/// A read that fails needs no memory, unlike one of [`read_braced`]. A later
+/// quote written the same way either closes the earlier read or closes at once.
+/// So no two reads of one kind fail over the same text.
+fn read_quoted(inner: &str, quote: char, escaped: bool, strings: Strings) -> Option<Enclosed> {
+    let quote = u8::try_from(quote).ok()?;
+    let bytes = inner.as_bytes();
+    let mut at = 0;
+    while let Some(&byte) = bytes.get(at) {
+        match byte {
+            b'\n' | b'\r' => return None,
+            // A run of backslashes is read once, whole.
+            b'\\' => {
+                let run = backslash_run(bytes, at);
+                let next = bytes.get(at + run);
+                let line_end = strings.line_end(run);
+                let line_end = line_end.filter(|_| matches!(next, Some(b'n' | b'r')));
+                at += run;
+                if let Some(unit) = line_end {
+                    // The line end takes one unit of the run, and each backslash
+                    // of the text two. An odd number of those escapes it.
+                    if run / unit % 4 != 3 {
+                        return None;
+                    }
+                    at += 1;
+                } else if run % 2 == 1 {
+                    // The last backslash of an odd run goes with what follows.
+                    // The closing `\"` of a string written `\"…\"` takes its
+                    // backslash with it; any other one escapes what follows.
+                    if escaped && next == Some(&quote) {
+                        return Some(Enclosed {
+                            length: at - 1,
+                            with_closer: at + 1,
+                        });
+                    }
+                    at += 1;
                 }
+            }
+            // `''` inside `'…'` is one quote of the value.
+            b'\'' if quote == b'\'' && bytes.get(at + 1) == Some(&b'\'') => at += 2,
+            byte if byte == quote => {
                 return Some(Enclosed {
                     length: at,
-                    with_closer: at + quote.len_utf8(),
-                });
+                    with_closer: at + 1,
+                })
             }
-            _ => {}
+            _ => at += 1,
         }
     }
     None
